@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Alert, Badge, Button, Card, Col, Form, Row, Spinner, Table } from "react-bootstrap";
 import { Link, useNavigate } from "react-router";
 import { examsApi, mediaApi, questionsApi } from "../../services/api";
@@ -13,6 +14,8 @@ import { newPendingId, readAsDataUrl, referencedPending, replacePendingIds, vali
 import { normalizeMarkdown, questionText, replaceQuestion, setQuestionDifficulty, type Difficulty } from "./markdownBlocks";
 import { checkFormulas, wordQuestionBlocks } from "./formulaCheck";
 import { MarkdownImportDialog, type ImportChoice } from "./MarkdownImportDialog";
+import { PdfCropDialog, type CropTarget } from "./PdfCropDialog";
+import { imageTargets, MAX_PDF_BYTES } from "./pdfCrop";
 
 const DIFFICULTY_LABEL: Record<Difficulty, string> = Object.fromEntries(
   Array.from({ length: 10 }, (_, i) => [`LEVEL${i + 1}`, `Mức ${i + 1}`]),
@@ -39,6 +42,11 @@ export function imageStem(name: string): string {
 }
 
 type ImportImage = PendingImage & { name: string; fromDocx?: boolean };
+
+const isPdf = (file: File) => file.name.toLowerCase().endsWith(".pdf");
+
+/** "PHẦN I. Câu trắc nghiệm…" → "PHẦN I" cho gọn danh sách hình cần cắt. */
+const shortPart = (part: string | null) => part?.split(/[.:]/)[0]?.trim();
 
 /** Nhóm của một câu: hinh-p1-c3-2 → hinh-p1-c3. */
 const imageGroup = (stem: string) => stem.replace(/-\d+$/, "");
@@ -182,7 +190,11 @@ export function imageRefLine(markdown: string, target: string): number | null {
  * (dryRun) → xem trước đúng như học viên thấy → nhập. Ảnh chỉ tải lên khi bấm nhập; có thể tạo sẵn đề thi nháp.
  */
 export function MarkdownImportPage() {
+  const { t } = useTranslation();
   const toast = useToast();
+  // Đề PDF dùng để cắt hình (D-50): chỉ đọc trên máy, không tải lên server
+  const [pdf, setPdf] = useState<File | null>(null);
+  const [cropping, setCropping] = useState(false);
   const navigate = useNavigate();
   const [fileName, setFileName] = useState<string | null>(null);
   const [markdown, setMarkdown] = useState<string>("");
@@ -291,6 +303,15 @@ export function MarkdownImportPage() {
     const added: typeof images = [];
     const all = Array.from(files);
     const word = all.find(isDocx);
+    const chosenPdf = all.find(isPdf);
+    if (chosenPdf) {
+      if (chosenPdf.size > MAX_PDF_BYTES) {
+        toast.error(t("pdfCrop.pdfTooLarge", { name: chosenPdf.name }));
+      } else {
+        setPdf(chosenPdf);
+        setCropping(true);
+      }
+    }
     if (word) {
       setBusy("docx");
       try {
@@ -313,7 +334,7 @@ export function MarkdownImportPage() {
         setBusy(null);
       }
     }
-    for (const file of all.filter((f) => !isDocx(f))) {
+    for (const file of all.filter((f) => !isDocx(f) && !isPdf(f))) {
       const problem = validateImage(file);
       if (problem) {
         toast.error(problem === "type" ? `${file.name}: chỉ nhận ảnh PNG, JPEG, GIF, WebP.` : `${file.name}: ảnh tối đa 2 MB.`);
@@ -324,6 +345,14 @@ export function MarkdownImportPage() {
     // Chọn file Word mới thì bỏ các ảnh lấy từ file Word trước
     const keep = images.filter((i) => !(word && i.fromDocx) && !added.some((a) => a.name === i.name));
     const next = [...keep, ...added];
+    setImages(next);
+    await check(markdown, next);
+  };
+
+  /** Hình vừa cắt từ PDF: thay ảnh cùng tên (cắt lại) rồi cho server kiểm tra lại. */
+  const addCropped = async (cropped: { name: string; file: File; previewUrl: string }) => {
+    const stem = imageStem(cropped.name);
+    const next = [...images.filter((i) => imageStem(i.name) !== stem), { id: newPendingId(), ...cropped }];
     setImages(next);
     await check(markdown, next);
   };
@@ -403,6 +432,18 @@ export function MarkdownImportPage() {
   // Ảnh đã chọn (lấy từ Word hoặc tự chọn) mà chưa dòng ảnh nào dùng: để gán tay cho dòng ảnh bị thiếu
   const unusedImages = useMemo(() => images.filter((i) => !matched.some((m) => m.id === i.id)), [images, matched]);
   /** Câu chứa dòng ảnh bị thiếu: câu cuối cùng bắt đầu trước dòng đó. */
+  const cropTargets: CropTarget[] = (() => {
+    if (!cropping) {
+      return [];
+    }
+    const byTarget = matchImages(markdown, images);
+    const questions = [...(result?.questions ?? [])].sort((a, b) => a.line - b.line);
+    return imageTargets(markdown).map(({ target, line }) => {
+      const q = [...questions].reverse().find((x) => x.line <= line);
+      const label = q ? [t("pdfCrop.question", { label: q.label }), shortPart(q.part)].filter(Boolean).join(" · ") : t("pdfCrop.line", { line });
+      return { target, label, previewUrl: byTarget.get(target)?.previewUrl ?? null };
+    });
+  })();
   // Đối chiếu công thức của file .md với file Word gốc: câu nào có công thức không có trong Word (AI tự viết) thì báo câu đó
   const formulaCheck = useMemo(() => (docx?.text && markdown ? checkFormulas(markdown, docx.text) : null), [docx, markdown]);
   const orderedQuestions = useMemo(() => [...(result?.questions ?? [])].sort((a, b) => a.line - b.line), [result]);
@@ -457,17 +498,23 @@ export function MarkdownImportPage() {
                 </Col>
                 <Col md={6}>
                   <Form.Group controlId="md-images">
-                    <Form.Label className="fw-semibold">2. Hình trong đề: file Word gốc hoặc ảnh</Form.Label>
+                    <Form.Label className="fw-semibold">2. Hình trong đề: Word gốc, PDF hoặc ảnh</Form.Label>
                     <Form.Control
                       type="file"
-                      accept=".docx,image/png,image/jpeg,image/gif,image/webp"
+                      accept=".docx,.pdf,application/pdf,image/png,image/jpeg,image/gif,image/webp"
                       multiple
                       onChange={(e) => void onImages((e.target as HTMLInputElement).files)}
                     />
                     <Form.Text>
-                      Chọn <strong>file Word gốc (.docx)</strong> để tự lấy hình theo câu (<code>hinh-p1-c3.png</code>…), hoặc chọn
-                      ảnh có tên trùng tên ghi trong file .md.
+                      Chọn <strong>file Word gốc (.docx)</strong> để tự lấy hình theo câu (<code>hinh-p1-c3.png</code>…),{" "}
+                      <strong>file đề PDF</strong> để khoanh cắt từng hình, hoặc chọn ảnh có tên trùng tên ghi trong file .md.
                     </Form.Text>
+                    {pdf && (
+                      <Button size="sm" variant="outline-primary" className="mt-2 d-block" onClick={() => setCropping(true)}>
+                        <i className="bi bi-crop me-1" aria-hidden="true" />
+                        {t("pdfCrop.reopen", { name: pdf.name })}
+                      </Button>
+                    )}
                   </Form.Group>
                 </Col>
               </Row>
@@ -485,14 +532,14 @@ export function MarkdownImportPage() {
                 <li>Tải <strong>prompt & hướng dẫn chi tiết</strong> bên dưới (phần A dành cho thầy cô, phần B cho AI).</li>
                 <li>
                   Đề <strong>Word (.docx)</strong>: bấm <strong>"Chuyển đề Word cho AI"</strong> bên dưới, SClass đổi mọi công thức
-                  (kể cả MathType) sang dạng AI đọc được → file <code>…-cho-AI.md</code>. Đề <strong>PDF</strong> / ảnh: dùng thẳng.
+                  (kể cả MathType) sang dạng AI đọc được → file <code>…-cho-AI.md</code>. Đề <strong>PDF</strong> / ảnh: gửi thẳng cho AI.
                 </li>
                 <li>
                   Mở AI bất kỳ (Claude, ChatGPT, Gemini…), <strong>đính kèm file prompt và file đề</strong> (file{" "}
                   <code>-cho-AI.md</code> hoặc PDF — <strong>không</strong> gửi thẳng file Word), nhắn "Làm đúng theo PHẦN B".
                 </li>
                 <li>Lưu phần <strong>bên trong khối code</strong> AI trả về thành file <code>.md</code>, chọn ở bước 1.</li>
-                <li>Ở bước 2 chọn file Word gốc để hệ thống tự lấy hình cho từng câu.</li>
+                <li>Ở bước 2 chọn file Word gốc để tự lấy hình cho từng câu; đề PDF thì chọn file PDF rồi khoanh từng hình.</li>
               </ol>
               <div className="d-grid gap-2">
                 <Form.Label
@@ -533,6 +580,17 @@ export function MarkdownImportPage() {
           </Card>
         </Col>
       </Row>
+
+      {cropping && pdf && (
+        <PdfCropDialog
+          key={`${pdf.name}-${pdf.lastModified}`}
+          file={pdf}
+          targets={cropTargets}
+          imageNames={images.map((i) => i.name)}
+          onSave={(image) => void addCropped(image)}
+          onClose={() => setCropping(false)}
+        />
+      )}
 
       {busy === "docx" && <div className="text-secondary small mb-2"><Spinner size="sm" className="me-2" />Đang lấy hình từ file Word…</div>}
       {docx && (

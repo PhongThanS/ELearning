@@ -98,6 +98,7 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
   khóa `pg_advisory_xact_lock` theo chuyên đề khi nhập song song). Ký tự ngoài `A-Z a-z 0-9 . _ -` trong mã chuyên đề (`#`, `+`)
   đổi thành `_`. `@code` của từng câu trong file bị bỏ qua.
 - **Ảnh:** đề ghi `![mô tả](ten-file.png)`; người dùng chọn các file ảnh cùng tên ở màn hình nhập. Ảnh chỉ được tải lên
+- **Cắt hình từ đề PDF (D-50):** ở bước chọn hình, chọn file PDF (tối đa 50 MB) → hộp thoại hiện từng trang và danh sách hình file `.md` cần (kèm số câu, đã có / còn thiếu). Chọn hình, kéo chuột hoặc ngón tay khoanh vùng, lưu: ảnh PNG rộng tối đa 1.200 px (quá 2 MB thì JPEG) mang đúng tên trong `.md`, tự chuyển sang hình thiếu kế tiếp; khoanh lại thì thay ảnh cũ. File PDF chỉ đọc trên máy, không tải lên server.
   (D-27) khi bấm nhập, rồi tên file được thay bằng `media:<id>`. Thiếu ảnh hoặc ảnh từ trang ngoài (`http…`) thì không nhập được.
 - **Lấy hình từ file Word gốc (không AI):** người dùng chọn file `.docx` gốc ở bước chọn ảnh; server đọc file (không lưu),
   lấy các hình vẽ (ảnh DrawingML / VML, **bỏ** ảnh xem trước của công thức MathType) theo thứ tự trong đề và đặt tên theo

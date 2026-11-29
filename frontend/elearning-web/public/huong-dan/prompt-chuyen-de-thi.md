@@ -96,6 +96,8 @@ một khối code mới. Chép **nối tiếp** các khối vào cùng một fil
 1. *Ngân hàng câu hỏi → Nhập đề từ file*.
 2. **Bước 1:** chọn file `.md`. **Bước 2:** chọn **file Word gốc** (tự lấy hình theo tên `hinh-p1-c3.png`…) hoặc
    chọn ảnh tự cắt có tên trùng tên ghi trong file `.md`.
+   Đề **PDF** (kể cả PDF scan): ở bước 2 chọn file PDF, chọn từng hình trong danh sách rồi kéo chuột khoanh quanh hình
+   trên trang; SClass tự đặt tên đúng theo file `.md`.
 3. Xem trước: đề hiển thị đúng như học sinh thấy. **Bắt buộc đối chiếu với đề gốc**: ít nhất câu đầu, câu cuối và
    2–3 câu giữa mỗi phần, so **từng công thức, từng phương án** (đáp án khớp chưa đủ: AI bịa công thức vẫn giữ đúng
    đáp án). Thấy câu khác đề → đừng sửa tay từng câu, làm lại từ bước A2 bằng file **`…-cho-AI.md`** (hoặc PDF). Đặt độ khó (Mức 1–10) từng

@@ -1,4 +1,31 @@
 {
+  "pdfCrop": {
+    "title": "Cắt hình từ đề PDF",
+    "question": "Câu {{label}}",
+    "line": "Dòng {{line}}",
+    "openError": "Không mở được file PDF này (file hỏng hoặc có mật khẩu).",
+    "renderError": "Không hiển thị được trang {{page}}.",
+    "loading": "Đang mở trang…",
+    "previousPage": "Trang trước",
+    "nextPage": "Trang sau",
+    "pageSelect": "Chọn trang",
+    "page": "Trang {{page}} / {{total}}",
+    "hint": "Chọn hình ở danh sách, kéo chuột (hoặc ngón tay) khoanh quanh hình trên trang, rồi bấm lưu. Cắt lại thì chọn hình đó và khoanh lại.",
+    "previewAlt": "Vùng đang chọn",
+    "noSelection": "Chưa khoanh vùng nào",
+    "fileName": "Tên ảnh",
+    "save": "Lưu hình",
+    "saveAs": "Lưu thành {{name}}",
+    "allDone": "Đã đủ hình cho file .md",
+    "missing": "Còn thiếu {{count}} / {{total}} hình",
+    "hasImage": "Đã có hình",
+    "noImage": "Chưa có hình",
+    "noTargets": "Chưa có file .md hoặc file .md không có dòng ảnh. Nên chọn file .md ở bước 1 trước để biết cần cắt những hình nào.",
+    "finish": "Xong",
+    "reopen": "Cắt hình từ {{name}}",
+    "pdfTooLarge": "{{name}}: file PDF tối đa 50 MB.",
+    "tooLarge": "Vùng chọn tạo ra ảnh quá 2 MB, hãy khoanh nhỏ hơn."
+  },
   "theoryBasis": {
     "title": "Cơ sở lý thuyết"
   },
