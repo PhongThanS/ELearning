@@ -23,8 +23,8 @@ public interface IAttemptService
 {
     Task<PagedResult<StudentExamListItemDto>> ListExamsAsync(Guid userId, StudentExamListQuery query, CancellationToken ct);
 
-    /// <summary>Chuyên đề đang bật có ít nhất một đề học viên thấy được, kèm chuyên đề cha của chúng.</summary>
-    Task<IReadOnlyList<StudentExamCategoryDto>> ListExamCategoriesAsync(Guid userId, CancellationToken ct);
+    /// <summary>Các mục Phòng luyện đang hiện, theo thứ tự quản trị sắp (D-49).</summary>
+    Task<IReadOnlyList<StudentPracticeSectionDto>> ListPracticeSectionsAsync(Guid userId, CancellationToken ct);
 
     /// <summary>Bảng điểm theo chuyên đề, chỉ gồm điểm học viên được phép xem.</summary>
     Task<IReadOnlyList<StudentCategoryScoreDto>> CategoryScoresAsync(Guid userId, CancellationToken ct);
@@ -86,24 +86,26 @@ internal sealed class AttemptService(
             exams = member ? exams.Where(e => e.Assignments.Any(a => a.ClassroomId == classroomId)) : exams.Where(_ => false);
         }
 
-        if (query.CategoryId is { } categoryId)
+        if (query.InPracticeRoom)
         {
-            var family = await db.CategoryFamilyIdsAsync(categoryId, ct);
-            exams = exams.Where(e => e.CategoryId != null && family.Contains(e.CategoryId.Value));
+            exams = exams.Where(e => db.PracticeSectionExams.Any(l => l.ExamId == e.Id
+                && db.PracticeSections.Any(s => s.Id == l.SectionId && s.IsActive)));
         }
 
-        if (query.OtherOnly)
+        // Mục Phòng luyện chỉ thu hẹp trong số đề học viên đã được thấy, không cấp thêm quyền (D-49)
+        if (query.SectionId is { } sectionId)
         {
-            // Phần bù của các nhóm theo chuyên đề lớn: không đề nào bị mất khỏi Phòng luyện
-            var grouped = db.QuestionCategories
-                .Where(c => c.ParentId == null ? c.IsActive : db.QuestionCategories.Any(p => p.Id == c.ParentId && p.IsActive))
-                .Select(c => c.Id);
-            exams = exams.Where(e => e.CategoryId == null || !grouped.Contains(e.CategoryId.Value));
+            exams = exams.Where(e => db.PracticeSectionExams.Any(l => l.ExamId == e.Id && l.SectionId == sectionId
+                && db.PracticeSections.Any(s => s.Id == sectionId && s.IsActive)));
         }
 
         var total = await exams.CountAsync(ct);
-        var page = await exams
-            .OrderBy(e => e.StartAt == null ? 1 : 0).ThenByDescending(e => e.StartAt).ThenBy(e => e.Name)
+        var ordered = query.SectionId is { } orderSectionId
+            ? exams.OrderBy(e => db.PracticeSectionExams
+                .Where(l => l.SectionId == orderSectionId && l.ExamId == e.Id).Select(l => l.SortOrder).FirstOrDefault())
+                .ThenBy(e => e.Id)
+            : exams.OrderBy(e => e.StartAt == null ? 1 : 0).ThenByDescending(e => e.StartAt).ThenBy(e => e.Name);
+        var page = await ordered
             .Skip(query.Skip).Take(query.PageSize)
             .ToListAsync(ct);
 
@@ -121,15 +123,18 @@ internal sealed class AttemptService(
         return new PagedResult<StudentExamListItemDto>(items, query.Page, query.PageSize, total);
     }
 
-    public async Task<IReadOnlyList<StudentExamCategoryDto>> ListExamCategoriesAsync(Guid userId, CancellationToken ct)
+    public async Task<IReadOnlyList<StudentPracticeSectionDto>> ListPracticeSectionsAsync(Guid userId, CancellationToken ct)
     {
-        var used = AccessibleExams(userId).Where(e => e.CategoryId != null).Select(e => e.CategoryId!.Value);
-        // Số chuyên đề của hệ thống nhỏ (2 cấp); vẫn chặn trên để không trả danh sách không giới hạn
-        return await db.QuestionCategories.AsNoTracking()
-            .Where(c => c.IsActive && (used.Contains(c.Id) || db.QuestionCategories.Any(child => child.ParentId == c.Id && used.Contains(child.Id))))
-            .OrderBy(c => c.Name)
-            .Take(PageRequest.MaxPageSize)
-            .Select(c => new StudentExamCategoryDto(c.Id, c.Name, c.ParentId))
+        var accessible = AccessibleExams(userId);
+        return await db.PracticeSections.AsNoTracking()
+            .Where(s => s.IsActive)
+            .OrderBy(s => s.SortOrder).ThenBy(s => s.Name)
+            .Take(PracticeSection.MaxSections)
+            .Select(s => new StudentPracticeSectionDto(
+                s.Id,
+                s.Name,
+                s.Description,
+                db.PracticeSectionExams.Count(l => l.SectionId == s.Id && accessible.Any(e => e.Id == l.ExamId))))
             .ToListAsync(ct);
     }
 

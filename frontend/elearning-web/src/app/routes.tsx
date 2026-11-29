@@ -37,6 +37,7 @@ const {
   videoWatch,
   attendance,
   questionReports,
+  practiceRoom,
 } = pageLoaders;
 
 const guard = (permission: string, element: ReactNode) => <RequirePermission permission={permission}>{element}</RequirePermission>;
@@ -115,6 +116,7 @@ export const routes: RouteObject[] = [
           { path: "exams/:id/results", element: guard(Permissions.ResultView, page(results, "ExamResultsPage")) },
           { path: "attempts/:attemptId", element: guard(Permissions.AttemptView, page(results, "AttemptAdminPage")) },
           { path: "question-reports", element: guard(Permissions.QuestionReportManage, page(questionReports, "QuestionReportsPage")) },
+          { path: "practice-room", element: guard(Permissions.PracticeRoomManage, page(practiceRoom, "PracticeRoomAdminPage")) },
           { path: "audit-logs", element: guard(Permissions.AuditView, page(results, "AuditLogsPage")) },
           { path: "videos", element: guard(Permissions.VideoView, page(videos, "AdminVideoPages")) },
           { path: "attendance", element: guard(Permissions.AttendanceTake, page(attendance, "AttendancePage")) },

@@ -305,6 +305,8 @@ internal sealed class ExamService(
             db.ExamUserOverrides.RemoveRange(await db.ExamUserOverrides.Where(o => o.ExamId == id).ToListAsync(ct));
             // Video đang dùng đề này làm đề luyện (D-38): chỉ bỏ liên kết, giữ video
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"VideoLessons\" SET \"PracticeExamId\" = NULL WHERE \"PracticeExamId\" = {id}", ct);
+            // Phòng luyện (D-49): chỉ bỏ đề khỏi các mục, giữ mục
+            await db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM "PracticeSectionExams" WHERE "ExamId" = {id}""", ct);
             db.Exams.Remove(exam);
             audit.Write(AuditActions.ExamDeleted, nameof(Exam), exam.Id, new { exam.Code, exam.Name, exam.Status, DeletedAttempts = attemptCount });
             await db.SaveChangesAsync(ct);

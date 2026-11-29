@@ -148,6 +148,7 @@ const adminNav: AdminNavItem[] = [
   { to: "/admin/classes", label: "nav.classes", icon: "bi-mortarboard", permission: Permissions.ClassView, isClassesDropdown: true, end: true },
   { to: "/admin/videos", label: "nav.videos", icon: "bi-play-btn", permission: Permissions.VideoView },
   { section: "Đề và câu hỏi", to: "/admin/exams", label: "nav.exams", icon: "bi-file-earmark-text", permission: Permissions.ExamView },
+  { to: "/admin/practice-room", label: "nav.practiceRoom", icon: "bi-ui-checks-grid", permission: Permissions.PracticeRoomManage },
   {
     to: "/admin/questions",
     label: "nav.questions",

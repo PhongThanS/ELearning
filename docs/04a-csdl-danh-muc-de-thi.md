@@ -484,6 +484,29 @@ CREATE INDEX IX_AnswerKeyCorrections_Question ON AnswerKeyCorrections(ExamQuesti
   3. Xóa câu hỏi / chuyên đề khỏi ngân hàng (D-36): `ExamQuestions.SourceQuestionId` (và `ExamPoolRules.CategoryId`, `Exams.CategoryId`) được đặt về `NULL` bằng SQL; nội dung snapshot giữ nguyên.
 - Chưa có `SaveChangesInterceptor` chặn ở tầng hạ tầng; việc chặn nằm ở domain (`EnsureDraft()`).
 
+### 4.1 Phòng luyện (D-49)
+
+| Bảng `PracticeSections` | Kiểu | Ghi chú |
+|---|---|---|
+| Id | uuid PK | |
+| Name | varchar(100) NOT NULL | `UX_PracticeSections_Name`; tầng ứng dụng so trùng không phân biệt hoa thường |
+| Description | varchar(500) NULL | |
+| SortOrder | int | thứ tự mục |
+| IsActive | boolean | ẩn / hiện với học viên |
+| Revision | int | tăng mỗi lần danh sách đề đổi để `RowVersion` luôn đổi |
+| CreatedBy / UpdatedBy | uuid FK → Users NULL | NULL ở mục do migration tạo; đặt NULL khi tài khoản bị xóa (D-41) |
+| CreatedAt / UpdatedAt | timestamptz | |
+| RowVersion | bytea | hai người sửa cùng lúc → 409 |
+
+| Bảng `PracticeSectionExams` | Kiểu | Ghi chú |
+|---|---|---|
+| SectionId, ExamId | uuid | PK kép; FK → `PracticeSections`, `Exams` (`NO ACTION`) |
+| SortOrder | int | 0..n-1; vị trí hiển thị tính theo thứ tự này (xóa đề có thể để khoảng trống) |
+| AddedBy | uuid FK → Users NULL | đặt NULL khi tài khoản bị xóa (D-41) |
+| AddedAt | timestamptz | |
+
+Index: `IX_PracticeSectionExams_Section_SortOrder` (SectionId, SortOrder), `IX_PracticeSectionExams_ExamId`. Xóa mục thì ứng dụng xóa các dòng đề của mục (`ClientCascade`); xóa đề thì xóa các dòng của đề trong cùng transaction. Migration `PracticeRoomSections` chèn sẵn 5 mục.
+
 ## 5. Quyết định / Giả định
 
 - **(D-27) `MediaFiles` không có FK từ nội dung câu hỏi** mà chỉ tham chiếu bằng chuỗi `media:<id>` trong Markdown. Kiểm tra tồn tại khi lưu / import câu hỏi; ảnh không bị xóa nên tham chiếu không bao giờ treo. Thư mục ảnh được sao lưu cùng database (`09-van-hanh.md` mục 6).

@@ -79,6 +79,10 @@ Lỗi nghiệp vụ (422):
 | `CATEGORY_HAS_QUESTIONS` | 409 | Xóa chuyên đề còn câu hỏi / đề; gọi lại với `?force=true` (D-36) |
 | `CATEGORY_HAS_CHILDREN` | 409 / 400 | Xóa chuyên đề còn chuyên đề con (409); thêm / sửa / import câu vào chuyên đề có con (400) (D-32) |
 | `CLASSROOM_IN_USE` | 409 | Xóa lớp còn gán cho đề, video hoặc đã có buổi điểm danh |
+| `PRACTICE_SECTION_NOT_FOUND` / `PRACTICE_SECTION_EXAM_NOT_FOUND` | 404 | Mục Phòng luyện không tồn tại / đề không còn trong mục (D-49) |
+| `PRACTICE_SECTION_NAME_EXISTS` | 409 | Trùng tên mục Phòng luyện |
+| `PRACTICE_SECTION_LIMIT` / `INVALID_PRACTICE_SECTION` | 422 | Quá 30 mục / quá 500 đề trong một mục hoặc dữ liệu mục sai |
+| `PRACTICE_ROOM_EXAM_NOT_ALLOWED` | 422 | Thêm vào mục đề không tồn tại hoặc còn nháp (cả lô không được thêm) |
 | `ATTEMPT_NOT_IN_PROGRESS` | 409 | Lượt thi đã nộp hoặc đã hủy |
 | `VERSION_IMMUTABLE` | 409 | Sửa version không còn ở DRAFT |
 | `EXAM_NOT_DRAFT` | 409 | Thao tác chỉ cho phép khi đề ở DRAFT |
@@ -261,6 +265,25 @@ Ví dụ tạo câu hỏi:
 | GET | `/api/exams/{id}/user-overrides?page=&pageSize=` | `Exam.View` | Học viên đang được cấp thêm lượt (`extraAttempts > 0`), mới nhất trước |
 | PUT | `/api/exams/{id}/user-overrides/{userId}` `{ extraAttempts, note }` | `Attempt.Manage` |
 
+### 6.4a Quản lý Phòng luyện (D-49)
+
+Mọi endpoint cần quyền `PracticeRoom.Manage` (không cần `Exam.View`); chỉ trả metadata của đề, không có câu hỏi / đáp án.
+
+| Method + path | Ghi chú |
+|---|---|
+| GET `/api/practice-room/sections` | Mọi mục theo thứ tự (tối đa 30): `{ id, name, description, isActive, sortOrder, examCount, rowVersion }` |
+| POST `/api/practice-room/sections` `{ name, description?, isActive }` | 201; mục mới xếp cuối |
+| PUT `/api/practice-room/sections/{id}` `{ name, description?, isActive, rowVersion }` | Đổi tên, mô tả, ẩn / hiện |
+| DELETE `/api/practice-room/sections/{id}` | 204; không xóa đề |
+| PUT `/api/practice-room/sections/order` `{ sectionIds }` | Thứ tự mới của **mọi** mục; thiếu / thừa → 409 `CONCURRENCY_CONFLICT` |
+| GET `/api/practice-room/sections/{id}/exams?keyword=&page=&pageSize=` | Đề trong mục theo thứ tự |
+| GET `/api/practice-room/sections/{id}/candidates?keyword=&kind=&status=&categoryId=&hideAdded=&unplaced=&page=&pageSize=` | Đề đã publish để chọn, mới tạo trước |
+| POST `/api/practice-room/sections/{id}/exams` `{ examIds }` | 1–100 đề, xếp cuối mục, đề đã có thì bỏ qua → `{ changed, examCount }` |
+| POST `/api/practice-room/sections/{id}/exams/remove` `{ examIds }` | 1–100 đề → `{ changed, examCount }` |
+| PUT `/api/practice-room/sections/{id}/exams/{examId}/position` `{ position }` | Vị trí từ 1 (ngoài khoảng thì về đầu / cuối); 204 |
+
+Mỗi dòng đề: `{ examId, code, name, kind, status, accessMode, assignmentCount, categoryName, startAt, endAt, added, position, otherSections[] }`.
+
 ### 6.5 Câu hỏi trong version (chỉ khi version là DRAFT)
 | Method | Route | Quyền |
 |---|---|---|
@@ -289,8 +312,8 @@ Response: số lượt đã chấm lại, và số học viên có điểm hoặ
 | GET | `/api/student/classes` (lớp đang hoạt động của tôi, D-28) | Student |
 | GET | `/api/student/attendance/classes/{classId}/history?month=yyyy-MM` (điểm danh + điểm BTVN tháng của chính tôi, thứ hạng ĐTB trong lớp; lớp tôi không học → 404; không trả SĐT phụ huynh). Là trang mặc định của học viên sau khi đăng nhập | Student |
 | GET | `/api/student/category-scores` (bảng điểm theo chuyên đề ở trang "Thông tin": mỗi đề một điểm chính thức, chỉ điểm được phép xem, bỏ lượt hủy / còn chờ chấm) → `[{ categoryId, categoryName, parentName, examCount, averagePercentage, bestPercentage }]` (`categoryId` null = đề chưa gắn chuyên đề) | Student |
-| GET | `/api/student/exam-categories` (thẻ lọc "Phòng luyện": chuyên đề đang bật có đề học viên thấy được, kèm chuyên đề cha; tối đa 100) → `[{ id, name, parentId }]` | Student |
-| GET | `/api/student/exams` (`classroomId` tùy chọn: chỉ đề gán cho lớp đó, học viên phải thuộc lớp; `categoryId` tùy chọn: chỉ đề thuộc chuyên đề đó hoặc chuyên đề con của nó; `otherOnly=true`: chỉ đề không nằm dưới chuyên đề lớn đang bật nào) | Student |
+| GET | `/api/student/practice-room` (các mục Phòng luyện đang hiện, theo thứ tự, D-49; `examCount` chỉ đếm đề học viên thấy được) → `[{ id, name, description, examCount }]` | Student |
+| GET | `/api/student/exams` (`classroomId` tùy chọn: chỉ đề gán cho lớp đó, học viên phải thuộc lớp; `sectionId` tùy chọn: đề trong mục Phòng luyện đang hiện, theo thứ tự của mục; `inPracticeRoom=true`: đề nằm trong ít nhất một mục đang hiện; luôn chỉ trong số đề học viên được thấy) | Student |
 | GET | `/api/student/exams/{examId}` | Student |
 | POST | `/api/student/exams/{examId}/start` | Student |
 | GET | `/api/student/attempts/{attemptId}` | Student (chủ sở hữu) |
@@ -464,6 +487,7 @@ Kiểm tra quyền luôn dựa trên **permission**. Bảng dưới chỉ thể 
 | Danh mục / câu hỏi | Có | Không |
 | Quản lý đề, version, publish, gán đề | Có | Không |
 | Sửa đáp án / chấm lại | Có | Không |
+| Quản lý Phòng luyện (`PracticeRoom.Manage`, D-49) | Có | Không |
 | Danh sách đề được thi, start, lưu đáp án, nộp bài | Không | Có (chỉ đề được phép) |
 | Kết quả của chính mình | Không | Có (theo chính sách hiển thị) |
 | Tất cả kết quả, export, thao tác trên lượt thi | Có | Không |

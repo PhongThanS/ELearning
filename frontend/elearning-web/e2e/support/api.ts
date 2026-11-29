@@ -161,6 +161,13 @@ export async function createPublishedExam(
   return admin.call<ExamDetail>("GET", `/api/exams/${exam.id}`);
 }
 
+/** Tạo một mục Phòng luyện riêng chứa đề (D-49): học viên chỉ thấy ở Phòng luyện đề đã thêm vào mục. */
+export async function addToPracticeRoom(admin: ApiSession, examId: string): Promise<void> {
+  const name = `E2E ${uniqueId("")}`;
+  const section = await admin.call<{ id: string }>("POST", "/api/practice-room/sections", { name, isActive: true });
+  await admin.call("POST", `/api/practice-room/sections/${section.id}/exams`, { examIds: [examId] });
+}
+
 /** Học viên làm bài qua API (dùng khi kịch bản chỉ cần có bài nộp để kiểm tra phía admin). */
 export async function takeExamViaApi(userName: string, examId: string, answers: AnswerInput[]): Promise<string> {
   const student = await ApiSession.login(userName, STUDENT_PASSWORD);

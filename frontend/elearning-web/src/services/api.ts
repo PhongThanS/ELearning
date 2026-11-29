@@ -75,7 +75,11 @@ import type {
   SaveAnswersResponse,
   StudentCategoryScore,
   StudentExamDetail,
+  PracticeRoomExam,
+  PracticeSection,
+  PracticeSectionChange,
   StudentExamItem,
+  StudentPracticeSection,
   StudentHistoryItem,
   StudentResult,
   UserDetail,
@@ -312,8 +316,8 @@ export const studentApi = {
   classes: () => http.get<MyClassroom[]>("/student/classes"),
   categories: () => http.get<Category[]>("/student/categories"),
   categoryScores: () => http.get<StudentCategoryScore[]>("/student/category-scores"),
-  /** Chuyên đề đang có đề của học viên (thẻ lọc ở Phòng luyện). */
-  examCategories: () => http.get<Pick<Category, "id" | "name" | "parentId">[]>("/student/exam-categories"),
+  /** Các mục của Phòng luyện (D-49). */
+  practiceRoom: () => http.get<StudentPracticeSection[]>("/student/practice-room"),
   exam: (id: string) => http.get<StudentExamDetail>(`/student/exams/${id}`),
   start: (id: string) => http.post<Attempt>(`/student/exams/${id}/start`),
   attempt: (id: string) => http.get<Attempt>(`/student/attempts/${id}`),
@@ -347,6 +351,26 @@ export const adminApi = {
 
   exportResults: (examId: string, official: boolean) =>
     downloadFile(`/admin/exams/${examId}/results/export`, { official }, "ket-qua.xlsx"),
+};
+
+/** Quản lý Phòng luyện (D-49). */
+export const practiceRoomApi = {
+  sections: () => http.get<PracticeSection[]>("/practice-room/sections"),
+  create: (body: { name: string; description: string | null; isActive: boolean }) =>
+    http.post<PracticeSection>("/practice-room/sections", body),
+  update: (id: string, body: { name: string; description: string | null; isActive: boolean; rowVersion: string }) =>
+    http.put<PracticeSection>(`/practice-room/sections/${id}`, body),
+  remove: (id: string) => http.delete<void>(`/practice-room/sections/${id}`),
+  reorder: (sectionIds: string[]) => http.put<PracticeSection[]>("/practice-room/sections/order", { sectionIds }),
+  exams: (id: string, q: Query) => http.get<Paged<PracticeRoomExam>>(`/practice-room/sections/${id}/exams`, q),
+  candidates: (id: string, q: Query) => http.get<Paged<PracticeRoomExam>>(`/practice-room/sections/${id}/candidates`, q),
+  addExams: (id: string, examIds: string[]) =>
+    http.post<PracticeSectionChange>(`/practice-room/sections/${id}/exams`, { examIds }),
+  removeExams: (id: string, examIds: string[]) =>
+    http.post<PracticeSectionChange>(`/practice-room/sections/${id}/exams/remove`, { examIds }),
+  /** position tính từ 1. */
+  moveExam: (id: string, examId: string, position: number) =>
+    http.put<void>(`/practice-room/sections/${id}/exams/${examId}/position`, { position }),
 };
 
 export const videosApi = {

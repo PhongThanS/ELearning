@@ -88,6 +88,10 @@ public interface IAppDbContext
 
     DbSet<ELearning.Domain.Exams.QuestionReport> QuestionReports { get; }
 
+    DbSet<PracticeSection> PracticeSections { get; }
+
+    DbSet<PracticeSectionExam> PracticeSectionExams { get; }
+
     DatabaseFacade Database { get; }
 
     ChangeTracker ChangeTracker { get; }

@@ -417,6 +417,16 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - **Tất cả hoặc không** (như import câu hỏi): kiểm tra trước (`dryRun`), có dòng lỗi thì không tạo tài khoản nào. Import thật
   tạo user, vai trò và xếp lớp trong **một transaction**, ghi một audit `USERS_IMPORTED`. Quyền: `User.Create`.
 
+### 5.4 Phòng luyện (D-49)
+
+- Trang "Phòng luyện" của học viên chia thành các **mục** do quản trị quản lý (có sẵn: Toán 10, Toán 11, Toán 12, HSA, Đề thi THPT Quốc gia). Tối đa 30 mục, mỗi mục tối đa 500 đề; tên mục không trùng nhau (không phân biệt hoa thường).
+- Chỉ đề **đã được thêm vào mục** mới hiện ở Phòng luyện, theo thứ tự quản trị sắp. Một đề được nằm ở nhiều mục. Chuyên đề của đề (D-30) không còn quyết định đề hiện ở đâu.
+- Mục **không cấp quyền**: danh sách trong mục = đề trong mục ∩ đề học viên được thấy (mục 5; đề còn `DRAFT` không bao giờ hiện). Số đề ghi trên mỗi mục chỉ đếm đề học viên đó thấy được. Muốn học viên làm đề `ASSIGNED` thì vẫn phải gán đề.
+- Chỉ thêm được đề đã publish (`PUBLISHED` hoặc `CLOSED`), cả `GRADED` lẫn `PRACTICE`. Thêm theo lô là "tất cả hoặc không" (tối đa 100 đề mỗi lần); đề đã có trong mục được bỏ qua.
+- Ẩn mục: học viên không thấy mục và đề trong mục (đề ở mục khác đang hiện vẫn thấy). Xóa mục chỉ xóa mục và danh sách đề của nó.
+- Bỏ đề khỏi mục, ẩn hay xóa mục **không** ảnh hưởng lượt đang làm, kết quả, quyền dự thi, lịch mở / đóng, cách chấm. Đề ngoài mọi mục vẫn vào được từ trang đề của lớp, lịch sử thi, "Luyện đề" ở video (D-38) và đường dẫn trực tiếp.
+- Mọi thay đổi ghi audit (`PRACTICE_SECTION_*`).
+
 ## 6. Lượt thi
 
 ### 6.1 Trạng thái

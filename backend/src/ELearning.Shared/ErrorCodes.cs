@@ -33,10 +33,15 @@ public static class ErrorCodes
     public const string QuestionNotFound = "QUESTION_NOT_FOUND";
     public const string MediaNotFound = "MEDIA_NOT_FOUND";
     public const string UserNotFound = "USER_NOT_FOUND";
+    public const string PracticeSectionNotFound = "PRACTICE_SECTION_NOT_FOUND";
+    public const string PracticeSectionExamNotFound = "PRACTICE_SECTION_EXAM_NOT_FOUND";
 
     // 409
     public const string ConcurrencyConflict = "CONCURRENCY_CONFLICT";
     public const string DuplicateCode = "DUPLICATE_CODE";
+    public const string PracticeSectionNameExists = "PRACTICE_SECTION_NAME_EXISTS";
+    public const string PracticeSectionLimit = "PRACTICE_SECTION_LIMIT";
+    public const string PracticeRoomExamNotAllowed = "PRACTICE_ROOM_EXAM_NOT_ALLOWED";
     public const string AttemptNotInProgress = "ATTEMPT_NOT_IN_PROGRESS";
     public const string VersionImmutable = "VERSION_IMMUTABLE";
     public const string ExamNotDraft = "EXAM_NOT_DRAFT";

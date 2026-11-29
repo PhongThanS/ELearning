@@ -413,60 +413,6 @@ public class AttemptFlowTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Student_exam_list_filters_by_category_including_child_categories()
-    {
-        var kit = await AttemptTestKit.CreateAsync(factory);
-        var parent = await CreateIdAsync(kit.Admin, "/api/question-categories", new { code = ApiClientExtensions.UniqueName("CD"), name = "Toán" });
-        var child = await CreateIdAsync(kit.Admin, "/api/question-categories", new { code = ApiClientExtensions.UniqueName("CD"), name = "Hàm số", parentId = parent });
-        var other = await CreateIdAsync(kit.Admin, "/api/question-categories", new { code = ApiClientExtensions.UniqueName("CD"), name = "Lý" });
-        var inChild = await CreatePublishedExamInCategoryAsync(kit.Admin, child);
-        var inOther = await CreatePublishedExamInCategoryAsync(kit.Admin, other);
-        var uncategorized = await kit.CreatePublishedExamAsync();
-        var (student, _, _) = await kit.CreateStudentAsync();
-
-        async Task<List<Guid>> ListAsync(string filter) =>
-            (await student.GetJsonAsync<Paged<StudentExamItem>>($"/api/student/exams?pageSize=100{filter}")).Body.Data!.Items.Select(e => e.ExamId).ToList();
-
-        (await ListAsync($"&categoryId={parent}")).Should().Equal(inChild);
-        (await ListAsync($"&categoryId={child}")).Should().Equal(inChild);
-        (await ListAsync($"&categoryId={other}")).Should().Equal(inOther);
-        (await ListAsync(string.Empty)).Should().Contain([inChild, inOther, uncategorized.Id]);
-
-        // Thẻ lọc: chỉ chuyên đề đang có đề học viên thấy được, kèm chuyên đề cha; đề còn nháp không tính
-        var empty = await CreateIdAsync(kit.Admin, "/api/question-categories", new { code = ApiClientExtensions.UniqueName("CD"), name = "Trống" });
-        var draftOnly = await CreateIdAsync(kit.Admin, "/api/question-categories", new { code = ApiClientExtensions.UniqueName("CD"), name = "Chỉ có nháp" });
-        await CreateIdAsync(kit.Admin, "/api/exams", new
-        {
-            code = ApiClientExtensions.UniqueName("AT-"),
-            name = "Đề nháp",
-            maxAttempts = 1,
-            accessMode = "PUBLIC",
-            durationMinutes = 30,
-            passPercentage = 50,
-            categoryId = draftOnly,
-        });
-
-        var (_, tags) = await student.GetJsonAsync<List<JsonElement>>("/api/student/exam-categories");
-        var tagIds = tags.Data!.Select(t => t.GetProperty("id").GetGuid()).ToList();
-
-        tagIds.Should().Contain([parent, child, other]).And.NotContain([empty, draftOnly]);
-
-        // "Đề khác": đề không thuộc nhóm chuyên đề lớn nào
-        (await ListAsync("&otherOnly=true")).Should().Contain(uncategorized.Id).And.NotContain([inChild, inOther]);
-
-        // Tắt chuyên đề con: đề vẫn ở nhóm chuyên đề lớn. Tắt chuyên đề lớn: đề chuyển sang "Đề khác".
-        (await kit.Admin.SendJsonAsync<object>(HttpMethod.Patch, $"/api/question-categories/{child}/status", new { isActive = false }))
-            .Response.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await ListAsync($"&categoryId={parent}")).Should().Equal(inChild);
-        (await ListAsync("&otherOnly=true")).Should().NotContain(inChild);
-        var (_, afterChild) = await student.GetJsonAsync<List<JsonElement>>("/api/student/exam-categories");
-        afterChild.Data!.Select(t => t.GetProperty("id").GetGuid()).Should().Contain(parent).And.NotContain(child);
-
-        await kit.Admin.SendJsonAsync<object>(HttpMethod.Patch, $"/api/question-categories/{parent}/status", new { isActive = false });
-        (await ListAsync("&otherOnly=true")).Should().Contain(inChild);
-    }
-
-    [Fact]
     public async Task Category_scores_group_official_results_and_hide_invisible_ones()
     {
         var kit = await AttemptTestKit.CreateAsync(factory);

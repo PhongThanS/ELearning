@@ -1221,6 +1221,92 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ELearning.Domain.Exams.PracticeSection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id")
+                        .HasName("PK_PracticeSections");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PracticeSections_Name");
+
+                    b.HasIndex("UpdatedBy");
+
+                    b.ToTable("PracticeSections", (string)null);
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Exams.PracticeSectionExam", b =>
+                {
+                    b.Property<Guid>("SectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ExamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AddedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("AddedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.HasKey("SectionId", "ExamId")
+                        .HasName("PK_PracticeSectionExams");
+
+                    b.HasIndex("AddedBy");
+
+                    b.HasIndex("ExamId")
+                        .HasDatabaseName("IX_PracticeSectionExams_ExamId");
+
+                    b.HasIndex("SectionId", "SortOrder")
+                        .HasDatabaseName("IX_PracticeSectionExams_Section_SortOrder");
+
+                    b.ToTable("PracticeSectionExams", (string)null);
+                });
+
             modelBuilder.Entity("ELearning.Domain.Exams.QuestionReport", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2690,6 +2776,44 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .HasConstraintName("FK_ExamVersions_PublishedBy");
                 });
 
+            modelBuilder.Entity("ELearning.Domain.Exams.PracticeSection", b =>
+                {
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_PracticeSections_CreatedBy");
+
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_PracticeSections_UpdatedBy");
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Exams.PracticeSectionExam", b =>
+                {
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("AddedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_PracticeSectionExams_AddedBy");
+
+                    b.HasOne("ELearning.Domain.Exams.Exam", null)
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PracticeSectionExams_Exam");
+
+                    b.HasOne("ELearning.Domain.Exams.PracticeSection", null)
+                        .WithMany("Exams")
+                        .HasForeignKey("SectionId")
+                        .OnDelete(DeleteBehavior.ClientCascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_PracticeSectionExams_Section");
+                });
+
             modelBuilder.Entity("ELearning.Domain.Exams.QuestionReport", b =>
                 {
                     b.HasOne("ELearning.Domain.Attempts.ExamAttempt", null)
@@ -3054,6 +3178,11 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.Navigation("PoolRules");
 
                     b.Navigation("Questions");
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Exams.PracticeSection", b =>
+                {
+                    b.Navigation("Exams");
                 });
 
             modelBuilder.Entity("ELearning.Domain.Identity.Role", b =>

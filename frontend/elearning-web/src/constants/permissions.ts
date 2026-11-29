@@ -38,6 +38,7 @@ export const Permissions = {
   AttendanceManageAll: "Attendance.ManageAll",
   ZaloSend: "Zalo.Send",
   QuestionReportManage: "QuestionReport.Manage",
+  PracticeRoomManage: "PracticeRoom.Manage",
 } as const;
 
 export type PermissionCode = (typeof Permissions)[keyof typeof Permissions];

@@ -36,6 +36,8 @@ public class LockedUserCleanupTests(ApiFactory factory)
             var classroomId = classroom.Data!.Id;
             // Người khóa lâu là tác giả một lớp học (nội dung chung) thì không được xóa
             await db.Database.ExecuteSqlAsync($"""UPDATE "Classrooms" SET "CreatedBy" = {authorId} WHERE "Id" = {classroomId}""");
+            // Người sửa mục Phòng luyện (D-49) không phải tác giả nội dung: cột được đặt NULL
+            await db.Database.ExecuteSqlAsync($"""UPDATE "PracticeSections" SET "UpdatedBy" = {studentId} WHERE "Name" = {"HSA"}""");
             await db.Database.ExecuteSqlAsync(
                 $"""UPDATE "Users" SET "DeactivatedAt" = now() - interval '100 days' WHERE "Id" IN ({studentId}, {authorId})""");
             await db.Database.ExecuteSqlAsync($"""UPDATE "Users" SET "DeactivatedAt" = now() - interval '80 days' WHERE "Id" = {recentId}""");
@@ -60,6 +62,7 @@ public class LockedUserCleanupTests(ApiFactory factory)
         (await checkDb.ExamResults.CountAsync(r => r.UserId == studentId)).Should().Be(0);
         (await checkDb.QuestionReports.CountAsync(r => r.ReportedBy == studentId)).Should().Be(0);
         (await checkDb.AuditLogs.CountAsync(l => l.EntityId == studentId && l.Action == "USER_DELETED")).Should().Be(1);
+        (await checkDb.PracticeSections.CountAsync(p => p.UpdatedBy == studentId)).Should().Be(0);
         recent.StatusCode.Should().Be(HttpStatusCode.OK, "khóa chưa đủ 90 ngày");
         author.StatusCode.Should().Be(HttpStatusCode.OK, "tác giả nội dung được giữ lại");
     }

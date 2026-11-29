@@ -77,6 +77,7 @@ Video.View  Video.Manage
 Attendance.Take (lớp mình chủ nhiệm)  Attendance.ManageAll (mọi lớp, cần kèm Attendance.Take)
 Zalo.Send (gửi tin Zalo cho phụ huynh lớp mình chủ nhiệm; Attendance.ManageAll mở rộng ra mọi lớp)
 QuestionReport.Manage (xem và xử lý câu hỏi bị học sinh báo lỗi, D-46; mặc định chỉ ADMIN)
+PracticeRoom.Manage (quản lý mục và đề của Phòng luyện, D-49; mặc định chỉ ADMIN)
 ```
 
 Nguồn chuẩn: `ELearning.Domain/Identity/Permissions.cs`. Vai trò hệ thống: `ADMIN` (mọi permission), `TEACHER` (mặc định `Attendance.Take` và `Zalo.Send`), `STUDENT` (không có permission, dùng policy `StudentOnly`), `TEACHING_ASSISTANT` — Trợ giảng (D-42, không có permission mặc định, quản trị tự phân quyền).
@@ -155,6 +156,7 @@ Audit được ghi **trong cùng transaction** với thao tác. `OldValue` / `Ne
 | Đáp án | `ANSWER_KEY_CORRECTED`, `QUESTION_VOIDED`, `EXAM_REGRADED`, `ANSWER_MANUALLY_GRADED` (chấm tay tự luận) |
 | Lượt thi | `ATTEMPT_STARTED`, `ATTEMPT_SUBMITTED`, `ATTEMPT_AUTO_SUBMITTED`, `ATTEMPT_EXTENDED`, `ATTEMPT_FORCE_SUBMITTED`, `ATTEMPT_CANCELLED`, `ATTEMPTS_GRANTED` |
 | Kết quả | `RESULT_CREATED`, `RESULTS_EXPORTED` |
+| Phòng luyện | `PRACTICE_SECTION_CREATED`, `PRACTICE_SECTION_UPDATED`, `PRACTICE_SECTION_DELETED`, `PRACTICE_SECTIONS_REORDERED`, `PRACTICE_SECTION_EXAMS_CHANGED` |
 
 Không audit từng lần lưu đáp án, vì khối lượng quá lớn; dữ liệu đó đã nằm trong `AttemptAnswers.SaveCount` và `AnsweredAt`. Tương tự, không audit từng lần lưu điểm danh (D-31); dòng `AttendanceRecords` giữ `UpdatedBy` / `UpdatedAt`.
 

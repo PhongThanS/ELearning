@@ -112,6 +112,12 @@ public static class AuditActions
     public const string ExamReopened = "EXAM_REOPENED";
     public const string ExamAssignmentsChanged = "EXAM_ASSIGNMENTS_CHANGED";
 
+    public const string PracticeSectionCreated = "PRACTICE_SECTION_CREATED";
+    public const string PracticeSectionUpdated = "PRACTICE_SECTION_UPDATED";
+    public const string PracticeSectionDeleted = "PRACTICE_SECTION_DELETED";
+    public const string PracticeSectionsReordered = "PRACTICE_SECTIONS_REORDERED";
+    public const string PracticeSectionExamsChanged = "PRACTICE_SECTION_EXAMS_CHANGED";
+
     public const string AnswerKeyCorrected = "ANSWER_KEY_CORRECTED";
     public const string QuestionVoided = "QUESTION_VOIDED";
     public const string ExamRegraded = "EXAM_REGRADED";

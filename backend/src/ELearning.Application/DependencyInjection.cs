@@ -8,6 +8,7 @@ using ELearning.Application.Grading;
 using ELearning.Application.Groups;
 using ELearning.Application.Media;
 using ELearning.Application.Monitoring;
+using ELearning.Application.PracticeRoom;
 using ELearning.Application.Questions;
 using ELearning.Application.Roles;
 using ELearning.Application.Users;
@@ -39,6 +40,7 @@ public static class DependencyInjection
         services.AddScoped<IExamMarkdownImportService, ExamMarkdownImportService>();
         services.AddScoped<IExamService, ExamService>();
         services.AddScoped<IExamVersionService, ExamVersionService>();
+        services.AddScoped<IPracticeRoomService, PracticeRoomService>();
         services.AddScoped<IVideoService, VideoService>();
         services.AddScoped<IVideoPracticeService, VideoPracticeService>();
         services.AddScoped<ELearning.Application.Attendance.IAttendanceService, ELearning.Application.Attendance.AttendanceService>();

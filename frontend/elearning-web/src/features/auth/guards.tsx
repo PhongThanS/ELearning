@@ -60,6 +60,7 @@ export function AdminHome() {
     [Permissions.UserView, "/admin/users"],
     // Giáo viên chỉ có quyền điểm danh (D-31) vào thẳng trang điểm danh
     [Permissions.AttendanceTake, "/admin/attendance"],
+    [Permissions.PracticeRoomManage, "/admin/practice-room"],
   ].find(([permission]) => hasPermission(permission!));
   return <Navigate to={first?.[1] ?? "/profile"} replace />;
 }

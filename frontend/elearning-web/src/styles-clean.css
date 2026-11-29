@@ -287,3 +287,40 @@ main .form-select:focus {
 .result-medal {
   animation: none;
 }
+
+/* ----- Phòng luyện (D-49) ----- */
+/* Dòng đề trong trang quản lý Phòng luyện */
+.practice-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.practice-row-main {
+  /* flex-basis 0: phần thông tin luôn nằm cạnh ô tích, chỉ hàng nút xuống dòng trên điện thoại */
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.practice-row-actions {
+  display: flex;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+.practice-position {
+  min-width: 2.5rem;
+}
+.practice-row.is-drop-target {
+  box-shadow: inset 0 0 0 2px var(--bs-primary);
+}
+.practice-row[draggable="true"] {
+  cursor: grab;
+}
+@media (max-width: 575.98px) {
+  .practice-row {
+    flex-wrap: wrap;
+  }
+  .practice-row-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}

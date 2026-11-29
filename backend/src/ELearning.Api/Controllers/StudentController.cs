@@ -54,11 +54,11 @@ public sealed class StudentController(
     public async Task<ActionResult> ListExams([FromQuery] StudentExamListQuery query, CancellationToken ct) =>
         Ok(ApiResponse.Ok(await attempts.ListExamsAsync(UserId, query, ct), TraceId));
 
-    /// <summary>Thẻ lọc ở "Phòng luyện": chỉ chuyên đề đang có đề của học viên.</summary>
-    [HttpGet("exam-categories")]
-    [ProducesResponseType<ApiResponse<IReadOnlyList<StudentExamCategoryDto>>>(StatusCodes.Status200OK)]
-    public async Task<ActionResult> ExamCategories(CancellationToken ct) =>
-        Ok(ApiResponse.Ok(await attempts.ListExamCategoriesAsync(UserId, ct), TraceId));
+    /// <summary>Các mục của "Phòng luyện" (D-49); đề trong mục lấy bằng GET exams?sectionId=.</summary>
+    [HttpGet("practice-room")]
+    [ProducesResponseType<ApiResponse<IReadOnlyList<StudentPracticeSectionDto>>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> PracticeRoom(CancellationToken ct) =>
+        Ok(ApiResponse.Ok(await attempts.ListPracticeSectionsAsync(UserId, ct), TraceId));
 
     [HttpGet("exams/{examId:guid}")]
     [ProducesResponseType<ApiResponse<StudentExamDetailDto>>(StatusCodes.Status200OK)]

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ApiSession, createCohort, createPublishedExam, type Cohort, type ExamDetail } from "./support/api";
+import { ApiSession, addToPracticeRoom, createCohort, createPublishedExam, type Cohort, type ExamDetail } from "./support/api";
 import { STUDENT_PASSWORD } from "./support/env";
 import { gotoQuestion, loginUi, nextQuestion, saveStatus } from "./support/ui";
 
@@ -15,6 +15,7 @@ test.describe("học viên làm bài", () => {
     const admin = await ApiSession.admin();
     cohort = await createCohort(admin);
     exam = await createPublishedExam(admin, cohort.groupId);
+    await addToPracticeRoom(admin, exam.id);
     await admin.dispose();
   });
 

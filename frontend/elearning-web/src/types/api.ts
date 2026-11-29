@@ -617,6 +617,43 @@ export interface StudentCategoryScore {
   bestPercentage: number;
 }
 
+/** Một mục của Phòng luyện nhìn từ học viên (D-49); examCount chỉ đếm đề học viên thấy được. */
+export interface StudentPracticeSection {
+  id: string;
+  name: string;
+  description: string | null;
+  examCount: number;
+}
+
+/** Một mục của Phòng luyện ở trang quản lý. */
+export interface PracticeSection extends StudentPracticeSection {
+  isActive: boolean;
+  sortOrder: number;
+  rowVersion: string;
+}
+
+/** Đề trong trang quản lý Phòng luyện (đề trong mục, hoặc đề để chọn thêm). */
+export interface PracticeRoomExam {
+  examId: string;
+  code: string;
+  name: string;
+  kind: ExamKind;
+  status: ExamStatus;
+  accessMode: AccessMode;
+  assignmentCount: number;
+  categoryName: string | null;
+  startAt: string | null;
+  endAt: string | null;
+  added: boolean;
+  position: number | null;
+  otherSections: string[];
+}
+
+export interface PracticeSectionChange {
+  changed: number;
+  examCount: number;
+}
+
 export interface StudentExamItem {
   kind?: ExamKind;
   examId: string;

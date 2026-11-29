@@ -101,6 +101,10 @@ public sealed class ELearningDbContext(DbContextOptions<ELearningDbContext> opti
 
     public DbSet<ELearning.Domain.Exams.QuestionReport> QuestionReports => Set<ELearning.Domain.Exams.QuestionReport>();
 
+    public DbSet<PracticeSection> PracticeSections => Set<PracticeSection>();
+
+    public DbSet<PracticeSectionExam> PracticeSectionExams => Set<PracticeSectionExam>();
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         // UTC cho mọi DateTime (docs/10-bay-ky-thuat.md mục 1)

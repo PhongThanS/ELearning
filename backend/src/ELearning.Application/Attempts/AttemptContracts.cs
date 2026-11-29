@@ -34,8 +34,8 @@ public sealed record StudentExamListItemDto(
     Guid? ExamVersionId = null,
     ExamKind Kind = ExamKind.Graded);
 
-/// <summary>Chuyên đề dùng làm thẻ lọc ở "Phòng luyện".</summary>
-public sealed record StudentExamCategoryDto(Guid Id, string Name, Guid? ParentId);
+/// <summary>Một mục của Phòng luyện (D-49); ExamCount chỉ đếm đề học viên thấy được.</summary>
+public sealed record StudentPracticeSectionDto(Guid Id, string Name, string? Description, int ExamCount);
 
 /// <summary>
 /// Điểm của học viên gộp theo chuyên đề của đề; mỗi đề tính một điểm chính thức (D-08), quy ra %.
@@ -200,10 +200,10 @@ public sealed record StudentExamListQuery : PageRequest
     public string? Keyword { get; init; }
     /// <summary>Chỉ đề được gán cho lớp này (học viên phải thuộc lớp).</summary>
     public Guid? ClassroomId { get; init; }
-    /// <summary>Chỉ đề thuộc chuyên đề này hoặc chuyên đề con của nó (D-30).</summary>
-    public Guid? CategoryId { get; init; }
-    /// <summary>Chỉ đề không nằm dưới chuyên đề lớn đang bật nào (nhóm "Đề khác" ở Phòng luyện).</summary>
-    public bool OtherOnly { get; init; }
+    /// <summary>Chỉ đề trong mục Phòng luyện này (mục đang hiện), theo thứ tự quản trị sắp (D-49).</summary>
+    public Guid? SectionId { get; init; }
+    /// <summary>Chỉ đề nằm trong ít nhất một mục Phòng luyện đang hiện.</summary>
+    public bool InPracticeRoom { get; init; }
 }
 
 public sealed record StudentHistoryQuery : PageRequest

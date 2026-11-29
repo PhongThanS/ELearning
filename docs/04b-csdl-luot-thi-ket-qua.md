@@ -299,6 +299,7 @@ Index: `UQ_QuestionReports_Attempt_Question` (AttemptId, ExamQuestionId) UNIQUE 
 | `UQ_RefreshTokens_TokenHash`, `IX_RefreshTokens_User`, `IX_RefreshTokens_Family` | Refresh, thu hồi, phát hiện dùng lại token |
 | `IX_ExamResults_Exam`, `IX_ExamResults_User` | Báo cáo, lịch sử học viên |
 | `IX_UserGroupMembers_User`, `IX_ExamAssignments_*` | Lọc đề mà học viên được thi |
+| `IX_PracticeSectionExams_Section_SortOrder`, `IX_PracticeSectionExams_ExamId` | Đề theo mục Phòng luyện (D-49) |
 | `IX_AuditLogs_*` | Tra cứu audit |
 
 **Đã bỏ so với spec gốc** vì trùng với index mà unique constraint tự tạo:

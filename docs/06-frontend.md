@@ -18,7 +18,7 @@ Công khai
 Học viên  (/student/*)
 /student                      → chuyển hướng tới /student/attendance
 /student/attendance           điểm danh & BTVN theo tháng của tôi (trang mặc định, D-31)
-/student/exams                "Phòng luyện": mỗi chuyên đề lớn đang có đề là một khu (tiêu đề = tên chuyên đề, thẻ chuyên đề con để lọc), đề còn lại ở khu "Đề khác"
+/student/exams                "Phòng luyện" (D-49): mọi mục do quản trị quản lý hiện lần lượt từ trên xuống, chỉ đề đã thêm vào mục
 /student/exams/:examId        chi tiết đề, hướng dẫn, nút Bắt đầu / Tiếp tục
 /student/attempts/:attemptId  exam player (PlayerLayout, không có menu)
 /student/results/:attemptId   kết quả / xem lại bài
@@ -141,6 +141,14 @@ ExamBuilder
   Màn hẹp hơn 768px xếp trên / dưới. Khi kéo, hai khung không nhận chuột (`pointer-events: none`) để iframe YouTube / Drive
   không giữ mất sự kiện.
 - Bài chỉ có tài liệu Drive (link ở `videoUrl`): xem toàn màn hình như trang xem của Drive.
+
+### 3.6 Phòng luyện (D-49)
+
+- `/admin/practice-room` (menu "Phòng luyện", quyền `PracticeRoom.Manage`). Trái: danh sách mục kèm số đề (điện thoại: ô chọn mục). Phải: thêm đề, đưa mục lên / xuống, ẩn / hiện, sửa, xóa (có xác nhận).
+- Đề trong mục: tìm theo mã / tên, phân trang 20; chọn nhiều để bỏ (có xác nhận); sắp thứ tự bằng mũi tên, sửa số vị trí (chuyển được sang trang khác) hoặc kéo thả (tắt khi đang tìm).
+- Hộp "Thêm đề" (toàn màn hình trên điện thoại): tìm khi gõ (trễ 300 ms), lọc loại / trạng thái / chuyên đề (chuyên đề cần `Category.View`) / ẩn đề đã có / đề chưa ở mục nào; chọn nhiều qua nhiều trang (tối đa 100), "Chọn cả trang"; đề đã có trong mục hiện nhãn và không chọn lại; ghi rõ đề đang ở mục khác.
+- Mỗi dòng đề cho biết ai thấy được: "Mọi học viên", "Chỉ người được gán (n)", hoặc cảnh báo đỏ khi đề giới hạn mà chưa gán cho ai.
+- Học viên: không có thẻ chọn mục; mỗi mục là một khu (tiêu đề + lưới đề, cuộn tải thêm), mục trống ghi một dòng. Một ô tìm kiếm chung lọc đề ở mọi mục.
 
 ## 4. Exam player (học viên)
 

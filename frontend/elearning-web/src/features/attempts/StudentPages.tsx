@@ -12,7 +12,6 @@ import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import { MediaUrls } from "../../components/common/MediaUrls";
 import { SearchBox } from "../../components/common/DataTable";
 import { InfiniteSentinel } from "../../components/common/InfiniteScroll";
-import { byName, CategoryTags, type CategoryTag } from "./CategoryTags";
 import { formatDateRange, formatDateTime, formatDuration, formatNumber, formatScore, optionLabel } from "../../utils/format";
 import { useAuth } from "../auth/useAuth";
 import {
@@ -21,7 +20,7 @@ import {
   ReportQuestionButton,
   useMyQuestionReports,
 } from "../questionReports/StudentQuestionReports";
-import type { ExamAvailability, ExamKind, StudentExamDetail, StudentExamItem } from "../../types/api";
+import type { ExamAvailability, ExamKind, StudentExamDetail, StudentExamItem, StudentPracticeSection } from "../../types/api";
 
 /** Màu nhấn cố định theo đề (cùng đề luôn cùng màu), xem .accent-* trong theme.scss. */
 const EXAM_ACCENTS = ["indigo", "sky", "teal", "violet", "orange", "pink", "green", "amber"];
@@ -42,16 +41,19 @@ const AVAILABILITY_ICON: Record<ExamAvailability, string> = {
   CLOSED: "bi-lock-fill",
 };
 
+/** Phòng luyện (D-49): mọi mục do quản trị quản lý hiện lần lượt; chỉ hiện đề đã được thêm vào mục. */
 export function StudentExamsPage() {
   const { t } = useTranslation();
   const [keyword, setKeyword] = useState("");
-  const categories = useQuery({ queryKey: ["student-exam-categories"], queryFn: () => studentApi.examCategories(), staleTime: 60_000 });
-  // Dòng chào đếm trên mọi đề, không phụ thuộc nhóm / ô tìm kiếm
-  const overview = useQuery({ queryKey: ["student-exams", "overview"], queryFn: () => studentApi.exams({ page: 1, pageSize: 100 }) });
+  const sections = useQuery({ queryKey: ["student-practice-room"], queryFn: () => studentApi.practiceRoom() });
+  // Dòng chào đếm trên mọi đề trong Phòng luyện, không phụ thuộc mục / ô tìm kiếm
+  const overview = useQuery({
+    queryKey: ["student-exams", "overview"],
+    queryFn: () => studentApi.exams({ page: 1, pageSize: 100, inPracticeRoom: true }),
+  });
   const { user } = useAuth();
   const ready = (overview.data?.items ?? []).filter((e) => e.availability === "AVAILABLE" || e.availability === "IN_PROGRESS").length;
-  const tags = categories.data ?? [];
-  const roots = tags.filter((c) => !c.parentId).sort(byName);
+  const list = sections.data ?? [];
 
   return (
     <>
@@ -62,74 +64,48 @@ export function StudentExamsPage() {
           <p className="mb-0 opacity-75">{overview.data ? t("student.readyCount", { count: ready }) : t("student.exams")}</p>
         </div>
       </section>
-      <div className="d-flex justify-content-end mb-3">
-        <div style={{ maxWidth: 360, width: "100%" }}>
-          <SearchBox
-            value={keyword}
-            onSearch={setKeyword}
-            placeholder="Tìm theo mã hoặc tên đề thi..."
-          />
+      {sections.error && <ErrorAlert error={sections.error} onRetry={() => void sections.refetch()} />}
+      {sections.isLoading && <Loading />}
+      {sections.data && list.length === 0 && <Empty text={t("student.noSections")} />}
+      {list.length > 0 && (
+        <div className="d-flex justify-content-end mb-3">
+          <div style={{ maxWidth: 360, width: "100%" }}>
+            <SearchBox value={keyword} onSearch={setKeyword} placeholder={t("student.searchExams")} />
+          </div>
         </div>
-      </div>
-      {categories.error && <ErrorAlert error={categories.error} onRetry={() => void categories.refetch()} />}
-      {categories.isLoading && <Loading />}
-      {/* Mỗi chuyên đề lớn một khu; chưa đề nào gắn chuyên đề thì một khu "Phòng luyện" chứa tất cả */}
-      {!categories.isLoading &&
-        (roots.length === 0 ? (
-          <ExamSection title={t("student.exams")} keyword={keyword} />
-        ) : (
-          <>
-            {roots.map((root) => (
-              <ExamSection key={root.id} title={root.name} parent={root} categories={tags} keyword={keyword} />
-            ))}
-            <ExamSection title={t("student.otherExams")} keyword={keyword} otherOnly />
-          </>
-        ))}
+      )}
+      {list.map((section) => (
+        <PracticeSectionExams key={section.id} section={section} keyword={keyword} />
+      ))}
     </>
   );
 }
 
-/** Một khu đề ở Phòng luyện: tiêu đề, thẻ chuyên đề con và danh sách đề cuộn tải thêm. */
-function ExamSection({
-  title,
-  parent,
-  categories = [],
-  keyword,
-  otherOnly = false,
-}: {
-  title: string;
-  parent?: CategoryTag;
-  categories?: CategoryTag[];
-  keyword: string;
-  otherOnly?: boolean;
-}) {
+/** Đề của một mục Phòng luyện, theo thứ tự quản trị sắp, cuộn tải thêm. */
+function PracticeSectionExams({ section, keyword }: { section: StudentPracticeSection; keyword: string }) {
   const { t } = useTranslation();
-  const [selected, setSelected] = useState("");
-  const categoryId = selected || parent?.id;
   const query = useInfiniteQuery({
-    queryKey: ["student-exams", "scroll", keyword, categoryId ?? "", otherOnly],
+    queryKey: ["student-exams", "section", section.id, keyword],
     initialPageParam: 1,
     queryFn: ({ pageParam }) =>
-      studentApi.exams({ page: pageParam, pageSize: 18, keyword: keyword || undefined, categoryId, otherOnly: otherOnly || undefined }),
+      studentApi.exams({ page: pageParam, pageSize: 18, sectionId: section.id, keyword: keyword || undefined }),
     getNextPageParam: (last) => (last.page < last.totalPages ? last.page + 1 : undefined),
   });
   const items = query.data?.pages.flatMap((p) => p.items) ?? [];
 
-  // Khu "Đề khác" chỉ hiện khi có đề
-  if (otherOnly && !query.error && items.length === 0) {
-    return null;
-  }
-
   return (
-    <section className="mb-4" aria-label={title}>
-      <h2 className="h5 mb-3">
+    <section className="mb-4" aria-label={section.name}>
+      <h2 className={`h5 ${section.description ? "mb-1" : "mb-3"}`}>
         <i className="bi bi-journal-text text-primary me-2" aria-hidden="true" />
-        {title}
+        {section.name}
       </h2>
-      {parent && <CategoryTags parent={parent} categories={categories} value={categoryId ?? parent.id} onChange={setSelected} />}
+      {section.description && <p className="small text-secondary mb-3">{section.description}</p>}
       {query.error && <ErrorAlert error={query.error} onRetry={() => void query.refetch()} />}
       {query.isLoading && <Loading />}
-      {query.data && items.length === 0 && <Empty text={t(parent ? "student.noExamsInCategory" : "student.noExams")} />}
+      {/* Nhiều mục xếp chồng nhau: mục trống chỉ ghi một dòng cho gọn */}
+      {query.data && items.length === 0 && (
+        <p className="text-secondary small">{t(keyword ? "student.noSearchResult" : "student.noExamsInSection")}</p>
+      )}
       <Row xs={1} md={2} lg={3} className="g-3">
         {items.map((exam) => (
           <Col key={exam.examId}>
