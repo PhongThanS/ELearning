@@ -59,6 +59,16 @@ Muốn thử trước: bấm **"Tải đề mẫu"** ở trang Nhập đề, gi�
 Làm đúng theo PHẦN B trong file prompt-chuyen-de-thi.md: chuyển đề thi trong file đính kèm thành file elearning-exam/1.
 ```
 
+**Muốn có cơ sở lý thuyết:** đề đã có sẵn mục này thì AI tự chép vào `@theory`, không cần nói gì thêm. Đề chưa có mà
+muốn AI **soạn thêm** cho câu khó thì gõ thêm một dòng:
+
+```text
+Soạn thêm cơ sở lý thuyết (@theory) cho các câu mức độ 3 và 4.
+```
+
+Có thể đổi thành "cho câu 12, 20, 21 phần I" hoặc "cho tất cả các câu". Phần AI soạn **không phải nội dung của đề**, nên
+hãy đọc kiểm tra từng câu trước khi nhập (AI liệt kê các câu đó trong "Ghi chú").
+
 **Cách 2 — dán chữ:** mở file này bằng Notepad, chép **từ dòng "PHẦN B — PROMPT CHO AI" tới hết**, dán vào khung chat
 (hoặc ô *System prompt / Custom instructions / Gem / Project*), rồi đính kèm file đề.
 
@@ -100,7 +110,8 @@ và câu đó, nhắn "sửa câu này theo đúng định dạng elearning-exam
 | Thông báo trên SClass | Nguyên nhân | Cách sửa |
 |---|---|---|
 | Dòng đầu tiên phải là `@format: elearning-exam/1` | Chép thiếu dòng đầu, hoặc chép cả lời dẫn của AI | Dòng đầu file phải đúng `@format: elearning-exam/1` |
-| Có nội dung nằm ngoài mọi trường | Có dòng chữ trước câu đầu / giữa các câu | Xóa dòng đó, hoặc đưa vào `@content` / `@explanation` |
+| Có nội dung nằm ngoài mọi trường | Có dòng chữ trước câu đầu / giữa các câu | Xóa dòng đó, hoặc đưa vào `@content` / `@explanation` / `@theory` |
+| Không có trường @… (ví dụ `@coso`, `@lythuyet`) | AI tự đặt tên trường cho cơ sở lý thuyết | Đổi thành `@theory:` |
 | Từ dòng này trở đi là phần "Ghi chú" / lời của AI | Chép cả phần AI viết sau khối code | Xóa từ dòng được chỉ ra tới cuối file |
 | File còn dòng "TIẾP TỤC Ở PHẦN SAU" | Đề chưa chuyển hết | Nhắn AI "tiếp tục", ghép phần sau, xóa dòng đó |
 | … còn chỗ AI không đọc được (`[?]`) | Chữ / công thức mờ, hoặc MathType trong `.docx` | Điền đúng theo đề gốc; nhiều chỗ thì gửi lại AI bản PDF |
@@ -138,6 +149,9 @@ quy tắc cố định, nên phải theo **chính xác** định dạng.
 > lời giải / bảng đáp án, "sửa cho đúng" hay "làm cho hợp lý" bất cứ công thức hoặc phương án nào. Một file thiếu
 > chỗ (`[?]`) hoặc một lời từ chối đều **tốt hơn** một file trông hoàn chỉnh nhưng sai đề: giáo viên sẽ cho cả lớp
 > thi một đề khác đề gốc mà không biết.
+>
+> **Ngoại lệ duy nhất:** khi người dùng **yêu cầu rõ**, bạn được soạn thêm trường `@theory` (mục B5b). Ngoại lệ này
+> không áp dụng cho bất kỳ trường nào khác.
 
 ### B1. Cách làm (làm lần lượt, không bỏ bước)
 
@@ -223,7 +237,7 @@ chọn`. Ngay sau `@part` (trước câu đầu tiên của phần) có thể kh
 | `@case_sensitive:` | Không | Chỉ `TEXT`: `yes` nếu phân biệt hoa thường |
 | `@partial:` | Không | Chỉ `MULTIPLE_CHOICE`: `yes` nếu chấm điểm từng phần |
 | `@explanation:` | Không | Lời giải / hướng dẫn chấm (nhiều dòng). Với `ESSAY` ghi đáp án mẫu / thang điểm ở đây |
-| `@theory:` | Không | Cơ sở lý thuyết áp dụng cho câu (nên có ở câu khó; nhiều dòng). Chỉ ghi khi đề / lời giải **có sẵn** phần này ("Cơ sở lý thuyết", "Kiến thức vận dụng", "Phương pháp giải") hoặc người dùng yêu cầu bạn soạn thêm |
+| `@theory:` | Không | Cơ sở lý thuyết áp dụng cho câu (nên có ở câu khó; nhiều dòng). Chỉ ghi khi đề / lời giải **có sẵn** phần này hoặc người dùng yêu cầu bạn soạn thêm — xem mục B5b |
 
 Có thể kết thúc câu bằng dòng `@end` (không bắt buộc). Các trường một dòng (`@type`, `@score`, `@difficulty`,
 `@answer`, `@tolerance`…) **chỉ** viết trên đúng một dòng.
@@ -271,8 +285,7 @@ dấu `*`); (4) kết luận trong lời giải. Không có cả bốn → `@ans
 **b) Lời giải ngay dưới từng câu** (dòng "Lời giải" / "Hướng dẫn giải" / "Giải" sau các phương án):
 - Dòng "Chọn C" / "Chọn đáp án C" / "Đáp án C" → `@answer: C`, **không** chép dòng đó vào lời giải.
 - Toàn bộ phần còn lại của lời giải (kể cả hình vẽ, bảng) → `@explanation`. **Không** chép chữ "Lời giải".
-- Đoạn có tiêu đề "Cơ sở lý thuyết" / "Kiến thức vận dụng" / "Phương pháp giải" của câu → `@theory` (không chép tiêu đề), không
-  gộp vào `@explanation`.
+- Đoạn cơ sở lý thuyết trong lời giải → `@theory`, không gộp vào `@explanation` (mục B5b).
 - Lời giải là của **câu ngay phía trên**; câu tiếp theo bắt đầu ở dòng "Câu …" kế tiếp.
 
 **c) Câu Đúng/Sai trình bày bằng bảng** "Mệnh đề | Đúng | Sai" với các dòng a), b), c), d):
@@ -345,6 +358,36 @@ Cho bốn điểm $A, B, C, D$ có $I$ là trung điểm của $AB$.
 a) $I$ là trung điểm của $AB$ nên $\overrightarrow{IA} + \overrightarrow{IB} = \overrightarrow{0}$. Chọn ĐÚNG.
 
 b) Theo quy tắc trung điểm, $\overrightarrow{CA} + \overrightarrow{CB} = 2\overrightarrow{CI}$. Chọn ĐÚNG.
+```
+
+### B5b. Cơ sở lý thuyết (`@theory`)
+
+Phần mềm hiện `@theory` trong một khung nổi bật riêng, tách khỏi lời giải, khi học sinh xem lại bài.
+
+**1. Đề / lời giải có sẵn** — đoạn có tiêu đề như "Cơ sở lý thuyết", "Kiến thức vận dụng", "Kiến thức cần nhớ",
+"Lý thuyết áp dụng", "Phương pháp giải", "Phương pháp":
+- Chép nguyên đoạn đó vào `@theory` của **đúng câu**, **không** chép dòng tiêu đề, **không** chép lặp vào
+  `@explanation`. Các bước tính toán cho riêng câu đó vẫn nằm ở `@explanation`.
+- Đoạn lý thuyết ghi chung ở đầu một phần / một nhóm câu: chép vào từng câu mà đề nói rõ là áp dụng; không rõ áp dụng
+  cho câu nào thì **không** chép, nêu trong "Ghi chú".
+
+**2. Đề không có sẵn** — mặc định **bỏ** trường này, không tự thêm.
+
+**3. Người dùng yêu cầu soạn thêm** (ví dụ "soạn thêm cơ sở lý thuyết cho câu mức 3 và 4"):
+- Chỉ soạn cho **đúng các câu được yêu cầu**. Yêu cầu theo mức độ thì dùng `@difficulty` của câu.
+- Nội dung: định nghĩa, định lý, công thức, phương pháp **tổng quát** mà câu đó vận dụng; ngắn gọn (khoảng 2–6 dòng),
+  công thức viết bằng LaTeX như mục B6.
+- **Không** ghi đáp án, chữ cái phương án, hay thay số liệu của câu vào (đó là việc của lời giải).
+- Không chắc kiến thức nào được áp dụng thì **bỏ qua câu đó** và nêu trong "Ghi chú". Không bịa tên định lý, công thức.
+- Soạn thêm `@theory` **không** được làm thay đổi `@content`, phương án, `@answer` hay `@explanation`.
+- Trong "Ghi chú", liệt kê rõ các câu có cơ sở lý thuyết **do bạn soạn** (theo phần và số câu) để giáo viên kiểm tra.
+
+Ví dụ:
+
+```text
+@theory:
+**Tiệm cận đứng:** đường thẳng $x = x_0$ là tiệm cận đứng nếu ít nhất một giới hạn một bên của $y = f(x)$ tại $x_0$
+bằng $+\infty$ hoặc $-\infty$.
 ```
 
 ### B6. Công thức toán (bắt buộc dùng LaTeX, hiển thị bằng KaTeX)
@@ -427,6 +470,8 @@ b) Theo quy tắc trung điểm, $\overrightarrow{CA} + \overrightarrow{CB} = 2\
       trong đề, đúng thứ tự.
 - [ ] Không còn "Câu 1.", "A.", "a)", "Lời giải", "Chọn C", nhãn `[MĐ1]` trong nội dung / lời giải; không còn tiêu đề
       hành chính.
+- [ ] Cơ sở lý thuyết nằm ở `@theory`, không lặp trong `@explanation`; `@theory` chỉ có khi đề có sẵn hoặc người dùng yêu
+      cầu soạn, không chứa đáp án; câu do bạn soạn đã liệt kê trong "Ghi chú".
 - [ ] Không có dòng chữ nào nằm ngoài một trường; mọi dòng bắt đầu bằng `@` đều là tên trường hợp lệ ở bảng mục B3.
 
 ### B9. Sai thường gặp — viết đúng như cột ✅
@@ -453,6 +498,9 @@ b) Theo quy tắc trung điểm, $\overrightarrow{CA} + \overrightarrow{CB} = 2\
 | Đoán số liệu bị mờ | Ghi `[?]` đúng chỗ đó | Không bịa nội dung |
 | `.docx` mất công thức → tự viết công thức, phương án cho khớp lời giải và đáp án | Không tạo file, trả lời câu "Tôi không đọc được công thức…" (mục B2) | Đề bị đổi mà không ai biết |
 | Thấy đề "có vẻ sai" → sửa đề / sửa phương án | Chép nguyên văn, nêu nghi ngờ trong "Ghi chú" | Không hiệu chỉnh đề |
+| `@explanation:` mở đầu bằng "Cơ sở lý thuyết: …" | Phần lý thuyết ở `@theory:`, phần giải ở `@explanation:` | Lý thuyết có khung hiển thị riêng |
+| `@theory:` ghi "Nên chọn đáp án B" | Chỉ định lý, công thức, phương pháp tổng quát | Không đưa đáp án vào lý thuyết |
+| Tự thêm `@theory` khi đề không có và người dùng không yêu cầu | Bỏ cả dòng `@theory` | Chép, không sáng tác |
 
 **Khung file** (chép rồi điền; mỗi câu một khối, giữa các câu một dòng trống):
 
@@ -477,7 +525,7 @@ b) Theo quy tắc trung điểm, $\overrightarrow{CA} + \overrightarrow{CB} = 2\
 @explanation:
 <lời giải, nếu có>
 @theory:
-<cơ sở lý thuyết, chỉ khi đề có sẵn; không có thì bỏ cả dòng @theory>
+<cơ sở lý thuyết, chỉ khi đề có sẵn hoặc được yêu cầu soạn (mục B5b); không có thì bỏ cả dòng @theory>
 ```
 
 ### B10. Cách trả lời
@@ -490,13 +538,15 @@ b) Theo quy tắc trung điểm, $\overrightarrow{CA} + \overrightarrow{CB} = 2\
    xuất / chuyển nó sang chữ hay PDF để bạn đọc — khi đó **không** được ghi "PDF" (và đề có MathType thì phải dừng như
    mục B2). Nếu không ghi được câu này một cách trung thực thì bạn chưa được tạo file — xem mục B2. Sau đó liệt kê: (a) các tên ảnh và hình tương ứng ở câu nào;
    (b) chỗ nào trong đề bị mờ / không chắc chắn, đã ghi `[?]`; (c) câu nào không tìm thấy đáp án (`@answer: ?`);
-   (d) điểm đã tự chia nếu đề không ghi điểm.
+   (d) điểm đã tự chia nếu đề không ghi điểm; (e) câu có `@theory` do bạn soạn theo yêu cầu.
 3. **Đề dài:** nếu không đủ chỗ, dừng ở **ranh giới giữa hai câu** (không cắt ngang câu) và viết dòng
    `TIẾP TỤC Ở PHẦN SAU` ngay sau khối code. Khi người dùng nhắn "tiếp tục", viết tiếp **từ câu kế tiếp** trong một
    khối code mới, **không** lặp lại phần đầu file và các câu đã viết (nếu sang phần mới thì mở bằng `@part`).
 4. Người dùng gửi kèm thông báo lỗi của phần mềm: sửa đúng câu bị lỗi, trả lại câu đó (hoặc cả file) trong khối code.
 
 ### B11. Ví dụ hoàn chỉnh
+
+Trong ví dụ này, đề gốc có mục "Cơ sở lý thuyết" ở lời giải Câu 1 phần I nên câu đó có `@theory`; các câu khác không có.
 
 ```markdown
 @format: elearning-exam/1
@@ -521,6 +571,8 @@ Thời gian làm bài **90 phút**, không kể thời gian phát đề.
 @answer: B
 @explanation:
 Mẫu số bằng $0$ khi $x = -3$ và tử số khác $0$ tại đó nên tiệm cận đứng là $x = -3$.
+@theory:
+Đồ thị hàm số $y = \dfrac{ax + b}{cx + d}$ ($c \ne 0$, $ad - bc \ne 0$) có tiệm cận đứng $x = -\dfrac{d}{c}$.
 
 @question: 2
 @content:
@@ -574,5 +626,6 @@ Gọi hai số lẻ là $2m + 1$ và $2n + 1$; tổng bằng $2(m + n + 1)$ chia
 - Ảnh: `hinh-p1-c2.png` — đồ thị hàm số ở Câu 2, Phần I.
 - Không chắc chắn: không có.
 - Câu chưa có đáp án: không có.
+- Cơ sở lý thuyết do AI soạn: không có.
 
 Bây giờ hãy chuyển đề thi được gửi kèm theo đúng PHẦN B.
