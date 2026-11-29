@@ -463,7 +463,7 @@ internal sealed class AttemptService(
         attempts = attempts.Where(a =>
             a.Status == AttemptStatus.InProgress
             || !db.Exams.Any(e => e.Id == a.ExamId && e.Kind == ExamKind.Practice)
-            || !all.Any(b => b.ExamId == a.ExamId && b.Status != AttemptStatus.InProgress && b.Status != AttemptStatus.Cancelled && b.StartedAt > a.StartedAt));
+            || !all.Any(b => b.ExamId == a.ExamId && b.Status != AttemptStatus.InProgress && b.Status != AttemptStatus.Cancelled && b.AttemptNumber > a.AttemptNumber));
         var total = await attempts.CountAsync(ct);
         var rows = await attempts
             .OrderByDescending(a => a.StartedAt)

@@ -225,7 +225,7 @@ public class QuestionBankTests(ApiFactory factory)
         cloneBody.Data.IsActive.Should().BeTrue();
         cloneBody.Data.Options.Select(o => (o.OptionCode, o.Content, o.IsCorrect))
             .Should().Equal(created.Options.Select(o => (o.OptionCode, o.Content, o.IsCorrect)));
-        delete.StatusCode.Should().Be(HttpStatusCode.MethodNotAllowed, "không có xóa cứng câu hỏi (D-16)");
+        delete.StatusCode.Should().Be(HttpStatusCode.NoContent, "câu hỏi chưa được dùng thì xóa được (D-36)");
     }
 
     [Fact]

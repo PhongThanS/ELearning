@@ -93,7 +93,7 @@ public class MediaTests(ApiFactory factory)
         var reviewExam = await PublishAsync(admin, questionId, "AFTER_SUBMIT");
         var start = await student.PostAsync(new Uri($"/api/student/exams/{reviewExam}/start", UriKind.Relative), null);
         var startJson = await start.Content.ReadAsStringAsync();
-        var attemptId = JsonDocument.Parse(startJson).RootElement.GetProperty("data").GetProperty("attemptId").GetGuid();
+        var attemptId = JsonElement.Parse(startJson).GetProperty("data").GetProperty("attemptId").GetGuid();
         var playerMedia = Media(startJson);
         var imageFromPlayer = await factory.CreateHttpsClient().GetAsync(new Uri(playerMedia[content.ToString()], UriKind.Relative));
 
@@ -175,7 +175,7 @@ public class MediaTests(ApiFactory factory)
 
     private static Dictionary<string, string> Media(string json)
     {
-        var data = JsonDocument.Parse(json).RootElement.GetProperty("data");
+        var data = JsonElement.Parse(json).GetProperty("data");
         return data.TryGetProperty("media", out var media) && media.ValueKind == JsonValueKind.Object
             ? media.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!)
             : [];
