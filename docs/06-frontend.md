@@ -86,6 +86,7 @@ Tổng số user / học viên, số đề / số đề đang mở, lượt thi 
   └── ExplanationEditor
   ```
 - **Mở câu đã có thì ở tab Xem trước** (tab đầu): một khung gộp đề bài, đáp án (lựa chọn đúng nền xanh + nhãn "Đáp án đúng"; câu Đúng/Sai ghi Đúng / Sai từng mệnh đề; câu điền đáp án hiện đáp án số kèm sai số hoặc các đáp án chữ được chấp nhận) và lời giải, hiển thị như học viên thấy (công thức, hình); các khung soạn đáp án / giải thích bên dưới ẩn đi. Tab **"Nội dung"** mới hiện ô soạn mã (`$…$`) của đề cùng khung soạn đáp án và giải thích. Câu mới mở thẳng tab Nội dung; Lưu bị lỗi nhập liệu thì tự chuyển sang tab Nội dung để thấy ô báo lỗi.
+- **Cơ sở lý thuyết (D-48):** ô soạn riêng phía trên ô giải thích. Mọi nơi hiển thị dùng chung `TheoryBasisBox` (khung vàng, viền trái đậm): xem trước khi soạn và khi import, kết quả của học viên, chi tiết lượt thi, chấm tay, báo lỗi câu hỏi.
 - Chỉ render editor ứng với `questionType`. Đổi loại câu thì hỏi xác nhận vì dữ liệu option sẽ bị xóa.
 - Option: thêm / xóa / kéo thả sắp xếp; đánh dấu đúng. Với chọn một thì dùng radio, tức là chỉ được chọn 1.
 - `FillInEditor`:

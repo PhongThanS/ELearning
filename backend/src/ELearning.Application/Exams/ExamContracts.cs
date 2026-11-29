@@ -96,7 +96,8 @@ public sealed record VersionQuestionDto(
     bool CaseSensitive,
     bool IgnoreAccent,
     string? Explanation,
-    Guid? PoolRuleId = null);
+    Guid? PoolRuleId = null,
+    string? TheoryBasis = null);
 
 /// <summary>Quy tắc pool ngẫu nhiên; CandidateCount = số câu ứng viên đã snapshot.</summary>
 public sealed record PoolRuleDto(

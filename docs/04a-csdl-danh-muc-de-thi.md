@@ -198,6 +198,7 @@ CREATE TABLE Questions (
     CaseSensitive       BIT            NOT NULL CONSTRAINT DF_Questions_CaseSensitive DEFAULT 0,
     IgnoreAccent        BIT            NOT NULL CONSTRAINT DF_Questions_IgnoreAccent DEFAULT 0,
     Explanation         NVARCHAR(MAX)  NULL,
+    TheoryBasis         NVARCHAR(MAX)  NULL,   -- cơ sở lý thuyết (D-48)
     DefaultScore        DECIMAL(10,2)  NOT NULL CONSTRAINT DF_Questions_DefaultScore DEFAULT 1,
     IsActive            BIT            NOT NULL CONSTRAINT DF_Questions_IsActive DEFAULT 1,
     CreatedBy           UNIQUEIDENTIFIER NOT NULL CONSTRAINT FK_Questions_CreatedBy REFERENCES Users(Id),
@@ -262,7 +263,7 @@ CREATE TABLE MediaFiles (
 );
 ```
 
-- Nội dung (`Questions.Content`, `QuestionOptions.Content`, `Questions.Explanation` và bản snapshot trong `ExamQuestions` / `ExamQuestionOptions`) tham chiếu ảnh bằng chuỗi `media:<Id>`; không có bảng liên kết, vì snapshot là chuỗi bất biến và ảnh không bao giờ bị xóa.
+- Nội dung (`Questions.Content`, `QuestionOptions.Content`, `Questions.Explanation`, `Questions.TheoryBasis` và bản snapshot trong `ExamQuestions` / `ExamQuestionOptions`) tham chiếu ảnh bằng chuỗi `media:<Id>`; không có bảng liên kết, vì snapshot là chuỗi bất biến và ảnh không bao giờ bị xóa.
 
 - Các quy tắc cần đếm số dòng (số option, số option đúng, số đáp án chấp nhận) được kiểm tra bằng FluentValidation và domain, không dùng CHECK.
 - Sửa câu hỏi: xóa rồi tạo lại option và đáp án chấp nhận trong cùng transaction là chấp nhận được, vì câu hỏi trong ngân hàng không được tham chiếu trực tiếp khi chấm (D-01).
@@ -385,6 +386,7 @@ CREATE TABLE ExamQuestions (
     CaseSensitive       BIT            NOT NULL,
     IgnoreAccent        BIT            NOT NULL,
     Explanation         NVARCHAR(MAX)  NULL,
+    TheoryBasis         NVARCHAR(MAX)  NULL,   -- cơ sở lý thuyết (D-48)
     Score               DECIMAL(10,2)  NOT NULL CONSTRAINT CK_ExamQuestions_Score CHECK (Score > 0),
     IsVoided            BIT            NOT NULL CONSTRAINT DF_ExamQuestions_IsVoided DEFAULT 0,   -- D-11
     VoidedAt            DATETIME2(3)   NULL,

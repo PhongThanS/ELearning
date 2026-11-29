@@ -150,7 +150,8 @@ internal sealed class AdminAttemptService(
                 q.Answer.Score,
                 eq.IsVoided,
                 options,
-                eq.Explanation);
+                eq.Explanation,
+                eq.TheoryBasis);
         }).ToList();
 
         return new AdminAttemptDetailDto(

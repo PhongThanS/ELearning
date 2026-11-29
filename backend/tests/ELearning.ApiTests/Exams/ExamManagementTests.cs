@@ -181,7 +181,7 @@ public class ExamManagementTests(ApiFactory factory)
         var json = await response.Content.ReadAsStringAsync();
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        json.Should().NotContainAny("isCorrect", "correctAnswerNumber", "acceptedAnswers", "explanation", "numericTolerance");
+        json.Should().NotContainAny("isCorrect", "correctAnswerNumber", "acceptedAnswers", "explanation", "theoryBasis", "numericTolerance");
     }
 
     [Fact]

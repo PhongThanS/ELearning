@@ -67,7 +67,8 @@ export function checkFormulas(markdown: string, wordText: string): FormulaCheck 
       started = true;
     }
     if (directive) {
-      explanation = directive === "explanation";
+      // Cơ sở lý thuyết cũng như lời giải: không thuộc phần đề, công thức lệch chỉ để tham khảo
+      explanation = directive === "explanation" || directive === "theory";
     }
     if (!started || directive === "answer") {
       return;

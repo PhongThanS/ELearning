@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router";
 import { examsApi, mediaApi, questionsApi } from "../../services/api";
 import { PageHeader } from "../../components/common/DataTable";
 import { MarkdownView } from "../../components/common/MarkdownView";
+import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import { useToast } from "../../components/common/toast";
 import { describeError } from "../../utils/errors";
 import { formatNumber } from "../../utils/format";
@@ -905,6 +906,7 @@ function PreviewQuestion({
                 </strong>
               </div>
             )}
+            <TheoryBasisBox content={input.theoryBasis} media={media} />
             {input.explanation && (
               <details className="mt-2">
                 <summary className="small text-primary">Lời giải</summary>

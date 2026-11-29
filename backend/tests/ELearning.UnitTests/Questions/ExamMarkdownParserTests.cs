@@ -438,6 +438,20 @@ public class ExamMarkdownParserTests
         doc.FileIssues.Should().ContainSingle(i => i.Code == "AI_RESPONSE_INCOMPLETE" && i.Line == 6);
     }
 
+    [Fact]
+    public void Theory_is_read_as_multiline_and_unreadable_marks_are_reported()
+    {
+        var ok = ExamMarkdownParser.Parse(Header + "@question: 1\n@type: ESSAY\n@score: 1\n@content: Chứng minh.\n@theory:\nĐịnh lý 1.\n\nĐịnh lý 2.\n@explanation: Giải.\n")
+            .Questions.Single();
+        var bad = ExamMarkdownParser.Parse(Header + "@question: 1\n@type: ESSAY\n@score: 1\n@content: Chứng minh.\n@theory: Công thức [?]\n")
+            .Questions.Single();
+
+        ok.Issues.Should().BeEmpty();
+        ok.Input!.TheoryBasis.Should().Be("Định lý 1.\n\nĐịnh lý 2.");
+        ok.Input.Explanation.Should().Be("Giải.");
+        bad.Issues.Should().ContainSingle(i => i.Code == "CONTENT_UNREADABLE" && i.Field == "theory");
+    }
+
     private static string PublicFile(string name)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

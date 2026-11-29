@@ -83,7 +83,8 @@ public sealed record ReportedQuestionDetailDto(
     decimal? CorrectAnswerNumber,
     string? Explanation,
     IReadOnlyList<QuestionReportItemDto> Reports,
-    IReadOnlyDictionary<string, string> Media);
+    IReadOnlyDictionary<string, string> Media,
+    string? TheoryBasis = null);
 
 /// <summary>Đóng mọi báo lỗi đang chờ của câu: RESOLVED (lỗi thật, đã sửa) hoặc REJECTED (không lỗi); OPEN = mở lại.</summary>
 public sealed record ResolveQuestionReportsRequest(QuestionReportStatus Status, string? Note);
@@ -283,7 +284,8 @@ internal sealed class QuestionReportService(
             question.CorrectAnswerNumber,
             question.Explanation,
             reports,
-            mediaLinks.For([question.Content, question.Explanation, .. options.Select(o => o.Content)]));
+            mediaLinks.For([question.Content, question.Explanation, question.TheoryBasis, .. options.Select(o => o.Content)]),
+            question.TheoryBasis);
     }
 
     public async Task<Result<ResolveQuestionReportsResult>> ResolveAsync(

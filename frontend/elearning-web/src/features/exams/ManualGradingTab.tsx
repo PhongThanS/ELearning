@@ -6,6 +6,7 @@ import { adminApi } from "../../services/api";
 import { ErrorAlert, Loading } from "../../components/common/Feedback";
 import { Pager } from "../../components/common/DataTable";
 import { MarkdownView } from "../../components/common/MarkdownView";
+import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import { useToast } from "../../components/common/toast";
 import { formatDateTime, formatNumber } from "../../utils/format";
 import type { ManualGradingItem } from "../../types/api";
@@ -100,6 +101,7 @@ function GradeCard({ examId, item }: { examId: string; item: ManualGradingItem }
           )}
         </div>
         <MarkdownView content={item.content} format={item.contentFormat} media={item.media} />
+        <TheoryBasisBox content={item.theoryBasis} media={item.media} className="mb-2" />
         {item.explanation && (
           <details className="small mb-2">
             <summary>Đáp án mẫu / hướng dẫn chấm</summary>

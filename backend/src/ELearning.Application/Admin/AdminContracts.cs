@@ -54,7 +54,8 @@ public sealed record AdminAnswerDto(
     decimal? Score,
     bool IsVoided,
     IReadOnlyList<AdminOptionDto>? Options = null,
-    string? Explanation = null);
+    string? Explanation = null,
+    string? TheoryBasis = null);
 
 public sealed record AdminEventDto(AttemptEventType Type, DateTime? ClientTime, DateTime ServerTime, string? IpAddress, string? Detail);
 

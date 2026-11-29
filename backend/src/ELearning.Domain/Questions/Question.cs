@@ -21,7 +21,8 @@ public sealed record QuestionData(
     IReadOnlyList<string> AcceptedAnswers,
     QuestionDifficulty? Difficulty = null,
     IReadOnlyList<string>? Tags = null,
-    bool PartialScoring = false);
+    bool PartialScoring = false,
+    string? TheoryBasis = null);
 
 public sealed record OptionData(string OptionCode, string Content, bool IsCorrect);
 
@@ -65,6 +66,9 @@ public sealed class Question : Entity, IHasRowVersion
     public bool IgnoreAccent { get; private set; }
 
     public string? Explanation { get; private set; }
+
+    /// <summary>Cơ sở lý thuyết áp dụng cho câu hỏi (D-48); hiển thị theo cùng chính sách với <see cref="Explanation"/>.</summary>
+    public string? TheoryBasis { get; private set; }
 
     public decimal DefaultScore { get; private set; }
 
@@ -142,7 +146,8 @@ public sealed class Question : Entity, IHasRowVersion
         _acceptedAnswers.OrderBy(a => a.DisplayOrder).Select(a => a.AnswerText).ToList(),
         Difficulty,
         _tags.Select(t => t.Tag).Order(StringComparer.Ordinal).ToList(),
-        PartialScoring);
+        PartialScoring,
+        TheoryBasis);
 
     /// <summary>
     /// Kiểm tra bất biến của một câu hỏi (lớp phòng thủ thứ hai sau FluentValidation).
@@ -253,6 +258,7 @@ public sealed class Question : Entity, IHasRowVersion
         CaseSensitive = isText && data.CaseSensitive;
         IgnoreAccent = isText && data.IgnoreAccent;
         Explanation = string.IsNullOrWhiteSpace(data.Explanation) ? null : AnswerNormalizer.CleanContent(data.Explanation);
+        TheoryBasis = string.IsNullOrWhiteSpace(data.TheoryBasis) ? null : AnswerNormalizer.CleanContent(data.TheoryBasis);
         DefaultScore = data.DefaultScore;
         Difficulty = data.Difficulty;
         PartialScoring = data.QuestionType == QuestionType.MultipleChoice && data.PartialScoring;

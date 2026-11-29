@@ -51,7 +51,7 @@
 - Học viên gọi API admin → 403.
 - Học viên xem lượt thi của người khác → 404.
 - Học viên xem đề `ASSIGNED` không được gán → 404.
-- **JSON** của `GET /student/attempts/{id}` và `POST /start` **không chứa** `isCorrect`, `acceptedAnswers`, `correctAnswerNumber`, `numericTolerance`, `explanation` (duyệt đệ quy mọi khóa).
+- **JSON** của `GET /student/attempts/{id}` và `POST /start` **không chứa** `isCorrect`, `acceptedAnswers`, `correctAnswerNumber`, `numericTolerance`, `explanation`, `theoryBasis` (duyệt đệ quy mọi khóa).
 - Kết quả với `ReviewPolicy = NEVER` → không có `questions`.
 - Dùng lại refresh token đã xoay vòng → 401, cả family bị thu hồi.
 - Đăng nhập sai 5 lần → `ACCOUNT_LOCKED`.

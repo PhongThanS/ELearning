@@ -152,7 +152,8 @@ public sealed record ReviewQuestionDto(
     decimal Score,
     bool IsVoided,
     string? Explanation,
-    string? ManualComment = null);
+    string? ManualComment = null,
+    string? TheoryBasis = null);
 
 /// <summary>Kết quả cho học viên, đã áp chính sách hiển thị (D-09, docs/05-api.md mục 6.7).</summary>
 public sealed record StudentResultDto(

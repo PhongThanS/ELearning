@@ -212,7 +212,7 @@ Ví dụ tạo câu hỏi:
 ```json
 {
   "categoryId": "...", "code": "Q001", "content": "Thủ đô Việt Nam là?", "contentFormat": "PLAIN",
-  "questionType": "SINGLE_CHOICE", "defaultScore": 1, "explanation": null,
+  "questionType": "SINGLE_CHOICE", "defaultScore": 1, "explanation": null, "theoryBasis": null,
   "options": [
     { "optionCode": "A", "content": "Hà Nội", "isCorrect": true },
     { "optionCode": "B", "content": "Huế", "isCorrect": false }
@@ -329,6 +329,7 @@ Response: số lượt đã chấm lại, và số học viên có điểm hoặ
 - `isCorrect` (của option hoặc câu).
 - `acceptedAnswers`, `correctAnswerNumber`, `numericTolerance`.
 - `explanation`.
+- `theoryBasis` (D-48).
 - `sourceQuestionId`, `examQuestionId`.
 - Điểm đã chấm của từng câu hoặc tổng điểm.
 
@@ -355,7 +356,7 @@ Response: số lượt đã chấm lại, và số học viên có điểm hoặ
   "reviewAvailable": false, "reviewAvailableAt": "2026-09-30T10:00:00.000Z", "questions": null }
 ```
 - Khi `scoreVisible = false`: các trường điểm là `null`.
-- Khi `reviewAvailable = true`: `questions` gồm, cho từng câu, câu trả lời đã chọn, đáp án đúng, `isCorrect`, `score`, `explanation`.
+- Khi `reviewAvailable = true`: `questions` gồm, cho từng câu, câu trả lời đã chọn, đáp án đúng, `isCorrect`, `score`, `explanation`, `theoryBasis` (D-48).
 
 ### 6.8 Admin: lượt thi, kết quả, báo cáo
 | Method | Route | Quyền |
@@ -441,7 +442,7 @@ Người xử lý (quyền `QuestionReport.Manage`):
 |---|---|---|
 | GET | `/api/question-reports?status=&examId=&keyword=&page=&pageSize=` | Phân trang, **mỗi dòng một câu** trong snapshot đề: `{ examQuestionId, examId, examVersionId, examCode, examName, versionNumber, questionOrder, contentPreview, questionType, sourceQuestionId, isVoided, reportCount, openCount, lastReportedAt, reasons[] }`. `status` lọc theo báo lỗi ở trạng thái đó; sắp theo số lượt báo giảm dần |
 | GET | `/api/question-reports/open-count` | Số câu có báo lỗi `OPEN` (huy hiệu trên menu) |
-| GET | `/api/question-reports/{examQuestionId}` | `{ summary, content, contentFormat, answerDataType, score, options: [{ code, content, isCorrect }], acceptedAnswers, correctAnswerNumber, explanation, reports: [{ id, attemptId, userId, userName, fullName, questionOrder, reason, note, status, createdAt, resolvedAt, resolvedByName, resolutionNote }], media }`. Có đáp án: chỉ cho người có quyền |
+| GET | `/api/question-reports/{examQuestionId}` | `{ summary, content, contentFormat, answerDataType, score, options: [{ code, content, isCorrect }], acceptedAnswers, correctAnswerNumber, explanation, theoryBasis, reports: [{ id, attemptId, userId, userName, fullName, questionOrder, reason, note, status, createdAt, resolvedAt, resolvedByName, resolutionNote }], media }`. Có đáp án: chỉ cho người có quyền |
 | POST | `/api/question-reports/{examQuestionId}/resolve` `{ status: RESOLVED \| REJECTED \| OPEN, note? }` | `{ changed }`. RESOLVED / REJECTED đóng mọi báo lỗi `OPEN` của câu; `OPEN` mở lại các báo lỗi đã đóng. Không đổi đề hay điểm (sửa đáp án / hủy câu ở mục 6.6) |
 
 ### 6.9 Hệ thống

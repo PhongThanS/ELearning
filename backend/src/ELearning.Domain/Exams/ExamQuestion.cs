@@ -51,6 +51,9 @@ public sealed class ExamQuestion : Entity
 
     public string? Explanation { get; private set; }
 
+    /// <summary>Snapshot cơ sở lý thuyết (D-48). Không trả cho học viên khi đang thi.</summary>
+    public string? TheoryBasis { get; private set; }
+
     public decimal Score { get; private set; }
 
     public bool IsVoided { get; private set; }
@@ -86,7 +89,8 @@ public sealed class ExamQuestion : Entity
         Score,
         _options.OrderBy(o => o.DisplayOrder).Select(o => new OptionData(o.OptionCode, o.Content, o.IsCorrect)).ToList(),
         _acceptedAnswers.OrderBy(a => a.DisplayOrder).Select(a => a.AnswerText).ToList(),
-        PartialScoring: PartialScoring);
+        PartialScoring: PartialScoring,
+        TheoryBasis: TheoryBasis);
 
     internal ExamQuestion CopyTo(Guid versionId, int order, DateTime now, Guid? poolRuleId = null)
     {
@@ -215,6 +219,7 @@ public sealed class ExamQuestion : Entity
         CaseSensitive = data.CaseSensitive;
         IgnoreAccent = data.IgnoreAccent;
         Explanation = data.Explanation;
+        TheoryBasis = data.TheoryBasis;
         PartialScoring = data.QuestionType == QuestionType.MultipleChoice && data.PartialScoring;
 
         _options.Clear();

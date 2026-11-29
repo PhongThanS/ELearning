@@ -62,7 +62,8 @@ public sealed record QuestionDetailDto(
     QuestionDifficulty? Difficulty,
     IReadOnlyList<string> Tags,
     bool PartialScoring,
-    IReadOnlyDictionary<string, string>? Media = null);
+    IReadOnlyDictionary<string, string>? Media = null,
+    string? TheoryBasis = null);
 
 public sealed record QuestionOptionInput(string? OptionCode, string Content, bool IsCorrect);
 
@@ -85,6 +86,9 @@ public record QuestionInput
     public decimal DefaultScore { get; init; } = 1;
 
     public string? Explanation { get; init; }
+
+    /// <summary>Cơ sở lý thuyết áp dụng cho câu hỏi (D-48), không bắt buộc.</summary>
+    public string? TheoryBasis { get; init; }
 
     public IReadOnlyList<QuestionOptionInput>? Options { get; init; }
 
@@ -134,6 +138,7 @@ internal class QuestionInputValidator<T> : AbstractValidator<T>
         RuleFor(q => q.ContentFormat).IsInEnum();
         RuleFor(q => q.QuestionType).IsInEnum().WithErrorCode("QUESTION_TYPE_INVALID").WithMessage("Loại câu hỏi không hợp lệ.");
         RuleFor(q => q.Explanation).MaximumLength(MaxContentLength);
+        RuleFor(q => q.TheoryBasis).MaximumLength(MaxContentLength);
         RuleFor(q => q.Difficulty).IsInEnum().When(q => q.Difficulty is not null)
             .WithErrorCode("DIFFICULTY_INVALID").WithMessage("Độ khó phải là LEVEL1 … LEVEL10.");
         RuleFor(q => q.Tags).Must(t => t is null || t.Count(x => !string.IsNullOrWhiteSpace(x)) <= Question.MaxTags)

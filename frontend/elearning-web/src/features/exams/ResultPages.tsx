@@ -10,6 +10,7 @@ import { useToast } from "../../components/common/toast";
 import { attemptStatusVariant as attemptVariant } from "../../constants/ui";
 import { DataTable, PageHeader, SearchBox, type Column } from "../../components/common/DataTable";
 import { MarkdownView } from "../../components/common/MarkdownView";
+import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import { NameCell } from "../../components/common/TableCells";
 import { useListQuery } from "../../hooks/useListQuery";
 import { formatDateTime, formatDuration, formatNumber, formatScore, markdownExcerpt } from "../../utils/format";
@@ -629,6 +630,8 @@ export function AttemptAdminPage() {
                   </div>
                 </div>
               )}
+
+              <TheoryBasisBox content={q.theoryBasis} media={a.media} />
 
               {q.explanation && (
                 <div className="mt-2 p-2 px-3 rounded bg-info-subtle border border-info text-info-emphasis small">

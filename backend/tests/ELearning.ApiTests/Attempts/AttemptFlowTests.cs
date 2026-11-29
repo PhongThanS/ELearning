@@ -13,7 +13,7 @@ namespace ELearning.ApiTests.Attempts;
 public class AttemptFlowTests(ApiFactory factory)
 {
     private static readonly string[] AnswerKeys =
-        ["isCorrect", "acceptedAnswers", "correctAnswerNumber", "numericTolerance", "explanation", "correctOptions", "examQuestionId", "sourceQuestionId"];
+        ["isCorrect", "acceptedAnswers", "correctAnswerNumber", "numericTolerance", "explanation", "theoryBasis", "correctOptions", "examQuestionId", "sourceQuestionId"];
 
     [Fact]
     public async Task Full_flow_start_save_submit_and_review()

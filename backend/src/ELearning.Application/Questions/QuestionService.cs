@@ -332,7 +332,8 @@ internal sealed class QuestionService(
             input.QuestionType == QuestionType.FillIn ? input.AcceptedAnswers?.ToList() ?? [] : [],
             input.Difficulty,
             input.Tags?.ToList() ?? [],
-            input.QuestionType == QuestionType.MultipleChoice && input.PartialScoring);
+            input.QuestionType == QuestionType.MultipleChoice && input.PartialScoring,
+            input.TheoryBasis);
     }
 
     private async Task<Error?> ValidateCategoryAsync(Guid? categoryId, CancellationToken ct)
@@ -389,10 +390,11 @@ internal sealed class QuestionService(
             q.Difficulty,
             q.Tags.Select(t => t.Tag).Order(StringComparer.Ordinal).ToList(),
             q.PartialScoring,
-            mediaLinks.For([q.Content, q.Explanation, .. q.Options.Select(o => o.Content)]));
+            mediaLinks.For([q.Content, q.Explanation, q.TheoryBasis, .. q.Options.Select(o => o.Content)]),
+            q.TheoryBasis);
     }
 
     /// <summary>Các trường Markdown có thể chứa ảnh <c>media:&lt;id&gt;</c> (D-27).</summary>
     internal static IEnumerable<string?> MediaTexts(QuestionInput input) =>
-        [input.Content, input.Explanation, .. (input.Options ?? []).Select(o => o.Content)];
+        [input.Content, input.Explanation, input.TheoryBasis, .. (input.Options ?? []).Select(o => o.Content)];
 }

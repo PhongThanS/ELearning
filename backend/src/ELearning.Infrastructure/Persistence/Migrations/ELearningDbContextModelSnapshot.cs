@@ -980,6 +980,9 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.Property<byte[]>("SourceRowVersion")
                         .HasColumnType("bytea");
 
+                    b.Property<string>("TheoryBasis")
+                        .HasColumnType("text");
+
                     b.Property<DateTime?>("VoidedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1735,6 +1738,9 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .IsConcurrencyToken()
                         .IsRequired()
                         .HasColumnType("bytea");
+
+                    b.Property<string>("TheoryBasis")
+                        .HasColumnType("text");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");

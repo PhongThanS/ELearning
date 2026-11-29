@@ -106,7 +106,7 @@ Dùng `Microsoft.AspNetCore.RateLimiting`. Key theo IP với các endpoint chưa
 - DTO của học viên là các class **riêng**, không có trường đáp án. Không dùng chung DTO với admin, không dùng thuộc tính `[JsonIgnore]` có điều kiện.
 - Map DTO tường minh, không dùng AutoMapper, để không vô tình kéo theo trường nhạy cảm.
 - Query của học viên chỉ `Select` các cột được phép; không tải `IsCorrect` hay đáp án chấp nhận lên bộ nhớ khi không cần.
-- Mọi endpoint của học viên phải có **test** khẳng định JSON trả về không chứa các khóa: `isCorrect`, `acceptedAnswers`, `correctAnswerNumber`, `numericTolerance`, `explanation`. Riêng endpoint kết quả chỉ được chứa các khóa này khi chính sách hiển thị cho phép.
+- Mọi endpoint của học viên phải có **test** khẳng định JSON trả về không chứa các khóa: `isCorrect`, `acceptedAnswers`, `correctAnswerNumber`, `numericTolerance`, `explanation`, `theoryBasis`. Riêng endpoint kết quả chỉ được chứa các khóa này khi chính sách hiển thị cho phép.
 - Preview của admin dùng endpoint khác, có permission `Exam.View`.
 
 ## 7. Input và nội dung

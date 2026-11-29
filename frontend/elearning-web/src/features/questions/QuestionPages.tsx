@@ -15,6 +15,7 @@ import { NameCell, RowActions, StatusSwitch } from "../../components/common/Tabl
 import { SearchableSelect } from "../../components/common/SearchableSelect";
 import { MarkdownView } from "../../components/common/MarkdownView";
 import { MediaUrls } from "../../components/common/MediaUrls";
+import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import { ImageInsertButton, insertAt } from "./ImageInsertButton";
 import { QuestionImportDialog } from "./QuestionImportDialog";
 import { useListQuery } from "../../hooks/useListQuery";
@@ -801,6 +802,7 @@ const emptyQuestion = (): EditorState => ({
   answerDataType: null,
   defaultScore: 1,
   explanation: null,
+  theoryBasis: null,
   options: [
     { optionCode: "A", content: "", isCorrect: true },
     { optionCode: "B", content: "", isCorrect: false },
@@ -868,6 +870,7 @@ function toEditorState(q: QuestionDetail): EditorState {
     answerDataType: q.answerDataType,
     defaultScore: q.defaultScore,
     explanation: q.explanation,
+    theoryBasis: q.theoryBasis,
     options: q.options.map((o) => ({ optionCode: o.optionCode, content: o.content, isCorrect: o.isCorrect })),
     acceptedAnswers: q.acceptedAnswers.length > 0 ? q.acceptedAnswers : [""],
     correctAnswerNumber: q.correctAnswerNumber,
@@ -927,6 +930,7 @@ function QuestionEditor({ id, existing }: { id: string | undefined; existing: Qu
   const [media, setMedia] = useState<MediaUrlMap>(() => existing?.media ?? {});
   const contentRef = useRef<HTMLTextAreaElement>(null);
   const explanationRef = useRef<HTMLTextAreaElement>(null);
+  const theoryRef = useRef<HTMLTextAreaElement>(null);
 
   const [attachedImages, setAttachedImages] = useState<{ id: string; url: string }[]>(() => {
     if (!existing) return [];
@@ -1017,6 +1021,10 @@ function QuestionEditor({ id, existing }: { id: string | undefined; existing: Qu
     setMedia((m) => ({ ...m, [upload.id.toLowerCase()]: upload.url }));
     setForm((f) => ({ ...f, ...apply(f, upload.markdown) }));
   };
+  const insertIntoTheory = (upload: MediaUpload) => {
+    const position = theoryRef.current?.selectionStart;
+    addImage(upload, (f, md) => ({ theoryBasis: insertAt(f.theoryBasis ?? "", md, position) }));
+  };
   const insertIntoExplanation = (upload: MediaUpload) => {
     const position = explanationRef.current?.selectionStart;
     addImage(upload, (f, md) => ({ explanation: insertAt(f.explanation ?? "", md, position) }));
@@ -1097,6 +1105,7 @@ function QuestionEditor({ id, existing }: { id: string | undefined; existing: Qu
                           <div className="small fw-semibold text-secondary mb-2">{t("questionEditor.answers")}</div>
                           {form.questionType === "FILL_IN" ? <FillInPreview form={form} /> : <OptionsPreview form={form} />}
                         </div>
+                        <TheoryBasisBox content={form.theoryBasis} className="mt-3" />
                         {form.explanation?.trim() && (
                           <div className="mt-3 p-2 px-3 rounded bg-info-subtle border border-info-subtle small">
                             <div className="fw-semibold mb-1">
@@ -1186,6 +1195,30 @@ function QuestionEditor({ id, existing }: { id: string | undefined; existing: Qu
                     )}
                   </>
                 )}
+              </Card.Body>
+            </Card>
+
+            <Card className="mb-3 theory-basis-editor">
+              <Card.Body>
+                <Form.Group controlId="q-theory">
+                  <div className="d-flex align-items-center mb-2">
+                    <Form.Label className="me-auto mb-0 fw-semibold">
+                      <i className="bi bi-journal-bookmark-fill me-2" aria-hidden="true" />
+                      {t("questionEditor.theoryBasis")}
+                    </Form.Label>
+                    {canUpload && <ImageInsertButton target="phần cơ sở lý thuyết" onInserted={insertIntoTheory} />}
+                  </div>
+                  <Form.Control
+                    ref={theoryRef}
+                    as="textarea"
+                    rows={3}
+                    value={form.theoryBasis ?? ""}
+                    isInvalid={!!err("theoryBasis")}
+                    onChange={(e) => set({ theoryBasis: e.target.value })}
+                  />
+                  <Form.Control.Feedback type="invalid">{err("theoryBasis")}</Form.Control.Feedback>
+                  <Form.Text>{t("questionEditor.theoryBasisHint")}</Form.Text>
+                </Form.Group>
               </Card.Body>
             </Card>
 

@@ -446,7 +446,7 @@ internal sealed class AttemptService(
             // Chỉ ký ảnh của nội dung đang được trả về: chưa cho xem lại thì không có ảnh giải thích nào (D-27)
             review is null
                 ? MediaLinks.EmptyMap
-                : mediaLinks.For(review.SelectMany(q => (IEnumerable<string?>)[q.Content, q.Explanation, .. q.Options.Select(o => o.Content)])));
+                : mediaLinks.For(review.SelectMany(q => (IEnumerable<string?>)[q.Content, q.Explanation, q.TheoryBasis, .. q.Options.Select(o => o.Content)])));
     }
 
     public async Task<PagedResult<StudentHistoryItemDto>> HistoryAsync(Guid userId, StudentHistoryQuery query, CancellationToken ct)
@@ -793,7 +793,8 @@ internal sealed class AttemptService(
                 q.Answer.Score ?? 0,
                 eq.IsVoided,
                 eq.Explanation,
-                q.Answer.ManualComment);
+                q.Answer.ManualComment,
+                eq.TheoryBasis);
         }).ToList();
     }
 }

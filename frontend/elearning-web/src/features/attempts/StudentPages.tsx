@@ -8,6 +8,7 @@ import { ConfirmDialog, Empty, ErrorAlert, Loading } from "../../components/comm
 import { describeError } from "../../utils/errors";
 import { availabilityVariant } from "../../constants/ui";
 import { MarkdownView } from "../../components/common/MarkdownView";
+import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import { MediaUrls } from "../../components/common/MediaUrls";
 import { SearchBox } from "../../components/common/DataTable";
 import { InfiniteSentinel } from "../../components/common/InfiniteScroll";
@@ -771,6 +772,8 @@ export function ResultPage() {
                     })}
                   </div>
                 )}
+
+                <TheoryBasisBox content={q.theoryBasis} />
 
                 {q.explanation && (
                   <div className="mt-2 p-2 px-3 rounded bg-info-subtle border border-info text-info-emphasis small">

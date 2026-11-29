@@ -30,6 +30,7 @@ public static class QuestionImportColumns
     public const string Difficulty = "Độ khó";
     public const string Tags = "Tag";
     public const string PartialScoring = "Chấm từng phần";
+    public const string TheoryBasis = "Cơ sở lý thuyết";
 
     /// <summary>Số câu tối đa mỗi lần import.</summary>
     public const int MaxRows = 1000;
@@ -42,7 +43,7 @@ public static class QuestionImportColumns
         Code, Category, Type, Format, Content, Score,
         .. OptionCodes.Take(6).Select(c => OptionPrefix + c),
         Correct, AnswerDataType, AcceptedAnswers, CorrectNumber, Tolerance, CaseSensitive, IgnoreAccent, Explanation,
-        Difficulty, Tags, PartialScoring,
+        Difficulty, Tags, PartialScoring, TheoryBasis,
     ];
 
     public static string Normalize(string header) =>
@@ -126,6 +127,7 @@ internal static class QuestionImportMapper
             QuestionType = type.Value,
             DefaultScore = score,
             Explanation = Get(QuestionImportColumns.Explanation),
+            TheoryBasis = Get(QuestionImportColumns.TheoryBasis),
             Difficulty = ParseDifficulty(Get(QuestionImportColumns.Difficulty), issues),
             Tags = (Get(QuestionImportColumns.Tags) ?? string.Empty)
                 .Split([',', ';', '|', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),

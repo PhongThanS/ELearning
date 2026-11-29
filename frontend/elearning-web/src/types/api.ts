@@ -283,6 +283,7 @@ export interface QuestionDetail {
   caseSensitive: boolean;
   ignoreAccent: boolean;
   explanation: string | null;
+  theoryBasis: string | null;
   defaultScore: number;
   isActive: boolean;
   options: QuestionOption[];
@@ -308,6 +309,7 @@ export interface QuestionInput {
   answerDataType: AnswerDataType | null;
   defaultScore: number;
   explanation: string | null;
+  theoryBasis: string | null;
   options: { optionCode: string; content: string; isCorrect: boolean }[];
   acceptedAnswers: string[];
   correctAnswerNumber: number | null;
@@ -416,6 +418,7 @@ export interface VersionQuestion {
   caseSensitive: boolean;
   ignoreAccent: boolean;
   explanation: string | null;
+  theoryBasis: string | null;
   /** Khác null: câu ứng viên của quy tắc pool ngẫu nhiên. */
   poolRuleId: string | null;
 }
@@ -716,6 +719,7 @@ export interface ReviewQuestion {
   score: number;
   isVoided: boolean;
   explanation: string | null;
+  theoryBasis: string | null;
   /** Nhận xét của người chấm (câu tự luận). */
   manualComment: string | null;
 }
@@ -812,6 +816,7 @@ export interface AdminAnswer {
   isVoided: boolean;
   options?: AdminOptionDto[];
   explanation?: string | null;
+  theoryBasis?: string | null;
 }
 
 export interface AdminAttemptDetail {
@@ -1027,6 +1032,7 @@ export interface ManualGradingItem {
   content: string;
   contentFormat: ContentFormat;
   explanation: string | null;
+  theoryBasis: string | null;
   maxScore: number;
   answerText: string | null;
   manualScore: number | null;
@@ -1165,6 +1171,7 @@ export interface MarkdownImportQuestionInput {
   answerDataType: AnswerDataType | null;
   defaultScore: number;
   explanation: string | null;
+  theoryBasis: string | null;
   options: { optionCode: string | null; content: string; isCorrect: boolean }[] | null;
   acceptedAnswers: string[] | null;
   correctAnswerNumber: number | null;
@@ -1472,6 +1479,7 @@ export interface ReportedQuestionDetail {
   acceptedAnswers: string[];
   correctAnswerNumber: number | null;
   explanation: string | null;
+  theoryBasis: string | null;
   reports: QuestionReportItem[];
   media: Record<string, string>;
 }

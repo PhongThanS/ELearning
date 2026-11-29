@@ -37,7 +37,8 @@ public sealed record ManualGradingItemDto(
     decimal? ManualScore,
     string? ManualComment,
     DateTime? ManualGradedAt,
-    IReadOnlyDictionary<string, string>? Media = null);
+    IReadOnlyDictionary<string, string>? Media = null,
+    string? TheoryBasis = null);
 
 public sealed record ManualGradeRequest(decimal Score, string? Comment);
 
@@ -115,9 +116,11 @@ internal sealed class ManualGradingService(
                 x.aq.Answer.AnswerText,
                 x.aq.Answer.ManualScore,
                 x.aq.Answer.ManualComment,
-                x.aq.Answer.ManualGradedAt))
+                x.aq.Answer.ManualGradedAt,
+                null,
+                x.eq.TheoryBasis))
             .ToListAsync(ct);
-        var withMedia = page.Select(i => i with { Media = mediaLinks.For(i.Content, i.Explanation) }).ToList();
+        var withMedia = page.Select(i => i with { Media = mediaLinks.For(i.Content, i.Explanation, i.TheoryBasis) }).ToList();
         return new PagedResult<ManualGradingItemDto>(withMedia, query.Page, query.PageSize, total);
     }
 

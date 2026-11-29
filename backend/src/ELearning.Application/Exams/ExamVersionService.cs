@@ -944,7 +944,8 @@ internal sealed class ExamVersionService(
                 q.CaseSensitive,
                 q.IgnoreAccent,
                 q.Explanation,
-                q.PoolRuleId);
+                q.PoolRuleId,
+                q.TheoryBasis);
         }).ToList();
 
         var categoryIds = version.PoolRules.Where(r => r.CategoryId != null).Select(r => r.CategoryId!.Value).Distinct().ToList();
@@ -982,6 +983,6 @@ internal sealed class ExamVersionService(
             questions,
             version.RowVersion.ToBase64(),
             poolRules,
-            mediaLinks.For(version.Questions.SelectMany(q => (IEnumerable<string?>)[q.Content, q.Explanation, .. q.Options.Select(o => o.Content)])));
+            mediaLinks.For(version.Questions.SelectMany(q => (IEnumerable<string?>)[q.Content, q.Explanation, q.TheoryBasis, .. q.Options.Select(o => o.Content)])));
     }
 }

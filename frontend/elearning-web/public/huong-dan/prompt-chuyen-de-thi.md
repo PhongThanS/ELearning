@@ -223,6 +223,7 @@ chọn`. Ngay sau `@part` (trước câu đầu tiên của phần) có thể kh
 | `@case_sensitive:` | Không | Chỉ `TEXT`: `yes` nếu phân biệt hoa thường |
 | `@partial:` | Không | Chỉ `MULTIPLE_CHOICE`: `yes` nếu chấm điểm từng phần |
 | `@explanation:` | Không | Lời giải / hướng dẫn chấm (nhiều dòng). Với `ESSAY` ghi đáp án mẫu / thang điểm ở đây |
+| `@theory:` | Không | Cơ sở lý thuyết áp dụng cho câu (nên có ở câu khó; nhiều dòng). Chỉ ghi khi đề / lời giải **có sẵn** phần này ("Cơ sở lý thuyết", "Kiến thức vận dụng", "Phương pháp giải") hoặc người dùng yêu cầu bạn soạn thêm |
 
 Có thể kết thúc câu bằng dòng `@end` (không bắt buộc). Các trường một dòng (`@type`, `@score`, `@difficulty`,
 `@answer`, `@tolerance`…) **chỉ** viết trên đúng một dòng.
@@ -270,6 +271,8 @@ dấu `*`); (4) kết luận trong lời giải. Không có cả bốn → `@ans
 **b) Lời giải ngay dưới từng câu** (dòng "Lời giải" / "Hướng dẫn giải" / "Giải" sau các phương án):
 - Dòng "Chọn C" / "Chọn đáp án C" / "Đáp án C" → `@answer: C`, **không** chép dòng đó vào lời giải.
 - Toàn bộ phần còn lại của lời giải (kể cả hình vẽ, bảng) → `@explanation`. **Không** chép chữ "Lời giải".
+- Đoạn có tiêu đề "Cơ sở lý thuyết" / "Kiến thức vận dụng" / "Phương pháp giải" của câu → `@theory` (không chép tiêu đề), không
+  gộp vào `@explanation`.
 - Lời giải là của **câu ngay phía trên**; câu tiếp theo bắt đầu ở dòng "Câu …" kế tiếp.
 
 **c) Câu Đúng/Sai trình bày bằng bảng** "Mệnh đề | Đúng | Sai" với các dòng a), b), c), d):
@@ -473,6 +476,8 @@ b) Theo quy tắc trung điểm, $\overrightarrow{CA} + \overrightarrow{CB} = 2\
 @answer: <A|B|C|D>
 @explanation:
 <lời giải, nếu có>
+@theory:
+<cơ sở lý thuyết, chỉ khi đề có sẵn; không có thì bỏ cả dòng @theory>
 ```
 
 ### B10. Cách trả lời

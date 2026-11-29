@@ -43,6 +43,7 @@ internal sealed class QuestionImportService(
         ("numericTolerance", QuestionImportColumns.Tolerance),
         ("answerDataType", QuestionImportColumns.AnswerDataType),
         ("explanation", QuestionImportColumns.Explanation),
+        ("theoryBasis", QuestionImportColumns.TheoryBasis),
     ];
 
     public async Task<Result<QuestionImportResult>> ImportAsync(Stream file, bool dryRun, CancellationToken ct)

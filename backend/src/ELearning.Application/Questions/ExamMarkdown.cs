@@ -54,11 +54,11 @@ public static partial class ExamMarkdownParser
     private static readonly HashSet<string> QuestionKeys =
     [
         "type", "score", "difficulty", "tags", "code", "content", "option", "statement", "answer",
-        "tolerance", "case_sensitive", "ignore_accent", "partial", "explanation",
+        "tolerance", "case_sensitive", "ignore_accent", "partial", "explanation", "theory",
     ];
 
     /// <summary>Khóa có giá trị nhiều dòng; các khóa còn lại chỉ một dòng.</summary>
-    private static readonly HashSet<string> MultiLineKeys = ["content", "option", "statement", "explanation", "description", "instructions"];
+    private static readonly HashSet<string> MultiLineKeys = ["content", "option", "statement", "explanation", "theory", "description", "instructions"];
 
     private const string OptionLetters = "ABCDEFGHIJ";
     private const string StatementLetters = "abcdef";
@@ -258,7 +258,7 @@ public static partial class ExamMarkdownParser
             {
                 if (line.Trim().Length > 0)
                 {
-                    issues.Add(new(lineNo, null, "TEXT_OUTSIDE_FIELD", "Có nội dung nằm ngoài mọi trường (phải nằm dưới @content, @option, @explanation…)."));
+                    issues.Add(new(lineNo, null, "TEXT_OUTSIDE_FIELD", "Có nội dung nằm ngoài mọi trường (phải nằm dưới @content, @option, @explanation, @theory…)."));
                 }
 
                 continue;
@@ -480,6 +480,7 @@ public static partial class ExamMarkdownParser
         var tags = Field("tags")?.Value.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
         var answer = Field("answer");
         var explanation = Field("explanation")?.Value;
+        var theory = Field("theory")?.Value;
 
         if (kind is not ("SINGLE_CHOICE" or "MULTIPLE_CHOICE") && options.Count > 0)
         {
@@ -500,6 +501,7 @@ public static partial class ExamMarkdownParser
             Difficulty = difficulty,
             Tags = tags is { Count: > 0 } ? tags : null,
             Explanation = string.IsNullOrWhiteSpace(explanation) ? null : explanation,
+            TheoryBasis = string.IsNullOrWhiteSpace(theory) ? null : theory,
         };
 
         switch (kind)
@@ -533,7 +535,7 @@ public static partial class ExamMarkdownParser
     /// <summary>Prompt yêu cầu AI ghi <c>[?]</c> ở chỗ không đọc được; không cho nhập câu còn chỗ trống như vậy.</summary>
     private static void CheckUnreadable(QuestionBlock block, List<MarkdownImportIssue> issues)
     {
-        foreach (var f in block.Fields.Where(f => f.Key is "content" or "option" or "statement" or "answer" or "explanation"))
+        foreach (var f in block.Fields.Where(f => f.Key is "content" or "option" or "statement" or "answer" or "explanation" or "theory"))
         {
             if (Unreadable().IsMatch(f.Value))
             {

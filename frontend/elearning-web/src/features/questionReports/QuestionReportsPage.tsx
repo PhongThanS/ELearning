@@ -6,6 +6,7 @@ import { questionReportsApi } from "../../services/api";
 import { PageHeader, Pager, SearchBox } from "../../components/common/DataTable";
 import { ErrorAlert, Loading } from "../../components/common/Feedback";
 import { MarkdownView } from "../../components/common/MarkdownView";
+import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import { MediaUrls } from "../../components/common/MediaUrls";
 import { useToast } from "../../components/common/toast";
 import { useBackState } from "../../components/common/BackLink";
@@ -248,6 +249,7 @@ function ReportedQuestionBody({ examQuestionId, onDone }: { examQuestionId: stri
                       <strong>Đáp án số:</strong> {d.correctAnswerNumber}
                     </div>
                   )}
+                  <TheoryBasisBox content={d.theoryBasis} format={d.contentFormat} className="mt-3" />
                   {d.explanation && (
                     <div className="mt-3 small border-top pt-2">
                       <strong>Giải thích:</strong>
