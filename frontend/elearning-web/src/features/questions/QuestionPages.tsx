@@ -28,6 +28,9 @@ import type { Category, ContentFormat, MediaUpload, MediaUrlMap, QuestionDetail,
 import "./categoryTree.css";
 import { nextChildCode, validateCategory } from "./categoryForm";
 
+/** Giá trị riêng của ô lọc danh mục: câu chưa có chuyên đề (mục "Chưa phân loại", D-53). */
+const UNCATEGORIZED = "__uncategorized__";
+
 const QUESTION_TYPES: QuestionType[] = ["SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", "FILL_IN"];
 const CHOICE_CODES = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
 const PROPOSITION_CODES = ["a", "b", "c", "d", "e", "f"];
@@ -486,8 +489,10 @@ export function QuestionsPage() {
   const { hasPermission } = useAuth();
   // Mở câu hỏi rồi bấm "←" quay về đúng trang / bộ lọc đang xem
   const back = useBackState(t("nav.questions"));
-  const initialCategory = new URLSearchParams(window.location.search).get("categoryId") ?? undefined;
-  const list = useListQuery({ categoryId: initialCategory });
+  const initialParams = new URLSearchParams(window.location.search);
+  const initialCategory = initialParams.get("categoryId") ?? undefined;
+  const initialUncategorized = initialParams.get("uncategorized") === "true" ? true : undefined;
+  const list = useListQuery({ categoryId: initialCategory, uncategorized: initialUncategorized });
   const query = useQuery({ queryKey: ["questions", list.params], queryFn: () => questionsApi.list(list.params) });
   const categories = useActiveCategories();
   const [importing, setImporting] = useState(false);
@@ -753,14 +758,14 @@ export function QuestionFilters({ list, categories }: { list: ReturnType<typeof 
       <Col xs={12} md={6} xl={4} xxl={3}>
         <SearchableSelect
           size="sm"
-          value={String(list.state.categoryId ?? "")}
-          onChange={(val) => list.setFilter({ categoryId: val })}
-          options={categories.map((c) => ({
+          value={list.state.uncategorized ? UNCATEGORIZED : String(list.state.categoryId ?? "")}
+          onChange={(val) => (val === UNCATEGORIZED ? list.setFilter({ categoryId: "", uncategorized: true }) : list.setFilter({ categoryId: val, uncategorized: undefined }))}
+          options={[{ value: UNCATEGORIZED, label: "Chưa phân loại", sublabel: "Câu chưa có chuyên đề" }, ...categories.map((c) => ({
             value: c.id,
             label: c.name,
             code: c.code,
             sublabel: (c.totalQuestionCount ?? c.questionCount) ? `${c.totalQuestionCount ?? c.questionCount} câu` : undefined,
-          }))}
+          }))]}
           emptyLabel="Mọi danh mục"
           emptyValue=""
           placeholder="Mọi danh mục"

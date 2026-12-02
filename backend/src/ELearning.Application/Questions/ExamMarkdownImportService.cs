@@ -14,8 +14,8 @@ namespace ELearning.Application.Questions;
 
 /// <summary>
 /// Nhập đề từ file "elearning-exam/1". Ảnh trong file phải được thay bằng <c>media:&lt;id&gt;</c> trước khi nhập thật.
-/// Nhập thật luôn bắt buộc chọn đúng một chuyên đề (<see cref="CategoryId"/>) cho cả bộ câu hỏi, kể cả khi tạo đề thi
-/// (<see cref="ForExam"/>: đề thi nháp thuộc chuyên đề đó). Bản kiểm tra (dryRun) không cần chuyên đề.
+/// Chuyên đề (<see cref="CategoryId"/>) không bắt buộc (D-53): không chọn thì câu hỏi nhập không có chuyên đề (mục "Chưa phân loại"), kể cả khi tạo đề thi
+/// (<see cref="ForExam"/>: đề thi nháp). Phân loại chuyên đề / độ khó làm sau trong ngân hàng câu hỏi.
 /// </summary>
 public sealed record ExamMarkdownImportRequest(string? Markdown, Guid? CategoryId, bool DryRun, bool ForExam = false);
 
@@ -114,11 +114,6 @@ internal sealed class ExamMarkdownImportService(
         if (request.Markdown.Length > ExamMarkdownParser.MaxLength)
         {
             return Error.Validation("IMPORT_FILE_INVALID", "File đề quá lớn (tối đa khoảng 2 MB văn bản).", "markdown");
-        }
-
-        if (!request.DryRun && request.CategoryId is null)
-        {
-            return Error.Validation("CATEGORY_REQUIRED", "Chọn một chuyên đề để nhập câu hỏi.", "categoryId");
         }
 
         var doc = ExamMarkdownParser.Parse(request.Markdown);

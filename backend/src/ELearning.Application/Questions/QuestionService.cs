@@ -68,6 +68,10 @@ internal sealed class QuestionService(
             var family = await db.CategoryFamilyIdsAsync(categoryId, ct);
             questions = questions.Where(q => q.CategoryId != null && family.Contains(q.CategoryId.Value));
         }
+        else if (query.Uncategorized)
+        {
+            questions = questions.Where(q => q.CategoryId == null);
+        }
 
         if (query.QuestionType is { } type)
         {

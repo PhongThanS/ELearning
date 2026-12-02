@@ -88,11 +88,7 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
   của câu trong file `.md`; có thêm "đặt độ khó cho tất cả câu". Mọi thay đổi sửa thẳng vào nội dung file (dòng
   `@difficulty` riêng của câu, hoặc thay cả khối câu) rồi server kiểm tra lại cả file như lúc mới chọn — không có
   đường nhập nào bỏ qua kiểm tra. Bỏ độ khó riêng thì câu theo mặc định của `@part` (nếu có). Tải được file `.md` đã sửa.
-- **Chuyên đề và cách nhập:** trang không chọn chuyên đề trước. Xem trước xong bấm **Import** → hộp thoại chọn **đúng một
-  chuyên đề** cho cả bộ câu hỏi (**luôn bắt buộc**; API nhập thật thiếu `categoryId` → 400 `CATEGORY_REQUIRED`, kể cả
-  khi tạo đề thi) và ô **"Tạo đề thi"**: tích → tạo câu hỏi trong ngân hàng và tạo luôn đề thi nháp thuộc chuyên đề đó
-  (API gửi `forExam: true`, D-30); không tích → chỉ nhập câu hỏi vào ngân hàng của chuyên đề. Bản kiểm tra (dryRun)
-  không cần chuyên đề (dùng `@category` nếu có để xem trước).
+- **Chuyên đề và cách nhập nhanh (D-53):** trang không chọn chuyên đề trước. Xem trước xong bấm **Import** → hộp thoại có ô **chuyên đề (không bắt buộc)** và ô **"Tạo đề thi"** (tích sẵn). Không chọn chuyên đề: câu hỏi vào mục **"Chưa phân loại"** của ngân hàng câu hỏi (`CategoryId` trống, mã tự sinh `Q000123`; độ khó chưa đặt vẫn nhập được) để phân loại sau; API nhập thật không còn `CATEGORY_REQUIRED`. Tích "Tạo đề thi": tạo câu hỏi rồi tạo luôn đề thi nháp (thuộc chuyên đề nếu có chọn, D-30) để kịp dùng; không tích: chỉ nhập vào ngân hàng. Xong thì mở đề vừa tạo, hoặc mở mục "Chưa phân loại" nếu chỉ nhập câu hỏi. Ngân hàng câu hỏi lọc được "Chưa phân loại" (`uncategorized=true`). Có chọn chuyên đề thì hành vi như cũ: mã theo chuyên đề, kiểm tra `CATEGORY_HAS_CHILDREN`. Bản kiểm tra (dryRun) dùng `@category` nếu có.
 - **Mã câu hỏi sinh theo chuyên đề:** `<mã chuyên đề>-<mức độ 2 số>-<số thứ tự 6 số>`, ví dụ chuyên đề `12.HS` →
   `12.HS-01-000001`. Mức độ trống → `00`. Số thứ tự **đếm chung cả chuyên đề**, nối tiếp số lớn nhất đã có (không trùng;
   khóa `pg_advisory_xact_lock` theo chuyên đề khi nhập song song). Ký tự ngoài `A-Z a-z 0-9 . _ -` trong mã chuyên đề (`#`, `+`)

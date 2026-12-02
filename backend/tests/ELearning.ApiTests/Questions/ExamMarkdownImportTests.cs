@@ -33,8 +33,11 @@ public class ExamMarkdownImportTests(ApiFactory factory)
         var (_, again) = await admin.PostJsonAsync<MdResult>(
             "/api/questions/import-markdown", new { markdown, categoryId = category.Id, dryRun = false });
 
-        noCategory.StatusCode.Should().Be(HttpStatusCode.BadRequest, "nhập thật phải chọn đúng một chuyên đề");
-        noCategoryBody.Errors.Should().Contain(e => e.Code == "CATEGORY_REQUIRED");
+        noCategory.StatusCode.Should().Be(HttpStatusCode.OK, "chuyên đề không bắt buộc: câu hỏi vào mục Chưa phân loại (D-53)");
+        noCategoryBody.Data!.Imported.Should().BeTrue();
+        noCategoryBody.Data.CategoryId.Should().BeNull();
+        var (_, uncategorized) = await admin.GetJsonAsync<Paged<object>>("/api/questions?uncategorized=true");
+        uncategorized.Data!.Items.Should().NotBeEmpty();
 
         // Mã = mã chuyên đề-mức độ (00 nếu trống)-số thứ tự 6 số, đếm chung cả chuyên đề và nối tiếp lần nhập trước
         importedBody.Data!.Questions.Select(q => q.Code).Should().Equal(
@@ -62,7 +65,7 @@ public class ExamMarkdownImportTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Import_always_needs_a_category_even_when_creating_an_exam()
+    public async Task Import_without_category_puts_questions_in_the_uncategorized_group()
     {
         var admin = await AdminAsync();
         var markdown = Exam("KHONG-CO-DANH-MUC").Replace("@category: KHONG-CO-DANH-MUC\n", string.Empty, StringComparison.Ordinal);
@@ -71,10 +74,11 @@ public class ExamMarkdownImportTests(ApiFactory factory)
         var (bankOnly, _) = await admin.PostJsonAsync<MdResult>("/api/questions/import-markdown", new { markdown, dryRun = false });
         var (preview, _) = await admin.PostJsonAsync<MdResult>("/api/questions/import-markdown", new { markdown, dryRun = true });
 
-        forExam.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        forExamBody.Errors.Single().Code.Should().Be("CATEGORY_REQUIRED");
-        bankOnly.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        preview.StatusCode.Should().Be(HttpStatusCode.OK, "xem trước không cần chuyên đề");
+        forExam.StatusCode.Should().Be(HttpStatusCode.OK);
+        forExamBody.Data!.CategoryId.Should().BeNull();
+        forExamBody.Data.Questions.Should().OnlyContain(q => q.QuestionId != null && q.Code != null);
+        bankOnly.StatusCode.Should().Be(HttpStatusCode.OK);
+        preview.StatusCode.Should().Be(HttpStatusCode.OK, "xem trước cũng không cần chuyên đề");
     }
 
     [Fact]

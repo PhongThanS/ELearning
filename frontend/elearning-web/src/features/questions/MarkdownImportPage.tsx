@@ -411,14 +411,14 @@ export function MarkdownImportPage() {
           if (created.draftVersionId) {
             await examsApi.addQuestions(created.id, created.draftVersionId, ids);
           }
-          toast.success("Đã tạo đề thi nháp. Kiểm tra lại rồi publish.");
+          toast.success(`Đã tạo đề thi nháp.${imported.categoryId ? "" : " Câu hỏi nằm ở mục Chưa phân loại, phân loại sau."} Kiểm tra lại rồi publish.`);
           navigate(`/admin/exams/${created.id}`);
           return;
         } catch (e) {
           toast.error(`Câu hỏi đã nhập nhưng chưa tạo được đề thi: ${describeError(e)}`);
         }
       }
-      navigate(imported.categoryId ? `/admin/questions?categoryId=${imported.categoryId}` : "/admin/questions");
+      navigate(imported.categoryId ? `/admin/questions?categoryId=${imported.categoryId}` : "/admin/questions?uncategorized=true");
     } catch (e) {
       setError(e);
     } finally {

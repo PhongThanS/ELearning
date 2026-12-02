@@ -10,6 +10,9 @@ public sealed record QuestionListQuery : PageRequest
 {
     public Guid? CategoryId { get; init; }
 
+    /// <summary>Chỉ câu chưa có chuyên đề (mục "Chưa phân loại", D-53); bỏ qua nếu đã có <see cref="CategoryId"/>.</summary>
+    public bool Uncategorized { get; init; }
+
     public QuestionType? QuestionType { get; init; }
 
     public string? Keyword { get; init; }
