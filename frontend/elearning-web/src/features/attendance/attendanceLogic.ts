@@ -135,13 +135,6 @@ export function appendNote(current: string | null, text: string): string {
   return `${note}${note.endsWith(".") ? " " : ". "}${text}.`;
 }
 
-export const academicChips = [
-  { label: "Nắm chắc bài", text: "Nắm chắc phương pháp giải bài" },
-  { label: "Trình bày tốt", text: "Trình bày tự luận sạch đẹp, rõ ràng" },
-  { label: "Có tiến bộ", text: "Có nhiều tiến bộ rõ rệt so với buổi trước" },
-  { label: "Cẩn thận tính toán", text: "Cần rà soát kỹ bước tính toán để tránh nhầm dấu" },
-];
-
 export function statusChips(status: AttendanceStatus | null): { label: string; text: string }[] {
   switch (status) {
     case "LATE":

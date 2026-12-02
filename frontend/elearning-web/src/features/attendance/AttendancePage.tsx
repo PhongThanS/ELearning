@@ -18,8 +18,6 @@ import { PageHeader } from "../../components/common/DataTable";
 import { normalizeVietnamese } from "../../components/common/SearchableSelect";
 import { formatDateOnly, formatDateTime } from "../../utils/format";
 import {
-  academicChips,
-  appendNote,
   buildMonthlyReport,
   buildZaloReport,
   computeStats,
@@ -892,19 +890,6 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                       aria-label={`Nhận xét chung Nhóm ${l}`}
                       onChange={(e) => setLevelComment(l, e.target.value)}
                     />
-                    <div className="d-flex flex-wrap gap-1 mt-1">
-                      {academicChips.map((c) => (
-                        <button
-                          key={c.label}
-                          type="button"
-                          className="btn btn-light border btn-sm py-0 px-2 small rounded-pill"
-                          style={{ fontSize: "0.72rem" }}
-                          onClick={() => setLevelComment(l, appendNote(notesRef.current.levelComments[l - 1] || null, c.text))}
-                        >
-                          + {c.label}
-                        </button>
-                      ))}
-                    </div>
                   </div>
                 </Col>
               );
