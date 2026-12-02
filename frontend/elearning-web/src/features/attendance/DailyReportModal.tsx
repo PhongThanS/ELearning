@@ -7,14 +7,16 @@ import {
   downloadImage,
   formatReportDate,
   formatReportScore,
+  mergeCommentCells,
+  orderReportRows,
   renderDailyReport,
-  sortReportRows,
   splitVietnameseName,
+  type CommentCell,
   type DailyReportInfo,
   type DailyReportRow,
   REPORT_ATTENDANCE_COLORS,
 } from "./dailyReport";
-import { statusLabel, levelLabel } from "./attendanceLogic";
+import { statusLabel } from "./attendanceLogic";
 import type { AttendanceStatus } from "../../types/api";
 
 export interface DailyReportStudent {
@@ -24,8 +26,11 @@ export interface DailyReportStudent {
   /** Trạng thái điểm danh buổi này; null = chưa điểm danh (không đưa vào báo cáo). */
   status: AttendanceStatus | null;
   homeworkScore: number | null;
+  /** Nhận xét chung của nhóm học sinh thuộc về. */
+  groupComment: string | null;
+  /** Nhận xét riêng của học sinh. */
   note: string | null;
-  /** Phân loại 1..5 (D-47). */
+  /** Phân loại 1..5 (D-47): gộp ô nhận xét chung theo nhóm. */
   level?: number | null;
 }
 
@@ -70,12 +75,14 @@ export function DailyReportModal({
           score: s.homeworkScore,
           attendance: statusLabel(s.status),
           attendanceColor: s.status ? REPORT_ATTENDANCE_COLORS[s.status] : undefined,
-          level: levelLabel(s.level),
-          comment: s.note ?? "",
+          level: s.level ?? null,
+          groupComment: s.groupComment ?? "",
+          ownComment: s.note ?? "",
         };
       });
-    return (sortByScore ? sortReportRows(base) : base).map((r, i) => ({ ...r, order: i + 1 }));
+    return orderReportRows(base, sortByScore).map((r, i) => ({ ...r, order: i + 1 }));
   }, [students, sortByScore, onlyScored]);
+  const commentCells = useMemo(() => mergeCommentCells(rows), [rows]);
 
   const info: DailyReportInfo = {
     date,
@@ -158,7 +165,6 @@ export function DailyReportModal({
                   <th style={{ width: 110 }}>TÊN</th>
                   <th style={{ width: 130 }}>ĐIỂM DANH</th>
                   <th style={{ width: 110 }}>ĐIỂM BTVN</th>
-                  <th style={{ width: 100 }}>PHÂN LOẠI</th>
                   <th>NHẬN XÉT</th>
                   <th style={{ width: 56 }} aria-label="Chụp ảnh dòng" />
                 </tr>
@@ -166,12 +172,12 @@ export function DailyReportModal({
               <tbody>
                 {rows.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="text-center text-secondary py-4">
+                    <td colSpan={7} className="text-center text-secondary py-4">
                       Chưa có học sinh nào được điểm danh để báo cáo.
                     </td>
                   </tr>
                 )}
-                {rows.map((r) => (
+                {rows.map((r, index) => (
                   <tr key={r.key}>
                     <td className="text-center fw-bold">{r.order}</td>
                     <td className="fw-bold">{r.lastName}</td>
@@ -180,8 +186,7 @@ export function DailyReportModal({
                       {r.attendance}
                     </td>
                     <td className="text-center fw-bold">{formatReportScore(r.score)}</td>
-                    <td className="text-center fw-bold">{r.level}</td>
-                    <td className="daily-report-comment">{r.comment}</td>
+                    {commentCells[index] && <CommentTd cell={commentCells[index]} />}
                     <td className="text-center">
                       <Button
                         size="sm"
@@ -214,5 +219,19 @@ export function DailyReportModal({
         </Button>
       </Modal.Footer>
     </Modal>
+  );
+}
+
+/** Ô nhận xét: gộp nhiều học sinh cùng nhóm (rowSpan) hoặc tách "Nhận xét chung" / "Nhận xét riêng". */
+function CommentTd({ cell }: { cell: CommentCell }) {
+  return (
+    <td rowSpan={cell.rowSpan} className={`daily-report-comment${cell.rowSpan > 1 ? " is-merged" : ""}`}>
+      {cell.parts.map((p, i) => (
+        <div key={i} className={i > 0 ? "mt-1" : undefined}>
+          {p.label && <div className="fw-bold">• {p.label}</div>}
+          <div>{p.text}</div>
+        </div>
+      ))}
+    </td>
   );
 }

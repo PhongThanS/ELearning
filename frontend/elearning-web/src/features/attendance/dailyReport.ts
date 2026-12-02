@@ -24,9 +24,87 @@ export interface DailyReportRow {
   attendance: string;
   /** Màu chữ của ô điểm danh. */
   attendanceColor?: string;
-  /** Phân loại hiển thị ("Nhóm 2"), rỗng nếu không phân loại (D-47). */
-  level?: string;
-  comment: string;
+  /** Nhóm phân loại 1..5 (D-47): học sinh cùng nhóm, không có nhận xét riêng thì chung một ô nhận xét. */
+  level?: number | null;
+  /** Nhận xét chung của nhóm. */
+  groupComment: string;
+  /** Nhận xét riêng của học sinh. */
+  ownComment: string;
+}
+
+/** Một đoạn trong ô nhận xét; có nhãn khi ô có cả nhận xét chung và nhận xét riêng. */
+export interface CommentPart {
+  label?: string;
+  text: string;
+}
+
+/** Ô nhận xét của một dòng; `rowSpan` > 1 khi gộp nhiều học sinh cùng nhóm. */
+export interface CommentCell {
+  rowSpan: number;
+  parts: CommentPart[];
+}
+
+/**
+ * Nội dung ô nhận xét của một học sinh: chỉ có một loại thì ghi thẳng;
+ * có cả nhận xét chung của nhóm và nhận xét riêng thì tách "Nhận xét chung:" / "Nhận xét riêng:".
+ */
+export function commentParts(row: Pick<DailyReportRow, "groupComment" | "ownComment">): CommentPart[] {
+  const shared = row.groupComment.trim();
+  const own = row.ownComment.trim();
+  if (shared && own) {
+    return [
+      { label: "Nhận xét chung:", text: shared },
+      { label: "Nhận xét riêng:", text: own },
+    ];
+  }
+  if (own) return [{ text: own }];
+  if (shared) return [{ text: shared }];
+  return [];
+}
+
+/** Dòng gộp được vào ô nhận xét chung của nhóm: thuộc nhóm có nhận xét chung và không có nhận xét riêng. */
+function sharesGroupComment(row: DailyReportRow): boolean {
+  return Boolean(row.level) && row.groupComment.trim() !== "" && row.ownComment.trim() === "";
+}
+
+/**
+ * Ô nhận xét theo từng dòng: các dòng liền nhau cùng nhóm, chỉ có nhận xét chung thì gộp thành một ô
+ * (dòng đầu giữ ô với `rowSpan`, các dòng sau là null).
+ */
+export function mergeCommentCells(rows: DailyReportRow[]): (CommentCell | null)[] {
+  const cells: (CommentCell | null)[] = [];
+  for (let i = 0; i < rows.length; ) {
+    const row = rows[i]!;
+    let span = 1;
+    if (sharesGroupComment(row)) {
+      while (
+        i + span < rows.length &&
+        sharesGroupComment(rows[i + span]!) &&
+        rows[i + span]!.level === row.level &&
+        rows[i + span]!.groupComment.trim() === row.groupComment.trim()
+      ) {
+        span++;
+      }
+    }
+    cells.push({ rowSpan: span, parts: commentParts(row) });
+    for (let k = 1; k < span; k++) cells.push(null);
+    i += span;
+  }
+  return cells;
+}
+
+/**
+ * Thứ tự dòng trong báo cáo: theo nhóm 1 → 5 (chưa phân nhóm xuống cuối) để gộp được nhận xét chung;
+ * trong nhóm, học sinh không có nhận xét riêng đứng trước. Mỗi phần xếp điểm cao → thấp nếu `byScore`.
+ */
+export function orderReportRows(rows: DailyReportRow[], byScore: boolean): DailyReportRow[] {
+  const sorted = (list: DailyReportRow[]) => (byScore ? sortReportRows(list) : list);
+  const levels = [...new Set(rows.map((r) => r.level ?? null))].sort((a, b) => (a ?? 99) - (b ?? 99));
+  return levels.flatMap((level) => {
+    const inGroup = rows.filter((r) => (r.level ?? null) === level);
+    if (level === null) return sorted(inGroup);
+    return [...sorted(inGroup.filter((r) => !r.ownComment.trim())), ...sorted(inGroup.filter((r) => r.ownComment.trim()))];
+  });
 }
 
 /** Màu ô điểm danh theo trạng thái (vắng đỏ, muộn cam, online xanh dương, có mặt xanh lá). */
@@ -92,8 +170,7 @@ const COLS = [
   { key: "firstName", title: "TÊN", width: 130, align: "center" as const },
   { key: "attendance", title: "ĐIỂM DANH", width: 150, align: "center" as const },
   { key: "score", title: "ĐIỂM BTVN", width: 120, align: "center" as const },
-  { key: "level", title: "PHÂN LOẠI", width: 110, align: "center" as const },
-  { key: "comment", title: "NHẬN XÉT", width: WIDTH - 2 * MARGIN - 64 - 230 - 130 - 150 - 120 - 110, align: "left" as const },
+  { key: "comment", title: "NHẬN XÉT", width: WIDTH - 2 * MARGIN - 64 - 230 - 130 - 150 - 120, align: "left" as const },
 ];
 const LINE = 22;
 const CELL_PAD_X = 10;
@@ -205,40 +282,61 @@ function layoutReport(ctx: CanvasRenderingContext2D, info: DailyReportInfo, rows
   });
   y += headerH;
 
-  // Các dòng học sinh
-  rows.forEach((row, index) => {
-    ctx.font = font(400, 15);
-    const commentLines = wrap(ctx, row.comment || "", COLS[6]!.width - 2 * CELL_PAD_X);
+  // Các dòng học sinh. Ô nhận xét có thể gộp nhiều dòng (cùng nhóm, chỉ có nhận xét chung)
+  const commentCol = COLS.length - 1;
+  const commentWidth = COLS[commentCol]!.width - 2 * CELL_PAD_X;
+  const cells = mergeCommentCells(rows);
+  const heights = rows.map((row) => {
     ctx.font = font(700, 15);
     const attendanceLines = wrap(ctx, row.attendance, COLS[3]!.width - 2 * CELL_PAD_X);
-    ctx.font = font(700, 15);
     const lastLines = wrap(ctx, row.lastName, COLS[1]!.width - 2 * CELL_PAD_X);
-    const lines = Math.max(commentLines.length, lastLines.length, attendanceLines.length, 1);
-    const h = Math.max(40, lines * LINE + 2 * CELL_PAD_Y);
-    const top = y;
+    return Math.max(40, Math.max(lastLines.length, attendanceLines.length, 1) * LINE + 2 * CELL_PAD_Y);
+  });
+  const commentLines = cells.map((cell, i) => {
+    if (!cell) return [];
+    const lines: { text: string; weight: number }[] = [];
+    for (const part of cell.parts) {
+      if (part.label) {
+        ctx.font = font(700, 15);
+        lines.push(...wrap(ctx, `• ${part.label}`, commentWidth).map((text) => ({ text, weight: 700 })));
+      }
+      ctx.font = font(400, 15);
+      lines.push(...wrap(ctx, part.text, commentWidth).map((text) => ({ text, weight: 400 })));
+    }
+    // Ô nhận xét cao hơn các dòng nó phủ: nới dòng cuối của khối
+    const needed = Math.max(1, lines.length) * LINE + 2 * CELL_PAD_Y;
+    const covered = heights.slice(i, i + cell.rowSpan).reduce((a, b) => a + b, 0);
+    if (needed > covered) heights[i + cell.rowSpan - 1]! += needed - covered;
+    return lines;
+  });
+  const tops = heights.map((_, i) => y + heights.slice(0, i).reduce((a, b) => a + b, 0));
+
+  rows.forEach((row, index) => {
+    const top = tops[index]!;
+    const h = heights[index]!;
     ops.push((c) => {
       c.fillStyle = index % 2 === 1 ? COLORS.rowAlt : "#ffffff";
-      c.fillRect(MARGIN, top, WIDTH - 2 * MARGIN, h);
+      c.fillRect(MARGIN, top, WIDTH - 2 * MARGIN - COLS[commentCol]!.width, h);
       c.strokeStyle = COLORS.border;
       c.lineWidth = 1;
-      let x = MARGIN;
-      const cells: { text: string[]; weight: number; color?: string }[] = [
-        { text: [String(row.order)], weight: 700 },
-        { text: lastLines, weight: 700 },
-        { text: [row.firstName], weight: 700 },
-        { text: attendanceLines, weight: 700, color: row.attendanceColor },
-        { text: [formatReportScore(row.score)], weight: 700 },
-        { text: [row.level ?? ""], weight: 700 },
-        { text: commentLines, weight: 400 },
+      c.font = font(700, 15);
+      const lastLines = wrap(c, row.lastName, COLS[1]!.width - 2 * CELL_PAD_X);
+      const attendanceLines = wrap(c, row.attendance, COLS[3]!.width - 2 * CELL_PAD_X);
+      const rowCells: { text: string[]; color?: string }[] = [
+        { text: [String(row.order)] },
+        { text: lastLines },
+        { text: [row.firstName] },
+        { text: attendanceLines, color: row.attendanceColor },
+        { text: [formatReportScore(row.score)] },
       ];
-      COLS.forEach((col, i) => {
+      let x = MARGIN;
+      rowCells.forEach((cell, i) => {
+        const col = COLS[i]!;
         c.strokeRect(x + 0.5, top + 0.5, col.width, h);
-        const cell = cells[i]!;
-        c.font = font(cell.weight, 15);
+        c.font = font(700, 15);
         c.fillStyle = cell.color ?? COLORS.value;
         c.textBaseline = "middle";
-        const blockH = cell.text.length * LINE;
-        const startY = top + (h - blockH) / 2 + LINE / 2;
+        const startY = top + (h - cell.text.length * LINE) / 2 + LINE / 2;
         cell.text.forEach((t, li) => {
           if (col.align === "center") {
             c.textAlign = "center";
@@ -251,8 +349,31 @@ function layoutReport(ctx: CanvasRenderingContext2D, info: DailyReportInfo, rows
         x += col.width;
       });
     });
-    y += h;
+
+    const cell = cells[index];
+    if (!cell) return;
+    const blockH = heights.slice(index, index + cell.rowSpan).reduce((a, b) => a + b, 0);
+    const lines = commentLines[index]!;
+    ops.push((c) => {
+      const col = COLS[commentCol]!;
+      const x = WIDTH - MARGIN - col.width;
+      // Ô gộp nhiều dòng để nền trắng; ô một dòng theo màu xen kẽ của dòng
+      c.fillStyle = cell.rowSpan > 1 || index % 2 === 0 ? "#ffffff" : COLORS.rowAlt;
+      c.fillRect(x, top, col.width, blockH);
+      c.strokeStyle = COLORS.border;
+      c.lineWidth = 1;
+      c.strokeRect(x + 0.5, top + 0.5, col.width, blockH);
+      c.fillStyle = COLORS.value;
+      c.textAlign = "left";
+      c.textBaseline = "middle";
+      const startY = top + (blockH - lines.length * LINE) / 2 + LINE / 2;
+      lines.forEach((l, li) => {
+        c.font = font(l.weight, 15);
+        c.fillText(l.text, x + CELL_PAD_X, startY + li * LINE);
+      });
+    });
   });
+  y += heights.reduce((a, b) => a + b, 0);
 
   y += MARGIN;
   return {

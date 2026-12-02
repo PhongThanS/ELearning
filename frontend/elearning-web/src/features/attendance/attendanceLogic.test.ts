@@ -11,7 +11,6 @@ import {
   phoneDigits,
   scoreVariant,
   vnDate,
-  combineComment,
 } from "./attendanceLogic";
 
 const entry = (over: Partial<AttendanceEntry>): AttendanceEntry => ({ status: null, homeworkStatus: null, homeworkScore: null, note: null, ...over });
@@ -87,12 +86,3 @@ describe("attendanceLogic — điểm danh", () => {
   });
 });
 
-describe("combineComment (D-47)", () => {
-  it("ghép nhận xét chung của loại trước nhận xét riêng", () => {
-    expect(combineComment("Cần ôn lại phần quy đồng", "Thiếu bài 2")).toBe("Cần ôn lại phần quy đồng. Thiếu bài 2");
-    expect(combineComment("Rất tốt!", "Hăng hái")).toBe("Rất tốt! Hăng hái");
-    expect(combineComment("  ", "Hăng hái")).toBe("Hăng hái");
-    expect(combineComment("Rất tốt", null)).toBe("Rất tốt");
-    expect(combineComment(null, "")).toBeNull();
-  });
-});

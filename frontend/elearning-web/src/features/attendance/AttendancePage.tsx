@@ -33,7 +33,6 @@ import {
   vnDate,
   type AttendanceFilter,
   LEVELS,
-  combineComment,
 } from "./attendanceLogic";
 
 const AUTOSAVE_DELAY_MS = 800;
@@ -335,8 +334,8 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
 
   const entries = students.map((s) => rows[s.studentId]!);
   const levelCounts = LEVELS.map((l) => students.filter((s) => s.inClass && rows[s.studentId]!.level === l).length);
-  // Nhận xét đưa lên báo cáo / tin Zalo: nhận xét chung của loại + nhận xét riêng
-  const reportComment = (e: AttendanceEntry) => combineComment(e.level ? notes.levelComments[e.level - 1] : null, e.note);
+  // Nhận xét đưa lên báo cáo / tin Zalo: đã chọn nhóm thì dùng nhận xét chung của nhóm, chưa thì nhận xét riêng
+  const reportComment = (e: AttendanceEntry) => (e.level ? notes.levelComments[e.level - 1]?.trim() || null : e.note?.trim() || null);
   const stats = computeStats(entries);
   const homework = homeworkSummary(entries);
   const order = useMemo(() => new Map(students.map((s, i) => [s.studentId, i + 1])), [students]);
@@ -824,16 +823,30 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                       </Form.Select>
                     </td>
                     <td>
-                      <Form.Control
-                        as="textarea"
-                        rows={2}
-                        size="sm"
-                        maxLength={1000}
-                        value={r.note ?? ""}
-                        placeholder="Nhận xét…"
-                        aria-label={`Nhận xét ${s.fullName}`}
-                        onChange={(e) => update({ [s.studentId]: { note: e.target.value || null } })}
-                      />
+                      {r.level ? (
+                        // Đã chọn nhóm: dùng nhận xét chung của nhóm, không nhập nhận xét riêng
+                        <Form.Control
+                          as="textarea"
+                          rows={2}
+                          size="sm"
+                          disabled
+                          value={notes.levelComments[r.level - 1] ?? ""}
+                          placeholder={`Dùng nhận xét chung của Nhóm ${r.level}`}
+                          title={`Học sinh thuộc Nhóm ${r.level}: nhận xét lấy theo nhận xét chung của nhóm. Bỏ chọn nhóm để nhập nhận xét riêng.`}
+                          aria-label={`Nhận xét ${s.fullName} (theo Nhóm ${r.level})`}
+                        />
+                      ) : (
+                        <Form.Control
+                          as="textarea"
+                          rows={2}
+                          size="sm"
+                          maxLength={1000}
+                          value={r.note ?? ""}
+                          placeholder="Nhận xét…"
+                          aria-label={`Nhận xét ${s.fullName}`}
+                          onChange={(e) => update({ [s.studentId]: { note: e.target.value || null } })}
+                        />
+                      )}
                     </td>
                   </tr>
                 );
@@ -911,7 +924,9 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
           inClass: s.inClass,
           status: rows[s.studentId]!.status,
           homeworkScore: rows[s.studentId]!.homeworkScore,
-          note: reportComment(rows[s.studentId]!),
+          // Đã chọn nhóm: chỉ nhận xét chung của nhóm (gộp chung một ô với cả nhóm); chưa chọn: nhận xét riêng
+          groupComment: rows[s.studentId]!.level ? notes.levelComments[rows[s.studentId]!.level! - 1] || null : null,
+          note: rows[s.studentId]!.level ? null : rows[s.studentId]!.note,
           level: rows[s.studentId]!.level ?? null,
         }))}
       />

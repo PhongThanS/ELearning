@@ -1623,6 +1623,11 @@ body {
   line-height: 1.45;
 }
 
+/* Ô nhận xét chung gộp nhiều học sinh cùng nhóm: nền trắng (không theo màu xen kẽ của dòng) */
+.daily-report-table tbody tr td.daily-report-comment.is-merged {
+  background: #ffffff;
+}
+
 .daily-report-shot {
   border-radius: 999px;
   width: 2rem;
