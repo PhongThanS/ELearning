@@ -43,6 +43,20 @@ public sealed class ExamsController(IExamService exams, IExamVersionService vers
         return result.IsSuccess ? NoContent() : Failure(result);
     }
 
+    /// <summary>Kiểm tra trước khi xóa nhiều đề (D-54).</summary>
+    [HttpPost("delete-check")]
+    [HasPermission(Permissions.ExamDelete)]
+    [ProducesResponseType<ApiResponse<IReadOnlyList<ExamDeleteCheckDto>>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> DeleteCheck(BulkDeleteExamsRequest request, CancellationToken ct) =>
+        ToResponse(await exams.CheckDeleteAsync(request.ExamIds, ct));
+
+    /// <summary>Xóa nhiều đề (D-54): có học sinh đang thi → 409; đã có học sinh làm mà không force → 409.</summary>
+    [HttpPost("bulk-delete")]
+    [HasPermission(Permissions.ExamDelete)]
+    [ProducesResponseType<ApiResponse<BulkDeleteExamsResult>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> BulkDelete(BulkDeleteExamsRequest request, CancellationToken ct) =>
+        ToResponse(await exams.BulkDeleteAsync(request, ct));
+
     [HttpPost("{id:guid}/clone")]
     [HasPermission(Permissions.ExamCreate)]
     [ProducesResponseType<ApiResponse<ExamDetailDto>>(StatusCodes.Status201Created)]

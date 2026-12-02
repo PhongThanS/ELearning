@@ -240,6 +240,8 @@ Ví dụ tạo câu hỏi:
 | POST | `/api/exams` (tạo đề DRAFT kèm version 1 DRAFT; `categoryId?` = chuyên đề của đề, D-30, phải đang hoạt động; `kind?` = `GRADED` mặc định / `PRACTICE` đề luyện, D-33 — PUT cũng nhận `kind`; DTO đề, đề của học viên và lượt thi có `kind`) | `Exam.Create` |
 | PUT | `/api/exams/{id}` (các trường của `Exams`, kèm `rowVersion`) | `Exam.Update` |
 | DELETE | `/api/exams/{id}` (chỉ khi chưa từng publish) | `Exam.Delete` |
+| POST | `/api/exams/delete-check` `{ examIds }` (≤ 100) → `[{ id, code, name, status, attemptCount, studentCount, activeAttemptCount }]` — kiểm tra trước khi xóa nhiều đề (D-54) | `Exam.Delete` |
+| POST | `/api/exams/bulk-delete` `{ examIds, force }` → `{ deleted, deletedAttempts }`. Có lượt đang làm → 409 `EXAM_HAS_ACTIVE_ATTEMPTS` (không xóa đề nào); đã có lượt thi mà `force = false` → 409 `EXAM_HAS_ATTEMPTS`; `examIds` rỗng / > 100 → 400 | `Exam.Delete` |
 | POST | `/api/exams/{id}/clone` (**clone thành một đề mới**, lấy version mới nhất) | `Exam.Create` |
 | POST | `/api/exams/{id}/close` `{ forceSubmitInProgress }` | `Exam.Close` |
 | POST | `/api/exams/{id}/reopen` | `Exam.Close` |

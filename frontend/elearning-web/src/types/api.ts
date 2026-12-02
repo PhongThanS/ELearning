@@ -1526,3 +1526,14 @@ export interface ReportedQuestionDetail {
   reports: QuestionReportItem[];
   media: Record<string, string>;
 }
+
+/** Kiểm tra trước khi xóa đề (D-54). */
+export interface ExamDeleteCheck {
+  id: string;
+  code: string;
+  name: string;
+  status: ExamStatus;
+  attemptCount: number;
+  studentCount: number;
+  activeAttemptCount: number;
+}

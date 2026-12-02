@@ -18,6 +18,7 @@ import { Permissions } from "../../constants/permissions";
 import { Features } from "../../constants/features";
 import { NameCell } from "../../components/common/TableCells";
 import { useAuth } from "../auth/useAuth";
+import { BulkDeleteExamsModal } from "./BulkDeleteExamsModal";
 import type { AccessMode, ExamDetail, ExamKind, ExamListItem, RetakeScoringPolicy, ReviewPolicy, ScoreVisibility } from "../../types/api";
 
 export function ExamsPage() {
@@ -27,8 +28,39 @@ export function ExamsPage() {
   const query = useQuery({ queryKey: ["exams", list.params], queryFn: () => examsApi.list(list.params) });
   const categories = useActiveCategories();
   const [creating, setCreating] = useState(false);
+  // Chọn nhiều đề để xóa (D-54); giữ lựa chọn khi chuyển trang
+  const canDelete = hasPermission(Permissions.ExamDelete);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const pageIds = (query.data?.items ?? []).map((e) => e.id);
+  const pageAllChecked = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
+  const pageSomeChecked = pageIds.some((id) => selected.has(id));
+  const toggle = (ids: string[], on: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      ids.forEach((id) => (on ? next.add(id) : next.delete(id)));
+      return next;
+    });
+
+  const selectColumn: Column<ExamListItem> = {
+    key: "select",
+    className: "text-center",
+    header: (
+      <Form.Check
+        aria-label="Chọn tất cả đề trên trang"
+        checked={pageAllChecked}
+        ref={(el: HTMLInputElement | null) => {
+          if (el) el.indeterminate = !pageAllChecked && pageSomeChecked;
+        }}
+        disabled={pageIds.length === 0}
+        onChange={() => toggle(pageIds, !pageAllChecked)}
+      />
+    ),
+    render: (e) => <Form.Check aria-label={`Chọn đề ${e.code}`} checked={selected.has(e.id)} onChange={(ev) => toggle([e.id], ev.target.checked)} />,
+  };
 
   const columns: Column<ExamListItem>[] = [
+    ...(canDelete ? [selectColumn] : []),
     {
       // Tên đề (bấm để mở) + mã bên dưới; đề luyện ghi chữ; màn hẹp kèm chuyên đề và người thi
       key: "name",
@@ -112,8 +144,31 @@ export function ExamsPage() {
           </Form.Select>
         </Col>
       </Row>
+      {canDelete && selected.size > 0 && (
+        <Alert variant="secondary" className="d-flex flex-wrap align-items-center gap-2 py-2">
+          <span>
+            Đã chọn <strong>{selected.size}</strong> đề thi
+          </span>
+          <Button size="sm" variant="danger" onClick={() => setBulkDeleting(true)}>
+            <i className="bi bi-trash me-1" aria-hidden="true" />
+            Xóa {selected.size} đề đã chọn
+          </Button>
+          <Button size="sm" variant="link" className="p-0" onClick={() => setSelected(new Set())}>
+            Bỏ chọn
+          </Button>
+        </Alert>
+      )}
       <DataTable data={query.data} columns={columns} rowKey={(e) => e.id} isLoading={query.isLoading} error={query.error} sort={list.state} onSort={list.toggleSort} onPage={list.setPage} />
       <CreateExamModal show={creating} onHide={() => setCreating(false)} />
+      <BulkDeleteExamsModal
+        examIds={[...selected]}
+        show={bulkDeleting}
+        onHide={() => setBulkDeleting(false)}
+        onDeleted={() => {
+          setBulkDeleting(false);
+          setSelected(new Set());
+        }}
+      />
     </>
   );
 }

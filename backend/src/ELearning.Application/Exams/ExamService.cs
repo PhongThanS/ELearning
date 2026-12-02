@@ -24,6 +24,12 @@ public interface IExamService
 
     Task<Result> DeleteAsync(Guid id, bool force, CancellationToken ct);
 
+    /// <summary>Kiểm tra nhiều đề trước khi xóa (D-54): số lượt / học sinh đã làm, số lượt đang làm.</summary>
+    Task<Result<IReadOnlyList<ExamDeleteCheckDto>>> CheckDeleteAsync(IReadOnlyList<Guid> ids, CancellationToken ct);
+
+    /// <summary>Xóa nhiều đề (D-54): cùng quy tắc với xóa một đề, kiểm tra hết rồi mới xóa.</summary>
+    Task<Result<BulkDeleteExamsResult>> BulkDeleteAsync(BulkDeleteExamsRequest request, CancellationToken ct);
+
     Task<Result<ExamDetailDto>> CloneAsync(Guid id, CloneExamRequest request, CancellationToken ct);
 
     Task<Result<ExamDetailDto>> CloseAsync(Guid id, CloseExamRequest request, CancellationToken ct);
@@ -313,6 +319,90 @@ internal sealed class ExamService(
             return true;
         }, ct);
         return Result.Success();
+    }
+
+    public async Task<Result<IReadOnlyList<ExamDeleteCheckDto>>> CheckDeleteAsync(IReadOnlyList<Guid> ids, CancellationToken ct)
+    {
+        if (ValidateBulkIds(ids) is { } invalid)
+        {
+            return invalid;
+        }
+
+        var distinct = ids.Distinct().ToList();
+        var checks = await db.Exams.AsNoTracking()
+            .Where(e => distinct.Contains(e.Id))
+            .OrderBy(e => e.Code)
+            .Select(e => new ExamDeleteCheckDto(
+                e.Id,
+                e.Code,
+                e.Name,
+                e.Status,
+                db.ExamAttempts.Count(a => a.ExamId == e.Id),
+                db.ExamAttempts.Where(a => a.ExamId == e.Id).Select(a => a.UserId).Distinct().Count(),
+                db.ExamAttempts.Count(a => a.ExamId == e.Id && a.Status == AttemptStatus.InProgress)))
+            .ToListAsync(ct);
+        return checks;
+    }
+
+    public async Task<Result<BulkDeleteExamsResult>> BulkDeleteAsync(BulkDeleteExamsRequest request, CancellationToken ct)
+    {
+        var check = await CheckDeleteAsync(request.ExamIds, ct);
+        if (check.IsFailure)
+        {
+            return Result<BulkDeleteExamsResult>.Failure(check.Errors);
+        }
+
+        var exams = check.Value;
+        if (exams.Count == 0)
+        {
+            return ExamNotFound;
+        }
+
+        // Kiểm tra hết rồi mới xóa: một đề còn học sinh đang thi thì không xóa đề nào
+        var active = exams.Where(e => e.ActiveAttemptCount > 0).ToList();
+        if (active.Count > 0)
+        {
+            return Error.Conflict(ErrorCodes.ExamHasActiveAttempts,
+                $"Có học sinh đang làm bài ở {active.Count} đề: {string.Join(", ", active.Select(e => e.Code))}. "
+                + "Hãy bắt nộp bài (đóng đề và buộc nộp) rồi mới xóa được.");
+        }
+
+        var withAttempts = exams.Where(e => e.AttemptCount > 0).ToList();
+        if (withAttempts.Count > 0 && !request.Force)
+        {
+            return Error.Conflict(ErrorCodes.ExamHasAttempts,
+                $"{withAttempts.Count} đề đã có học sinh làm ({withAttempts.Sum(e => e.AttemptCount)} lượt thi). "
+                + "Nếu xóa, toàn bộ kết quả của học sinh ở các đề đó cũng bị xóa hết.");
+        }
+
+        var deleted = 0;
+        foreach (var exam in exams)
+        {
+            // Mỗi đề một transaction như xóa một đề; học sinh vừa bắt đầu thi giữa chừng thì đề đó báo lỗi và dừng
+            var result = await DeleteAsync(exam.Id, request.Force, ct);
+            if (result.IsFailure)
+            {
+                return deleted == 0
+                    ? Result<BulkDeleteExamsResult>.Failure(result.Errors)
+                    : Error.Conflict(result.FirstError.Code, $"Đã xóa {deleted} đề; dừng ở đề {exam.Code}: {result.FirstError.Message}");
+            }
+
+            deleted++;
+        }
+
+        return new BulkDeleteExamsResult(deleted, exams.Sum(e => e.AttemptCount));
+    }
+
+    private static Error? ValidateBulkIds(IReadOnlyList<Guid>? ids)
+    {
+        if (ids is null || ids.Count == 0)
+        {
+            return Error.Validation("EXAM_IDS_REQUIRED", "Chọn ít nhất một đề thi.", "examIds");
+        }
+
+        return ids.Count > BulkDeleteExamsRequest.MaxExams
+            ? Error.Validation("TOO_MANY_EXAMS", $"Mỗi lần xóa tối đa {BulkDeleteExamsRequest.MaxExams} đề.", "examIds")
+            : null;
     }
 
     public async Task<Result<ExamDetailDto>> CloneAsync(Guid id, CloneExamRequest request, CancellationToken ct)

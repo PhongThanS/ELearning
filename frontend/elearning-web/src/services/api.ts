@@ -1,6 +1,7 @@
 import { apiClient, http, request, toApiError } from "./apiClient";
 import type {
   AccessMode,
+  ExamDeleteCheck,
   MyQuestionReport,
   QuestionReportReason,
   QuestionReportStatus,
@@ -264,6 +265,9 @@ export const examsApi = {
   update: (id: string, body: ExamDetailsBody & { rowVersion: string }) => http.put<ExamDetail>(`/exams/${id}`, body),
   remove: (id: string, force = false) => http.delete<void>(`/exams/${id}${force ? "?force=true" : ""}`),
   clone: (id: string, body: { code?: string; name?: string }) => http.post<ExamDetail>(`/exams/${id}/clone`, body),
+  deleteCheck: (examIds: string[]) => http.post<ExamDeleteCheck[]>("/exams/delete-check", { examIds }),
+  bulkDelete: (examIds: string[], force: boolean) =>
+    http.post<{ deleted: number; deletedAttempts: number }>("/exams/bulk-delete", { examIds, force }),
   close: (id: string, forceSubmitInProgress: boolean) => http.post<ExamDetail>(`/exams/${id}/close`, { forceSubmitInProgress }),
   reopen: (id: string) => http.post<ExamDetail>(`/exams/${id}/reopen`),
   setReviewPolicy: (id: string, reviewPolicy: ReviewPolicy) => http.patch<ExamDetail>(`/exams/${id}/review-policy`, { reviewPolicy }),

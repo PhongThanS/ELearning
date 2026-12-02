@@ -349,6 +349,18 @@ public sealed record CloseExamRequest(bool ForceSubmitInProgress);
 
 public sealed record CloneExamRequest(string? Code, string? Name);
 
+/// <summary>Xóa nhiều đề (D-54). <c>Force</c> = đồng ý xóa luôn kết quả của học sinh đã làm.</summary>
+public sealed record BulkDeleteExamsRequest(IReadOnlyList<Guid> ExamIds, bool Force = false)
+{
+    public const int MaxExams = 100;
+}
+
+/// <summary>Kiểm tra trước khi xóa một đề: đã có bao nhiêu lượt / học sinh làm, bao nhiêu lượt đang làm.</summary>
+public sealed record ExamDeleteCheckDto(
+    Guid Id, string Code, string Name, ExamStatus Status, int AttemptCount, int StudentCount, int ActiveAttemptCount);
+
+public sealed record BulkDeleteExamsResult(int Deleted, int DeletedAttempts);
+
 /// <summary>
 /// Danh sách gán; <c>AccessMode</c> (tùy chọn) đổi luôn chế độ người được thi trong cùng một lần lưu, để đề đang mở
 /// chuyển sang "Chỉ người được gán" ngay khi gán người đầu tiên (không bao giờ ở trạng thái giới hạn mà chưa gán ai).
