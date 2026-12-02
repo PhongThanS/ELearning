@@ -45,15 +45,30 @@ public class AttendanceDomainTests
     }
 
     [Fact]
+    public void Deadline_and_parent_note_are_trimmed_and_length_limited()
+    {
+        var session = NewSession();
+        session.UpdateNotes(null, null, "  18h30 Thứ 7  ", "   ", Teacher, Now);
+
+        session.HomeworkDeadline.Should().Be("18h30 Thứ 7");
+        session.ParentNote.Should().BeNull();
+
+        var tooLong = () => session.UpdateNotes(null, null, new string('a', AttendanceSession.MaxDeadlineLength + 1), null, Teacher, Now);
+        tooLong.Should().Throw<DomainException>().Which.Code.Should().Be(DomainErrorCodes.InvalidAttendance);
+    }
+
+    [Fact]
     public void Reset_clears_values_but_keeps_rows()
     {
         var session = NewSession();
-        session.UpdateNotes("Chủ đề", "BTVN", Teacher, Now);
+        session.UpdateNotes("Chủ đề", "BTVN", "18h30 Thứ 7", "Mang compa", Teacher, Now);
         session.Mark(Guid.NewGuid(), new AttendanceEntry(AttendanceStatus.Present, HomeworkStatus.Excellent, 10m, "Giỏi"), Teacher, Now);
 
         session.Reset(Teacher, Now);
 
         session.Topic.Should().BeNull();
+        session.HomeworkDeadline.Should().BeNull();
+        session.ParentNote.Should().BeNull();
         session.Records.Should().ContainSingle()
             .Which.Should().Match<AttendanceRecord>(r => r.Status == null && r.HomeworkStatus == null && r.HomeworkScore == null && r.Note == null);
     }

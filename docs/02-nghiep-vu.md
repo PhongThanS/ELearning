@@ -373,7 +373,7 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - **Xuất Excel:** sheet buổi đang xem + sheet tổng hợp tháng (mỗi ô `C/M/P/K` / điểm).
 - **Báo cáo Zalo phụ huynh** (chi tiết / ngắn gọn, tuyên dương BTVN ≥ 8,5 hoặc Xuất sắc) và tổng kết tháng được soạn ở trình duyệt để giáo viên sao chép; nút này vẫn có và không gửi tin. Việc **gửi tự động** nằm ở mục 5.2a.
 
-- **Phân loại và nhận xét chung (D-47):** cột "Phân loại" (Loại 1–5 hoặc trống) cạnh cột điểm. Xếp theo STT thì học sinh cùng loại tự đứng cạnh nhau (Loại 1 → 5, chưa phân loại cuối) và cột Nhận xét của nhóm gộp thành một ô "Nhận xét chung Loại n"; nhận xét riêng cũ của học sinh trong nhóm hiện bên dưới, xóa được. Báo cáo ghép: nhận xét chung của loại + nhận xét riêng. "Làm mới buổi học" xóa cả phân loại và 5 nhận xét chung.
+- **Phân loại và nhận xét chung (D-47):** cột "Phân loại" (Nhóm 1–5 hoặc trống) cạnh cột điểm. Xếp theo STT thì học sinh cùng loại tự đứng cạnh nhau (Nhóm 1 → 5, chưa phân loại cuối) ; nhận xét chung của từng nhóm nhập ở khối "Nhận xét chung từng nhóm" cuối trang (D-51), cột Nhận xét trong bảng là nhận xét riêng. Báo cáo ghép: nhận xét chung của loại + nhận xét riêng. "Làm mới buổi học" xóa cả phân loại, 5 nhận xét chung, hạn nộp và chú ý.
 
 ### 5.2a Gửi tin Zalo tự động cho phụ huynh (D-45)
 

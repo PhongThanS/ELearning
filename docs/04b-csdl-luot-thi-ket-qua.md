@@ -203,6 +203,8 @@ CREATE INDEX IX_AuditLogs_Entity    ON AuditLogs(EntityName, EntityId);
 | SessionDate | date | ngày học theo lịch Việt Nam |
 | Topic | varchar(500) NULL | nội dung bài học |
 | NextHomework | varchar(1000) NULL | BTVN giao cho buổi sau |
+| HomeworkDeadline | varchar(200) NULL | hạn nộp BTVN (văn bản tự do) |
+| ParentNote | varchar(1000) NULL | chú ý chung gửi phụ huynh trong báo cáo |
 | LevelComment1 … LevelComment5 | varchar(500) NULL | nhận xét chung cho học sinh phân loại 1…5 (D-47) |
 | CreatedBy / CreatedAt | uuid FK → Users / timestamptz | |
 | UpdatedBy / UpdatedAt | uuid FK → Users NULL / timestamptz NULL | |

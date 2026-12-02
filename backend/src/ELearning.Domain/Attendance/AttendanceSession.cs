@@ -11,6 +11,8 @@ public sealed class AttendanceSession : Entity
 {
     public const int MaxTopicLength = 500;
     public const int MaxHomeworkLength = 1000;
+    public const int MaxDeadlineLength = 200;
+    public const int MaxParentNoteLength = 1000;
 
     /// <summary>Số mức phân loại học sinh trong buổi (1..5, D-47).</summary>
     public const int LevelCount = 5;
@@ -40,6 +42,12 @@ public sealed class AttendanceSession : Entity
     /// <summary>BTVN giao cho buổi sau.</summary>
     public string? NextHomework { get; private set; }
 
+    /// <summary>Hạn nộp BTVN (văn bản tự do, VD "18h30 Thứ 7").</summary>
+    public string? HomeworkDeadline { get; private set; }
+
+    /// <summary>Chú ý chung gửi phụ huynh trong báo cáo buổi học.</summary>
+    public string? ParentNote { get; private set; }
+
     /// <summary>Nhận xét chung cho học sinh phân loại 1..5 (D-47): mọi em cùng loại nhận cùng nhận xét.</summary>
     public string? LevelComment1 { get; private set; }
 
@@ -64,10 +72,12 @@ public sealed class AttendanceSession : Entity
 
     public IReadOnlyCollection<AttendanceRecord> Records => _records;
 
-    public void UpdateNotes(string? topic, string? nextHomework, Guid updatedBy, DateTime now)
+    public void UpdateNotes(string? topic, string? nextHomework, string? homeworkDeadline, string? parentNote, Guid updatedBy, DateTime now)
     {
         Topic = Clean(topic, MaxTopicLength);
         NextHomework = Clean(nextHomework, MaxHomeworkLength);
+        HomeworkDeadline = Clean(homeworkDeadline, MaxDeadlineLength);
+        ParentNote = Clean(parentNote, MaxParentNoteLength);
         Touch(updatedBy, now);
     }
 
@@ -112,6 +122,8 @@ public sealed class AttendanceSession : Entity
 
         Topic = null;
         NextHomework = null;
+        HomeworkDeadline = null;
+        ParentNote = null;
         LevelComment1 = LevelComment2 = LevelComment3 = LevelComment4 = LevelComment5 = null;
         Touch(updatedBy, now);
     }

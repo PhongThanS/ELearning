@@ -379,6 +379,10 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CreatedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("HomeworkDeadline")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<string>("LevelComment1")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -400,6 +404,10 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(500)");
 
                     b.Property<string>("NextHomework")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("ParentNote")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 

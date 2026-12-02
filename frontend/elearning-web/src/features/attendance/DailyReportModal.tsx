@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Button, Form, Modal, Spinner } from "react-bootstrap";
 import { useToast } from "../../components/common/toast";
 import {
@@ -29,23 +29,6 @@ export interface DailyReportStudent {
   level?: number | null;
 }
 
-/** Hạn nộp / chú ý chỉ dùng cho báo cáo: nhớ trên trình duyệt này theo lớp + ngày. */
-const extrasKey = (classId: string, date: string) => `sclass.daily-report.${classId}.${date}`;
-
-function readExtras(classId: string, date: string): { deadline: string; attention: string } {
-  try {
-    const raw = window.localStorage.getItem(extrasKey(classId, date));
-    const parsed: unknown = raw ? JSON.parse(raw) : null;
-    if (parsed && typeof parsed === "object") {
-      const p = parsed as Record<string, unknown>;
-      return { deadline: typeof p.deadline === "string" ? p.deadline : "", attention: typeof p.attention === "string" ? p.attention : "" };
-    }
-  } catch {
-    // bỏ qua: localStorage bị chặn hoặc dữ liệu hỏng
-  }
-  return { deadline: "", attention: "" };
-}
-
 /**
  * Báo cáo học tập ngày (mẫu bảng gửi phụ huynh): nội dung, BTVN, hạn nộp, chú ý + bảng điểm BTVN và nhận xét.
  * Nút máy ảnh cuối mỗi dòng chụp ảnh riêng học sinh đó (kèm phần đầu báo cáo); "Chụp toàn bộ" chụp cả lớp.
@@ -54,7 +37,6 @@ function readExtras(classId: string, date: string): { deadline: string; attentio
 export function DailyReportModal({
   show,
   onHide,
-  classId,
   className,
   date,
   notes,
@@ -63,30 +45,16 @@ export function DailyReportModal({
 }: {
   show: boolean;
   onHide: () => void;
-  classId: string;
   className: string;
   date: string;
-  notes: { topic: string; nextHomework: string };
-  onNotes: (patch: Partial<{ topic: string; nextHomework: string }>) => void;
+  notes: { topic: string; nextHomework: string; deadline: string; parentNote: string };
+  onNotes: (patch: Partial<{ topic: string; nextHomework: string; deadline: string; parentNote: string }>) => void;
   students: DailyReportStudent[];
 }) {
   const toast = useToast();
-  const [extras, setExtras] = useState(() => readExtras(classId, date));
   const [sortByScore, setSortByScore] = useState(true);
   const [onlyScored, setOnlyScored] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-
-  useEffect(() => setExtras(readExtras(classId, date)), [classId, date]);
-
-  const updateExtras = (patch: Partial<typeof extras>) => {
-    const next = { ...extras, ...patch };
-    setExtras(next);
-    try {
-      window.localStorage.setItem(extrasKey(classId, date), JSON.stringify(next));
-    } catch {
-      // không lưu được thì vẫn dùng trong phiên hiện tại
-    }
-  };
 
   const rows = useMemo<DailyReportRow[]>(() => {
     const base = students
@@ -114,8 +82,8 @@ export function DailyReportModal({
     className,
     topic: notes.topic,
     homework: notes.nextHomework,
-    deadline: extras.deadline,
-    attention: extras.attention,
+    deadline: notes.deadline,
+    attention: notes.parentNote,
   };
 
   const capture = async (target: DailyReportRow | null) => {
@@ -164,7 +132,7 @@ export function DailyReportModal({
         <div className="d-flex flex-wrap gap-3 align-items-center mb-3">
           <Form.Check id="daily-report-sort" label="Xếp điểm cao → thấp" checked={sortByScore} onChange={(e) => setSortByScore(e.target.checked)} />
           <Form.Check id="daily-report-scored" label="Chỉ học sinh có điểm" checked={onlyScored} onChange={(e) => setOnlyScored(e.target.checked)} />
-          <span className="small text-secondary ms-auto">Sửa trực tiếp các ô nội dung bên dưới; nội dung buổi học và BTVN được lưu vào buổi điểm danh.</span>
+          <span className="small text-secondary ms-auto">Sửa trực tiếp các ô nội dung bên dưới; nội dung, BTVN, hạn nộp và chú ý được lưu vào buổi điểm danh.</span>
         </div>
 
         <div className="daily-report">
@@ -176,9 +144,9 @@ export function DailyReportModal({
             <label htmlFor="dr-homework">BTVN:</label>
             <input id="dr-homework" className="daily-report-input" value={notes.nextHomework} placeholder="VD: Hoàn thành phiếu bài tập số 5" onChange={(e) => onNotes({ nextHomework: e.target.value })} />
             <label htmlFor="dr-deadline">HẠN NỘP:</label>
-            <input id="dr-deadline" className="daily-report-input" value={extras.deadline} placeholder="VD: 18h30 Thứ 7 tuần sau" onChange={(e) => updateExtras({ deadline: e.target.value })} />
+            <input id="dr-deadline" className="daily-report-input" value={notes.deadline} placeholder="VD: 18h30 Thứ 7 tuần sau" onChange={(e) => onNotes({ deadline: e.target.value })} />
             <label htmlFor="dr-attention" className="is-green">CHÚ Ý:</label>
-            <input id="dr-attention" className="daily-report-input" value={extras.attention} placeholder="Ghi chú cho phụ huynh (nếu có)" onChange={(e) => updateExtras({ attention: e.target.value })} />
+            <input id="dr-attention" className="daily-report-input" value={notes.parentNote} placeholder="Ghi chú cho phụ huynh (nếu có)" onChange={(e) => onNotes({ parentNote: e.target.value })} />
           </div>
 
           <div className="daily-report-table-wrap">

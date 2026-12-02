@@ -161,7 +161,7 @@ export function statusChips(status: AttendanceStatus | null): { label: string; t
 /** Các mức phân loại học sinh trong buổi (D-47). */
 export const LEVELS = [1, 2, 3, 4, 5] as const;
 
-export const levelLabel = (level: number | null | undefined) => (level ? `Loại ${level}` : "");
+export const levelLabel = (level: number | null | undefined) => (level ? `Nhóm ${level}` : "");
 
 /** Nhận xét đưa lên báo cáo: nhận xét chung của loại (nếu có) rồi tới nhận xét riêng của học sinh. */
 export function combineComment(levelComment: string | null | undefined, note: string | null | undefined): string | null {
@@ -188,6 +188,8 @@ export interface ZaloReportOptions {
   date: string;
   topic: string;
   nextHomework: string;
+  deadline?: string;
+  parentNote?: string;
   style: "detailed" | "compact";
   includeScoreList: boolean;
   sortByScore: boolean;
@@ -238,6 +240,8 @@ export function buildZaloReport(students: ReportStudent[], o: ZaloReportOptions)
     );
     if (o.includeScoreList) lines.push("📊 TỔNG HỢP BTVN & NHẬN XÉT CẢ LỚP:", ...scoreLines, "");
     if (o.nextHomework.trim()) lines.push(`📌 DẶN DÒ BTVN BUỔI TỚI: ${o.nextHomework.trim()}`);
+    if (o.deadline?.trim()) lines.push(`⏰ HẠN NỘP: ${o.deadline.trim()}`);
+    if (o.parentNote?.trim()) lines.push(`⚠️ CHÚ Ý: ${o.parentNote.trim()}`);
     lines.push("-----------------------------------------", "Trân trọng cảm ơn Quý Phụ huynh!");
   } else {
     lines.push(`[BÁO CÁO ĐIỂM DANH & BTVN - ${o.className} - ${date}]`, `• Sĩ số: ${stats.attended}/${stats.total} | Vắng không phép: ${unexcused.length}`);
@@ -245,6 +249,8 @@ export function buildZaloReport(students: ReportStudent[], o: ZaloReportOptions)
     if (praised.length) lines.push(`• 🌟 Tuyên dương: ${praised.map((s) => s.fullName).join(", ")}`);
     if (o.includeScoreList) lines.push(`• Tổng hợp BTVN: ${scoreLines.join(" | ")}`);
     if (o.nextHomework.trim()) lines.push(`📌 BTVN: ${o.nextHomework.trim()}`);
+    if (o.deadline?.trim()) lines.push(`⏰ Hạn nộp: ${o.deadline.trim()}`);
+    if (o.parentNote?.trim()) lines.push(`⚠️ Chú ý: ${o.parentNote.trim()}`);
   }
   return lines.join("\n");
 }

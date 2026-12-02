@@ -1329,6 +1329,8 @@ export interface AttendanceSession {
   saved: boolean;
   topic: string | null;
   nextHomework: string | null;
+  homeworkDeadline?: string | null;
+  parentNote?: string | null;
   updatedAt: string | null;
   updatedByName: string | null;
   students: AttendanceStudent[];
@@ -1339,6 +1341,8 @@ export interface AttendanceSession {
 export interface SaveAttendanceInput {
   topic: string | null;
   nextHomework: string | null;
+  homeworkDeadline: string | null;
+  parentNote: string | null;
   records: (AttendanceEntry & { studentId: string })[];
   /** 5 nhận xét chung theo phân loại (D-47); bỏ qua = giữ nguyên. */
   levelComments?: (string | null)[];

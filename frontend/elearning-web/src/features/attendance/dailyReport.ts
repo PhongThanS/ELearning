@@ -24,7 +24,7 @@ export interface DailyReportRow {
   attendance: string;
   /** Màu chữ của ô điểm danh. */
   attendanceColor?: string;
-  /** Phân loại hiển thị ("Loại 2"), rỗng nếu không phân loại (D-47). */
+  /** Phân loại hiển thị ("Nhóm 2"), rỗng nếu không phân loại (D-47). */
   level?: string;
   comment: string;
 }

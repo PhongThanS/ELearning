@@ -51,7 +51,9 @@ public sealed record AttendanceSessionDto(
     DateTime? UpdatedAt,
     string? UpdatedByName,
     IReadOnlyList<AttendanceStudentDto> Students,
-    IReadOnlyList<string?>? LevelComments = null);
+    IReadOnlyList<string?>? LevelComments = null,
+    string? HomeworkDeadline = null,
+    string? ParentNote = null);
 
 public sealed record AttendanceRecordInput(
     Guid StudentId, AttendanceStatus? Status, HomeworkStatus? HomeworkStatus, decimal? HomeworkScore, string? Note, int? Level = null);
@@ -61,7 +63,8 @@ public sealed record AttendanceRecordInput(
 /// <c>LevelComments</c> (5 phần tử, loại 1..5) null = giữ nguyên (D-47).
 /// </summary>
 public sealed record SaveAttendanceRequest(
-    string? Topic, string? NextHomework, IReadOnlyList<AttendanceRecordInput>? Records, IReadOnlyList<string?>? LevelComments = null);
+    string? Topic, string? NextHomework, IReadOnlyList<AttendanceRecordInput>? Records, IReadOnlyList<string?>? LevelComments = null,
+    string? HomeworkDeadline = null, string? ParentNote = null);
 
 public sealed record SaveAttendanceResultDto(DateTime UpdatedAt, int SavedRecords);
 
@@ -131,6 +134,10 @@ internal sealed class SaveAttendanceRequestValidator : AbstractValidator<SaveAtt
             .WithErrorCode("TOPIC_TOO_LONG").WithMessage($"Chủ đề tối đa {AttendanceSession.MaxTopicLength} ký tự.");
         RuleFor(r => r.NextHomework).MaximumLength(AttendanceSession.MaxHomeworkLength)
             .WithErrorCode("HOMEWORK_TOO_LONG").WithMessage($"BTVN tối đa {AttendanceSession.MaxHomeworkLength} ký tự.");
+        RuleFor(r => r.HomeworkDeadline).MaximumLength(AttendanceSession.MaxDeadlineLength)
+            .WithErrorCode("DEADLINE_TOO_LONG").WithMessage($"Hạn nộp tối đa {AttendanceSession.MaxDeadlineLength} ký tự.");
+        RuleFor(r => r.ParentNote).MaximumLength(AttendanceSession.MaxParentNoteLength)
+            .WithErrorCode("PARENT_NOTE_TOO_LONG").WithMessage($"Chú ý tối đa {AttendanceSession.MaxParentNoteLength} ký tự.");
         RuleFor(r => r.Records!.Count).LessThanOrEqualTo(AttendanceService.MaxStudents).When(r => r.Records is not null)
             .OverridePropertyName("records").WithErrorCode("TOO_MANY_RECORDS")
             .WithMessage($"Mỗi lần lưu tối đa {AttendanceService.MaxStudents} học sinh.");
@@ -266,7 +273,7 @@ internal sealed class AttendanceService(
             db.AttendanceSessions.Add(session);
         }
 
-        session.UpdateNotes(request.Topic, request.NextHomework, userId, Now);
+        session.UpdateNotes(request.Topic, request.NextHomework, request.HomeworkDeadline, request.ParentNote, userId, Now);
         if (request.LevelComments is { } levelComments)
         {
             session.UpdateLevelComments(levelComments, userId, Now);
@@ -298,6 +305,8 @@ internal sealed class AttendanceService(
             {
                 session.Topic,
                 session.NextHomework,
+                session.HomeworkDeadline,
+                session.ParentNote,
                 Records = session.Records.Where(r => r.Status is not null || r.HomeworkStatus is not null || r.HomeworkScore is not null || r.Note is not null)
                     .Select(r => new { r.StudentId, r.Status, r.HomeworkStatus, r.HomeworkScore, r.Note }).ToList(),
             };
@@ -530,7 +539,8 @@ internal sealed class AttendanceService(
         return new AttendanceSessionDto(
             classroom.Id, classroom.Code, classroom.Name, date, session is not null, session?.Topic, session?.NextHomework,
             session?.UpdatedAt, updatedByName, items,
-            session?.LevelComments ?? new string?[AttendanceSession.LevelCount]);
+            session?.LevelComments ?? new string?[AttendanceSession.LevelCount],
+            session?.HomeworkDeadline, session?.ParentNote);
     }
 
     private sealed record MonthSession(Guid Id, DateOnly Date, string? Topic);

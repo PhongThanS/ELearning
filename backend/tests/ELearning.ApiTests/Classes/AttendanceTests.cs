@@ -13,7 +13,7 @@ public sealed record AttendanceStudentItem(
 
 public sealed record AttendanceSessionView(
     Guid ClassroomId, DateOnly SessionDate, bool Saved, string? Topic, string? NextHomework, List<AttendanceStudentItem> Students,
-    List<string?>? LevelComments = null);
+    List<string?>? LevelComments = null, string? HomeworkDeadline = null, string? ParentNote = null);
 
 public sealed record UserClassRef(Guid Id, string Code, string Name);
 
@@ -86,6 +86,8 @@ public class AttendanceTests(ApiFactory factory)
         {
             topic = "Hàm số bậc hai",
             nextHomework = "Bài 1–5 trang 40",
+            homeworkDeadline = "18h30 Thứ 7",
+            parentNote = "Mang compa",
             records = new object[]
             {
                 new { studentId = studentA, status = "PRESENT", homeworkStatus = "EXCELLENT", homeworkScore = 9.5m, note = "Hăng hái" },
@@ -99,12 +101,16 @@ public class AttendanceTests(ApiFactory factory)
         {
             topic = "Hàm số bậc hai",
             nextHomework = "Bài 1–5 trang 40",
+            homeworkDeadline = "18h30 Thứ 7",
+            parentNote = "Mang compa",
             records = new[] { new { studentId = studentB, status = "PRESENT", homeworkStatus = "DONE", homeworkScore = 7.5m } },
         });
 
         var (_, saved) = await teacher.GetJsonAsync<AttendanceSessionView>(url);
         saved.Data!.Saved.Should().BeTrue();
         saved.Data.Topic.Should().Be("Hàm số bậc hai");
+        saved.Data.HomeworkDeadline.Should().Be("18h30 Thứ 7");
+        saved.Data.ParentNote.Should().Be("Mang compa");
         saved.Data.Students.Single(s => s.StudentId == studentA).Should()
             .Match<AttendanceStudentItem>(s => s.Status == "PRESENT" && s.HomeworkStatus == "EXCELLENT" && s.HomeworkScore == 9.5m && s.Note == "Hăng hái");
         saved.Data.Students.Single(s => s.StudentId == studentB).Should()

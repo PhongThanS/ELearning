@@ -17,7 +17,7 @@ export const ZALO_PLACEHOLDERS = [
   { key: "điểm danh", hint: "Có mặt / Vắng có phép / …" },
   { key: "BTVN", hint: "Mức làm bài tập về nhà" },
   { key: "điểm", hint: "Điểm BTVN" },
-  { key: "phân loại", hint: "Loại 1..5 của học sinh trong buổi" },
+  { key: "phân loại", hint: "Nhóm 1..5 của học sinh trong buổi" },
   { key: "nhận xét", hint: "Nhận xét của thầy cô" },
   { key: "nội dung", hint: "Nội dung buổi học" },
   { key: "bài tập", hint: "BTVN buổi tới" },

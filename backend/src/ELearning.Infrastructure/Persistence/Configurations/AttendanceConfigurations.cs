@@ -15,6 +15,8 @@ internal sealed class AttendanceSessionConfiguration : IEntityTypeConfiguration<
         builder.ConfigureEntity("AttendanceSessions");
         builder.Property(s => s.Topic).HasMaxLength(AttendanceSession.MaxTopicLength);
         builder.Property(s => s.NextHomework).HasMaxLength(AttendanceSession.MaxHomeworkLength);
+        builder.Property(s => s.HomeworkDeadline).HasMaxLength(AttendanceSession.MaxDeadlineLength);
+        builder.Property(s => s.ParentNote).HasMaxLength(AttendanceSession.MaxParentNoteLength);
         builder.Property(s => s.LevelComment1).HasMaxLength(AttendanceSession.MaxLevelCommentLength);
         builder.Property(s => s.LevelComment2).HasMaxLength(AttendanceSession.MaxLevelCommentLength);
         builder.Property(s => s.LevelComment3).HasMaxLength(AttendanceSession.MaxLevelCommentLength);

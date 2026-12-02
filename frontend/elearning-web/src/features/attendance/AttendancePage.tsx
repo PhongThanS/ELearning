@@ -15,7 +15,7 @@ import { useAuth } from "../auth/useAuth";
 import { useToast } from "../../components/common/toast";
 import { ConfirmDialog, Empty, ErrorAlert, Loading } from "../../components/common/Feedback";
 import { PageHeader } from "../../components/common/DataTable";
-import { SearchableSelect, normalizeVietnamese } from "../../components/common/SearchableSelect";
+import { normalizeVietnamese } from "../../components/common/SearchableSelect";
 import { formatDateOnly, formatDateTime } from "../../utils/format";
 import {
   academicChips,
@@ -30,7 +30,6 @@ import {
   parseScore,
   phoneDigits,
   scoreVariant,
-  statusChips,
   statusOptions,
   stepScore,
   vnDate,
@@ -113,28 +112,37 @@ export function AttendancePage() {
 
   return (
     <>
-      <PageHeader title="Điểm danh & BTVN">
-        <div className="text-secondary small">Điểm danh, chấm BTVN từng buổi — tự động lưu khi thay đổi.</div>
-      </PageHeader>
+      <div className="mb-3">
+        <div className="d-flex align-items-center gap-2 flex-wrap">
+          <h1 className="h3 fw-bold mb-0">Điểm danh &amp; BTVN</h1>
+          <Badge pill bg="primary-subtle" text="primary-emphasis">
+            SClass EduCheck Pro
+          </Badge>
+        </div>
+        <div className="text-secondary small">Điểm danh, chấm BTVN, phân loại theo nhóm và xuất báo cáo gửi phụ huynh — tự động lưu khi thay đổi.</div>
+      </div>
 
-      <Card className="mb-3 filter-bar">
-        <Card.Body className="d-flex flex-wrap gap-3 align-items-end">
-          <Form.Group style={{ minWidth: 260, flex: "1 1 260px" }}>
-            <Form.Label className="small fw-semibold mb-1">Lớp học</Form.Label>
-            <SearchableSelect
-              value={classId}
-              clearable={false}
-              onChange={(value) => value && go({ class: value })}
-              options={classes.data.map((c) => ({
-                value: c.id,
-                label: c.name,
-                code: c.code,
-                sublabel: [c.schoolYear, `${c.studentCount} HS`, c.homeroomTeacherName && `GVCN: ${c.homeroomTeacherName}`].filter(Boolean).join(" · "),
-              }))}
-            />
+      <Card className="mb-3 filter-bar rounded-4">
+        <Card.Body className="d-flex flex-wrap gap-3 align-items-end justify-content-between">
+          <Form.Group>
+            <Form.Label className="small fw-bold text-uppercase text-secondary mb-2">Lớp học</Form.Label>
+            <div className="d-flex flex-wrap gap-2">
+              {classes.data.map((c) => (
+                <Button
+                  key={c.id}
+                  size="sm"
+                  className="rounded-3 fw-bold px-3"
+                  variant={c.id === classId ? "dark" : "light"}
+                  title={[c.schoolYear, `${c.studentCount} HS`, c.homeroomTeacherName && `GVCN: ${c.homeroomTeacherName}`].filter(Boolean).join(" · ")}
+                  onClick={() => go({ class: c.id })}
+                >
+                  {c.name}
+                </Button>
+              ))}
+            </div>
           </Form.Group>
           <Form.Group>
-            <Form.Label className="small fw-semibold mb-1" htmlFor="attendance-date">
+            <Form.Label className="small fw-bold text-uppercase text-secondary mb-2" htmlFor="attendance-date">
               Ngày học
             </Form.Label>
             <div className="d-flex gap-1">
@@ -171,7 +179,15 @@ export function AttendancePage() {
 
 type SaveState = { kind: "idle" } | { kind: "pending" } | { kind: "saving" } | { kind: "saved"; at: string } | { kind: "error" };
 
-type SortMode = "order" | "scoreDesc" | "scoreAsc";
+type SortMode = "order" | "scoreDesc" | "group";
+
+const WEEKDAYS = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+
+/** "Thứ Ba, 01/12/2026" từ ngày yyyy-MM-dd. */
+function vnLongDate(iso: string): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  return `${WEEKDAYS[d.getUTCDay()]}, ${formatDateOnly(iso)}`;
+}
 
 function SessionEditor({ classId, date, initial }: { classId: string; date: string; initial: AttendanceSession }) {
   const toast = useToast();
@@ -193,6 +209,8 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
   const [notes, setNotes] = useState({
     topic: initial.topic ?? "",
     nextHomework: initial.nextHomework ?? "",
+    deadline: initial.homeworkDeadline ?? "",
+    parentNote: initial.parentNote ?? "",
     levelComments: LEVELS.map((_, i) => initial.levelComments?.[i] ?? ""),
   });
   const [saveState, setSaveState] = useState<SaveState>(initial.updatedAt ? { kind: "saved", at: initial.updatedAt } : { kind: "idle" });
@@ -241,6 +259,8 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
     try {
       const result = await attendanceApi.save(classId, date, {
         topic: notesRef.current.topic.trim() || null,
+        homeworkDeadline: notesRef.current.deadline.trim() || null,
+        parentNote: notesRef.current.parentNote.trim() || null,
         nextHomework: notesRef.current.nextHomework.trim() || null,
         records: [...ids].map((id) => ({ studentId: id, ...rowsRef.current[id]! })),
         levelComments: notesRef.current.levelComments.map((c) => c.trim() || null),
@@ -330,33 +350,20 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
         matchesFilter(rows[s.studentId]!, filter) &&
         (!keyword || normalizeVietnamese(`${s.fullName} ${s.userName} ${s.parentName ?? ""} ${s.parentPhone ?? ""}`).includes(keyword)),
     );
-    if (sort === "order") {
+    if (sort === "group") {
       // Cùng phân loại đứng cạnh nhau (D-47); trong một loại giữ thứ tự STT
       const rank = (id: string) => rows[id]!.level ?? LEVELS.length + 1;
       list.sort((a, b) => rank(a.studentId) - rank(b.studentId));
-    } else {
-      const sign = sort === "scoreDesc" ? -1 : 1;
+    } else if (sort === "scoreDesc") {
       list.sort((a, b) => {
         const sa = rows[a.studentId]!.homeworkScore;
         const sb = rows[b.studentId]!.homeworkScore;
         if (sa === null || sb === null) return sa === sb ? 0 : sa === null ? 1 : -1;
-        return sign * (sa - sb);
+        return sb - sa;
       });
     }
     return list;
   }, [students, rows, filter, search, sort]);
-
-  const levelSpans = useMemo(() => {
-    const spans = new Map<string, number>();
-    for (let i = 0; i < visible.length; ) {
-      const level = rows[visible[i]!.studentId]!.level ?? null;
-      let j = i + 1;
-      while (level !== null && j < visible.length && rows[visible[j]!.studentId]!.level === level) j++;
-      visible.slice(i, j).forEach((st, k) => spans.set(st.studentId, k === 0 ? j - i : 0));
-      i = j;
-    }
-    return spans;
-  }, [visible, rows]);
 
   const setLevelComment = (level: number, value: string) =>
     updateNotes({ levelComments: notesRef.current.levelComments.map((c, j) => (j === level - 1 ? value : c)) });
@@ -420,7 +427,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
       pending.current = { ids: new Set(), notes: false };
       const fresh = await attendanceApi.reset(classId, date);
       rowsRef.current = toEntries(fresh);
-      notesRef.current = { topic: "", nextHomework: "", levelComments: LEVELS.map(() => "") };
+      notesRef.current = { topic: "", nextHomework: "", deadline: "", parentNote: "", levelComments: LEVELS.map(() => "") };
       setRows(rowsRef.current);
       setNotes(notesRef.current);
       setStudents(fresh.students);
@@ -447,147 +454,193 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
     }
   };
 
-  const statCards: { filter: AttendanceFilter; label: string; value: string; sub?: string; color: string }[] = [
-    { filter: "ALL", label: "Sĩ số", value: `${stats.attended}/${stats.total}`, sub: `Tham gia ${stats.rate}%`, color: "secondary" },
-    { filter: "PRESENT", label: "Có mặt", value: String(stats.present), color: "success" },
-    { filter: "LATE", label: "Đi muộn", value: String(stats.late), color: "warning" },
-    { filter: "ONLINE", label: "Online", value: String(stats.online), color: "primary" },
-    { filter: "EXCUSED", label: "Vắng có phép", value: String(stats.excused), color: "info" },
-    { filter: "UNEXCUSED", label: "Vắng không phép", value: String(stats.unexcused), color: "danger" },
+  const statCards: { filter: AttendanceFilter; label: string; value: string; sub: string; color: string }[] = [
+    {
+      filter: "ALL",
+      label: "Sĩ số",
+      value: `${stats.attended}/${stats.total}`,
+      sub: stats.online > 0 ? `Trực tiếp: ${stats.present + stats.late} • Online: ${stats.online}` : "Tham gia buổi học",
+      color: "secondary",
+    },
+    { filter: "LATE", label: "Đi muộn", value: String(stats.late), sub: "Học sinh vào muộn", color: "warning" },
+    { filter: "EXCUSED", label: "Vắng có phép", value: String(stats.excused), sub: "Phụ huynh đã xin phép", color: "info" },
+    { filter: "UNEXCUSED", label: "Vắng không phép", value: String(stats.unexcused), sub: "Cần liên hệ phụ huynh", color: "danger" },
   ];
 
   const filterPills: { value: AttendanceFilter; label: string }[] = [
     { value: "ALL", label: `Tất cả (${stats.total})` },
     { value: "UNMARKED", label: `Chưa điểm danh (${stats.unmarked})` },
-    ...statusOptions.map((o) => ({ value: o.value as AttendanceFilter, label: o.label })),
+    ...statusOptions.map((o) => ({
+      value: o.value as AttendanceFilter,
+      label: `${o.label} (${entries.filter((e) => e.status === o.value).length})`,
+    })),
     { value: "HW_ISSUE", label: "BTVN cần lưu ý" },
   ];
 
   return (
     <>
-      {/* Trạng thái lưu */}
-      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-        <div className="fw-semibold">
-          {initial.classroomName} · {formatDateOnly(date)}
-        </div>
-        <SaveIndicator state={saveState} onRetry={() => void flush()} />
-      </div>
+      {/* KHỐI 1: tiêu đề buổi + thao tác nhanh + thống kê + nội dung buổi học */}
+      <Card className="mb-3 rounded-4">
+        <Card.Body>
+          <div className="d-flex flex-wrap gap-2 align-items-center justify-content-between">
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              <h2 className="h5 fw-bold mb-0">{initial.classroomName}</h2>
+              <span className="text-secondary">•</span>
+              <span className="fw-semibold text-secondary">{vnLongDate(date)}</span>
+              {(stats.total - stats.unmarked) > 0 ? (
+                <Badge pill bg="success-subtle" text="success-emphasis">
+                  Đã điểm danh {(stats.total - stats.unmarked)}/{stats.total} HS
+                </Badge>
+              ) : (
+                <Badge pill bg="secondary-subtle" text="secondary-emphasis">
+                  Chưa có dữ liệu buổi này
+                </Badge>
+              )}
+              <SaveIndicator state={saveState} onRetry={() => void flush()} />
+            </div>
+            <div className="d-flex flex-wrap gap-2">
+              <Button size="sm" variant="success" className="rounded-3 fw-semibold" onClick={() => markAll("status")}>
+                <i className="bi bi-check2-all me-1" />
+                Tất cả có mặt
+              </Button>
+              <Button size="sm" variant="outline-primary" className="rounded-3 fw-bold" onClick={() => setShowReport(true)}>
+                <i className="bi bi-file-earmark-image me-1" />
+                Báo cáo học tập (Gộp nhóm)
+              </Button>
+              <Button size="sm" variant="info" className="rounded-3 fw-semibold text-white" onClick={() => setShowZalo(true)}>
+                <i className="bi bi-send me-1" />
+                Báo cáo Zalo PH
+              </Button>
+              <Button size="sm" variant="success" className="rounded-3 fw-semibold" disabled={exporting} onClick={() => void exportExcel()}>
+                {exporting ? <Spinner size="sm" className="me-1" /> : <i className="bi bi-file-earmark-excel me-1" />}
+                Xuất Excel
+              </Button>
+            </div>
+          </div>
 
-      {/* Thao tác nhanh */}
-      <div className="d-flex flex-wrap gap-2 mb-3">
-        <Button size="sm" variant="success" onClick={() => markAll("status")}>
-          <i className="bi bi-check2-all me-1" />
-          Tất cả có mặt
-        </Button>
-        <Button size="sm" variant="primary" onClick={() => markAll("homeworkStatus")}>
-          <i className="bi bi-journal-check me-1" />
-          100% Đạt BTVN
-        </Button>
-        {hasPermission(Permissions.ClassManage) && (
-          <Link className="btn btn-sm btn-outline-secondary" to={`/admin/classes/${classId}`}>
-            <i className="bi bi-person-plus me-1" />
-            Thêm học sinh
-          </Link>
-        )}
-        <Button size="sm" variant="outline-danger" onClick={() => setConfirmReset(true)}>
-          <i className="bi bi-arrow-counterclockwise me-1" />
-          Làm mới buổi học
-        </Button>
-        <Button size="sm" variant="outline-secondary" onClick={() => setShowShortcuts(true)}>
-          <i className="bi bi-keyboard me-1" />
-          Phím tắt
-        </Button>
-        <div className="ms-auto d-flex flex-wrap gap-2">
-          <Button size="sm" variant="outline-success" disabled={exporting} onClick={() => void exportExcel()}>
-            {exporting ? <Spinner size="sm" className="me-1" /> : <i className="bi bi-file-earmark-excel me-1" />}
-            Xuất Excel
-          </Button>
-          <Button size="sm" variant="outline-primary" onClick={() => setShowReport(true)}>
-            <i className="bi bi-file-earmark-image me-1" />
-            Báo cáo học tập
-          </Button>
-          <Button size="sm" variant="info" className="text-white" onClick={() => setShowZalo(true)}>
-            <i className="bi bi-send me-1" />
-            Báo cáo Zalo PH
-          </Button>
-          {Features.zaloPerParent && (
-            <Button size="sm" variant="outline-info" onClick={() => setShowPerParent(true)} title="Nhắn riêng từng phụ huynh qua Zalo (miễn phí)">
-              <i className="bi bi-chat-dots me-1" />
-              Nhắn từng PH
+          <div className="d-flex flex-wrap gap-2 mt-2">
+            <Button size="sm" variant="outline-primary" className="rounded-3" onClick={() => markAll("homeworkStatus")}>
+              <i className="bi bi-journal-check me-1" />
+              100% Đạt BTVN
             </Button>
-          )}
-          {hasPermission(Permissions.ZaloSend) && (
-            <Button
-              size="sm"
-              variant="success"
-              // Chờ lưu xong để tin gửi đi dùng đúng điểm danh, điểm và nội dung buổi học vừa nhập
-              disabled={saveState.kind === "pending" || saveState.kind === "saving" || saveState.kind === "error"}
-              onClick={() => void flush().then(() => setShowAutoZalo(true))}
-            >
-              <i className="bi bi-send-check me-1" />
-              {t("zalo.open")}
+            {Features.zaloPerParent && (
+              <Button size="sm" variant="outline-info" className="rounded-3" onClick={() => setShowPerParent(true)} title="Nhắn riêng từng phụ huynh qua Zalo (miễn phí)">
+                <i className="bi bi-chat-dots me-1" />
+                Nhắn từng PH
+              </Button>
+            )}
+            {hasPermission(Permissions.ZaloSend) && (
+              <Button
+                size="sm"
+                variant="success"
+                className="rounded-3"
+                // Chờ lưu xong để tin gửi đi dùng đúng điểm danh, điểm và nội dung buổi học vừa nhập
+                disabled={saveState.kind === "pending" || saveState.kind === "saving" || saveState.kind === "error"}
+                onClick={() => void flush().then(() => setShowAutoZalo(true))}
+              >
+                <i className="bi bi-send-check me-1" />
+                {t("zalo.open")}
+              </Button>
+            )}
+            {hasPermission(Permissions.ClassManage) && (
+              <Link className="btn btn-sm btn-outline-secondary rounded-3" to={`/admin/classes/${classId}`}>
+                <i className="bi bi-person-plus me-1" />
+                Thêm học sinh
+              </Link>
+            )}
+            <Button size="sm" variant="outline-danger" className="rounded-3" onClick={() => setConfirmReset(true)}>
+              <i className="bi bi-arrow-counterclockwise me-1" />
+              Làm mới ngày này
             </Button>
-          )}
-        </div>
-      </div>
+            <Button size="sm" variant="outline-secondary" className="rounded-3" onClick={() => setShowShortcuts(true)}>
+              <i className="bi bi-keyboard me-1" />
+              Phím tắt
+            </Button>
+          </div>
 
-      {/* Thẻ thống kê (bấm để lọc) */}
-      <Row xs={2} md={3} xl={6} className="g-2 mb-3">
-        {statCards.map((c) => (
-          <Col key={c.filter}>
-            <Card
-              role="button"
-              tabIndex={0}
-              onClick={() => setFilter(c.filter)}
-              onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setFilter(c.filter)}
-              className={`h-100 attendance-stat border-${c.color} ${filter === c.filter ? `bg-${c.color}-subtle is-active` : ""}`}
-              style={{ borderLeftWidth: 4 }}
-            >
-              <Card.Body className="py-2">
-                <div className={`small text-${c.color === "secondary" ? "secondary" : c.color}-emphasis fw-semibold`}>{c.label}</div>
-                <div className="fs-4 fw-bold">{c.value}</div>
-                {c.sub && <div className="small text-secondary">{c.sub}</div>}
-              </Card.Body>
-            </Card>
-          </Col>
-        ))}
-      </Row>
+          {/* 4 thẻ thống kê (bấm để lọc) */}
+          <Row xs={2} lg={4} className="g-2 mt-1">
+            {statCards.map((c) => (
+              <Col key={c.filter}>
+                <Card
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setFilter(c.filter)}
+                  onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setFilter(c.filter)}
+                  className={`h-100 rounded-4 attendance-stat border-${c.color} ${filter === c.filter ? `bg-${c.color}-subtle is-active` : ""}`}
+                >
+                  <Card.Body className="py-2">
+                    <div className={`small text-${c.color}-emphasis fw-bold`}>{c.label}</div>
+                    <div className="fs-4 fw-bold">{c.value}</div>
+                    <div className="small text-secondary">{c.sub}</div>
+                  </Card.Body>
+                </Card>
+              </Col>
+            ))}
+          </Row>
 
-      {/* Chủ đề + BTVN buổi sau */}
-      <Row className="g-2 mb-3">
-        <Col md={6}>
-          <Form.Group controlId="attendance-topic">
-            <Form.Label className="small fw-semibold mb-1">Nội dung buổi học</Form.Label>
-            <Form.Control
-              size="sm"
-              value={notes.topic}
-              maxLength={500}
-              placeholder="VD: Khảo sát hàm số & cực trị"
-              onChange={(e) => updateNotes({ topic: e.target.value })}
-            />
-          </Form.Group>
-        </Col>
-        <Col md={6}>
-          <Form.Group controlId="attendance-next-homework">
-            <Form.Label className="small fw-semibold mb-1">BTVN giao cho buổi sau</Form.Label>
-            <Form.Control
-              size="sm"
-              value={notes.nextHomework}
-              maxLength={1000}
-              placeholder="VD: Hoàn thành phiếu bài tập số 05"
-              onChange={(e) => updateNotes({ nextHomework: e.target.value })}
-            />
-          </Form.Group>
-        </Col>
-      </Row>
+          {/* Thông tin buổi học (lưu tự động) */}
+          <Row className="g-2 mt-2 pt-3 border-top">
+            <Col md={6} lg={3}>
+              <Form.Group controlId="attendance-topic">
+                <Form.Label className="small fw-bold mb-1">Nội dung buổi học</Form.Label>
+                <Form.Control
+                  size="sm"
+                  value={notes.topic}
+                  maxLength={500}
+                  placeholder="VD: Khảo sát hàm số & cực trị"
+                  onChange={(e) => updateNotes({ topic: e.target.value })}
+                />
+              </Form.Group>
+            </Col>
+            <Col md={6} lg={3}>
+              <Form.Group controlId="attendance-next-homework">
+                <Form.Label className="small fw-bold mb-1">BTVN giao về nhà</Form.Label>
+                <Form.Control
+                  size="sm"
+                  value={notes.nextHomework}
+                  maxLength={1000}
+                  placeholder="VD: Hoàn thành phiếu bài tập số 05"
+                  onChange={(e) => updateNotes({ nextHomework: e.target.value })}
+                />
+              </Form.Group>
+            </Col>
+            <Col md={6} lg={3}>
+              <Form.Group controlId="attendance-deadline">
+                <Form.Label className="small fw-bold mb-1">Hạn nộp BTVN</Form.Label>
+                <Form.Control
+                  size="sm"
+                  value={notes.deadline}
+                  maxLength={200}
+                  placeholder="VD: 18h30 Thứ 7 tuần sau"
+                  onChange={(e) => updateNotes({ deadline: e.target.value })}
+                />
+              </Form.Group>
+            </Col>
+            <Col md={6} lg={3}>
+              <Form.Group controlId="attendance-parent-note">
+                <Form.Label className="small fw-bold mb-1">Chú ý gửi phụ huynh</Form.Label>
+                <Form.Control
+                  size="sm"
+                  value={notes.parentNote}
+                  maxLength={1000}
+                  placeholder="Ghi chú chung cho phụ huynh (nếu có)"
+                  onChange={(e) => updateNotes({ parentNote: e.target.value })}
+                />
+              </Form.Group>
+            </Col>
+          </Row>
+        </Card.Body>
+      </Card>
 
-      {/* Tìm, lọc, sắp xếp */}
-      <Card className="data-card">
+      {/* KHỐI 2: bảng điểm danh, BTVN & phân loại */}
+      <Card className="data-card mb-3 rounded-4 overflow-hidden">
         <Card.Header className="data-card-header d-flex flex-wrap gap-2 align-items-center">
           <Form.Control
             ref={searchRef}
             size="sm"
             type="search"
+            className="rounded-pill"
             placeholder="Tìm học sinh, phụ huynh, SĐT… (phím /)"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -607,19 +660,30 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
               </Button>
             ))}
           </div>
-          <Form.Select size="sm" value={sort} onChange={(e) => setSort(e.target.value as SortMode)} style={{ width: "auto" }} className="ms-auto" aria-label="Sắp xếp">
+          <Form.Select size="sm" value={sort} onChange={(e) => setSort(e.target.value as SortMode)} style={{ width: "auto" }} className="ms-auto rounded-3" aria-label="Sắp xếp">
             <option value="order">Theo STT</option>
-            <option value="scoreDesc">Điểm BTVN cao → thấp</option>
-            <option value="scoreAsc">Điểm BTVN thấp → cao</option>
+            <option value="scoreDesc">Điểm cao → thấp</option>
+            <option value="group">Theo phân loại nhóm</option>
           </Form.Select>
         </Card.Header>
-        <Card.Body className="py-2 small border-bottom d-flex flex-wrap gap-2 align-items-center">
-          <span className="fw-semibold">BTVN:</span>
-          <Badge bg={scoreVariant(homework.average)}>TB lớp {homework.average === null ? "—" : formatScoreValue(homework.average)}</Badge>
-          <Badge bg="success-subtle" text="success-emphasis">Xuất sắc {homework.excellent}</Badge>
-          <Badge bg="primary-subtle" text="primary-emphasis">Đạt {homework.done}</Badge>
-          <Badge bg="warning-subtle" text="warning-emphasis">Thiếu {homework.partial + homework.missing}</Badge>
-          <Badge bg="secondary-subtle" text="secondary-emphasis">Chưa chấm {homework.unrated}</Badge>
+        <Card.Body className="py-2 small border-bottom d-flex flex-wrap gap-2 align-items-center justify-content-between">
+          <div className="d-flex flex-wrap gap-2 align-items-center">
+            <span className="fw-bold">BTVN:</span>
+            <Badge pill bg={scoreVariant(homework.average)}>
+              TB lớp {homework.average === null ? "—" : formatScoreValue(homework.average)}
+            </Badge>
+            <Badge pill bg="success-subtle" text="success-emphasis">Xuất sắc {homework.excellent}</Badge>
+            <Badge pill bg="primary-subtle" text="primary-emphasis">Đạt {homework.done}</Badge>
+            <Badge pill bg="warning-subtle" text="warning-emphasis">Thiếu {homework.partial + homework.missing}</Badge>
+            <Badge pill bg="secondary-subtle" text="secondary-emphasis">Chưa chấm {homework.unrated}</Badge>
+          </div>
+          <div className="d-flex flex-wrap gap-1">
+            {LEVELS.map((l) => (
+              <Badge key={l} pill bg="light" text="dark" className="border">
+                Nhóm {l}: {levelCounts[l - 1]}
+              </Badge>
+            ))}
+          </div>
         </Card.Body>
 
         {visible.length === 0 ? (
@@ -629,36 +693,37 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
         ) : (
           <Table responsive hover className="mb-0 align-middle attendance-table">
             <thead className="table-light">
-              <tr>
+              <tr className="small text-uppercase text-secondary">
                 <th className="text-center" style={{ width: 48 }}>
                   STT
                 </th>
-                <th style={{ minWidth: 220 }}>Học sinh</th>
-                <th style={{ minWidth: 300 }}>Điểm danh</th>
+                <th style={{ minWidth: 240 }}>Học sinh</th>
+                <th style={{ minWidth: 180 }}>Điểm danh</th>
                 <th style={{ minWidth: 150 }}>BTVN</th>
                 <th style={{ minWidth: 150 }}>Điểm</th>
-                <th style={{ minWidth: 110 }}>Phân loại</th>
-                <th style={{ minWidth: 280 }}>Nhận xét</th>
+                <th style={{ minWidth: 140 }}>Phân loại</th>
+                <th style={{ minWidth: 260 }}>Nhận xét</th>
               </tr>
             </thead>
             <tbody>
               {visible.map((s) => {
                 const r = rows[s.studentId]!;
                 const draft = scoreDrafts[s.studentId];
-                const span = levelSpans.get(s.studentId) ?? 1;
                 return (
-                  <tr key={s.studentId} className={r.status === null ? "" : `table-row-${r.status.toLowerCase()}`}>
-                    <td className="text-center text-secondary">{order.get(s.studentId)}</td>
+                  <tr key={s.studentId}>
+                    <td className="text-center text-secondary fw-semibold">{order.get(s.studentId)}</td>
                     <td>
-                      <div className="fw-semibold">
-                        {s.fullName}
+                      <div className="fw-bold">
+                        <button type="button" className="btn btn-link p-0 text-start fw-bold text-body text-decoration-none" onClick={() => setHistoryFor(s)}>
+                          {s.fullName}
+                        </button>
                         {!s.inClass && (
                           <Badge bg="secondary" className="ms-2">
                             Đã rời lớp
                           </Badge>
                         )}
                       </div>
-                      <div className="small text-secondary">
+                      <div className="small text-secondary fst-italic">
                         {s.studentPhone && (
                           <>
                             HS: {s.studentPhone}
@@ -673,7 +738,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                             <ContactLinks phone={s.parentPhone} />
                           </>
                         ) : (
-                          <span className="fst-italic">Chưa có liên hệ phụ huynh</span>
+                          <span>Chưa có liên hệ phụ huynh</span>
                         )}
                         {s.inClass && (
                           <Button variant="link" size="sm" className="p-0 ms-2 align-baseline" onClick={() => setContactFor(s)} title="Sửa liên hệ phụ huynh">
@@ -681,9 +746,9 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                           </Button>
                         )}
                       </div>
-                      <Button variant="link" size="sm" className="p-0 small" onClick={() => setHistoryFor(s)}>
+                      <Button variant="link" size="sm" className="p-0 small fw-semibold" onClick={() => setHistoryFor(s)}>
                         <i className="bi bi-graph-up me-1" />
-                        Điểm theo tháng
+                        Điểm &amp; nhận xét theo tháng
                       </Button>
                     </td>
                     <td>
@@ -718,7 +783,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                       </Form.Select>
                     </td>
                     <td>
-                      <div className="d-flex align-items-center gap-1">
+                      <div className="d-flex align-items-center justify-content-center gap-1">
                         <Button size="sm" variant="outline-secondary" aria-label="Giảm 0,5 điểm" onClick={() => setScore(s.studentId, stepScore(r.homeworkScore, -0.5))}>
                           −
                         </Button>
@@ -748,68 +813,18 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                         aria-label={`Phân loại ${s.fullName}`}
                         onChange={(e) => update({ [s.studentId]: { level: e.target.value ? Number(e.target.value) : null } })}
                       >
-                        <option value="">—</option>
+                        <option value="">— Chưa phân loại —</option>
                         {LEVELS.map((l) => (
                           <option key={l} value={l}>
-                            Loại {l}
+                            Nhóm {l}
                           </option>
                         ))}
                       </Form.Select>
                     </td>
-                    {r.level ? (
-                      span > 0 && (
-                        <td rowSpan={span} className="attendance-level-comment">
-                          <div className="small fw-semibold mb-1">
-                            <i className="bi bi-people me-1" aria-hidden="true" />
-                            Nhận xét chung Loại {r.level}{" "}
-                            <span className="fw-normal text-secondary">({levelCounts[r.level - 1]} HS)</span>
-                          </div>
-                          <Form.Control
-                            as="textarea"
-                            rows={Math.min(6, Math.max(2, span * 2))}
-                            size="sm"
-                            maxLength={500}
-                            value={notes.levelComments[r.level - 1] ?? ""}
-                            placeholder={`Nhận xét chung cho mọi học sinh Loại ${r.level}…`}
-                            aria-label={`Nhận xét chung Loại ${r.level}`}
-                            onChange={(e) => setLevelComment(r.level!, e.target.value)}
-                          />
-                          <div className="d-flex flex-wrap gap-1 mt-1">
-                            {academicChips.map((c) => (
-                              <button
-                                key={c.label}
-                                type="button"
-                                className="btn btn-light border btn-sm py-0 px-2 small rounded-pill"
-                                style={{ fontSize: "0.72rem" }}
-                                onClick={() => setLevelComment(r.level!, appendNote(notesRef.current.levelComments[r.level! - 1] || null, c.text))}
-                              >
-                                + {c.label}
-                              </button>
-                            ))}
-                          </div>
-                          {visible
-                            .filter((m) => rows[m.studentId]!.level === r.level && rows[m.studentId]!.note)
-                            .map((m) => (
-                              <div key={m.studentId} className="small text-secondary mt-1">
-                                Riêng {m.fullName}: {rows[m.studentId]!.note}{" "}
-                                <Button
-                                  variant="link"
-                                  size="sm"
-                                  className="p-0 align-baseline text-danger"
-                                  title="Xóa nhận xét riêng"
-                                  onClick={() => update({ [m.studentId]: { note: null } })}
-                                >
-                                  ×
-                                </Button>
-                              </div>
-                            ))}
-                        </td>
-                      )
-                    ) : (
                     <td>
                       <Form.Control
                         as="textarea"
-                        rows={1}
+                        rows={2}
                         size="sm"
                         maxLength={1000}
                         value={r.note ?? ""}
@@ -817,21 +832,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                         aria-label={`Nhận xét ${s.fullName}`}
                         onChange={(e) => update({ [s.studentId]: { note: e.target.value || null } })}
                       />
-                      <div className="d-flex flex-wrap gap-1 mt-1">
-                        {[...statusChips(r.status), ...academicChips].map((c) => (
-                          <button
-                            key={c.label}
-                            type="button"
-                            className="btn btn-light border btn-sm py-0 px-2 small rounded-pill"
-                            style={{ fontSize: "0.72rem" }}
-                            onClick={() => update({ [s.studentId]: { note: appendNote(rowsRef.current[s.studentId]!.note, c.text) } })}
-                          >
-                            + {c.label}
-                          </button>
-                        ))}
-                      </div>
                     </td>
-                    )}
                   </tr>
                 );
               })}
@@ -840,10 +841,77 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
         )}
       </Card>
 
+      {/* KHỐI 3: nhận xét chung từng nhóm */}
+      <Card className="mb-3 rounded-4">
+        <Card.Body>
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-3 border-bottom">
+            <div>
+              <h3 className="h6 fw-bold mb-0">
+                <span className="d-inline-block rounded-circle bg-primary me-2" style={{ width: 10, height: 10 }} />
+                Nhận xét chung từng nhóm
+              </h3>
+              <div className="small text-secondary">
+                Nội dung nhận xét chung tự động gắn vào cột nhận xét của từng nhóm khi bấm <strong>“Báo cáo học tập”</strong>.
+              </div>
+            </div>
+            <Button size="sm" variant="primary" className="rounded-3 fw-bold" onClick={() => setShowReport(true)}>
+              <i className="bi bi-file-earmark-image me-1" />
+              Xem trước Báo cáo gộp nhóm
+            </Button>
+          </div>
+          <Row xs={1} md={2} className="g-3 mt-0">
+            {LEVELS.map((l) => {
+              const members = students.filter((s) => s.inClass && rows[s.studentId]!.level === l);
+              return (
+                <Col key={l}>
+                  <div className="rounded-4 border p-3 h-100 bg-body-tertiary">
+                    <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
+                      <div className="d-flex align-items-center gap-2">
+                        <Badge pill bg="primary-subtle" text="primary-emphasis" className="border">
+                          Nhóm {l}
+                        </Badge>
+                        <span className="small fw-bold text-secondary">{members.length} học sinh</span>
+                      </div>
+                      {members.length > 0 && (
+                        <span className="small text-secondary text-truncate" style={{ maxWidth: 200 }} title={members.map((m) => m.fullName).join(", ")}>
+                          ({members.map((m) => m.fullName.split(" ").pop()).join(", ")})
+                        </span>
+                      )}
+                    </div>
+                    <Form.Control
+                      as="textarea"
+                      rows={2}
+                      size="sm"
+                      maxLength={500}
+                      value={notes.levelComments[l - 1] ?? ""}
+                      placeholder={`Nhập nhận xét chung cho toàn bộ Nhóm ${l}…`}
+                      aria-label={`Nhận xét chung Nhóm ${l}`}
+                      onChange={(e) => setLevelComment(l, e.target.value)}
+                    />
+                    <div className="d-flex flex-wrap gap-1 mt-1">
+                      {academicChips.map((c) => (
+                        <button
+                          key={c.label}
+                          type="button"
+                          className="btn btn-light border btn-sm py-0 px-2 small rounded-pill"
+                          style={{ fontSize: "0.72rem" }}
+                          onClick={() => setLevelComment(l, appendNote(notesRef.current.levelComments[l - 1] || null, c.text))}
+                        >
+                          + {c.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </Col>
+              );
+            })}
+          </Row>
+        </Card.Body>
+      </Card>
+
       <DailyReportModal
         show={showReport}
         onHide={() => setShowReport(false)}
-        classId={classId}
         className={initial.classroomName}
         date={date}
         notes={notes}
@@ -988,8 +1056,8 @@ function ZaloReportModal({
   onHide: () => void;
   className: string;
   date: string;
-  notes: { topic: string; nextHomework: string };
-  onNotes: (patch: Partial<{ topic: string; nextHomework: string }>) => void;
+  notes: { topic: string; nextHomework: string; deadline: string; parentNote: string };
+  onNotes: (patch: Partial<{ topic: string; nextHomework: string; deadline: string; parentNote: string }>) => void;
   students: Parameters<typeof buildZaloReport>[0];
   onCopy: (text: string) => void;
 }) {
@@ -997,7 +1065,7 @@ function ZaloReportModal({
   const [includeScoreList, setIncludeScoreList] = useState(true);
   const [sortByScore, setSortByScore] = useState(true);
   const text = show
-    ? buildZaloReport(students, { className, date, topic: notes.topic, nextHomework: notes.nextHomework, style, includeScoreList, sortByScore })
+    ? buildZaloReport(students, { className, date, topic: notes.topic, nextHomework: notes.nextHomework, deadline: notes.deadline, parentNote: notes.parentNote, style, includeScoreList, sortByScore })
     : "";
 
   return (
