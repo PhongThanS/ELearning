@@ -623,6 +623,8 @@ export interface StudentPracticeSection {
   name: string;
   description: string | null;
   examCount: number;
+  /** Mục con của mục gốc này (D-52); null = mục gốc. */
+  parentId: string | null;
 }
 
 /** Một mục của Phòng luyện ở trang quản lý. */

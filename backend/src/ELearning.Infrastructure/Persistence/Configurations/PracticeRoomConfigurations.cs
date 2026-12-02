@@ -11,7 +11,9 @@ internal sealed class PracticeSectionConfiguration : IEntityTypeConfiguration<Pr
         builder.ConfigureEntity("PracticeSections");
         builder.Property(s => s.Name).HasMaxLength(PracticeSection.MaxNameLength).IsRequired();
         builder.Property(s => s.Description).HasMaxLength(PracticeSection.MaxDescriptionLength);
-        builder.HasIndex(s => s.Name).IsUnique().HasDatabaseName("UX_PracticeSections_Name");
+        // Tên không trùng trong cùng mục cha (mục gốc coi null là một nhóm: NULLS NOT DISTINCT)
+        builder.HasIndex(s => new { s.ParentId, s.Name }).IsUnique().AreNullsDistinct(false).HasDatabaseName("UX_PracticeSections_Parent_Name");
+        builder.HasOne<PracticeSection>().WithMany().HasForeignKey(s => s.ParentId).HasConstraintName("FK_PracticeSections_Parent").OnDelete(DeleteBehavior.Restrict);
 
         builder.HasMany(s => s.Exams)
             .WithOne()

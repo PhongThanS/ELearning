@@ -89,14 +89,16 @@ internal sealed class AttemptService(
         if (query.InPracticeRoom)
         {
             exams = exams.Where(e => db.PracticeSectionExams.Any(l => l.ExamId == e.Id
-                && db.PracticeSections.Any(s => s.Id == l.SectionId && s.IsActive)));
+                && db.PracticeSections.Any(s => s.Id == l.SectionId && s.IsActive
+                    && (s.ParentId == null || db.PracticeSections.Any(p => p.Id == s.ParentId && p.IsActive)))));
         }
 
         // Mục Phòng luyện chỉ thu hẹp trong số đề học viên đã được thấy, không cấp thêm quyền (D-49)
         if (query.SectionId is { } sectionId)
         {
             exams = exams.Where(e => db.PracticeSectionExams.Any(l => l.ExamId == e.Id && l.SectionId == sectionId
-                && db.PracticeSections.Any(s => s.Id == sectionId && s.IsActive)));
+                && db.PracticeSections.Any(s => s.Id == sectionId && s.IsActive
+                    && (s.ParentId == null || db.PracticeSections.Any(p => p.Id == s.ParentId && p.IsActive)))));
         }
 
         var total = await exams.CountAsync(ct);
@@ -127,14 +129,15 @@ internal sealed class AttemptService(
     {
         var accessible = AccessibleExams(userId);
         return await db.PracticeSections.AsNoTracking()
-            .Where(s => s.IsActive)
+            .Where(s => s.IsActive && (s.ParentId == null || db.PracticeSections.Any(p => p.Id == s.ParentId && p.IsActive)))
             .OrderBy(s => s.SortOrder).ThenBy(s => s.Name)
             .Take(PracticeSection.MaxSections)
             .Select(s => new StudentPracticeSectionDto(
                 s.Id,
                 s.Name,
                 s.Description,
-                db.PracticeSectionExams.Count(l => l.SectionId == s.Id && accessible.Any(e => e.Id == l.ExamId))))
+                db.PracticeSectionExams.Count(l => l.SectionId == s.Id && accessible.Any(e => e.Id == l.ExamId)),
+                s.ParentId))
             .ToListAsync(ct);
     }
 

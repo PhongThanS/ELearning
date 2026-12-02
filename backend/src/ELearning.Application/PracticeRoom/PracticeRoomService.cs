@@ -83,18 +83,34 @@ internal sealed class PracticeRoomService(
             return Error.Business(ErrorCodes.PracticeSectionLimit, $"Phòng luyện có tối đa {PracticeSection.MaxSections} mục.");
         }
 
-        if (await NameTakenAsync(request.Name, null, ct))
+        if (request.ParentId is { } parentId)
+        {
+            // Chỉ hai cấp: mục cha phải tồn tại và là mục gốc
+            var parent = await db.PracticeSections.AsNoTracking().Where(s => s.Id == parentId)
+                .Select(s => new { s.ParentId }).SingleOrDefaultAsync(ct);
+            if (parent is null)
+            {
+                return SectionNotFound;
+            }
+
+            if (parent.ParentId is not null)
+            {
+                return Error.Business(ErrorCodes.PracticeSectionParentInvalid, "Mục con không thể chứa mục con khác.");
+            }
+        }
+
+        if (await NameTakenAsync(request.Name, request.ParentId, null, ct))
         {
             return NameExists;
         }
 
-        var last = await db.PracticeSections.MaxAsync(s => (int?)s.SortOrder, ct) ?? -1;
+        var last = await db.PracticeSections.Where(s => s.ParentId == request.ParentId).MaxAsync(s => (int?)s.SortOrder, ct) ?? -1;
         var section = PracticeSection.Create(
-            request.Name, request.Description, request.IsActive, last + 1, currentUser.RequiredUserId, Now);
+            request.Name, request.Description, request.IsActive, last + 1, request.ParentId, currentUser.RequiredUserId, Now);
         db.PracticeSections.Add(section);
         audit.Write(
             AuditActions.PracticeSectionCreated, nameof(PracticeSection), section.Id,
-            newValue: new { section.Name, section.IsActive });
+            newValue: new { section.Name, section.IsActive, section.ParentId });
         await db.SaveChangesAsync(ct);
         return ToDto(section, 0);
     }
@@ -118,7 +134,7 @@ internal sealed class PracticeRoomService(
             return RowVersionExtensions.MissingRowVersion();
         }
 
-        if (await NameTakenAsync(request.Name, sectionId, ct))
+        if (await NameTakenAsync(request.Name, section.ParentId, sectionId, ct))
         {
             return NameExists;
         }
@@ -141,6 +157,11 @@ internal sealed class PracticeRoomService(
             return SectionNotFound;
         }
 
+        if (await db.PracticeSections.AnyAsync(s => s.ParentId == sectionId, ct))
+        {
+            return Error.Business(ErrorCodes.PracticeSectionHasChildren, "Mục còn mục con. Hãy xóa các mục con trước.");
+        }
+
         var examIds = section.Exams.OrderBy(e => e.SortOrder).Select(e => e.ExamId).ToList();
         db.PracticeSections.Remove(section);
         audit.Write(
@@ -153,7 +174,7 @@ internal sealed class PracticeRoomService(
     public async Task<Result<IReadOnlyList<PracticeSectionDto>>> ReorderSectionsAsync(
         ReorderPracticeSectionsRequest request, CancellationToken ct)
     {
-        var sections = await db.PracticeSections.ToListAsync(ct);
+        var sections = await db.PracticeSections.Where(s => s.ParentId == request.ParentId).ToListAsync(ct);
         var ids = request.SectionIds ?? [];
         if (ids.Count != sections.Count || ids.Distinct().Count() != ids.Count || sections.Any(s => !ids.Contains(s.Id)))
         {
@@ -338,11 +359,12 @@ internal sealed class PracticeRoomService(
     private Task<PracticeSection?> LoadWithExamsAsync(Guid sectionId, CancellationToken ct) =>
         db.PracticeSections.Include(s => s.Exams).SingleOrDefaultAsync(s => s.Id == sectionId, ct);
 
-    private Task<bool> NameTakenAsync(string name, Guid? exceptId, CancellationToken ct)
+    /// <summary>Tên trùng trong cùng mục cha (mục gốc so với các mục gốc khác).</summary>
+    private Task<bool> NameTakenAsync(string name, Guid? parentId, Guid? exceptId, CancellationToken ct)
     {
         var key = name.Trim().ToLowerInvariant();
 #pragma warning disable CA1304, CA1311, CA1862 // Dịch sang lower() của PostgreSQL
-        return db.PracticeSections.AnyAsync(s => s.Id != exceptId && s.Name.ToLower() == key, ct);
+        return db.PracticeSections.AnyAsync(s => s.Id != exceptId && s.ParentId == parentId && s.Name.ToLower() == key, ct);
 #pragma warning restore CA1304, CA1311, CA1862
     }
 
@@ -396,5 +418,5 @@ internal sealed class PracticeRoomService(
 
     private static PracticeSectionDto ToDto(PracticeSection section, int examCount) =>
         new(section.Id, section.Name, section.Description, section.IsActive, section.SortOrder, examCount,
-            section.RowVersion.ToBase64());
+            section.RowVersion.ToBase64(), section.ParentId);
 }

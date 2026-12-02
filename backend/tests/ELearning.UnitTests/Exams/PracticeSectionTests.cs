@@ -9,10 +9,21 @@ public class PracticeSectionTests
     private static readonly Guid Admin = Guid.NewGuid();
     private static readonly DateTime Now = new(2026, 11, 29, 8, 0, 0, DateTimeKind.Utc);
 
-    private static PracticeSection NewSection() => PracticeSection.Create("  Toán 12 ", " ", true, 0, Admin, Now);
+    private static PracticeSection NewSection() => PracticeSection.Create("  Toán 12 ", " ", true, 0, null, Admin, Now);
 
     private static List<Guid> Order(PracticeSection section) =>
         section.Exams.OrderBy(e => e.SortOrder).Select(e => e.ExamId).ToList();
+
+    [Fact]
+    public void Child_section_keeps_its_parent()
+    {
+        var parent = NewSection();
+
+        var child = PracticeSection.Create("Đề GK1", null, true, 0, parent.Id, Admin, Now);
+
+        child.ParentId.Should().Be(parent.Id);
+        parent.ParentId.Should().BeNull();
+    }
 
     [Fact]
     public void Exams_are_appended_in_order_and_duplicates_are_ignored()
@@ -76,7 +87,7 @@ public class PracticeSectionTests
         var tooMany = Enumerable.Range(0, PracticeSection.MaxExams + 1).Select(_ => Guid.NewGuid()).ToList();
 
         var add = () => section.AddExams(tooMany, Admin, Now);
-        var blankName = () => PracticeSection.Create("   ", null, true, 0, Admin, Now);
+        var blankName = () => PracticeSection.Create("   ", null, true, 0, null, Admin, Now);
         var longName = () => section.Update(new string('x', PracticeSection.MaxNameLength + 1), null, true, Admin, Now);
 
         add.Should().Throw<DomainException>();

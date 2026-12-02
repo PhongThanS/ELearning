@@ -21,18 +21,25 @@ export function PracticeRoomAdminPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
-  const [form, setForm] = useState<{ section: PracticeSection | null } | null>(null);
+  const [form, setForm] = useState<{ section: PracticeSection | null; parent?: PracticeSection } | null>(null);
   const [picking, setPicking] = useState(false);
   const [deleting, setDeleting] = useState<PracticeSection | null>(null);
 
   const query = useQuery({ queryKey: ["practice-sections"], queryFn: practiceRoomApi.sections });
   const sections = query.data ?? [];
-  const selected = sections.find((s) => s.id === params.get("section")) ?? sections[0];
-  const selectedIndex = selected ? sections.indexOf(selected) : -1;
+  const roots = sections.filter((s) => s.parentId === null);
+  const childrenOf = (id: string) => sections.filter((s) => s.parentId === id);
+  // Thứ tự hiển thị: mỗi mục gốc kèm các mục con ngay bên dưới
+  const tree = roots.flatMap((r) => [r, ...childrenOf(r.id)]);
+  const selected = tree.find((s) => s.id === params.get("section")) ?? tree[0];
+  const siblings = selected ? (selected.parentId === null ? roots : childrenOf(selected.parentId)) : [];
+  const parentOfSelected = selected?.parentId ? sections.find((s) => s.id === selected.parentId) : undefined;
+  const selectedChildren = selected ? childrenOf(selected.id) : [];
+  const selectedIndex = selected ? siblings.indexOf(selected) : -1;
   const select = (id: string) => setParams({ section: id }, { replace: true });
 
   const reorder = useMutation({
-    mutationFn: (ids: string[]) => practiceRoomApi.reorder(ids),
+    mutationFn: ({ ids, parentId }: { ids: string[]; parentId: string | null }) => practiceRoomApi.reorder(ids, parentId),
     onError: (error) => toast.error(error),
     onSettled: () => invalidatePracticeRoom(queryClient),
   });
@@ -58,7 +65,8 @@ export function PracticeRoomAdminPage() {
     },
   });
 
-  const shift = (delta: -1 | 1) => reorder.mutate(moveItem(sections, selectedIndex, delta).map((s) => s.id));
+  const shift = (delta: -1 | 1) =>
+    selected && reorder.mutate({ ids: moveItem(siblings, selectedIndex, delta).map((s) => s.id), parentId: selected.parentId });
 
   return (
     <>
@@ -88,14 +96,14 @@ export function PracticeRoomAdminPage() {
               value={selected.id}
               onChange={(e) => select(e.target.value)}
             >
-              {sections.map((s) => (
+              {tree.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name} ({s.examCount}){s.isActive ? "" : ` — ${t("practiceRoom.hiddenBadge")}`}
+                  {s.parentId ? "— " : ""}{s.name} ({s.examCount}){s.isActive ? "" : ` — ${t("practiceRoom.hiddenBadge")}`}
                 </option>
               ))}
             </Form.Select>
             <ListGroup className="d-none d-lg-flex" aria-label={t("practiceRoom.sections")}>
-              {sections.map((s) => (
+              {tree.map((s) => (
                 <ListGroup.Item
                   key={s.id}
                   action
@@ -103,7 +111,7 @@ export function PracticeRoomAdminPage() {
                   type="button"
                   active={s.id === selected.id}
                   aria-current={s.id === selected.id ? "true" : undefined}
-                  className="d-flex justify-content-between align-items-center gap-2"
+                  className={`d-flex justify-content-between align-items-center gap-2${s.parentId ? " ps-4" : ""}`}
                   onClick={() => select(s.id)}
                 >
                   <span className="text-break">
@@ -123,6 +131,7 @@ export function PracticeRoomAdminPage() {
           <Col lg={9} className="min-w-0">
             <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
               <div className="min-w-0">
+                {parentOfSelected && <div className="small text-secondary">{t("practiceRoom.childOf", { name: parentOfSelected.name })}</div>}
                 <h2 className="h5 mb-0">
                   {selected.name}
                   {!selected.isActive && (
@@ -134,6 +143,12 @@ export function PracticeRoomAdminPage() {
                 {selected.description && <p className="small text-secondary mb-0">{selected.description}</p>}
               </div>
               <div className="d-flex flex-wrap gap-1">
+                {selected.parentId === null && (
+                  <Button size="sm" variant="outline-primary" onClick={() => setForm({ section: null, parent: selected })}>
+                    <i className="bi bi-diagram-2 me-1" aria-hidden="true" />
+                    {t("practiceRoom.addChild")}
+                  </Button>
+                )}
                 <Button size="sm" onClick={() => setPicking(true)}>
                   <i className="bi bi-plus-lg me-1" aria-hidden="true" />
                   {t("practiceRoom.addExams")}
@@ -147,7 +162,7 @@ export function PracticeRoomAdminPage() {
                 <IconButton
                   icon="bi-arrow-down"
                   label={t("practiceRoom.moveSectionDown")}
-                  disabled={reorder.isPending || selectedIndex >= sections.length - 1}
+                  disabled={reorder.isPending || selectedIndex >= siblings.length - 1}
                   onClick={() => shift(1)}
                 />
                 <IconButton
@@ -156,11 +171,12 @@ export function PracticeRoomAdminPage() {
                   disabled={toggle.isPending}
                   onClick={() => toggle.mutate(selected)}
                 />
-                <IconButton icon="bi-pencil" label={t("practiceRoom.editSection")} onClick={() => setForm({ section: selected })} />
+                <IconButton icon="bi-pencil" label={t("practiceRoom.editSection")} onClick={() => setForm({ section: selected, parent: parentOfSelected })} />
                 <IconButton
                   icon="bi-trash"
                   variant="outline-danger"
-                  label={t("practiceRoom.deleteSection")}
+                  label={t(selectedChildren.length > 0 ? "practiceRoom.deleteHasChildren" : "practiceRoom.deleteSection")}
+                  disabled={selectedChildren.length > 0}
                   onClick={() => setDeleting(selected)}
                 />
               </div>
@@ -173,6 +189,7 @@ export function PracticeRoomAdminPage() {
       {form && (
         <SectionFormModal
           section={form.section}
+          parent={form.parent}
           onClose={() => setForm(null)}
           onSaved={(saved) => {
             setForm(null);
@@ -216,11 +233,13 @@ function IconButton({
 }
 
 function SectionFormModal({
+  parent,
   section,
   onClose,
   onSaved,
 }: {
   section: PracticeSection | null;
+  parent?: PracticeSection;
   onClose: () => void;
   onSaved: (section: PracticeSection) => void;
 }) {
@@ -233,9 +252,9 @@ function SectionFormModal({
 
   const save = useMutation({
     mutationFn: () => {
-      const body = { name: name.trim(), description: description.trim() || null, isActive };
+      const body = { name: name.trim(), description: description.trim() || null, isActive, parentId: parent?.id ?? null };
       return section
-        ? practiceRoomApi.update(section.id, { ...body, rowVersion: section.rowVersion })
+        ? practiceRoomApi.update(section.id, { name: body.name, description: body.description, isActive, rowVersion: section.rowVersion })
         : practiceRoomApi.create(body);
     },
     onSuccess: (saved) => {
@@ -263,6 +282,9 @@ function SectionFormModal({
         </Modal.Header>
         <Modal.Body>
           <ErrorAlert error={save.error} />
+          {parent && (
+            <p className="small text-secondary">{t("practiceRoom.childOf", { name: parent.name })}</p>
+          )}
           <Form.Group className="mb-3" controlId="section-name">
             <Form.Label>{t("practiceRoom.sectionName")} *</Form.Label>
             <Form.Control autoFocus required maxLength={NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} />

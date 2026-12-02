@@ -489,7 +489,8 @@ CREATE INDEX IX_AnswerKeyCorrections_Question ON AnswerKeyCorrections(ExamQuesti
 | Bảng `PracticeSections` | Kiểu | Ghi chú |
 |---|---|---|
 | Id | uuid PK | |
-| Name | varchar(100) NOT NULL | `UX_PracticeSections_Name`; tầng ứng dụng so trùng không phân biệt hoa thường |
+| Name | varchar(100) NOT NULL | duy nhất trong cùng mục cha: `UX_PracticeSections_Parent_Name` (ParentId, Name) `NULLS NOT DISTINCT`; tầng ứng dụng so trùng không phân biệt hoa thường |
+| ParentId | uuid FK → PracticeSections NULL | mục con của một mục gốc (chỉ hai cấp, D-52); NULL = mục gốc; `NO ACTION` |
 | Description | varchar(500) NULL | |
 | SortOrder | int | thứ tự mục |
 | IsActive | boolean | ẩn / hiện với học viên |

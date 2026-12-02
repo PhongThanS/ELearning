@@ -7,7 +7,7 @@ namespace ELearning.Application.PracticeRoom;
 
 /// <summary>Một mục của Phòng luyện nhìn từ trang quản lý (D-49).</summary>
 public sealed record PracticeSectionDto(
-    Guid Id, string Name, string? Description, bool IsActive, int SortOrder, int ExamCount, string RowVersion);
+    Guid Id, string Name, string? Description, bool IsActive, int SortOrder, int ExamCount, string RowVersion, Guid? ParentId = null);
 
 /// <summary>
 /// Một đề trong trang quản lý Phòng luyện (đề trong mục, hoặc đề để chọn thêm). Chỉ metadata, không có câu hỏi / đáp án.
@@ -28,12 +28,14 @@ public sealed record PracticeRoomExamDto(
     int? Position,
     IReadOnlyList<string> OtherSections);
 
-public sealed record CreatePracticeSectionRequest(string Name, string? Description, bool IsActive = true);
+/// <summary>ParentId: tạo mục con của một mục gốc; bỏ trống = mục gốc.</summary>
+public sealed record CreatePracticeSectionRequest(string Name, string? Description, bool IsActive = true, Guid? ParentId = null);
 
 public sealed record UpdatePracticeSectionRequest(string Name, string? Description, bool IsActive, string RowVersion);
 
-/// <summary>Thứ tự mới của mọi mục.</summary>
-public sealed record ReorderPracticeSectionsRequest(IReadOnlyList<Guid> SectionIds);
+
+/// <summary>Thứ tự mới của các mục cùng cấp: mọi mục gốc (ParentId null) hoặc mọi mục con của một mục gốc.</summary>
+public sealed record ReorderPracticeSectionsRequest(IReadOnlyList<Guid> SectionIds, Guid? ParentId = null);
 
 public sealed record PracticeSectionExamIdsRequest(IReadOnlyList<Guid> ExamIds);
 

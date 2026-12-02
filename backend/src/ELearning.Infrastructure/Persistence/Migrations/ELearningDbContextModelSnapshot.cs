@@ -1253,6 +1253,9 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Revision")
                         .HasColumnType("integer");
 
@@ -1275,11 +1278,13 @@ namespace ELearning.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CreatedBy");
 
-                    b.HasIndex("Name")
-                        .IsUnique()
-                        .HasDatabaseName("UX_PracticeSections_Name");
-
                     b.HasIndex("UpdatedBy");
+
+                    b.HasIndex("ParentId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PracticeSections_Parent_Name");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("ParentId", "Name"), false);
 
                     b.ToTable("PracticeSections", (string)null);
                 });
@@ -2791,6 +2796,12 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CreatedBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_PracticeSections_CreatedBy");
+
+                    b.HasOne("ELearning.Domain.Exams.PracticeSection", null)
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_PracticeSections_Parent");
 
                     b.HasOne("ELearning.Domain.Identity.User", null)
                         .WithMany()

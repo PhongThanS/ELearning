@@ -356,12 +356,14 @@ export const adminApi = {
 /** Quản lý Phòng luyện (D-49). */
 export const practiceRoomApi = {
   sections: () => http.get<PracticeSection[]>("/practice-room/sections"),
-  create: (body: { name: string; description: string | null; isActive: boolean }) =>
+  create: (body: { name: string; description: string | null; isActive: boolean; parentId?: string | null }) =>
     http.post<PracticeSection>("/practice-room/sections", body),
   update: (id: string, body: { name: string; description: string | null; isActive: boolean; rowVersion: string }) =>
     http.put<PracticeSection>(`/practice-room/sections/${id}`, body),
   remove: (id: string) => http.delete<void>(`/practice-room/sections/${id}`),
-  reorder: (sectionIds: string[]) => http.put<PracticeSection[]>("/practice-room/sections/order", { sectionIds }),
+  /** Thứ tự các mục cùng cấp: parentId null = các mục gốc. */
+  reorder: (sectionIds: string[], parentId: string | null = null) =>
+    http.put<PracticeSection[]>("/practice-room/sections/order", { sectionIds, parentId }),
   exams: (id: string, q: Query) => http.get<Paged<PracticeRoomExam>>(`/practice-room/sections/${id}/exams`, q),
   candidates: (id: string, q: Query) => http.get<Paged<PracticeRoomExam>>(`/practice-room/sections/${id}/candidates`, q),
   addExams: (id: string, examIds: string[]) =>

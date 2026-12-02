@@ -41,6 +41,8 @@ public static class ErrorCodes
     public const string DuplicateCode = "DUPLICATE_CODE";
     public const string PracticeSectionNameExists = "PRACTICE_SECTION_NAME_EXISTS";
     public const string PracticeSectionLimit = "PRACTICE_SECTION_LIMIT";
+    public const string PracticeSectionParentInvalid = "PRACTICE_SECTION_PARENT_INVALID";
+    public const string PracticeSectionHasChildren = "PRACTICE_SECTION_HAS_CHILDREN";
     public const string PracticeRoomExamNotAllowed = "PRACTICE_ROOM_EXAM_NOT_ALLOWED";
     public const string AttemptNotInProgress = "ATTEMPT_NOT_IN_PROGRESS";
     public const string VersionImmutable = "VERSION_IMMUTABLE";

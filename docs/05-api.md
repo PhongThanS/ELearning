@@ -81,7 +81,7 @@ Lỗi nghiệp vụ (422):
 | `CLASSROOM_IN_USE` | 409 | Xóa lớp còn gán cho đề, video hoặc đã có buổi điểm danh |
 | `PRACTICE_SECTION_NOT_FOUND` / `PRACTICE_SECTION_EXAM_NOT_FOUND` | 404 | Mục Phòng luyện không tồn tại / đề không còn trong mục (D-49) |
 | `PRACTICE_SECTION_NAME_EXISTS` | 409 | Trùng tên mục Phòng luyện |
-| `PRACTICE_SECTION_LIMIT` / `INVALID_PRACTICE_SECTION` | 422 | Quá 30 mục / quá 500 đề trong một mục hoặc dữ liệu mục sai |
+| `PRACTICE_SECTION_LIMIT` / `INVALID_PRACTICE_SECTION` | 422 | Quá 100 mục / quá 500 đề trong một mục hoặc dữ liệu mục sai |
 | `PRACTICE_ROOM_EXAM_NOT_ALLOWED` | 422 | Thêm vào mục đề không tồn tại hoặc còn nháp (cả lô không được thêm) |
 | `ATTEMPT_NOT_IN_PROGRESS` | 409 | Lượt thi đã nộp hoặc đã hủy |
 | `VERSION_IMMUTABLE` | 409 | Sửa version không còn ở DRAFT |
@@ -275,7 +275,7 @@ Mọi endpoint cần quyền `PracticeRoom.Manage` (không cần `Exam.View`); c
 | POST `/api/practice-room/sections` `{ name, description?, isActive }` | 201; mục mới xếp cuối |
 | PUT `/api/practice-room/sections/{id}` `{ name, description?, isActive, rowVersion }` | Đổi tên, mô tả, ẩn / hiện |
 | DELETE `/api/practice-room/sections/{id}` | 204; không xóa đề |
-| PUT `/api/practice-room/sections/order` `{ sectionIds }` | Thứ tự mới của **mọi** mục; thiếu / thừa → 409 `CONCURRENCY_CONFLICT` |
+| PUT `/api/practice-room/sections/order` `{ sectionIds, parentId? }` | Thứ tự mới của **mọi mục cùng cấp**: các mục gốc (`parentId` null) hoặc mọi mục con của một mục gốc; thiếu / thừa → 409 `CONCURRENCY_CONFLICT`. Mục trong danh sách có thêm `parentId`; `POST` nhận `parentId` để tạo mục con (mục cha phải là mục gốc, nếu không → 422 `PRACTICE_SECTION_PARENT_INVALID`); xóa mục còn mục con → 422 `PRACTICE_SECTION_HAS_CHILDREN`. Danh sách cho học viên (`GET /api/student/practice-room`) cũng có `parentId` |
 | GET `/api/practice-room/sections/{id}/exams?keyword=&page=&pageSize=` | Đề trong mục theo thứ tự |
 | GET `/api/practice-room/sections/{id}/candidates?keyword=&kind=&status=&categoryId=&hideAdded=&unplaced=&page=&pageSize=` | Đề đã publish để chọn, mới tạo trước |
 | POST `/api/practice-room/sections/{id}/exams` `{ examIds }` | 1–100 đề, xếp cuối mục, đề đã có thì bỏ qua → `{ changed, examCount }` |

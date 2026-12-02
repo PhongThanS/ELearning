@@ -17,6 +17,7 @@ const section: PracticeSection = {
   isActive: true,
   sortOrder: 0,
   examCount: 1,
+  parentId: null,
   rowVersion: "AA==",
 };
 

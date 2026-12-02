@@ -11,7 +11,7 @@ public sealed class PracticeSection : Entity, IHasRowVersion
 {
     public const int MaxNameLength = 100;
     public const int MaxDescriptionLength = 500;
-    public const int MaxSections = 30;
+    public const int MaxSections = 100;
     public const int MaxExams = 500;
 
     private readonly List<PracticeSectionExam> _exams = [];
@@ -23,6 +23,9 @@ public sealed class PracticeSection : Entity, IHasRowVersion
     public string Name { get; private set; } = null!;
 
     public string? Description { get; private set; }
+
+    /// <summary>Mục cha (chỉ hai cấp): null = mục gốc; có giá trị = mục con của mục gốc đó, VD "Đề GK1" trong "Toán 10".</summary>
+    public Guid? ParentId { get; private set; }
 
     /// <summary>Thứ tự của mục trên trang Phòng luyện (nhỏ đứng trước).</summary>
     public int SortOrder { get; private set; }
@@ -46,9 +49,9 @@ public sealed class PracticeSection : Entity, IHasRowVersion
 
     public IReadOnlyCollection<PracticeSectionExam> Exams => _exams;
 
-    public static PracticeSection Create(string name, string? description, bool isActive, int sortOrder, Guid createdBy, DateTime now)
+    public static PracticeSection Create(string name, string? description, bool isActive, int sortOrder, Guid? parentId, Guid createdBy, DateTime now)
     {
-        var section = new PracticeSection { SortOrder = sortOrder, CreatedBy = createdBy, CreatedAt = now };
+        var section = new PracticeSection { SortOrder = sortOrder, ParentId = parentId, CreatedBy = createdBy, CreatedAt = now };
         section.Apply(name, description, isActive);
         return section;
     }

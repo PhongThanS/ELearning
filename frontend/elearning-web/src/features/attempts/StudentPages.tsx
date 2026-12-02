@@ -41,7 +41,7 @@ const AVAILABILITY_ICON: Record<ExamAvailability, string> = {
   CLOSED: "bi-lock-fill",
 };
 
-/** Phòng luyện (D-49): mọi mục do quản trị quản lý hiện lần lượt; chỉ hiện đề đã được thêm vào mục. */
+/** Phòng luyện (D-49, D-52): mục gốc là tiêu đề; mục con hiện thành các nút tag để chọn ngay bên dưới. */
 export function StudentExamsPage() {
   const { t } = useTranslation();
   const [keyword, setKeyword] = useState("");
@@ -54,6 +54,7 @@ export function StudentExamsPage() {
   const { user } = useAuth();
   const ready = (overview.data?.items ?? []).filter((e) => e.availability === "AVAILABLE" || e.availability === "IN_PROGRESS").length;
   const list = sections.data ?? [];
+  const roots = list.filter((s) => s.parentId === null);
 
   return (
     <>
@@ -74,15 +75,68 @@ export function StudentExamsPage() {
           </div>
         </div>
       )}
-      {list.map((section) => (
-        <PracticeSectionExams key={section.id} section={section} keyword={keyword} />
+      {roots.map((section) => (
+        <PracticeSectionGroup key={section.id} section={section} subsections={list.filter((s) => s.parentId === section.id)} keyword={keyword} />
       ))}
     </>
   );
 }
 
-/** Đề của một mục Phòng luyện, theo thứ tự quản trị sắp, cuộn tải thêm. */
-function PracticeSectionExams({ section, keyword }: { section: StudentPracticeSection; keyword: string }) {
+/**
+ * Một mục gốc: tiêu đề + mô tả; nếu có mục con thì hiện các nút tag bên dưới, chọn tag nào hiện đề của mục con đó.
+ * "Chung" là đề đặt thẳng vào mục gốc (chỉ hiện khi có đề).
+ */
+function PracticeSectionGroup({
+  section,
+  subsections,
+  keyword,
+}: {
+  section: StudentPracticeSection;
+  subsections: StudentPracticeSection[];
+  keyword: string;
+}) {
+  const { t } = useTranslation();
+  // Mục con không có đề nào dành cho học viên thì không cần hiện nút
+  const tags = subsections.filter((c) => c.examCount > 0);
+  const hasOwn = section.examCount > 0;
+  const [picked, setPicked] = useState<string | null>(null);
+
+  if (tags.length === 0) {
+    return <PracticeSectionExams section={section} keyword={keyword} />;
+  }
+
+  const options = [...(hasOwn ? [{ id: section.id, name: t("student.sectionGeneral") }] : []), ...tags.map((c) => ({ id: c.id, name: c.name }))];
+  const activeId = options.some((o) => o.id === picked) ? picked! : options[0]!.id;
+
+  return (
+    <section className="mb-4" aria-label={section.name}>
+      <h2 className={`h5 ${section.description ? "mb-1" : "mb-2"}`}>
+        <i className="bi bi-journal-text text-primary me-2" aria-hidden="true" />
+        {section.name}
+      </h2>
+      {section.description && <p className="small text-secondary mb-2">{section.description}</p>}
+      <div className="d-flex flex-wrap gap-2 mb-3" role="tablist" aria-label={section.name}>
+        {options.map((o) => (
+          <Button
+            key={o.id}
+            size="sm"
+            role="tab"
+            aria-selected={o.id === activeId}
+            className="rounded-pill"
+            variant={o.id === activeId ? "primary" : "outline-secondary"}
+            onClick={() => setPicked(o.id)}
+          >
+            {o.name}
+          </Button>
+        ))}
+      </div>
+      <PracticeSectionExams key={activeId} section={activeId === section.id ? section : tags.find((c) => c.id === activeId)!} keyword={keyword} bare />
+    </section>
+  );
+}
+
+/** Đề của một mục Phòng luyện, theo thứ tự quản trị sắp, cuộn tải thêm. bare: không vẽ tiêu đề (đã có ở mục cha). */
+function PracticeSectionExams({ section, keyword, bare = false }: { section: StudentPracticeSection; keyword: string; bare?: boolean }) {
   const { t } = useTranslation();
   const query = useInfiniteQuery({
     queryKey: ["student-exams", "section", section.id, keyword],
@@ -94,12 +148,16 @@ function PracticeSectionExams({ section, keyword }: { section: StudentPracticeSe
   const items = query.data?.pages.flatMap((p) => p.items) ?? [];
 
   return (
-    <section className="mb-4" aria-label={section.name}>
+    <section className={bare ? undefined : "mb-4"} aria-label={section.name}>
+      {!bare && (
+        <>
       <h2 className={`h5 ${section.description ? "mb-1" : "mb-3"}`}>
         <i className="bi bi-journal-text text-primary me-2" aria-hidden="true" />
         {section.name}
       </h2>
       {section.description && <p className="small text-secondary mb-3">{section.description}</p>}
+        </>
+      )}
       {query.error && <ErrorAlert error={query.error} onRetry={() => void query.refetch()} />}
       {query.isLoading && <Loading />}
       {/* Nhiều mục xếp chồng nhau: mục trống chỉ ghi một dòng cho gọn */}

@@ -286,6 +286,7 @@
   "student": {
     "exams": "Phòng luyện",
     "noSections": "Phòng luyện chưa có mục nào.",
+    "sectionGeneral": "Chung",
     "noExamsInSection": "Mục này chưa có đề nào dành cho bạn.",
     "noSearchResult": "Không có đề nào trong mục này khớp từ khóa.",
     "searchExams": "Tìm theo mã hoặc tên đề...",
@@ -420,6 +421,10 @@
     "deleteSection": "Xóa mục",
     "deleteSectionBody": "Xóa mục “{{name}}” và danh sách {{count}} đề của mục. Đề thi, lượt thi và kết quả vẫn giữ nguyên.",
     "noSections": "Chưa có mục nào. Bấm “Thêm mục” để tạo mục đầu tiên.",
+    "addChild": "Thêm mục con",
+    "childOf": "Mục con của “{{name}}”",
+    "deleteHasChildren": "Mục còn mục con — hãy xóa các mục con trước.",
+    "childrenCount": "{{count}} mục con",
     "sectionCreated": "Đã thêm mục.",
     "sectionDeleted": "Đã xóa mục.",
     "addExams": "Thêm đề",
