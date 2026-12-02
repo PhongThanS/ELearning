@@ -697,12 +697,13 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                 <th className="text-center" style={{ width: 48 }}>
                   STT
                 </th>
-                <th style={{ minWidth: 240 }}>Học sinh</th>
-                <th style={{ minWidth: 180 }}>Điểm danh</th>
-                <th style={{ minWidth: 150 }}>BTVN</th>
-                <th style={{ minWidth: 150 }}>Điểm</th>
-                <th style={{ minWidth: 140 }}>Phân loại</th>
-                <th style={{ minWidth: 260 }}>Nhận xét</th>
+                <th style={{ width: 220 }}>Học sinh</th>
+                <th style={{ width: 175 }}>Điểm danh</th>
+                <th style={{ width: 140 }}>BTVN</th>
+                <th style={{ width: 130 }}>Điểm</th>
+                <th className="text-center" style={{ width: 163, minWidth: 163 }}>Phân loại</th>
+                {/* Nhận xét chiếm phần còn lại của bảng */}
+                <th style={{ minWidth: 320 }}>Nhận xét</th>
               </tr>
             </thead>
             <tbody>
@@ -806,14 +807,17 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                         </Button>
                       </div>
                     </td>
-                    <td>
+                    <td className="text-center">
                       <Form.Select
                         size="sm"
                         value={r.level ?? ""}
                         aria-label={`Phân loại ${s.fullName}`}
+                        title={r.level ? `Nhóm ${r.level}` : "Chưa phân loại"}
+                        style={{ width: 120 }}
+                        className="mx-auto"
                         onChange={(e) => update({ [s.studentId]: { level: e.target.value ? Number(e.target.value) : null } })}
                       >
-                        <option value="">— Chưa phân loại —</option>
+                        <option value="">—</option>
                         {LEVELS.map((l) => (
                           <option key={l} value={l}>
                             Nhóm {l}
