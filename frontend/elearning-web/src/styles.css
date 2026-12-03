@@ -1711,3 +1711,34 @@ body {
   .pdf-crop-side { width: 100%; overflow: visible; }
   .pdf-crop-side > .pdf-crop-list { flex: none; overflow: visible; }
 }
+
+/* Tablet (iPad dọc, 768–991px): menu trái hiện như máy tính nhưng hẹp hơn để nội dung đủ chỗ (đặt cuối file để thắng các quy tắc độ rộng phía trên) */
+@media (min-width: 768px) and (max-width: 991.98px) {
+  .admin-sidebar {
+    width: 268px;
+    padding: 0.6rem 0.4rem;
+  }
+
+  .admin-sidebar .nav-link .nav-item-label {
+    font-size: 0.9rem;
+  }
+
+  .admin-sidebar .nav-item-icon {
+    width: 1.85rem;
+    height: 1.85rem;
+  }
+}
+
+/* Menu ngang của học sinh ở cỡ tablet: thu gọn để vừa một hàng (tên tài khoản chỉ còn chữ cái đầu) */
+@media (min-width: 768px) and (max-width: 991.98px) {
+  .student-navbar .navbar-nav .nav-link {
+    font-size: 0.9rem;
+    padding-left: 0.45rem !important;
+    padding-right: 0.45rem !important;
+  }
+
+  .student-navbar .sclass-portal-tag,
+  .student-navbar .user-menu-name {
+    display: none;
+  }
+}

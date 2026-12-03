@@ -57,17 +57,14 @@ export function AttendanceReportModal({
 
   useEffect(() => {
     if (!show) return;
-    let url: string | null = null;
     let cancelled = false;
     void (async () => {
-      const blob = await canvasToBlob(await renderAttendanceReport(header, data, onlyRecorded));
-      if (cancelled) return;
-      url = URL.createObjectURL(blob);
-      setPreview(url);
+      // Ảnh data: (không dùng blob:) vì CSP của server chỉ cho img-src 'self' data: (deploy/nginx/snippets/security-headers.conf)
+      const url = (await renderAttendanceReport(header, data, onlyRecorded)).toDataURL("image/png");
+      if (!cancelled) setPreview(url);
     })().catch(() => setPreview(null));
     return () => {
       cancelled = true;
-      if (url) URL.revokeObjectURL(url);
     };
   }, [show, header, data, onlyRecorded]);
 

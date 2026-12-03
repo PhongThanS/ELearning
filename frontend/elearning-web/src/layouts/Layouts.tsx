@@ -61,7 +61,7 @@ function UserMenu() {
       title={
         <span className="d-inline-flex align-items-center gap-2 text-white">
           <span className="user-avatar-badge">{firstLetter}</span>
-          <span className="fw-semibold small">{user.fullName}</span>
+          <span className="fw-semibold small user-menu-name">{user.fullName}</span>
         </span>
       }
       align="end"
@@ -306,7 +306,7 @@ export function AdminLayout() {
 
   return (
     <>
-      <Navbar bg="dark" data-bs-theme="dark" expand="lg" className="mb-0 sclass-navbar shadow-sm">
+      <Navbar bg="dark" data-bs-theme="dark" expand="md" className="mb-0 sclass-navbar shadow-sm">
         <Container fluid>
           <Navbar.Brand as={NavLink} to="/admin" className="sclass-brand d-flex align-items-center">
             <SClassLogo size={36} showTagline={true} lightText={true} />
@@ -317,7 +317,7 @@ export function AdminLayout() {
           </div>
           <Navbar.Toggle aria-controls="admin-nav" />
           <Navbar.Collapse id="admin-nav">
-            <Nav className="me-auto d-lg-none py-2">
+            <Nav className="me-auto d-md-none py-2">
               {items.map(({ item, leaves }) => {
                 if (leaves.length > 0) {
                   return (
@@ -350,7 +350,8 @@ export function AdminLayout() {
         </Container>
       </Navbar>
       <div className="d-flex">
-        <nav className="admin-sidebar d-none d-lg-block border-end" aria-label="Menu quản trị">
+        {/* Menu trái hiện từ cỡ tablet (iPad, ≥ 768px) giống máy tính; điện thoại dùng menu thu gọn trên thanh đầu trang */}
+        <nav className="admin-sidebar d-none d-md-block border-end" aria-label="Menu quản trị">
           <Nav className="flex-column" variant="pills">
             {items.map(({ item, leaves, section }) => (
               <Fragment key={item.to ?? item.label}>
@@ -382,7 +383,7 @@ export function StudentLayout() {
   useEffect(() => prefetchPages("student"), []);
   return (
     <>
-      <Navbar bg="primary" data-bs-theme="dark" expand="xl" className="sclass-navbar shadow-sm">
+      <Navbar bg="primary" data-bs-theme="dark" expand="md" className="sclass-navbar student-navbar shadow-sm">
         <Container>
           <Navbar.Brand as={NavLink} to="/student/attendance" className="sclass-brand d-flex align-items-center">
             <SClassLogo size={36} showTagline={true} lightText={true} />
