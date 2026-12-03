@@ -8,12 +8,16 @@ import { MarkdownView } from "../../components/common/MarkdownView";
 import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import { useToast } from "../../components/common/toast";
 import { describeError } from "../../utils/errors";
+import { ApiError } from "../../services/apiClient";
+import { importExamCode } from "./importExamCode";
 import { formatNumber } from "../../utils/format";
 import type { DocxSkippedImage, MarkdownImportQuestion, MarkdownImportResult, MediaUrlMap } from "../../types/api";
 import { newPendingId, readAsDataUrl, referencedPending, replacePendingIds, validateImage, type PendingImage } from "./pendingImages";
 import { normalizeMarkdown, questionText, replaceQuestion, setQuestionDifficulty, type Difficulty } from "./markdownBlocks";
 import { checkFormulas, wordQuestionBlocks } from "./formulaCheck";
-import { MarkdownImportDialog, type ImportChoice } from "./MarkdownImportDialog";
+import { MarkdownImportDialog, type ImportChoice, type ImportMode } from "./MarkdownImportDialog";
+import { SearchableSelect, type SearchableOption } from "../../components/common/SearchableSelect";
+import { useActiveCategories } from "../../hooks/useCategories";
 import { PdfCropDialog, type CropTarget } from "./PdfCropDialog";
 import { imageTargets, MAX_PDF_BYTES } from "./pdfCrop";
 
@@ -238,8 +242,20 @@ export function MarkdownImportPage() {
   const [result, setResult] = useState<MarkdownImportResult | null>(null);
   const [busy, setBusy] = useState<"check" | "import" | "docx" | null>(null);
   const [error, setError] = useState<unknown>(null);
-  // Bấm "Import" sau khi xem trước: chọn cách nhập và đúng một chuyên đề
+  // Bấm "Import" sau khi xem trước: xác nhận chuyên đề và cách nhập (chỉ câu hỏi / tạo cả đề thi)
   const [importing, setImporting] = useState(false);
+  // Kiểu import (D-56): chuyên đề (cả file một chuyên đề, bắt buộc) hoặc đề thi (mỗi câu chọn chuyên đề riêng)
+  const [mode, setMode] = useState<ImportMode | null>(null);
+  const [topicId, setTopicId] = useState("");
+  /** Import đề thi: chuyên đề của từng câu theo số thứ tự câu trong file (index); không có = Chưa phân loại. */
+  const [questionCategories, setQuestionCategories] = useState<Record<number, string>>({});
+  const categories = useActiveCategories();
+  // Câu hỏi chỉ nằm ở chuyên đề không có chuyên đề con (D-32)
+  const categoryOptions = useMemo<SearchableOption[]>(
+    () => (categories.data?.items ?? []).filter((c) => !c.childCount).map((c) => ({ value: c.id, label: c.name, code: c.code })),
+    [categories.data],
+  );
+  const topic = categoryOptions.find((c) => c.value === topicId) ?? null;
 
   const media = useMemo<MediaUrlMap>(() => Object.fromEntries(images.map((i) => [i.id, i.previewUrl])), [images]);
 
@@ -267,6 +283,8 @@ export function MarkdownImportPage() {
     setFileName(file.name);
     setMarkdown(text);
     setEdited(false);
+    // File mới: bỏ chuyên đề đã chọn cho từng câu của file trước
+    setQuestionCategories({});
     await check(text, images);
   };
 
@@ -359,11 +377,18 @@ export function MarkdownImportPage() {
 
   const canImport =
     !!result && result.fileIssues.length === 0 && result.missingImages.length === 0 && result.validQuestions === result.totalQuestions;
+  // Phải chọn kiểu import; Import chuyên đề thì bắt buộc chọn chuyên đề
+  const modeReady = mode === "exam" || (mode === "topic" && !!topic);
+  const questionsInOrder = [...(result?.questions ?? [])].sort((a, b) => a.index - b.index);
+  const categorizedCount = questionsInOrder.filter((q) => questionCategories[q.index]).length;
+  const setAllCategories = (categoryId: string) =>
+    setQuestionCategories(Object.fromEntries(questionsInOrder.map((q) => [q.index, categoryId])));
 
-  const doImport = async ({ categoryId, createExam }: ImportChoice) => {
-    if (!result) {
+  const doImport = async ({ createExam }: ImportChoice) => {
+    if (!result || !modeReady) {
       return;
     }
+    const categoryId = mode === "topic" ? topicId : null;
     setImporting(false);
     setBusy("import");
     setError(null);
@@ -380,6 +405,8 @@ export function MarkdownImportPage() {
         categoryId,
         dryRun: false,
         forExam: createExam,
+        // Import đề thi: chuyên đề từng câu theo thứ tự trong file, câu không chọn vào Chưa phân loại
+        questionCategoryIds: mode === "exam" ? questionsInOrder.map((q) => questionCategories[q.index] ?? null) : undefined,
       });
       setResult(imported);
       if (!imported.imported) {
@@ -391,8 +418,10 @@ export function MarkdownImportPage() {
       if (createExam) {
         const exam = imported.exam;
         try {
-          const created = await examsApi.create({
-            code: exam.code,
+          // File không có @code (nhập đề nhanh) hay mã trùng đề khác: tự đặt mã, thử lại tối đa 5 lần khi trùng
+          const now = new Date();
+          const createWithCode = (attempt: number) => examsApi.create({
+            code: importExamCode(exam.code, now, attempt),
             name: exam.title ?? fileName?.replace(/\.[^.]+$/, "") ?? "Đề nhập từ file",
             description: exam.description,
             instructions: exam.instructions,
@@ -407,11 +436,19 @@ export function MarkdownImportPage() {
             reviewPolicy: "NEVER",
             categoryId: imported.categoryId,
           });
+          let created: Awaited<ReturnType<typeof createWithCode>> | null = null;
+          for (let attempt = 0; created === null; attempt++) {
+            try {
+              created = await createWithCode(attempt);
+            } catch (e) {
+              if (!(e instanceof ApiError && e.code === "DUPLICATE_CODE") || attempt >= 4) throw e;
+            }
+          }
           const ids = imported.questions.map((q) => q.questionId).filter((id): id is string => !!id);
           if (created.draftVersionId) {
             await examsApi.addQuestions(created.id, created.draftVersionId, ids);
           }
-          toast.success(`Đã tạo đề thi nháp.${imported.categoryId ? "" : " Câu hỏi nằm ở mục Chưa phân loại, phân loại sau."} Kiểm tra lại rồi publish.`);
+          toast.success(`Đã tạo đề thi nháp.${mode === "exam" && categorizedCount < imported.totalQuestions ? " Câu chưa chọn chuyên đề nằm ở mục Chưa phân loại, phân loại sau." : ""} Kiểm tra lại rồi publish.`);
           navigate(`/admin/exams/${created.id}`);
           return;
         } catch (e) {
@@ -484,6 +521,52 @@ export function MarkdownImportPage() {
         </span>
       </PageHeader>
 
+      <Card className="mb-3 border-primary-subtle" data-testid="import-mode">
+        <Card.Body>
+          <div className="fw-semibold mb-2">Bạn muốn nhập gì?</div>
+          <Row className="g-2">
+            <Col md={6}>
+              <label className={`border rounded-3 p-3 d-flex gap-2 h-100 ${mode === "topic" ? "border-primary bg-primary-subtle" : ""}`} role="button">
+                <Form.Check type="radio" name="import-mode" id="import-mode-topic" checked={mode === "topic"} onChange={() => setMode("topic")} />
+                <span>
+                  <span className="fw-semibold d-block">Import chuyên đề</span>
+                  <span className="small text-secondary">Cả file là câu hỏi của một chuyên đề. Bắt buộc chọn chuyên đề.</span>
+                </span>
+              </label>
+            </Col>
+            <Col md={6}>
+              <label className={`border rounded-3 p-3 d-flex gap-2 h-100 ${mode === "exam" ? "border-primary bg-primary-subtle" : ""}`} role="button">
+                <Form.Check type="radio" name="import-mode" id="import-mode-exam" checked={mode === "exam"} onChange={() => setMode("exam")} />
+                <span>
+                  <span className="fw-semibold d-block">Import đề thi</span>
+                  <span className="small text-secondary">
+                    Đề giữa kỳ, cuối kỳ… gồm nhiều chuyên đề: chọn chuyên đề ở từng câu khi xem trước; câu không chọn vào mục Chưa phân loại.
+                  </span>
+                </span>
+              </label>
+            </Col>
+          </Row>
+          {mode === "topic" && (
+            <Form.Group controlId="import-topic" className="mt-3" style={{ maxWidth: 520 }}>
+              <Form.Label className="fw-semibold">
+                Chuyên đề <span className="text-danger">*</span>
+              </Form.Label>
+              <SearchableSelect
+                id="import-topic"
+                value={topicId}
+                onChange={setTopicId}
+                options={categoryOptions}
+                placeholder="Chọn chuyên đề cho cả file…"
+                searchPlaceholder="Tìm theo mã hoặc tên chuyên đề..."
+                loading={categories.isLoading}
+                isInvalid={!topicId}
+              />
+              {!topicId && <Form.Text className="text-danger">Chọn chuyên đề trước khi Import.</Form.Text>}
+            </Form.Group>
+          )}
+        </Card.Body>
+      </Card>
+
       <Row className="g-3 mb-3">
         <Col lg={8}>
           <Card className="h-100">
@@ -519,7 +602,7 @@ export function MarkdownImportPage() {
                 </Col>
               </Row>
               <Form.Text className="d-block mt-2">
-                Xem trước xong, bấm <strong>Import</strong> để chọn chuyên đề và cách nhập (chỉ câu hỏi, hoặc tạo cả đề thi).
+                Xem trước xong, bấm <strong>Import</strong> để chọn cách nhập (chỉ câu hỏi, hoặc tạo cả đề thi).
               </Form.Text>
             </Card.Body>
           </Card>
@@ -682,7 +765,10 @@ export function MarkdownImportPage() {
                     </Badge>
                   )
                 )}
-                <Button onClick={() => setImporting(true)} disabled={!canImport || busy !== null || result.imported}>
+                {!modeReady && !result.imported && (
+                  <span className="small text-danger">{mode === "topic" ? "Chọn chuyên đề ở trên" : "Chọn kiểu import ở trên"}</span>
+                )}
+                <Button onClick={() => setImporting(true)} disabled={!canImport || !modeReady || busy !== null || result.imported}>
                   {busy === "import" ? <Spinner size="sm" className="me-1" /> : <i className="bi bi-cloud-upload me-1" aria-hidden="true" />}
                   {result.imported ? "Đã nhập" : "Import"}
                 </Button>
@@ -708,6 +794,24 @@ export function MarkdownImportPage() {
                   <option key={d} value={d}>{DIFFICULTY_LABEL[d]}</option>
                 ))}
               </Form.Select>
+              {mode === "exam" && (
+                <div style={{ minWidth: 280 }}>
+                  <SearchableSelect
+                    size="sm"
+                    value=""
+                    onChange={(v) => v && setAllCategories(v)}
+                    options={categoryOptions}
+                    placeholder="Đặt chuyên đề cho tất cả câu…"
+                    searchPlaceholder="Tìm theo mã hoặc tên chuyên đề..."
+                    loading={categories.isLoading}
+                  />
+                </div>
+              )}
+              {mode === "exam" && (
+                <span className="text-secondary">
+                  {categorizedCount}/{result.totalQuestions} câu đã chọn chuyên đề
+                </span>
+              )}
               {edited && (
                 <Button size="sm" variant="outline-secondary" onClick={downloadEdited}>
                   <i className="bi bi-download me-1" aria-hidden="true" />Tải file .md đã sửa
@@ -779,6 +883,22 @@ export function MarkdownImportPage() {
                 wrongFormulas={wrongByQuestion.get(q.line) ?? []}
                 wordOriginal={wordBlocks?.[orderedQuestions.indexOf(q)] ?? null}
                 busy={busy !== null}
+                category={
+                  mode === "exam" && !result.imported
+                    ? {
+                        value: questionCategories[q.index] ?? "",
+                        options: categoryOptions,
+                        loading: categories.isLoading,
+                        onChange: (v) =>
+                          setQuestionCategories((prev) => {
+                            const next = { ...prev };
+                            if (v) next[q.index] = v;
+                            else delete next[q.index];
+                            return next;
+                          }),
+                      }
+                    : null
+                }
                 onDifficulty={(d) => void applyEdit(setQuestionDifficulty(markdown, q.line, d))}
                 onSave={(text) => applyEdit(replaceQuestion(markdown, q.line, text))}
               />
@@ -789,6 +909,9 @@ export function MarkdownImportPage() {
 
       <MarkdownImportDialog
         show={importing}
+        mode={mode ?? "topic"}
+        topic={topic ? { code: topic.code ?? "", name: topic.label } : null}
+        categorized={categorizedCount}
         questionCount={result?.totalQuestions ?? 0}
         examTitle={result?.exam.title ?? null}
         onHide={() => setImporting(false)}
@@ -802,6 +925,7 @@ function PreviewQuestion({
   q,
   media,
   source,
+  category,
   busy,
   onDifficulty,
   onSave,
@@ -812,6 +936,8 @@ function PreviewQuestion({
   media: MediaUrlMap;
   /** Nội dung gốc của câu trong file .md; null = không cho sửa (đã nhập). */
   source: string | null;
+  /** Import đề thi: ô chọn chuyên đề của câu (trống = Chưa phân loại); null = không hiện. */
+  category: { value: string; options: SearchableOption[]; loading: boolean; onChange: (value: string) => void } | null;
   busy: boolean;
   onDifficulty: (difficulty: Difficulty | null) => void;
   onSave: (text: string) => Promise<void>;
@@ -839,7 +965,23 @@ function PreviewQuestion({
         {input && <Badge bg="primary-subtle" text="dark" className="border">{TYPE_LABEL[input.questionType] ?? input.questionType}</Badge>}
         {input && <Badge bg="light" text="dark" className="border">{formatNumber(input.defaultScore)} điểm</Badge>}
         {q.code && <code className="small">{q.code}</code>}
-        <span className="ms-auto small text-secondary">dòng {q.line}</span>
+        <span className="ms-auto" />
+        {category && (
+          <div style={{ width: 260 }}>
+            <SearchableSelect
+              size="sm"
+              value={category.value}
+              onChange={category.onChange}
+              options={category.options}
+              emptyLabel="Chưa phân loại"
+              emptyValue=""
+              placeholder="Chọn chuyên đề…"
+              searchPlaceholder="Tìm theo mã hoặc tên chuyên đề..."
+              loading={category.loading}
+            />
+          </div>
+        )}
+        <span className="small text-secondary">dòng {q.line}</span>
         {source != null && (
           <>
             <Form.Select

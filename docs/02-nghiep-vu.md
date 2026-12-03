@@ -88,6 +88,7 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
   của câu trong file `.md`; có thêm "đặt độ khó cho tất cả câu". Mọi thay đổi sửa thẳng vào nội dung file (dòng
   `@difficulty` riêng của câu, hoặc thay cả khối câu) rồi server kiểm tra lại cả file như lúc mới chọn — không có
   đường nhập nào bỏ qua kiểm tra. Bỏ độ khó riêng thì câu theo mặc định của `@part` (nếu có). Tải được file `.md` đã sửa.
+- **Kiểu import (D-56, thay phần chọn chuyên đề trong hộp thoại của D-53):** trước khi nhập chọn **Import chuyên đề** (cả file một chuyên đề, bắt buộc chọn trên trang) hoặc **Import đề thi** (giữa kỳ, cuối kỳ…: mỗi câu chọn chuyên đề riêng ở phần xem trước, có ô đặt chung cho tất cả câu; câu không chọn vào "Chưa phân loại"). Hộp thoại Import chỉ còn tóm tắt và ô "Tạo đề thi".
 - **Chuyên đề và cách nhập nhanh (D-53):** trang không chọn chuyên đề trước. Xem trước xong bấm **Import** → hộp thoại có ô **chuyên đề (không bắt buộc)** và ô **"Tạo đề thi"** (tích sẵn). Không chọn chuyên đề: câu hỏi vào mục **"Chưa phân loại"** của ngân hàng câu hỏi (`CategoryId` trống, mã tự sinh `Q000123`; độ khó chưa đặt vẫn nhập được) để phân loại sau; API nhập thật không còn `CATEGORY_REQUIRED`. Tích "Tạo đề thi": tạo câu hỏi rồi tạo luôn đề thi nháp (thuộc chuyên đề nếu có chọn, D-30) để kịp dùng; không tích: chỉ nhập vào ngân hàng. Xong thì mở đề vừa tạo, hoặc mở mục "Chưa phân loại" nếu chỉ nhập câu hỏi. Ngân hàng câu hỏi lọc được "Chưa phân loại" (`uncategorized=true`). Có chọn chuyên đề thì hành vi như cũ: mã theo chuyên đề, kiểm tra `CATEGORY_HAS_CHILDREN`. Bản kiểm tra (dryRun) dùng `@category` nếu có.
 - **Mã câu hỏi sinh theo chuyên đề:** `<mã chuyên đề>-<mức độ 2 số>-<số thứ tự 6 số>`, ví dụ chuyên đề `12.HS` →
   `12.HS-01-000001`. Mức độ trống → `00`. Số thứ tự **đếm chung cả chuyên đề**, nối tiếp số lớn nhất đã có (không trùng;
@@ -135,7 +136,7 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
   `@answer` + `@explanation`; câu Đúng/Sai dạng bảng "Mệnh đề | Đúng | Sai" và bảng đáp án "a) Đúng b) Sai…" (parser
   nhận cả `@answer: a) Đúng b) Sai …` chép nguyên từ đề); "Trả lời: 2,1" → câu `NUMBER`.
 - **Tạo đề thi (ô tích khi Import):** sau khi nhập câu hỏi, giao diện tạo đề `ASSIGNED`, 1 lượt, thời lượng theo `@duration`
-  (mặc định 60 phút), thêm các câu theo đúng thứ tự trong file với điểm `@score`; admin kiểm tra rồi publish như thường.
+  (mặc định 60 phút), thêm các câu theo đúng thứ tự trong file với điểm `@score`; admin kiểm tra rồi publish như thường. Mã đề lấy `@code` của file; file không có `@code` (nhập đề nhanh) hoặc mã sai định dạng thì tự đặt `DE-yyyyMMdd-HHmm`, mã đã trùng đề khác thì thêm hậu tố `-2`, `-3`… (thử tối đa 5 lần) — trước đây trường hợp này báo `CODE_REQUIRED` và chỉ nhập câu hỏi mà không tạo đề.
 - **Công thức toán:** nội dung Markdown hiển thị LaTeX trong `$...$` / `$$...$$` bằng KaTeX (mọi nơi dùng `MarkdownView`);
   LaTeX sai cú pháp hiện chữ đỏ, không làm hỏng trang. KaTeX tự sinh phần tử, vẫn không nhận HTML thô (D-17).
 - **Đề Word có công thức MathType:** AI không đọc được công thức MathType trong `.docx` (bỏ trống hoặc tự bịa) → lưu đề
@@ -370,6 +371,8 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - **Báo cáo Zalo phụ huynh** (chi tiết / ngắn gọn, tuyên dương BTVN ≥ 8,5 hoặc Xuất sắc) và tổng kết tháng được soạn ở trình duyệt để giáo viên sao chép; nút này vẫn có và không gửi tin. Việc **gửi tự động** nằm ở mục 5.2a.
 
 - **Phân loại và nhận xét chung (D-47):** cột "Phân loại" (Nhóm 1–5 hoặc trống) cạnh cột điểm. Xếp theo STT thì học sinh cùng loại tự đứng cạnh nhau (Nhóm 1 → 5, chưa phân loại cuối) ; nhận xét chung của từng nhóm nhập ở khối "Nhận xét chung từng nhóm" cuối trang (D-51), cột Nhận xét trong bảng là nhận xét riêng, **bị khóa khi học sinh đã chọn nhóm** (D-55). Báo cáo / tin Zalo: học sinh có nhóm dùng nhận xét chung của nhóm (ảnh báo cáo gộp chung một ô cho cả nhóm, không còn cột Phân loại), chưa có nhóm dùng nhận xét riêng. "Làm mới buổi học" xóa cả phân loại, 5 nhận xét chung, hạn nộp và chú ý.
+
+- **Báo cáo điểm danh đầu giờ** (nút cạnh "Báo cáo học tập", theo mẫu EduCheck Pro): ảnh phiếu sĩ số của lớp — tiêu đề lớp, ngày, giờ cập nhật, số tham gia (đúng giờ + đi muộn + online) / sĩ số, tổng 5 trạng thái, danh sách chia đều 2 bảng (tùy chọn xếp Đúng giờ → Online → Đi muộn → Vắng có phép → Vắng không phép → Chưa điểm danh; chỉ hiện học sinh đã điểm danh), lời nhắn cuối phiếu sửa được. Chép ảnh vào bộ nhớ tạm để dán Zalo hoặc tải PNG; không lưu gì thêm.
 
 ### 5.2a Gửi tin Zalo tự động cho phụ huynh (D-45)
 

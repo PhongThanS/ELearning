@@ -82,6 +82,35 @@ public class ExamMarkdownImportTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Exam_import_puts_each_question_in_its_own_category_or_uncategorized()
+    {
+        var admin = await AdminAsync();
+        var first = await CreateCategoryAsync(admin);
+        var second = await CreateCategoryAsync(admin);
+        var markdown = Exam(first.Code);
+
+        // "Import đề thi" (D-56): chuyên đề theo từng câu, bỏ qua @category của file; câu không chọn vào Chưa phân loại
+        var (_, mismatch) = await admin.PostJsonAsync<MdResult>(
+            "/api/questions/import-markdown", new { markdown, dryRun = false, questionCategoryIds = new Guid?[] { first.Id } });
+        var (imported, body) = await admin.PostJsonAsync<MdResult>(
+            "/api/questions/import-markdown", new { markdown, dryRun = false, questionCategoryIds = new Guid?[] { first.Id, null, second.Id } });
+        var (_, inFirst) = await admin.GetJsonAsync<Paged<object>>($"/api/questions?categoryId={first.Id}");
+        var (_, inSecond) = await admin.GetJsonAsync<Paged<object>>($"/api/questions?categoryId={second.Id}");
+
+        mismatch.Data!.Imported.Should().BeFalse();
+        mismatch.Data.FileIssues.Should().ContainSingle(i => i.Code == "QUESTION_CATEGORIES_MISMATCH");
+        imported.StatusCode.Should().Be(HttpStatusCode.OK);
+        body.Data!.Imported.Should().BeTrue();
+        body.Data.CategoryId.Should().BeNull();
+        var codes = body.Data.Questions.Select(q => q.Code).ToList();
+        codes[0].Should().Be($"{first.Code}-01-000001");
+        codes[1].Should().MatchRegex("^Q\\d+$", "câu không chọn chuyên đề: mã tự sinh thường");
+        codes[2].Should().Be($"{second.Code}-04-000001", "mã đếm riêng trong từng chuyên đề");
+        inFirst.Data!.TotalCount.Should().Be(1);
+        inSecond.Data!.TotalCount.Should().Be(1);
+    }
+
+    [Fact]
     public async Task Import_is_all_or_nothing_and_requires_uploaded_images()
     {
         var admin = await AdminAsync();

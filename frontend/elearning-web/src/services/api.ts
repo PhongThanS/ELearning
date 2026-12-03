@@ -211,7 +211,7 @@ export const questionsApi = {
     form.append("file", file);
     return http.post<QuestionImportResult>(`/questions/import?dryRun=${dryRun}`, form);
   },
-  importMarkdown: (body: { markdown: string; categoryId: string | null; dryRun: boolean; forExam?: boolean }) =>
+  importMarkdown: (body: { markdown: string; categoryId: string | null; dryRun: boolean; forExam?: boolean; questionCategoryIds?: (string | null)[] }) =>
     http.post<MarkdownImportResult>("/questions/import-markdown", body),
   /** Ảnh trong file đề Word gốc, đã đặt tên theo phần / câu (hinh-p1-c3.png). Không lưu gì trên server. */
   /** withText: kèm văn bản cho AI (aiText) trong cùng một lần tải file lên, để đối chiếu công thức. */

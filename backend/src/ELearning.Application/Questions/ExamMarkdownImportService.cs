@@ -17,7 +17,13 @@ namespace ELearning.Application.Questions;
 /// Chuyên đề (<see cref="CategoryId"/>) không bắt buộc (D-53): không chọn thì câu hỏi nhập không có chuyên đề (mục "Chưa phân loại"), kể cả khi tạo đề thi
 /// (<see cref="ForExam"/>: đề thi nháp). Phân loại chuyên đề / độ khó làm sau trong ngân hàng câu hỏi.
 /// </summary>
-public sealed record ExamMarkdownImportRequest(string? Markdown, Guid? CategoryId, bool DryRun, bool ForExam = false);
+/// <param name="CategoryId">Chuyên đề cho cả file ("Import chuyên đề"). Có giá trị thì bỏ qua <paramref name="QuestionCategoryIds"/>.</param>
+/// <param name="QuestionCategoryIds">
+/// "Import đề thi" (giữa kỳ, cuối kỳ…, D-56): chuyên đề của từng câu theo thứ tự trong file; null ở vị trí nào thì câu đó
+/// vào mục "Chưa phân loại". Danh sách phải đủ số câu của file.
+/// </param>
+public sealed record ExamMarkdownImportRequest(
+    string? Markdown, Guid? CategoryId, bool DryRun, bool ForExam = false, IReadOnlyList<Guid?>? QuestionCategoryIds = null);
 
 public sealed record ExamMarkdownQuestionResult(
     int Index,
@@ -118,13 +124,23 @@ internal sealed class ExamMarkdownImportService(
 
         var doc = ExamMarkdownParser.Parse(request.Markdown);
         var fileIssues = doc.FileIssues.ToList();
-        var categoryId = await ResolveCategoryAsync(request.CategoryId, doc.Header.CategoryCode, fileIssues, ct);
+        var perQuestion = request.CategoryId is null && request.QuestionCategoryIds is not null;
+        var categoryId = perQuestion ? null : await ResolveCategoryAsync(request.CategoryId, doc.Header.CategoryCode, fileIssues, ct);
+        var questionCategories = perQuestion
+            ? await ResolveQuestionCategoriesAsync(request.QuestionCategoryIds!, doc.Questions.Count, fileIssues, ct)
+            : null;
         var missingImages = new List<string>();
 
-        foreach (var q in doc.Questions.Where(q => q.Input is not null))
+        for (var i = 0; i < doc.Questions.Count; i++)
         {
+            var q = doc.Questions[i];
+            if (q.Input is null)
+            {
+                continue;
+            }
+
             // Mã câu hỏi luôn sinh theo chuyên đề lúc nhập (mã chuyên đề-mức độ-số thứ tự): bỏ @code của từng câu trong file
-            q.Input = q.Input! with { CategoryId = categoryId, Code = null };
+            q.Input = q.Input with { CategoryId = questionCategories is null ? categoryId : questionCategories[i], Code = null };
             CheckImages(q, request.DryRun, missingImages);
         }
 
@@ -145,7 +161,7 @@ internal sealed class ExamMarkdownImportService(
             async () =>
             {
                 var inputs = doc.Questions.Select(q => q.Input!).ToList();
-                var codes = await QuestionCodesAsync(categoryId, inputs, ct);
+                var codes = await QuestionCodesAsync(inputs, ct);
                 var questions = new List<Question>();
                 for (var i = 0; i < inputs.Count; i++)
                 {
@@ -266,24 +282,88 @@ internal sealed class ExamMarkdownImportService(
     }
 
     /// <summary>
-    /// Có chuyên đề: mã theo chuyên đề ("12.HS-01-000001"). Nhập để tạo đề thi mà không chọn chuyên đề: mã tự sinh thường
-    /// ("Q000123") vì không có mã chuyên đề làm đầu mã.
+    /// Câu có chuyên đề: mã theo chuyên đề của câu ("12.HS-01-000001"), đếm tiếp trong từng chuyên đề. Câu chưa phân loại:
+    /// mã tự sinh thường ("Q000123") vì không có mã chuyên đề làm đầu mã.
     /// </summary>
-    private async Task<IReadOnlyList<string>> QuestionCodesAsync(Guid? categoryId, List<QuestionInput> inputs, CancellationToken ct)
+    private async Task<IReadOnlyList<string>> QuestionCodesAsync(List<QuestionInput> inputs, CancellationToken ct)
     {
-        if (categoryId is { } id)
+        var codes = new string[inputs.Count];
+        foreach (var group in inputs.Select((input, index) => (input, index)).GroupBy(x => x.input.CategoryId))
         {
-            var categoryCode = await db.QuestionCategories.Where(c => c.Id == id).Select(c => c.Code).SingleAsync(ct);
-            return await codeGenerator.NextCategoryQuestionCodesAsync(categoryCode, inputs.Select(i => i.Difficulty).ToList(), ct);
-        }
+            var items = group.ToList();
+            if (group.Key is { } id)
+            {
+                var categoryCode = await db.QuestionCategories.Where(c => c.Id == id).Select(c => c.Code).SingleAsync(ct);
+                var generated = await codeGenerator.NextCategoryQuestionCodesAsync(categoryCode, items.Select(x => x.input.Difficulty).ToList(), ct);
+                for (var k = 0; k < items.Count; k++)
+                {
+                    codes[items[k].index] = generated[k];
+                }
 
-        var codes = new List<string>(inputs.Count);
-        foreach (var _ in inputs)
-        {
-            codes.Add(await codeGenerator.NextQuestionCodeAsync(ct));
+                continue;
+            }
+
+            foreach (var (_, index) in items)
+            {
+                codes[index] = await codeGenerator.NextQuestionCodeAsync(ct);
+            }
         }
 
         return codes;
+    }
+
+    /// <summary>
+    /// Chuyên đề của từng câu ("Import đề thi"): đủ số câu, mỗi chuyên đề phải đang hoạt động và không có chuyên đề con
+    /// (D-32). Lỗi ghi vào lỗi của file (kèm số câu) để giao diện báo; vị trí lỗi coi như chưa phân loại.
+    /// </summary>
+    private async Task<IReadOnlyList<Guid?>> ResolveQuestionCategoriesAsync(
+        IReadOnlyList<Guid?> requested, int questionCount, List<MarkdownImportIssue> issues, CancellationToken ct)
+    {
+        if (requested.Count != questionCount)
+        {
+            issues.Add(new(null, "questionCategoryIds", "QUESTION_CATEGORIES_MISMATCH",
+                $"Danh sách chuyên đề có {requested.Count} câu nhưng file có {questionCount} câu. Tải lại trang rồi chọn lại."));
+            return Enumerable.Repeat<Guid?>(null, questionCount).ToList();
+        }
+
+        var ids = requested.OfType<Guid>().Distinct().ToList();
+        var active = await db.QuestionCategories.AsNoTracking()
+            .Where(c => ids.Contains(c.Id) && c.IsActive)
+            .Select(c => c.Id)
+            .ToListAsync(ct);
+        var withChildren = new HashSet<Guid>();
+        foreach (var id in active)
+        {
+            if (await db.CategoryHasChildrenAsync(id, ct))
+            {
+                withChildren.Add(id);
+            }
+        }
+
+        var result = new List<Guid?>(questionCount);
+        for (var i = 0; i < requested.Count; i++)
+        {
+            if (requested[i] is not { } id)
+            {
+                result.Add(null);
+            }
+            else if (!active.Contains(id))
+            {
+                issues.Add(new(null, "questionCategoryIds", "CATEGORY_NOT_FOUND", $"Câu thứ {i + 1}: chuyên đề đã chọn không tồn tại hoặc đã tắt."));
+                result.Add(null);
+            }
+            else if (withChildren.Contains(id))
+            {
+                issues.Add(new(null, "questionCategoryIds", "CATEGORY_HAS_CHILDREN", $"Câu thứ {i + 1}: {CategoryFamily.HasChildrenMessage}"));
+                result.Add(null);
+            }
+            else
+            {
+                result.Add(id);
+            }
+        }
+
+        return result;
     }
 
     private async Task ValidateAsync(ExamMarkdownQuestion q, CancellationToken ct)

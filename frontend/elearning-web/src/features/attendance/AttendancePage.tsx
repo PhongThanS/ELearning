@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router";
 import { attendanceApi } from "../../services/api";
 import { MonthlyHistoryView } from "./MonthlyHistoryView";
 import { DailyReportModal } from "./DailyReportModal";
+import { AttendanceReportModal } from "./AttendanceReportModal";
 import { ZaloBroadcastModal } from "./ZaloBroadcastModal";
 import { ZaloPerParentModal } from "./ZaloPerParentModal";
 import { Features } from "../../constants/features";
@@ -219,6 +220,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
   const [showPerParent, setShowPerParent] = useState(false);
   const [showAutoZalo, setShowAutoZalo] = useState(false);
   const [showReport, setShowReport] = useState(false);
+  const [showAttendanceReport, setShowAttendanceReport] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -499,6 +501,10 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
               <Button size="sm" variant="success" className="rounded-3 fw-semibold" onClick={() => markAll("status")}>
                 <i className="bi bi-check2-all me-1" />
                 Tất cả có mặt
+              </Button>
+              <Button size="sm" variant="outline-success" className="rounded-3 fw-bold" onClick={() => setShowAttendanceReport(true)}>
+                <i className="bi bi-pin-angle me-1" />
+                Báo cáo điểm danh
               </Button>
               <Button size="sm" variant="outline-primary" className="rounded-3 fw-bold" onClick={() => setShowReport(true)}>
                 <i className="bi bi-file-earmark-image me-1" />
@@ -910,6 +916,17 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
           </Row>
         </Card.Body>
       </Card>
+
+      <AttendanceReportModal
+        show={showAttendanceReport}
+        onHide={() => setShowAttendanceReport(false)}
+        className={initial.classroomName}
+        date={date}
+        dateLabel={vnLongDate(date)}
+        students={students
+          .filter((s) => s.inClass)
+          .map((s) => ({ order: order.get(s.studentId) ?? 0, fullName: s.fullName, status: rows[s.studentId]!.status }))}
+      />
 
       <DailyReportModal
         show={showReport}
