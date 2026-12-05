@@ -12,7 +12,7 @@ import { Pager, PageHeader, SearchBox } from "../../components/common/DataTable"
 import { MarkdownView } from "../../components/common/MarkdownView";
 import { MediaUrls } from "../../components/common/MediaUrls";
 import { useListQuery } from "../../hooks/useListQuery";
-import { formatNumber, markdownExcerpt } from "../../utils/format";
+import { formatAnswerNumber, formatNumber, markdownExcerpt } from "../../utils/format";
 import { Permissions } from "../../constants/permissions";
 import { useAuth } from "../auth/useAuth";
 import { QuestionCard } from "../attempts/ExamPlayerPage";
@@ -558,7 +558,7 @@ function SelectedQuestions({
               Đáp án:{" "}
               {q.questionType === "FILL_IN"
                 ? q.answerDataType === "NUMBER"
-                  ? `${formatNumber(q.correctAnswerNumber)} (±${formatNumber(q.numericTolerance)})`
+                  ? `${formatAnswerNumber(q.correctAnswerNumber)} (±${formatAnswerNumber(q.numericTolerance)})`
                   : q.acceptedAnswers.join(" / ")
                 : q.options.filter((o) => o.isCorrect).map((o) => o.optionCode).join(", ")}
             </div>

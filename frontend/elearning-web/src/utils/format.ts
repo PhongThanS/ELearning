@@ -58,6 +58,14 @@ export function formatNumber(value: number | null | undefined): string {
   return value == null ? "—" : numberFormatter.format(value);
 }
 
+/**
+ * Đáp án số của câu điền / trả lời ngắn: dấu phẩy chỉ là dấu thập phân, không ngăn cách hàng nghìn, giữ đủ chữ số
+ * (8100 → "8100", 2.5 → "2,5", 0.125 → "0,125"). Không dùng formatNumber (vi-VN ngăn nghìn bằng dấu chấm và làm tròn 2 số).
+ */
+export function formatAnswerNumber(value: number | null | undefined): string {
+  return value == null ? "—" : String(value).replace(".", ",");
+}
+
 export function formatScore(score: number | null | undefined, max: number | null | undefined): string {
   return score == null ? "—" : `${formatNumber(score)}${max == null ? "" : ` / ${formatNumber(max)}`}`;
 }

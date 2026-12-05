@@ -11,7 +11,7 @@ import { MediaUrls } from "../../components/common/MediaUrls";
 import { useToast } from "../../components/common/toast";
 import { useBackState } from "../../components/common/BackLink";
 import { describeError } from "../../utils/errors";
-import { formatDateTime } from "../../utils/format";
+import { formatAnswerNumber, formatDateTime } from "../../utils/format";
 import { Permissions } from "../../constants/permissions";
 import { useAuth } from "../auth/useAuth";
 import type { QuestionReportStatus, ReportedQuestion } from "../../types/api";
@@ -246,7 +246,7 @@ function ReportedQuestionBody({ examQuestionId, onDone }: { examQuestionId: stri
                   )}
                   {d.correctAnswerNumber != null && (
                     <div className="mt-3 small">
-                      <strong>Đáp án số:</strong> {d.correctAnswerNumber}
+                      <strong>Đáp án số:</strong> {formatAnswerNumber(d.correctAnswerNumber)}
                     </div>
                   )}
                   <TheoryBasisBox content={d.theoryBasis} format={d.contentFormat} className="mt-3" />

@@ -13,7 +13,7 @@ import { MarkdownView } from "../../components/common/MarkdownView";
 import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import { NameCell } from "../../components/common/TableCells";
 import { useListQuery } from "../../hooks/useListQuery";
-import { formatDateTime, formatDuration, formatNumber, formatScore, markdownExcerpt } from "../../utils/format";
+import { formatAnswerNumber, formatDateTime, formatDuration, formatNumber, formatScore, markdownExcerpt } from "../../utils/format";
 import { Permissions } from "../../constants/permissions";
 import { useAuth } from "../auth/useAuth";
 import type { AdminAttemptRow, AdminResultRow, AuditLog } from "../../types/api";
@@ -516,7 +516,7 @@ export function AttemptAdminPage() {
                       {(() => {
                         const correctStr =
                           q.answerDataType === "NUMBER"
-                            ? String(formatNumber(q.correctAnswerNumber)).replace(".", ",")
+                            ? formatAnswerNumber(q.correctAnswerNumber)
                             : q.acceptedAnswers[0] || "";
                         return (
                           <div className="d-flex align-items-center gap-3">

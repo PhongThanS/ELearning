@@ -19,7 +19,7 @@ import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import { ImageInsertButton, insertAt } from "./ImageInsertButton";
 import { QuestionImportDialog } from "./QuestionImportDialog";
 import { useListQuery } from "../../hooks/useListQuery";
-import { formatDateTime, formatNumber, markdownExcerpt } from "../../utils/format";
+import { formatAnswerNumber, formatDateTime, formatNumber, markdownExcerpt } from "../../utils/format";
 import { isValidNumberAnswer } from "../attempts/playerState";
 import { Permissions } from "../../constants/permissions";
 import { Features } from "../../constants/features";
@@ -1369,7 +1369,7 @@ function FillInPreview({ form }: { form: EditorState }) {
     form.answerDataType === "NUMBER"
       ? form.correctAnswerNumber == null
         ? []
-        : [`${formatNumber(form.correctAnswerNumber)}${form.numericTolerance ? ` (± ${formatNumber(form.numericTolerance)})` : ""}`]
+        : [`${formatAnswerNumber(form.correctAnswerNumber)}${form.numericTolerance ? ` (± ${formatAnswerNumber(form.numericTolerance)})` : ""}`]
       : form.acceptedAnswers.filter((a) => a.trim());
   if (answers.length === 0) {
     return <p className="text-secondary small mb-0">{t("questionEditor.noAnswer")}</p>;

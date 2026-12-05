@@ -904,7 +904,7 @@ function SquareGridAnswerBox({
       </div>
 
       {!readOnly && (
-        <div className="mt-3 mx-auto" style={{ maxWidth: "340px" }}>
+        <div className="mt-3 mx-auto num-keypad" style={{ maxWidth: "340px" }}>
           <div className="row g-1 mb-1">
             {["1", "2", "3", "-"].map((k) => (
               <div className="col-3" key={k}>

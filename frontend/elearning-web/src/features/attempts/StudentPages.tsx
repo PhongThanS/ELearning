@@ -12,7 +12,7 @@ import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import { MediaUrls } from "../../components/common/MediaUrls";
 import { SearchBox } from "../../components/common/DataTable";
 import { InfiniteSentinel } from "../../components/common/InfiniteScroll";
-import { formatDateRange, formatDateTime, formatDuration, formatNumber, formatScore, optionLabel } from "../../utils/format";
+import { formatAnswerNumber, formatDateRange, formatDateTime, formatDuration, formatNumber, formatScore, optionLabel } from "../../utils/format";
 import { useAuth } from "../auth/useAuth";
 import {
   QuestionReportCard,
@@ -701,7 +701,7 @@ export function ResultPage() {
                         {(() => {
                           const correctStr =
                             q.answerDataType === "NUMBER"
-                              ? String(formatNumber(q.correctAnswerNumber)).replace(".", ",")
+                              ? formatAnswerNumber(q.correctAnswerNumber)
                               : q.acceptedAnswers[0] || "";
                           return (
                             <div className="d-flex align-items-center gap-3">

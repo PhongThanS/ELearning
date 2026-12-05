@@ -1,5 +1,5 @@
 import { matchesAny, normalizeAnswer } from "./answerNormalizer";
-import { formatDateTime, formatDuration, markdownExcerpt, utcIsoToVnLocal, vnLocalToUtcIso } from "./format";
+import { formatAnswerNumber, formatDateTime, formatDuration, markdownExcerpt, utcIsoToVnLocal, vnLocalToUtcIso } from "./format";
 
 describe("answerNormalizer (khớp thuật toán server)", () => {
   it("NFC: chuỗi tổ hợp khớp chuỗi dựng sẵn", () => {
@@ -41,5 +41,18 @@ describe("format", () => {
   it("thời lượng", () => {
     expect(formatDuration(65)).toBe("01:05");
     expect(formatDuration(3725)).toBe("1:02:05");
+  });
+});
+
+describe("formatAnswerNumber (đáp án số)", () => {
+  it("số nguyên không có dấu ngăn hàng nghìn", () => {
+    expect(formatAnswerNumber(8100)).toBe("8100");
+    expect(formatAnswerNumber(-1250000)).toBe("-1250000");
+  });
+
+  it("dấu phẩy chỉ dùng cho phần thập phân, giữ đủ chữ số", () => {
+    expect(formatAnswerNumber(2.5)).toBe("2,5");
+    expect(formatAnswerNumber(0.125)).toBe("0,125");
+    expect(formatAnswerNumber(null)).toBe("—");
   });
 });

@@ -10,7 +10,7 @@ import { useToast } from "../../components/common/toast";
 import { describeError } from "../../utils/errors";
 import { ApiError } from "../../services/apiClient";
 import { importExamCode } from "./importExamCode";
-import { formatNumber } from "../../utils/format";
+import { formatAnswerNumber, formatNumber } from "../../utils/format";
 import type { DocxSkippedImage, MarkdownImportQuestion, MarkdownImportResult, MediaUrlMap } from "../../types/api";
 import { newPendingId, readAsDataUrl, referencedPending, replacePendingIds, validateImage, type PendingImage } from "./pendingImages";
 import { normalizeMarkdown, questionText, replaceQuestion, setQuestionDifficulty, type Difficulty } from "./markdownBlocks";
@@ -1101,7 +1101,7 @@ function PreviewQuestion({
                 <span className="text-secondary">Đáp án: </span>
                 <strong>
                   {input.answerDataType === "NUMBER"
-                    ? `${formatNumber(input.correctAnswerNumber ?? 0)}${input.numericTolerance ? ` (± ${formatNumber(input.numericTolerance)})` : ""}`
+                    ? `${formatAnswerNumber(input.correctAnswerNumber ?? 0)}${input.numericTolerance ? ` (± ${formatAnswerNumber(input.numericTolerance)})` : ""}`
                     : (input.acceptedAnswers ?? []).join(" | ")}
                 </strong>
               </div>
