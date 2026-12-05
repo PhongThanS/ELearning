@@ -15,6 +15,7 @@ import {
   initPlayerState,
   isAnswered,
   isUnsaved,
+  isUntimedAttempt,
   loadBackup,
   playerReducer,
   type AnswerDraft,
@@ -97,10 +98,8 @@ function Player({ attempt }: { attempt: Attempt }) {
     setSubmitting(false);
   }, [attempt.attemptId, autosave, finish]);
 
-  const isUntimed =
-    attempt.kind === "PRACTICE" ||
-    (attempt.durationMinutes ?? 0) === 0 ||
-    new Date(attempt.expiredAt).getTime() - new Date(attempt.startedAt).getTime() > 30 * 24 * 3600 * 1000;
+  // Trước đây đọc attempt.durationMinutes (API không trả) nên mọi đề bị coi là không giới hạn giờ: không đếm ngược, không tự nộp
+  const isUntimed = isUntimedAttempt(attempt);
 
   const remaining = useCountdown(state, () => {
     if (isUntimed) {

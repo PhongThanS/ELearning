@@ -543,7 +543,8 @@ internal sealed class AttendanceService(
             session?.HomeworkDeadline, session?.ParentNote);
     }
 
-    private sealed record MonthSession(Guid Id, DateOnly Date, string? Topic);
+    /// <param name="LevelComments">Nhận xét chung của nhóm 1..5 trong buổi (D-47).</param>
+    private sealed record MonthSession(Guid Id, DateOnly Date, string? Topic, string?[] LevelComments);
 
     private sealed record MonthData(DateOnly From, DateOnly To, IReadOnlyList<MonthSession> Sessions, Dictionary<Guid, List<AttendanceHistoryItemDto?>> Cells);
 
@@ -551,26 +552,39 @@ internal sealed class AttendanceService(
     {
         var from = new DateOnly(year, month, 1);
         var to = from.AddMonths(1).AddDays(-1);
-        var sessions = await db.AttendanceSessions.AsNoTracking()
+        var rawSessions = await db.AttendanceSessions.AsNoTracking()
             .Where(s => s.ClassroomId == classroomId && s.SessionDate >= from && s.SessionDate <= to)
             .OrderBy(s => s.SessionDate)
-            .Select(s => new MonthSession(s.Id, s.SessionDate, s.Topic))
+            .Select(s => new { s.Id, s.SessionDate, s.Topic, s.LevelComment1, s.LevelComment2, s.LevelComment3, s.LevelComment4, s.LevelComment5 })
             .ToListAsync(ct);
+        var sessions = rawSessions
+            .Select(s => new MonthSession(
+                s.Id, s.SessionDate, s.Topic, [s.LevelComment1, s.LevelComment2, s.LevelComment3, s.LevelComment4, s.LevelComment5]))
+            .ToList();
         var sessionIds = sessions.Select(s => s.Id).ToList();
         var records = await db.AttendanceRecords.AsNoTracking()
             .Where(r => sessionIds.Contains(r.SessionId) && studentIds.Contains(r.StudentId))
-            .Select(r => new { r.SessionId, r.StudentId, r.Status, r.HomeworkStatus, r.HomeworkScore, r.Note })
+            .Select(r => new { r.SessionId, r.StudentId, r.Status, r.HomeworkStatus, r.HomeworkScore, r.Note, r.Level })
             .ToListAsync(ct);
 
         var lookup = records.ToDictionary(r => (r.SessionId, r.StudentId));
         var cells = studentIds.ToDictionary(
             id => id,
             id => sessions.Select(s => lookup.TryGetValue((s.Id, id), out var r)
-                    ? new AttendanceHistoryItemDto(s.Date, s.Topic, r.Status, r.HomeworkStatus, r.HomeworkScore, r.Note)
+                    ? new AttendanceHistoryItemDto(s.Date, s.Topic, r.Status, r.HomeworkStatus, r.HomeworkScore, MonthComment(s, r.Level, r.Note))
                     : null)
                 .ToList());
         return new MonthData(from, to, sessions, cells);
     }
+
+    /// <summary>
+    /// Nhận xét của học sinh trong một buổi (D-55): đã chọn nhóm thì là nhận xét chung của nhóm (nhận xét riêng bị khóa,
+    /// không đưa lên báo cáo); chưa chọn nhóm thì là nhận xét riêng.
+    /// </summary>
+    private static string? MonthComment(MonthSession session, int? level, string? note) =>
+        level is >= 1 and <= AttendanceSession.LevelCount
+            ? (string.IsNullOrWhiteSpace(session.LevelComments[level.Value - 1]) ? null : session.LevelComments[level.Value - 1]!.Trim())
+            : note;
 
     /// <summary>Tên gọi (từ cuối) để xếp danh sách lớp theo thói quen Việt Nam: An, Bình, Chi…</summary>
     private static string GivenName(string fullName)

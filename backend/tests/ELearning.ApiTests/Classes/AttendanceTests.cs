@@ -19,7 +19,7 @@ public sealed record UserClassRef(Guid Id, string Code, string Name);
 
 public sealed record UserClassRow(Guid Id, string UserName, List<UserClassRef> Classes);
 
-public sealed record AttendanceHistoryItem(DateOnly SessionDate, string? Status, decimal? HomeworkScore);
+public sealed record AttendanceHistoryItem(DateOnly SessionDate, string? Status, decimal? HomeworkScore, string? Note = null);
 
 public sealed record AttendanceHistoryView(Guid StudentId, int Year, int Month, decimal? AverageScore, int? ClassRank, int RankedCount, List<AttendanceHistoryItem> Items);
 
@@ -158,6 +158,13 @@ public class AttendanceTests(ApiFactory factory)
         saved.Data!.LevelComments.Should().Equal("Rất tốt, giữ vững phong độ", null, "Cần ôn lại phần quy đồng", null, null);
         saved.Data.Students.Single(s => s.StudentId == studentA).Level.Should().Be(1);
         saved.Data.Students.Single(s => s.StudentId == studentB).Level.Should().Be(3);
+
+        // Lịch sử theo tháng (D-55): học sinh đã chọn nhóm hiện nhận xét chung của nhóm, kể cả khi còn nhận xét riêng cũ
+        var month = Today[..7];
+        var (_, historyA) = await teacher.GetJsonAsync<AttendanceHistoryView>($"/api/attendance/classes/{classId}/students/{studentA}/history?month={month}");
+        var (_, historyB) = await teacher.GetJsonAsync<AttendanceHistoryView>($"/api/attendance/classes/{classId}/students/{studentB}/history?month={month}");
+        historyA.Data!.Items.Single(i => i.Status != null).Note.Should().Be("Rất tốt, giữ vững phong độ");
+        historyB.Data!.Items.Single(i => i.Status != null).Note.Should().Be("Cần ôn lại phần quy đồng");
 
         var (badLevel, badLevelBody) = await teacher.SendJsonAsync<object>(HttpMethod.Put, url, new
         {

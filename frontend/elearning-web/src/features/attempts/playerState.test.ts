@@ -7,8 +7,7 @@ import {
   nextClientSeq,
   pendingItems,
   playerReducer,
-  remainingMs,
-} from "./playerState";
+  remainingMs, isUntimedAttempt } from "./playerState";
 
 const attempt = (overrides: Partial<Attempt> = {}): Attempt => ({
   attemptId: "a1",
@@ -127,5 +126,19 @@ describe("playerState", () => {
     ["abc", false],
   ])("kiểm tra định dạng số %s → %s", (input, valid) => {
     expect(isValidNumberAnswer(input)).toBe(valid);
+  });
+});
+
+describe("isUntimedAttempt", () => {
+  const startedAt = "2026-12-05T08:00:00Z";
+  it("đề tính giờ (hạn nộp theo thời lượng) thì đếm ngược và tự nộp", () => {
+    expect(isUntimedAttempt({ kind: "GRADED", startedAt, expiredAt: "2026-12-05T09:00:00Z" })).toBe(false);
+    // API làm bài không trả thời lượng: không được coi là đề không giới hạn giờ
+    expect(isUntimedAttempt({ startedAt, expiredAt: "2026-12-05T08:45:00Z" })).toBe(false);
+  });
+
+  it("đề luyện hoặc đề thời lượng 0 (server đặt hạn xa) thì không tính giờ", () => {
+    expect(isUntimedAttempt({ kind: "PRACTICE", startedAt, expiredAt: "2026-12-05T09:00:00Z" })).toBe(true);
+    expect(isUntimedAttempt({ kind: "GRADED", startedAt, expiredAt: "2027-12-05T08:00:00Z" })).toBe(true);
   });
 });

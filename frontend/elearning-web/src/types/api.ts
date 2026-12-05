@@ -720,7 +720,6 @@ export interface Attempt {
   startedAt: string;
   expiredAt: string;
   serverTime: string;
-  durationMinutes?: number;
   questions: AttemptQuestion[];
   /** Ảnh trong nội dung: id → URL đã ký, chỉ gồm ảnh của các trường được trả về (D-27). */
   media?: MediaUrlMap;

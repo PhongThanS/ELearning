@@ -151,6 +151,17 @@ export function pendingItems(state: PlayerState, max = 50): SaveAnswerItem[] {
 }
 
 /** Thời gian còn lại (ms) theo đồng hồ server: expiredAt − (Date.now() + độ lệch). */
+/**
+ * Lượt thi không tính giờ (đề luyện, hoặc đề thời lượng 0 mà server đặt hạn rất xa): không đếm ngược, không tự nộp.
+ * Dựa vào loại đề và hạn nộp `expiredAt` do server tính — API làm bài không trả thời lượng của đề (AttemptDto).
+ */
+export function isUntimedAttempt(attempt: Pick<Attempt, "kind" | "startedAt" | "expiredAt">): boolean {
+  return (
+    attempt.kind === "PRACTICE" ||
+    new Date(attempt.expiredAt).getTime() - new Date(attempt.startedAt).getTime() > 30 * 24 * 3600 * 1000
+  );
+}
+
 export function remainingMs(state: Pick<PlayerState, "expiredAt" | "clockOffsetMs">, now: number = Date.now()): number {
   return new Date(state.expiredAt).getTime() - (now + state.clockOffsetMs);
 }
