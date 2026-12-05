@@ -10,6 +10,8 @@ import { formatScoreValue, homeworkLabel, monthlyStats, scoreVariant, statusLabe
  */
 export function MonthlyHistoryView({ history: data }: { history: AttendanceStudentHistory }) {
   const stats = monthlyStats(data.items);
+  // Bảng từng buổi chỉ liệt kê buổi học sinh được điểm danh; buổi không điểm danh không lên danh sách
+  const marked = data.items.filter((i) => i.status !== null);
   return (
     <>
       <Row xs={2} lg={4} className="g-2 mb-3">
@@ -41,8 +43,8 @@ export function MonthlyHistoryView({ history: data }: { history: AttendanceStude
           />
         </Col>
       </Row>
-      {data.items.length === 0 ? (
-        <Empty text="Lớp chưa có buổi học nào trong tháng này." />
+      {marked.length === 0 ? (
+        <Empty text="Chưa có buổi điểm danh nào trong tháng này." />
       ) : (
         <>
           <ScoreChart history={data} />
@@ -58,7 +60,7 @@ export function MonthlyHistoryView({ history: data }: { history: AttendanceStude
               </tr>
             </thead>
             <tbody>
-              {data.items.map((i) => (
+              {marked.map((i) => (
                 <tr key={i.sessionDate}>
                   <td className="text-nowrap">{formatDateOnly(i.sessionDate)}</td>
                   <td className="cell-clamp-2">{i.topic ?? "—"}</td>
