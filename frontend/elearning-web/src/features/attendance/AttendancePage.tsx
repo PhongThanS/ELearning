@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
 import { attendanceApi } from "../../services/api";
 import { MonthlyHistoryView } from "./MonthlyHistoryView";
+import { MonthlyImageButton } from "./MonthlyImageButton";
 import { DailyReportModal } from "./DailyReportModal";
 import { AttendanceReportModal } from "./AttendanceReportModal";
 import { ZaloBroadcastModal } from "./ZaloBroadcastModal";
@@ -1279,6 +1280,7 @@ function HistoryModal({
           <i className="bi bi-clipboard me-1" />
           Sao chép tổng kết tháng
         </Button>
+        <MonthlyImageButton history={data} />
       </Modal.Footer>
     </Modal>
   );

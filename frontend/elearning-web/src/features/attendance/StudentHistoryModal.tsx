@@ -6,6 +6,7 @@ import { ErrorAlert, Loading } from "../../components/common/Feedback";
 import { useToast } from "../../components/common/toast";
 import { StudentProgressPanel } from "../admin/StudentProgressPanel";
 import { MonthlyHistoryView } from "./MonthlyHistoryView";
+import { MonthlyImageButton } from "./MonthlyImageButton";
 import { buildMonthlyReport, vnDate } from "./attendanceLogic";
 
 type TabKey = "history" | "exercises";
@@ -83,10 +84,13 @@ export function StudentHistoryModal({
           Đóng
         </Button>
         {tab === "history" && (
-          <Button disabled={!data} onClick={() => void copy()}>
-            <i className="bi bi-clipboard me-1" />
-            Sao chép tổng kết tháng
-          </Button>
+          <>
+            <Button disabled={!data} onClick={() => void copy()}>
+              <i className="bi bi-clipboard me-1" />
+              Sao chép tổng kết tháng
+            </Button>
+            <MonthlyImageButton history={data} />
+          </>
         )}
       </Modal.Footer>
     </Modal>
