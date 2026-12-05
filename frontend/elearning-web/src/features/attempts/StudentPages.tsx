@@ -418,8 +418,8 @@ export function StudentExamDetailPage() {
       {exam.attempts.length > 0 && (
         <>
           <h2 className="h5 mt-4">{t("student.myAttempts")}</h2>
-          <div className="table-responsive">
-            <Table size="sm" className="align-middle">
+          <div className="table-card table-responsive table-stack">
+            <Table size="sm" className="align-middle mb-0">
               <thead>
                 <tr>
                   <th>#</th>
@@ -433,11 +433,11 @@ export function StudentExamDetailPage() {
               <tbody>
                 {exam.attempts.map((a) => (
                   <tr key={a.attemptId}>
-                    <td>{a.attemptNumber}</td>
-                    <td>{t(`enums.attemptStatus.${a.status}`)}</td>
-                    <td>{formatDateTime(a.startedAt)}</td>
-                    <td>{formatDateTime(a.submittedAt)}</td>
-                    <td>{a.scoreVisible ? formatScore(a.totalScore, a.maxScore) : a.pendingManualGrading ? <Badge bg="warning" text="dark">{t("result.grading")}</Badge> : "—"}</td>
+                    <td data-label="Lượt" className="fw-semibold">{a.attemptNumber}</td>
+                    <td data-label={t("common.status")}>{t(`enums.attemptStatus.${a.status}`)}</td>
+                    <td data-label="Bắt đầu">{formatDateTime(a.startedAt)}</td>
+                    <td data-label="Nộp bài">{formatDateTime(a.submittedAt)}</td>
+                    <td data-label={t("result.score")}>{a.scoreVisible ? formatScore(a.totalScore, a.maxScore) : a.pendingManualGrading ? <Badge bg="warning" text="dark">{t("result.grading")}</Badge> : "—"}</td>
                     <td>
                       {a.status === "SUBMITTED" || a.status === "AUTO_SUBMITTED" ? (
                         <Link to={`/student/results/${a.attemptId}`}>{t("student.viewResult")}</Link>
@@ -865,8 +865,8 @@ export function HistoryPage() {
       {query.data && historyItems.length === 0 && <Empty />}
       {query.data && historyItems.length > 0 && (
         <>
-          <div className="table-responsive">
-            <Table size="sm" hover className="align-middle">
+          <div className="table-card table-responsive table-stack">
+            <Table size="sm" hover className="align-middle mb-0">
               <thead>
                 <tr>
                   <th>Đề thi</th>
@@ -881,12 +881,12 @@ export function HistoryPage() {
               <tbody>
                 {historyItems.map((h) => (
                   <tr key={h.attemptId}>
-                    <td>{h.examName}</td>
-                    <td>{h.attemptNumber}</td>
-                    <td>{t(`enums.attemptStatus.${h.status}`)}</td>
-                    <td>{formatDateTime(h.startedAt)}</td>
-                    <td>{formatDateTime(h.submittedAt)}</td>
-                    <td>
+                    <td data-label="Đề thi" className="fw-semibold">{h.examName}</td>
+                    <td data-label="Lượt">{h.attemptNumber}</td>
+                    <td data-label={t("common.status")}>{t(`enums.attemptStatus.${h.status}`)}</td>
+                    <td data-label="Bắt đầu">{formatDateTime(h.startedAt)}</td>
+                    <td data-label="Nộp bài">{formatDateTime(h.submittedAt)}</td>
+                    <td data-label={t("result.score")}>
                       {h.scoreVisible ? formatScore(h.totalScore, h.maxScore) : h.pendingManualGrading ? <Badge bg="warning" text="dark">{t("result.grading")}</Badge> : "—"}
                       {h.passed != null && h.scoreVisible && (
                         <Badge bg={h.passed ? "success" : "danger"} className="ms-2">

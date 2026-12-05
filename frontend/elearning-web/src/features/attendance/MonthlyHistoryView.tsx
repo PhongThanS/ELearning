@@ -48,7 +48,8 @@ export function MonthlyHistoryView({ history: data }: { history: AttendanceStude
       ) : (
         <>
           <ScoreChart history={data} />
-          <Table responsive size="sm" className="mt-3 align-middle">
+          <div className="table-card table-responsive table-stack mt-3">
+          <Table size="sm" className="align-middle mb-0">
             <thead className="table-light">
               <tr>
                 <th>Ngày</th>
@@ -62,20 +63,21 @@ export function MonthlyHistoryView({ history: data }: { history: AttendanceStude
             <tbody>
               {marked.map((i) => (
                 <tr key={i.sessionDate}>
-                  <td className="text-nowrap">{formatDateOnly(i.sessionDate)}</td>
-                  <td className="cell-clamp-2">{i.topic ?? "—"}</td>
-                  <td>
+                  <td className="text-nowrap fw-semibold" data-label="Ngày">{formatDateOnly(i.sessionDate)}</td>
+                  <td className="cell-clamp-2" data-label="Nội dung">{i.topic ?? "—"}</td>
+                  <td data-label="Điểm danh">
                     {i.status && <Badge bg={statusOptions.find((o) => o.value === i.status)?.variant}>{statusLabel(i.status)}</Badge>}
                   </td>
-                  <td className="text-nowrap">{homeworkLabel(i.homeworkStatus)}</td>
-                  <td className="text-center">
+                  <td className="text-nowrap" data-label="BTVN">{homeworkLabel(i.homeworkStatus)}</td>
+                  <td className="text-center" data-label="Điểm">
                     {i.homeworkScore === null ? "—" : <Badge bg={scoreVariant(i.homeworkScore)}>{formatScoreValue(i.homeworkScore)}</Badge>}
                   </td>
-                  <td className="small">{i.note}</td>
+                  <td className="small" data-label="Nhận xét">{i.note}</td>
                 </tr>
               ))}
             </tbody>
           </Table>
+          </div>
         </>
       )}
     </>

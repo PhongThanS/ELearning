@@ -324,3 +324,123 @@ main .form-select:focus {
     justify-content: flex-end;
   }
 }
+
+/* ================= Điện thoại (< 576px) ================= */
+@media (max-width: 575.98px) {
+  /* Thẻ số liệu (tổng quan, chi tiết lớp, kết quả bài thi): icon nằm trên chữ để nhãn và giá trị không bị cắt */
+  .stat-card .card-body,
+  .result-stat {
+    flex-direction: column;
+    align-items: flex-start !important;
+    gap: 0.5rem !important;
+    padding: 0.75rem 0.85rem;
+  }
+
+  .stat-card .stat-icon,
+  .result-stat .stat-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.75rem;
+    font-size: 1.05rem;
+  }
+
+  .stat-card .text-truncate {
+    white-space: normal;
+  }
+
+  .stat-value,
+  .stat-card .fs-4,
+  .result-stat .stat-value {
+    font-size: 1.25rem;
+  }
+
+  .stat-card::after {
+    width: 4.5rem;
+    height: 4.5rem;
+  }
+}
+
+/* ================= Bảng điểm danh trên điện thoại (< 768px): mỗi học sinh một thẻ ================= */
+@media (max-width: 767.98px) {
+  .attendance-table thead {
+    display: none;
+  }
+
+  .attendance-table,
+  .attendance-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .attendance-table tbody {
+    padding: 0.75rem;
+  }
+
+  .attendance-table tbody tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.6rem 0.75rem;
+    margin-bottom: 0.75rem;
+    padding: 0.75rem 0.85rem;
+    background: #ffffff;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 1rem;
+    box-shadow: 0 6px 18px -14px rgba(12, 35, 99, 0.4);
+  }
+
+  .attendance-table tbody tr:last-child {
+    margin-bottom: 0;
+  }
+
+  .attendance-table tbody tr > td {
+    display: block;
+    width: auto !important;
+    min-width: 0 !important;
+    padding: 0 !important;
+    border: 0;
+    text-align: left !important;
+    background: transparent !important;
+  }
+
+  /* STT: số nhỏ ở góc phải thẻ */
+  .attendance-table tbody td.attendance-order {
+    position: absolute;
+    top: 0.6rem;
+    right: 0.85rem;
+    font-size: 0.8rem;
+  }
+
+  .attendance-table tbody td.attendance-order::before {
+    content: "#";
+  }
+
+  /* Ô học sinh và nhận xét chiếm cả bề ngang thẻ */
+  .attendance-table tbody td:nth-child(2),
+  .attendance-table tbody td[data-label="Nhận xét"] {
+    grid-column: 1 / -1;
+  }
+
+  .attendance-table tbody td:nth-child(2) {
+    padding-right: 2.5rem !important;
+  }
+
+  .attendance-table tbody td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.2rem;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--bs-secondary-color);
+  }
+
+  .attendance-table tbody td .form-select {
+    width: 100% !important;
+  }
+
+  .attendance-table tbody td[data-label="Điểm"] .d-flex {
+    justify-content: flex-start !important;
+  }
+}

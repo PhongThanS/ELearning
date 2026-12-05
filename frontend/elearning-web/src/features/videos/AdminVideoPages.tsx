@@ -207,7 +207,7 @@ export function AdminVideoPages() {
                 }}
               />
             </Col>
-            <Col xs={6} md={3}>
+            <Col xs={12} sm={6} md={3}>
               <SearchableSelect
                 value={selectedCategory}
                 onChange={(val) => {
@@ -220,7 +220,7 @@ export function AdminVideoPages() {
                 clearable={true}
               />
             </Col>
-            <Col xs={6} md={3}>
+            <Col xs={12} sm={6} md={3}>
               <SearchableSelect
                 value={selectedClassroom}
                 onChange={(val) => {

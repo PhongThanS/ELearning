@@ -716,7 +716,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                 const draft = scoreDrafts[s.studentId];
                 return (
                   <tr key={s.studentId}>
-                    <td className="text-center text-secondary fw-semibold">{order.get(s.studentId)}</td>
+                    <td className="text-center text-secondary fw-semibold attendance-order">{order.get(s.studentId)}</td>
                     <td>
                       <div className="fw-bold">
                         <button type="button" className="btn btn-link p-0 text-start fw-bold text-body text-decoration-none" onClick={() => setHistoryFor(s)}>
@@ -756,7 +756,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                         Điểm &amp; nhận xét theo tháng
                       </Button>
                     </td>
-                    <td>
+                    <td data-label="Điểm danh">
                       <Form.Select
                         size="sm"
                         value={r.status ?? ""}
@@ -772,7 +772,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                         ))}
                       </Form.Select>
                     </td>
-                    <td>
+                    <td data-label="BTVN">
                       <Form.Select
                         size="sm"
                         value={r.homeworkStatus ?? ""}
@@ -787,7 +787,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                         ))}
                       </Form.Select>
                     </td>
-                    <td>
+                    <td data-label="Điểm">
                       <div className="d-flex align-items-center justify-content-center gap-1">
                         <Button size="sm" variant="outline-secondary" aria-label="Giảm 0,5 điểm" onClick={() => setScore(s.studentId, stepScore(r.homeworkScore, -0.5))}>
                           −
@@ -811,7 +811,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                         </Button>
                       </div>
                     </td>
-                    <td className="text-center">
+                    <td className="text-center" data-label="Phân loại">
                       <Form.Select
                         size="sm"
                         value={r.level ?? ""}
@@ -829,7 +829,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                         ))}
                       </Form.Select>
                     </td>
-                    <td>
+                    <td data-label="Nhận xét">
                       {r.level ? (
                         // Đã chọn nhóm: dùng nhận xét chung của nhóm, không nhập nhận xét riêng
                         <Form.Control
