@@ -447,8 +447,17 @@ bằng $+\infty$ hoặc $-\infty$.
   - Liệt kê mọi tên ảnh trong "Ghi chú" kèm mô tả. Câu nói "như hình vẽ", "hình bên"… mà không có dòng ảnh sẽ bị
     phần mềm từ chối.
 - **Bảng dạng chữ** (bảng số liệu, bảng tần số): bảng Markdown (`| a | b |` và dòng `|---|---|`).
-- **Bảng biến thiên / bảng xét dấu:** chuyển được thành bảng Markdown rõ ràng thì dùng bảng; nếu không thì dùng ảnh
-  như hình vẽ.
+- **Bảng biến thiên / bảng xét dấu: LẤY NGUYÊN ẢNH, không gõ lại.** Đây là bảng có dòng `x`, `f'(x)` (hoặc `y'`),
+  `f(x)` (hoặc `y`) với mũi tên ↗ ↘, dấu `+` `−`, `0`, `||`, `+∞`, `−∞`. **Tuyệt đối không** chép nội dung bảng thành
+  bảng Markdown `| x | … |`, `egin{array}` hay chữ: sẽ mất mũi tên, vị trí giá trị, dấu và hiển thị sai.
+  - Bảng nằm trong đề dưới dạng **ảnh** (file Word có ảnh, PDF, ảnh chụp, hoặc dòng `![hình](hinh-….png)` trong file
+    `…-cho-AI.md`): **giữ nguyên dòng ảnh** `![Bảng biến thiên](hinh-p<phần>-c<câu>.png)` đúng chỗ bảng nằm, giữ đúng
+    tên file đã có (nếu chưa có tên thì đặt theo quy ước trên), nằm trong `@content` hay `@explanation` tùy vị trí.
+    Không đọc nội dung ảnh để viết lại.
+  - Nếu file đầu vào đã có sẵn các dòng `| x | … |` của bảng biến thiên (bảng bị chuyển thành chữ): **bỏ cả bảng đó**,
+    thay bằng **một** dòng ảnh như trên và ghi tên ảnh trong "Ghi chú" để người dùng chọn hoặc cắt ảnh gốc ở bước 2.
+  - Chỉ chép chữ phần mô tả quanh bảng ("Cho hàm số … có bảng biến thiên như sau:"), giữ nguyên.
+  Bảng **số liệu, tần số, thống kê** thì vẫn dùng bảng Markdown như trên.
 - Có thể dùng **in đậm** `**...**`, *in nghiêng* `*...*`, danh sách `- ...`, khối mã ```` ``` ```` (đề tin học).
   **Không** dùng thẻ HTML (`<br>`, `<sup>`, `<u>`…): phần mềm không hiển thị.
 - Đoạn văn mới: để **một dòng trống** giữa hai đoạn (xuống dòng đơn sẽ bị nối thành một đoạn).
@@ -464,6 +473,7 @@ bằng $+\infty$ hoặc $-\infty$.
 - [ ] Đáp án khớp nguồn đáp án của đề theo đúng phần và đúng số câu; đáp án `NUMBER` chỉ là số; không có đáp án tự giải.
 - [ ] Mọi công thức nằm trong `$...$` / `$$...$$`, đóng mở đủ cặp trên cùng dòng; không còn `\(`, `\[`.
 - [ ] Mọi công thức, số liệu đọc từ đề, không có cái nào tự đặt ra; chỗ không đọc được ghi `[?]`.
+- [ ] Không còn bảng Markdown nào là bảng biến thiên / bảng xét dấu (dòng `x`, `f'(x)`, `f(x)`): đã thay bằng dòng ảnh gốc (không gõ lại nội dung bảng).
 - [ ] Mỗi dòng ảnh đúng câu chứa hình (hình giữa "Câu 4" và "Câu 5" là của câu 4); hình lời giải nằm trong
       `@explanation`, không nằm trong `@content`.
 - [ ] Đọc lại từng câu: nội dung và **từng phương án A–D** đều chép được từ đề, **không** cái nào suy ra từ lời giải
