@@ -205,7 +205,7 @@ CREATE INDEX IX_AuditLogs_Entity    ON AuditLogs(EntityName, EntityId);
 | NextHomework | varchar(1000) NULL | BTVN giao cho buổi sau |
 | HomeworkDeadline | varchar(200) NULL | hạn nộp BTVN (văn bản tự do) |
 | ParentNote | varchar(1000) NULL | chú ý chung gửi phụ huynh trong báo cáo |
-| LevelComment1 … LevelComment5 | varchar(500) NULL | nhận xét chung cho học sinh phân loại 1…5 (D-47) |
+| LevelComment1 … LevelComment5 | varchar(5000) NULL | nhận xét chung cho học sinh phân loại 1…5 (D-47) |
 | CreatedBy / CreatedAt | uuid FK → Users / timestamptz | |
 | UpdatedBy / UpdatedAt | uuid FK → Users NULL / timestamptz NULL | |
 
@@ -221,7 +221,7 @@ Index: `UQ_AttendanceSessions_Classroom_Date` (ClassroomId, SessionDate) UNIQUE 
 | Status | varchar(40) NULL | `PRESENT` / `LATE` / `ONLINE` / `EXCUSED` / `UNEXCUSED`; NULL = chưa điểm danh (CHECK) |
 | HomeworkStatus | varchar(40) NULL | `EXCELLENT` / `DONE` / `PARTIAL` / `MISSING` (CHECK) |
 | HomeworkScore | decimal(4,1) NULL | 0–10 (CHECK), bước 0,5 kiểm ở domain |
-| Note | varchar(1000) NULL | nhận xét riêng |
+| Note | varchar(5000) NULL | nhận xét riêng |
 | Level | int NULL | phân loại 1–5 trong buổi (`CK_AttendanceRecords_Level`); NULL = không phân loại (D-47) |
 | UpdatedBy / UpdatedAt | uuid FK → Users NULL / timestamptz NULL | |
 

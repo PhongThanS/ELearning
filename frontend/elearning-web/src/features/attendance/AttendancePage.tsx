@@ -701,13 +701,13 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                 <th className="text-center" style={{ width: 48 }}>
                   STT
                 </th>
-                <th style={{ width: 220 }}>Học sinh</th>
+                <th style={{ width: 260, minWidth: 224 }}>Học sinh</th>
                 <th style={{ width: 175 }}>Điểm danh</th>
                 <th style={{ width: 140 }}>BTVN</th>
                 <th style={{ width: 130 }}>Điểm</th>
                 <th className="text-center" style={{ width: 163, minWidth: 163 }}>Phân loại</th>
                 {/* Nhận xét chiếm phần còn lại của bảng */}
-                <th style={{ minWidth: 320 }}>Nhận xét</th>
+                <th className="attendance-col-note" style={{ minWidth: 320 }}>Nhận xét</th>
               </tr>
             </thead>
             <tbody>
@@ -847,7 +847,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                           as="textarea"
                           rows={2}
                           size="sm"
-                          maxLength={1000}
+                          maxLength={5000}
                           value={r.note ?? ""}
                           placeholder="Nhận xét…"
                           aria-label={`Nhận xét ${s.fullName}`}
@@ -904,7 +904,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                       as="textarea"
                       rows={2}
                       size="sm"
-                      maxLength={500}
+                      maxLength={5000}
                       value={notes.levelComments[l - 1] ?? ""}
                       placeholder={`Nhập nhận xét chung cho toàn bộ Nhóm ${l}…`}
                       aria-label={`Nhận xét chung Nhóm ${l}`}

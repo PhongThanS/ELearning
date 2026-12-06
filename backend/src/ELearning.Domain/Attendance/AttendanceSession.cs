@@ -16,7 +16,7 @@ public sealed class AttendanceSession : Entity
 
     /// <summary>Số mức phân loại học sinh trong buổi (1..5, D-47).</summary>
     public const int LevelCount = 5;
-    public const int MaxLevelCommentLength = 500;
+    public const int MaxLevelCommentLength = 5000;
 
     private readonly List<AttendanceRecord> _records = [];
 
@@ -154,7 +154,7 @@ public sealed class AttendanceSession : Entity
 /// <summary>Điểm danh + BTVN của một học sinh trong một buổi.</summary>
 public sealed class AttendanceRecord : Entity
 {
-    public const int MaxNoteLength = 1000;
+    public const int MaxNoteLength = 5000;
     public const decimal MaxScore = 10m;
 
     private AttendanceRecord()
