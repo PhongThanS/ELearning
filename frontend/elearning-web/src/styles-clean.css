@@ -444,3 +444,12 @@ main .form-select:focus {
     justify-content: flex-start !important;
   }
 }
+
+/* Laptop 1920x1080 scale 150% (~1280px): giữ họ tên không bị bẻ nhiều dòng, thu gọn cột Nhận xét và ô chọn */
+@media (min-width: 768px) and (max-width: 1439.98px) {
+  .attendance-table .attendance-status-select { min-width: 7.75rem; }
+  .attendance-table th.attendance-col-note { min-width: 160px !important; }
+  .attendance-table thead th:nth-child(2),
+  .attendance-table tbody td:nth-child(2) { min-width: 224px; }
+  .attendance-table tbody td > textarea.form-control { min-width: 160px; }
+}
