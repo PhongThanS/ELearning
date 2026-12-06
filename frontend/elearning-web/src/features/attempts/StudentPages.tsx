@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from "react";
 import { Alert, Badge, Button, Card, Col, ListGroup, Nav, ProgressBar, Row, Table } from "react-bootstrap";
 import { Link, useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { studentApi } from "../../services/api";
 import { ConfirmDialog, Empty, ErrorAlert, Loading } from "../../components/common/Feedback";
 import { describeError } from "../../utils/errors";
@@ -10,7 +10,7 @@ import { availabilityVariant } from "../../constants/ui";
 import { MarkdownView } from "../../components/common/MarkdownView";
 import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import { MediaUrls } from "../../components/common/MediaUrls";
-import { SearchBox } from "../../components/common/DataTable";
+import { Pager, SearchBox } from "../../components/common/DataTable";
 import { InfiniteSentinel } from "../../components/common/InfiniteScroll";
 import { formatAnswerNumber, formatDateRange, formatDateTime, formatDuration, formatNumber, formatScore, optionLabel } from "../../utils/format";
 import { useAuth } from "../auth/useAuth";
@@ -135,17 +135,22 @@ function PracticeSectionGroup({
   );
 }
 
-/** Đề của một mục Phòng luyện, theo thứ tự quản trị sắp, cuộn tải thêm. bare: không vẽ tiêu đề (đã có ở mục cha). */
+/** Số đề mỗi trang trong Phòng luyện (3 cột × 4 hàng). */
+const PRACTICE_PAGE_SIZE = 12;
+
+/** Đề của một mục Phòng luyện, theo thứ tự quản trị sắp, có phân trang. bare: không vẽ tiêu đề (đã có ở mục cha). */
 function PracticeSectionExams({ section, keyword, bare = false }: { section: StudentPracticeSection; keyword: string; bare?: boolean }) {
   const { t } = useTranslation();
-  const query = useInfiniteQuery({
-    queryKey: ["student-exams", "section", section.id, keyword],
-    initialPageParam: 1,
-    queryFn: ({ pageParam }) =>
-      studentApi.exams({ page: pageParam, pageSize: 18, sectionId: section.id, keyword: keyword || undefined }),
-    getNextPageParam: (last) => (last.page < last.totalPages ? last.page + 1 : undefined),
+  const [paging, setPaging] = useState({ keyword, page: 1 });
+  // Đổi từ khóa thì về trang 1
+  const page = paging.keyword === keyword ? paging.page : 1;
+  const query = useQuery({
+    queryKey: ["student-exams", "section", section.id, keyword, page],
+    queryFn: () =>
+      studentApi.exams({ page, pageSize: PRACTICE_PAGE_SIZE, sectionId: section.id, keyword: keyword || undefined }),
+    placeholderData: keepPreviousData,
   });
-  const items = query.data?.pages.flatMap((p) => p.items) ?? [];
+  const items = query.data?.items ?? [];
 
   return (
     <section className={bare ? undefined : "mb-4"} aria-label={section.name}>
@@ -164,14 +169,22 @@ function PracticeSectionExams({ section, keyword, bare = false }: { section: Stu
       {query.data && items.length === 0 && (
         <p className="text-secondary small">{t(keyword ? "student.noSearchResult" : "student.noExamsInSection")}</p>
       )}
-      <Row xs={1} md={2} lg={3} className="g-3">
+      <Row xs={1} md={2} lg={3} className="g-3" aria-busy={query.isFetching}>
         {items.map((exam) => (
           <Col key={exam.examId}>
             <ExamCard exam={exam} />
           </Col>
         ))}
       </Row>
-      <InfiniteSentinel hasMore={!!query.hasNextPage} loading={query.isFetchingNextPage} onReach={() => void query.fetchNextPage()} />
+      {query.data && query.data.totalPages > 1 && (
+        <div className="mt-3">
+          <Pager
+            data={query.data}
+            onPage={(next) => setPaging({ keyword, page: next })}
+            label={t("practiceRoom.examCount", { count: query.data.totalCount })}
+          />
+        </div>
+      )}
     </section>
   );
 }
