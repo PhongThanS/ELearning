@@ -61,6 +61,12 @@ public static class Permissions
     /// <summary>Xem danh sách câu hỏi bị học sinh báo lỗi và đánh dấu đã xử lý (D-46).</summary>
     public const string QuestionReportManage = "QuestionReport.Manage";
 
+    /// <summary>Chấm công giáo viên, đơn giá và bảng lương (D-57).</summary>
+    public const string PayrollManage = "Payroll.Manage";
+
+    /// <summary>Xếp thời khóa biểu giảng dạy: phòng, ca, giáo viên, trợ giảng (D-57).</summary>
+    public const string TimetableManage = "Timetable.Manage";
+
     /// <summary>Quản lý các mục của Phòng luyện và đề trong từng mục (D-49).</summary>
     public const string PracticeRoomManage = "PracticeRoom.Manage";
 
@@ -105,6 +111,8 @@ public static class Permissions
         [AttendanceManageAll] = "Điểm danh mọi lớp (cần kèm Attendance.Take)",
         [ZaloSend] = "Gửi tin Zalo cho phụ huynh lớp mình chủ nhiệm",
         [QuestionReportManage] = "Xem và xử lý câu hỏi bị báo lỗi",
+        [PayrollManage] = "Chấm công và tính lương giáo viên",
+        [TimetableManage] = "Xếp thời khóa biểu giảng dạy",
         [PracticeRoomManage] = "Quản lý Phòng luyện (mục và đề trong mục)",
     };
 

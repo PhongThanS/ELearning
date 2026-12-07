@@ -48,6 +48,8 @@ public static class DependencyInjection
         services.AddSingleton<ELearning.Application.Zalo.ZaloMessageComposer>();
         services.AddScoped<ELearning.Application.Zalo.IZaloBroadcastService, ELearning.Application.Zalo.ZaloBroadcastService>();
         services.AddScoped<ELearning.Application.Questions.IQuestionReportService, ELearning.Application.Questions.QuestionReportService>();
+        services.AddScoped<ELearning.Application.Payroll.IPayrollService, ELearning.Application.Payroll.PayrollService>();
+        services.AddScoped<ELearning.Application.Payroll.ITimetableService, ELearning.Application.Payroll.TimetableService>();
         services.AddScoped<ELearning.Application.Zalo.IZaloDispatchService, ELearning.Application.Zalo.ZaloDispatchService>();
 
         services.AddSingleton(GradingEngine.Default);

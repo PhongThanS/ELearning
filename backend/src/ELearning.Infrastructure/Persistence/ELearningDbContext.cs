@@ -29,6 +29,7 @@ public sealed class ELearningDbContext(DbContextOptions<ELearningDbContext> opti
         typeof(RefreshTokenRevokedReason), typeof(AnswerKeyCorrectionType), typeof(QuestionDifficulty),
         typeof(AttendanceStatus), typeof(HomeworkStatus), typeof(ZaloMessageKind), typeof(ZaloMessageStatus),
         typeof(QuestionReportReason), typeof(QuestionReportStatus),
+        typeof(TimesheetSheet), typeof(SchoolLevel),
     ];
 
     public DbSet<User> Users => Set<User>();
@@ -100,6 +101,14 @@ public sealed class ELearningDbContext(DbContextOptions<ELearningDbContext> opti
     public DbSet<ELearning.Domain.Zalo.ZaloMessage> ZaloMessages => Set<ELearning.Domain.Zalo.ZaloMessage>();
 
     public DbSet<ELearning.Domain.Exams.QuestionReport> QuestionReports => Set<ELearning.Domain.Exams.QuestionReport>();
+
+    public DbSet<ELearning.Domain.Payroll.TeacherPayRate> TeacherPayRates => Set<ELearning.Domain.Payroll.TeacherPayRate>();
+
+    public DbSet<ELearning.Domain.Payroll.TimesheetEntry> TimesheetEntries => Set<ELearning.Domain.Payroll.TimesheetEntry>();
+
+    public DbSet<ELearning.Domain.Payroll.TimesheetMonth> TimesheetMonths => Set<ELearning.Domain.Payroll.TimesheetMonth>();
+
+    public DbSet<ELearning.Domain.Payroll.TimetableSlot> TimetableSlots => Set<ELearning.Domain.Payroll.TimetableSlot>();
 
     public DbSet<PracticeSection> PracticeSections => Set<PracticeSection>();
 

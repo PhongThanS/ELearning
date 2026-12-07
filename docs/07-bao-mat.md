@@ -77,6 +77,7 @@ Video.View  Video.Manage
 Attendance.Take (lớp mình chủ nhiệm)  Attendance.ManageAll (mọi lớp, cần kèm Attendance.Take)
 Zalo.Send (gửi tin Zalo cho phụ huynh lớp mình chủ nhiệm; Attendance.ManageAll mở rộng ra mọi lớp)
 QuestionReport.Manage (xem và xử lý câu hỏi bị học sinh báo lỗi, D-46; mặc định chỉ ADMIN)
+Payroll.Manage (chấm công, đơn giá, bảng lương giáo viên, D-57)  Timetable.Manage (xếp thời khóa biểu, D-57) — mặc định chỉ ADMIN; giáo viên / trợ giảng chỉ xem phiếu lương và lịch dạy của mình qua `/me`
 PracticeRoom.Manage (quản lý mục và đề của Phòng luyện, D-49; mặc định chỉ ADMIN)
 ```
 

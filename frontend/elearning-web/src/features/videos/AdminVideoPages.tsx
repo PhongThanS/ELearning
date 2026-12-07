@@ -1,9 +1,7 @@
 import { useEffect, useState, useId, useMemo } from "react";
-import { HomeworkButton } from "./HomeworkButton";
 import { VideoImportDialog } from "./VideoImportDialog";
 import { useToast } from "../../components/common/toast";
 import {
-  Badge,
   Button,
   Card,
   Col,
@@ -22,9 +20,10 @@ import type { VideoLesson, CreateVideoInput, UpdateVideoInput } from "../../type
 import { extractYoutubeId, isDirectVideo, lessonKind, lessonThumbnail, parseDriveLink } from "./mediaLinks";
 import { DriveFrame } from "./DriveFrame";
 import { openLessonInNewTab } from "./VideoWatchPage";
-import { LessonClassBadges } from "./LessonClassBadges";
 import { MultiSearchableSelect } from "../../components/common/MultiSearchableSelect";
 import { pageWindow } from "../../components/common/DataTable";
+import { StatusSwitch } from "../../components/common/TableCells";
+import { VIDEO_PAGE_SIZE as PAGE_SIZE, VideoListTable } from "./VideoListTable";
 
 /** Ảnh bìa thẻ bài giảng: YouTube / trang đầu tệp Drive; lỗi tải ảnh (tệp riêng tư) thì hiện biểu tượng. */
 export function LessonThumbnail({ video }: { video: VideoLesson }) {
@@ -70,6 +69,7 @@ export function LessonThumbnail({ video }: { video: VideoLesson }) {
   );
 }
 
+
 export function AdminVideoPages() {
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -107,7 +107,7 @@ export function AdminVideoPages() {
     queryFn: () =>
       videosApi.list({
         page,
-        pageSize: 12,
+        pageSize: PAGE_SIZE,
         keyword: keyword || undefined,
         categoryId: selectedCategory || undefined,
         classroomId: selectedClassroom || undefined,
@@ -250,7 +250,7 @@ export function AdminVideoPages() {
         </Card.Body>
       </Card>
 
-      {/* Video Grid */}
+      {/* Danh sách video dạng bảng */}
       {isLoading ? (
         <div className="text-center py-5">
           <Spinner animation="border" variant="primary" />
@@ -270,131 +270,42 @@ export function AdminVideoPages() {
           </Card.Body>
         </Card>
       ) : (
-        <Row className="g-3">
-          {videos.map((v) => {
-            return (
-              <Col key={v.id} xs={12} sm={6} lg={4} xl={3}>
-                <Card className="h-100 border-0 shadow-sm video-card hover-shadow transition-all">
-                  {/* Thumbnail Container */}
-                  <div
-                    className="position-relative bg-dark video-thumbnail-wrap ratio ratio-16x9 cursor-pointer"
-                    onClick={() => watch(v)}
-                    style={{ cursor: "pointer", overflow: "hidden", borderTopLeftRadius: "inherit", borderTopRightRadius: "inherit" }}
-                  >
-                    {/* .ratio kéo mọi con trực tiếp phủ kín khung: gói nội dung vào một khối để nhãn giữ kích thước */}
-                    <div>
-                      <LessonThumbnail video={v} />
-                      {/* Duration badge */}
-                      {v.durationMinutes && (
-                        <span className="position-absolute bottom-0 end-0 m-2 badge bg-dark bg-opacity-75 text-white font-monospace small">
-                          ⏱️ {v.durationMinutes} phút
-                        </span>
-                      )}
-                      {/* Active status badge */}
-                      <span className="position-absolute top-0 start-0 m-2">
-                        {v.isActive ? (
-                          <Badge bg="success" className="shadow-sm">Hiển thị</Badge>
-                        ) : (
-                          <Badge bg="secondary" className="shadow-sm">Đã ẩn</Badge>
-                        )}
-                      </span>
-                    </div>
-                  </div>
-
-                  <Card.Body className="d-flex flex-column p-3">
-                    {/* Title */}
-                    <h6
-                      className="fw-bold text-dark text-truncate-2 mb-2 cursor-pointer line-clamp-2"
-                      title={v.title}
-                      onClick={() => watch(v)}
-                      style={{ minHeight: "2.6rem", cursor: "pointer" }}
-                    >
-                      {v.title}
-                    </h6>
-
-                    {/* Metadata tags */}
-                    <div className="d-flex flex-wrap gap-1 mb-2">
-                      {v.categoryName && (
-                        <Badge bg="primary-subtle" className="text-primary border border-primary-subtle fw-normal">
-                          <i className="bi bi-folder2 me-1" aria-hidden="true" />{v.categoryName}
-                        </Badge>
-                      )}
-                      <LessonClassBadges classrooms={v.classrooms} />
-                      {v.practiceExamName && (
-                        <Badge bg="warning-subtle" text="dark" className="border border-warning-subtle fw-normal" title={`Đề luyện: ${v.practiceExamName}`}>
-                          <i className="bi bi-pencil-square me-1" aria-hidden="true" />
-                          Đề luyện
-                        </Badge>
-                      )}
-                    </div>
-
-                    {/* Description preview */}
-                    {v.description && (
-                      <p className="text-muted small mb-3 text-truncate-2 line-clamp-2 flex-grow-1" style={{ fontSize: "0.825rem" }}>
-                        {v.description}
-                      </p>
-                    )}
-
-                    {/* Footer Actions */}
-                    <div className="d-flex align-items-center justify-content-between pt-2 border-top mt-auto">
-                      <Form.Check
-                        type="switch"
-                        id={`switch-${v.id}`}
-                        checked={v.isActive}
-                        title={v.isActive ? "Đang hiển thị - bấm để ẩn" : "Đang ẩn - bấm để hiển thị"}
-                        onChange={(e) =>
-                          toggleStatusMutation.mutate({ id: v.id, isActive: e.target.checked })
-                        }
-                        label={<span className="small text-secondary">{v.isActive ? "Bật" : "Tắt"}</span>}
-                      />
-                      <div className="d-flex gap-1">
-                        <Button
-                          variant="outline-primary"
-                          size="sm"
-                          className="px-2 py-1"
-                          title="Xem"
-                          onClick={() => watch(v)}
-                        >
-                          <i className="bi bi-eye"></i>
-                        </Button>
-                        <HomeworkButton video={v} variant="outline-success" className="px-2 py-1" />
-                        {v.practiceExamId && (
-                          // Quản trị xem đề luyện của video (trang đề: xem trước, sửa) — không tạo lượt thi
-                          <Link
-                            to={`/admin/exams/${v.practiceExamId}`}
-                            className="btn btn-outline-warning btn-sm px-2 py-1"
-                            title={`Xem đề luyện: ${v.practiceExamName ?? ""}`}
-                            aria-label={`Xem đề luyện ${v.practiceExamName ?? ""}`}
-                          >
-                            <i className="bi bi-pencil-square" aria-hidden="true"></i>
-                          </Link>
-                        )}
-                        <Button
-                          variant="outline-secondary"
-                          size="sm"
-                          className="px-2 py-1"
-                          title="Chỉnh sửa"
-                          onClick={() => handleOpenEdit(v)}
-                        >
-                          <i className="bi bi-pencil"></i>
-                        </Button>
-                        <Button
-                          variant="outline-danger"
-                          size="sm"
-                          className="px-2 py-1"
-                          title="Xóa video"
-                          onClick={() => setDeletingVideo(v)}
-                        >
-                          <i className="bi bi-trash"></i>
-                        </Button>
-                      </div>
-                    </div>
-                  </Card.Body>
-                </Card>
-              </Col>
-            );
-          })}
-        </Row>
+        <VideoListTable
+          videos={videos}
+          page={page}
+          pageSize={PAGE_SIZE}
+          totalCount={videosData?.totalCount ?? videos.length}
+          onWatch={watch}
+          showHidden
+          actionsHeader="Thao tác"
+          renderActions={(v) => (
+            <div className="d-inline-flex align-items-center gap-1">
+              <StatusSwitch
+                active={v.isActive}
+                label={`video ${v.title}`}
+                disabled={toggleStatusMutation.isPending}
+                onToggle={() => toggleStatusMutation.mutate({ id: v.id, isActive: !v.isActive })}
+              />
+              {v.practiceExamId && (
+                // Quản trị xem đề luyện của video (trang đề: xem trước, sửa) — không tạo lượt thi
+                <Link
+                  to={`/admin/exams/${v.practiceExamId}`}
+                  className="btn btn-link btn-sm text-warning px-1"
+                  title={`Xem đề luyện: ${v.practiceExamName ?? ""}`}
+                  aria-label={`Xem đề luyện ${v.practiceExamName ?? ""}`}
+                >
+                  <i className="bi bi-pencil-square" aria-hidden="true"></i>
+                </Link>
+              )}
+              <Button variant="link" size="sm" className="text-secondary px-1" title="Chỉnh sửa" aria-label={`Sửa video ${v.title}`} onClick={() => handleOpenEdit(v)}>
+                <i className="bi bi-pencil" aria-hidden="true"></i>
+              </Button>
+              <Button variant="link" size="sm" className="text-secondary px-1" title="Xóa video" aria-label={`Xóa video ${v.title}`} onClick={() => setDeletingVideo(v)}>
+                <i className="bi bi-trash" aria-hidden="true"></i>
+              </Button>
+            </div>
+          )}
+        />
       )}
 
       {/* Pagination */}

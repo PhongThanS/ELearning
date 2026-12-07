@@ -21,6 +21,9 @@ export const pageLoaders = {
   attendance: () => import("../features/attendance/AttendancePage"),
   questionReports: () => import("../features/questionReports/QuestionReportsPage"),
   practiceRoom: () => import("../features/practiceRoom/PracticeRoomAdminPage"),
+  payroll: () => import("../features/payroll/PayrollPage"),
+  timetable: () => import("../features/payroll/TimetablePage"),
+  myTeaching: () => import("../features/payroll/MyTeachingPage"),
 } satisfies Record<string, () => Promise<unknown>>;
 
 type PageKey = keyof typeof pageLoaders;

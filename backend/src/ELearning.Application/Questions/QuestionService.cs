@@ -24,6 +24,8 @@ public interface IQuestionService
 
     Task<Result<QuestionDetailDto>> SetActiveAsync(Guid id, SetActiveRequest request, CancellationToken ct);
 
+    Task<Result<QuestionDetailDto>> SetClassificationAsync(Guid id, SetQuestionClassificationRequest request, CancellationToken ct);
+
     Task<Result<QuestionDetailDto>> CloneAsync(Guid id, CancellationToken ct);
 
     Task<Result> DeleteAsync(Guid id, bool force = false, CancellationToken ct = default);
@@ -229,6 +231,36 @@ internal sealed class QuestionService(
             await db.SaveChangesAsync(ct);
         }
 
+        return await ToDetailAsync(question, ct);
+    }
+
+    public async Task<Result<QuestionDetailDto>> SetClassificationAsync(Guid id, SetQuestionClassificationRequest request, CancellationToken ct)
+    {
+        if (request.Difficulty is { } d && !Enum.IsDefined(d))
+        {
+            return Error.Validation(ErrorCodes.ValidationFailed, "Độ khó không hợp lệ.", "difficulty");
+        }
+
+        var question = await LoadAsync(id, tracking: true, ct);
+        if (question is null)
+        {
+            return QuestionNotFound;
+        }
+
+        if (question.CategoryId == request.CategoryId && question.Difficulty == request.Difficulty)
+        {
+            return await ToDetailAsync(question, ct);
+        }
+
+        if (request.CategoryId != question.CategoryId && await ValidateCategoryAsync(request.CategoryId, ct) is { } categoryError)
+        {
+            return categoryError;
+        }
+
+        var old = new { question.CategoryId, question.Difficulty };
+        question.SetClassification(request.CategoryId, request.Difficulty, currentUser.RequiredUserId, Now);
+        audit.Write(AuditActions.QuestionUpdated, nameof(Question), question.Id, old, new { request.CategoryId, request.Difficulty });
+        await db.SaveChangesAsync(ct);
         return await ToDetailAsync(question, ct);
     }
 

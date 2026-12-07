@@ -1,29 +1,19 @@
 import { useState, useMemo } from "react";
-import {
-  Badge,
-  Card,
-  Col,
-  Container,
-  Form,
-  Row,
-  Spinner,
-} from "react-bootstrap";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { Card, Col, Container, Form, Pagination, Row, Spinner } from "react-bootstrap";
+import { useQuery } from "@tanstack/react-query";
 import { videosApi, studentApi } from "../../services/api";
 import { SearchableSelect, type SearchableOption } from "../../components/common/SearchableSelect";
 import type { VideoLesson } from "../../types/api";
-import { LessonThumbnail } from "./AdminVideoPages";
-import { lessonKind } from "./mediaLinks";
 import { openLessonInNewTab } from "./VideoWatchPage";
 import { PracticeButton } from "./PracticeButton";
-import { HomeworkButton } from "./HomeworkButton";
-import { LessonClassBadges } from "./LessonClassBadges";
-import { InfiniteSentinel } from "../../components/common/InfiniteScroll";
+import { VIDEO_PAGE_SIZE, VideoListTable } from "./VideoListTable";
+import { pageWindow } from "../../components/common/DataTable";
 
 export function StudentVideoPages() {
   const [keyword, setKeyword] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("");
   const [selectedClassroom, setSelectedClassroom] = useState<string>("");
+  const [page, setPage] = useState(1);
   // Xem bài giảng: mở trang xem ở tab mới
   const watch = (v: VideoLesson) => openLessonInNewTab("/student/videos", v.id);
 
@@ -42,25 +32,25 @@ export function StudentVideoPages() {
   });
 
   // Danh sách video bài giảng cho học sinh
-  const videosQuery = useInfiniteQuery({
-    queryKey: ["student-videos", "scroll", keyword, selectedCategory, selectedClassroom],
-    initialPageParam: 1,
-    queryFn: ({ pageParam }) =>
+  const videosQuery = useQuery({
+    queryKey: ["student-videos", page, keyword, selectedCategory, selectedClassroom],
+    queryFn: () =>
       videosApi.listForStudent({
-        page: pageParam,
-        pageSize: 12,
+        page,
+        pageSize: VIDEO_PAGE_SIZE,
         keyword: keyword || undefined,
         categoryId: selectedCategory || undefined,
         classroomId: selectedClassroom || undefined,
       }),
-    getNextPageParam: (last) => (last.page < last.totalPages ? last.page + 1 : undefined),
+    placeholderData: (prev) => prev,
   });
 
   const categories = categoriesData ?? [];
   const myClasses = myClassesData ?? [];
   const isLoading = videosQuery.isLoading;
-  const videosData = videosQuery.data?.pages[0];
-  const videos: VideoLesson[] = videosQuery.data?.pages.flatMap((p) => p.items) ?? [];
+  const videosData = videosQuery.data;
+  const videos: VideoLesson[] = videosData?.items ?? [];
+  const totalPages = videosData?.totalPages ?? 1;
 
   const categoryOptions = useMemo<SearchableOption[]>(() => {
     return categories.map((c) => ({
@@ -115,6 +105,7 @@ export function StudentVideoPages() {
                 value={keyword}
                 onChange={(e) => {
                   setKeyword(e.target.value);
+                  setPage(1);
                 }}
               />
             </Col>
@@ -123,6 +114,7 @@ export function StudentVideoPages() {
                 value={selectedCategory}
                 onChange={(val) => {
                   setSelectedCategory(val);
+                  setPage(1);
                 }}
                 options={categoryOptions}
                 placeholder="-- Tất cả chuyên đề --"
@@ -135,6 +127,7 @@ export function StudentVideoPages() {
                 value={selectedClassroom}
                 onChange={(val) => {
                   setSelectedClassroom(val);
+                  setPage(1);
                 }}
                 options={classOptions}
                 placeholder="-- Tất cả lớp của tôi --"
@@ -146,7 +139,7 @@ export function StudentVideoPages() {
         </Card.Body>
       </Card>
 
-      {/* Video Content Grid */}
+      {/* Danh sách video dạng bảng */}
       {isLoading ? (
         <div className="text-center py-5">
           <Spinner animation="border" variant="primary" />
@@ -163,81 +156,32 @@ export function StudentVideoPages() {
           </Card.Body>
         </Card>
       ) : (
-        <Row className="g-3">
-          {videos.map((v) => {
-            const isDoc = lessonKind(v.videoUrl, v.youtubeVideoId) === "drive";
-
-            return (
-              <Col key={v.id} xs={12} sm={6} lg={4} xl={3}>
-                <Card
-                  className="h-100 border-0 shadow-sm video-card hover-shadow transition-all rounded-3 cursor-pointer"
-                  onClick={() => watch(v)}
-                  style={{ cursor: "pointer" }}
-                >
-                  {/* Thumbnail Container */}
-                  <div
-                    className="position-relative bg-dark video-thumbnail-wrap ratio ratio-16x9"
-                    style={{ overflow: "hidden", borderTopLeftRadius: "inherit", borderTopRightRadius: "inherit" }}
-                  >
-                    {/* .ratio kéo mọi con trực tiếp phủ kín khung: gói nội dung vào một khối để nhãn giữ kích thước */}
-                    <div>
-                      <LessonThumbnail video={v} />
-                      {/* Duration badge */}
-                      {v.durationMinutes && (
-                        <span className="position-absolute bottom-0 end-0 m-2 badge bg-dark bg-opacity-75 text-white font-monospace small">
-                          ⏱️ {v.durationMinutes} phút
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <Card.Body className="d-flex flex-column p-3">
-                    {/* Title */}
-                    <h6
-                      className="fw-bold text-dark text-truncate-2 mb-2 line-clamp-2"
-                      title={v.title}
-                      style={{ minHeight: "2.6rem" }}
-                    >
-                      {v.title}
-                    </h6>
-
-                    {/* Metadata tags */}
-                    <div className="d-flex flex-wrap gap-1 mb-2">
-                      {v.categoryName && (
-                        <Badge bg="primary-subtle" className="text-primary border border-primary-subtle fw-normal">
-                          <i className="bi bi-folder2 me-1" aria-hidden="true" />{v.categoryName}
-                        </Badge>
-                      )}
-                      <LessonClassBadges classrooms={v.classrooms} />
-                    </div>
-
-                    {/* Description preview */}
-                    {v.description && (
-                      <p className="text-muted small mb-3 text-truncate-2 line-clamp-2 flex-grow-1" style={{ fontSize: "0.825rem" }}>
-                        {v.description}
-                      </p>
-                    )}
-
-                    {/* Watch now button + Luyện đề (nếu video có đề luyện) */}
-                    <div className="pt-2 border-top mt-auto d-flex align-items-center justify-content-between gap-2">
-                      <div className="d-flex flex-wrap gap-2">
-                        <PracticeButton video={v} variant="outline-warning" className="fw-semibold" />
-                        <HomeworkButton video={v} variant="outline-success" className="fw-semibold" />
-                      </div>
-                      <span className="text-primary fw-semibold small d-inline-flex align-items-center gap-1 ms-auto">
-                        <span>{isDoc ? "Xem tài liệu" : v.documentUrl ? "Xem video + tài liệu" : "Xem bài giảng"}</span>
-                        <i className="bi bi-arrow-right"></i>
-                      </span>
-                    </div>
-                  </Card.Body>
-                </Card>
-              </Col>
-            );
-          })}
-        </Row>
+        <VideoListTable
+          videos={videos}
+          page={page}
+          pageSize={VIDEO_PAGE_SIZE}
+          totalCount={videosData?.totalCount ?? videos.length}
+          onWatch={watch}
+          actionsHeader="Luyện đề"
+          renderActions={(v) =>
+            v.practiceExamId ? <PracticeButton video={v} variant="outline-warning" className="video-link-btn" /> : <span className="text-secondary">—</span>
+          }
+        />
       )}
 
-      <InfiniteSentinel hasMore={!!videosQuery.hasNextPage} loading={videosQuery.isFetchingNextPage} onReach={() => void videosQuery.fetchNextPage()} />
+      {totalPages > 1 && (
+        <div className="d-flex justify-content-center mt-4">
+          <Pagination className="sclass-pagination">
+            <Pagination.Prev disabled={page === 1} onClick={() => setPage((p) => p - 1)} />
+            {pageWindow(page, totalPages).map((p) => (
+              <Pagination.Item key={p} active={p === page} onClick={() => setPage(p)}>
+                {p}
+              </Pagination.Item>
+            ))}
+            <Pagination.Next disabled={page === totalPages} onClick={() => setPage((p) => p + 1)} />
+          </Pagination>
+        </div>
+      )}
     </Container>
   );
 }

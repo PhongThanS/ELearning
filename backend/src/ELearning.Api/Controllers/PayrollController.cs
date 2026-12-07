@@ -1,0 +1,152 @@
+using ELearning.Api.Common;
+using ELearning.Api.Security;
+using ELearning.Application.Common.Abstractions;
+using ELearning.Application.Payroll;
+using ELearning.Domain.Enums;
+using ELearning.Domain.Identity;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace ELearning.Api.Controllers;
+
+/// <summary>
+/// Chấm công và bảng lương giáo viên theo tháng (D-57, docs/05-api.md mục 6.8d). Quản trị cần <c>Payroll.Manage</c>;
+/// giáo viên / trợ giảng chỉ xem phiếu lương của mình qua <c>/me</c>.
+/// </summary>
+[Route("api/payroll")]
+public sealed class PayrollController(IPayrollService payroll, ICurrentUser currentUser) : ApiControllerBase
+{
+    [HttpGet("months/{year:int}/{month:int}")]
+    [HasPermission(Permissions.PayrollManage)]
+    [ProducesResponseType<ApiResponse<TimesheetMonthDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> GetMonth(int year, int month, CancellationToken ct) =>
+        ToResponse(await payroll.GetMonthAsync(year, month, ct));
+
+    [HttpPut("months/{year:int}/{month:int}/cells")]
+    [HasPermission(Permissions.PayrollManage)]
+    [ProducesResponseType<ApiResponse<SaveTimesheetCellsResult>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> SaveCells(int year, int month, SaveTimesheetCellsRequest request, CancellationToken ct) =>
+        ToResponse(await payroll.SaveCellsAsync(year, month, request, ct));
+
+    [HttpPut("months/{year:int}/{month:int}/teachers/{teacherId:guid}")]
+    [HasPermission(Permissions.PayrollManage)]
+    [ProducesResponseType<ApiResponse<TimesheetAdjustmentDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> UpdateAdjustment(
+        int year, int month, Guid teacherId, UpdateTimesheetAdjustmentRequest request, CancellationToken ct) =>
+        ToResponse(await payroll.UpdateAdjustmentAsync(year, month, teacherId, request, ct));
+
+    /// <summary>Xóa toàn bộ chấm công, dạy thay, thưởng của tháng (giữ đơn giá).</summary>
+    [HttpDelete("months/{year:int}/{month:int}")]
+    [HasPermission(Permissions.PayrollManage)]
+    [ProducesResponseType<ApiResponse<int>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> ClearMonth(int year, int month, CancellationToken ct) =>
+        ToResponse(await payroll.ClearMonthAsync(year, month, ct));
+
+    [HttpGet("months/{year:int}/{month:int}/summary")]
+    [HasPermission(Permissions.PayrollManage)]
+    [ProducesResponseType<ApiResponse<PayrollSummaryDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> Summary(int year, int month, CancellationToken ct) =>
+        ToResponse(await payroll.GetSummaryAsync(year, month, ct));
+
+    [HttpGet("months/{year:int}/{month:int}/export")]
+    [HasPermission(Permissions.PayrollManage)]
+    public async Task<ActionResult> Export(int year, int month, CancellationToken ct)
+    {
+        var result = await payroll.ExportAsync(year, month, ct);
+        return result.IsSuccess
+            ? File(result.Value.Content, result.Value.ContentType, result.Value.FileName)
+            : Failure(result);
+    }
+
+    [HttpPut("rates/{teacherId:guid}")]
+    [HasPermission(Permissions.PayrollManage)]
+    [ProducesResponseType<ApiResponse<PayrollTeacherDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> UpdateRate(Guid teacherId, UpdatePayRateRequest request, CancellationToken ct) =>
+        ToResponse(await payroll.UpdateRateAsync(teacherId, request, ct));
+
+    [HttpPut("defaults")]
+    [HasPermission(Permissions.PayrollManage)]
+    [ProducesResponseType<ApiResponse<PayrollDefaultsDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> UpdateDefaults(UpdatePayrollDefaultsRequest request, CancellationToken ct) =>
+        ToResponse(await payroll.UpdateDefaultsAsync(request, ct));
+
+    /// <summary>Phiếu lương của chính mình (giáo viên / trợ giảng); người khác → 403.</summary>
+    [HttpGet("me/{year:int}/{month:int}")]
+    [Authorize]
+    [ProducesResponseType<ApiResponse<MyPayslipDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> Mine(int year, int month, CancellationToken ct) =>
+        ToResponse(await payroll.GetMyPayslipAsync(currentUser.RequiredUserId, year, month, ct));
+}
+
+/// <summary>Thời khóa biểu giảng dạy (D-57). Xếp lịch cần <c>Timetable.Manage</c>; ai đăng nhập cũng xem được lịch của mình.</summary>
+[Route("api/timetable")]
+public sealed class TimetableController(ITimetableService timetable, IPayrollService payroll, ICurrentUser currentUser) : ApiControllerBase
+{
+    /// <summary>Thời khóa biểu của tuần chứa ngày <c>week</c> (mặc định tuần hiện tại).</summary>
+    [HttpGet]
+    [HasPermission(Permissions.TimetableManage)]
+    [ProducesResponseType<ApiResponse<TimetableDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> Get([FromQuery] DateOnly? week, CancellationToken ct) =>
+        Ok(ApiResponse.Ok(await timetable.GetAsync(week ?? timetable.CurrentWeek(), ct), TraceId));
+
+    [HttpGet("staff")]
+    [HasPermission(Permissions.TimetableManage)]
+    [ProducesResponseType<ApiResponse<IReadOnlyList<StaffDto>>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> Staff(CancellationToken ct) => Ok(ApiResponse.Ok(await payroll.ListStaffAsync(ct), TraceId));
+
+    [HttpPost("slots")]
+    [HasPermission(Permissions.TimetableManage)]
+    [ProducesResponseType<ApiResponse<TimetableSlotDto>>(StatusCodes.Status201Created)]
+    public async Task<ActionResult> Create(SaveTimetableSlotRequest request, CancellationToken ct) =>
+        ToResponse(await timetable.CreateAsync(request, ct), StatusCodes.Status201Created);
+
+    [HttpPut("slots/{id:guid}")]
+    [HasPermission(Permissions.TimetableManage)]
+    [ProducesResponseType<ApiResponse<TimetableSlotDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> Update(Guid id, SaveTimetableSlotRequest request, CancellationToken ct) =>
+        ToResponse(await timetable.UpdateAsync(id, request, ct));
+
+    [HttpDelete("slots/{id:guid}")]
+    [HasPermission(Permissions.TimetableManage)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<ActionResult> Delete(Guid id, CancellationToken ct)
+    {
+        var result = await timetable.DeleteAsync(id, ct);
+        return result.IsSuccess ? NoContent() : Failure(result);
+    }
+
+    /// <summary>Khung giờ; khung bị bỏ thì các lớp xếp vào khung đó từ tuần <c>fromWeek</c> trở đi bị xóa (không truyền = mọi tuần).</summary>
+    [HttpPut("shifts")]
+    [HasPermission(Permissions.TimetableManage)]
+    [ProducesResponseType<ApiResponse<IReadOnlyList<TimetableShiftDto>>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> SaveShifts(SaveTimetableShiftsRequest request, [FromQuery] DateOnly? fromWeek, CancellationToken ct) =>
+        ToResponse(await timetable.SaveShiftsAsync(request, fromWeek, ct));
+
+    /// <summary>Các thứ và phòng; thứ / phòng bị bỏ thì các lớp ở đó từ tuần <c>fromWeek</c> trở đi bị xóa (không truyền = mọi tuần).</summary>
+    [HttpPut("layout")]
+    [HasPermission(Permissions.TimetableManage)]
+    [ProducesResponseType<ApiResponse<TimetableLayoutDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> SaveLayout(TimetableLayoutDto request, [FromQuery] DateOnly? fromWeek, CancellationToken ct) =>
+        ToResponse(await timetable.SaveLayoutAsync(request, fromWeek, ct));
+
+    /// <summary>Xóa hết các lớp đã xếp trong tuần <c>week</c> của một khối (không truyền <c>level</c> = mọi khối).</summary>
+    [HttpDelete("slots")]
+    [HasPermission(Permissions.TimetableManage)]
+    [ProducesResponseType<ApiResponse<int>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> Clear([FromQuery] DateOnly week, [FromQuery] SchoolLevel? level, CancellationToken ct) =>
+        ToResponse(await timetable.ClearAsync(week, level, ct));
+
+    /// <summary>Sao chép lịch tuần <c>fromWeek</c> sang <c>toWeek</c>; lịch sẵn có của khối đó ở tuần đích bị thay.</summary>
+    [HttpPost("copy-week")]
+    [HasPermission(Permissions.TimetableManage)]
+    [ProducesResponseType<ApiResponse<int>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> CopyWeek(CopyTimetableWeekRequest request, CancellationToken ct) =>
+        ToResponse(await timetable.CopyWeekAsync(request, ct));
+
+    /// <summary>Lịch dạy của chính mình (đứng lớp hoặc trợ giảng) trong tuần <c>week</c>.</summary>
+    [HttpGet("me")]
+    [Authorize]
+    [ProducesResponseType<ApiResponse<TimetableDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> Mine([FromQuery] DateOnly? week, CancellationToken ct) =>
+        Ok(ApiResponse.Ok(await timetable.GetMineAsync(currentUser.RequiredUserId, week ?? timetable.CurrentWeek(), ct), TraceId));
+}

@@ -38,6 +38,9 @@ const {
   attendance,
   questionReports,
   practiceRoom,
+  payroll,
+  timetable,
+  myTeaching,
 } = pageLoaders;
 
 const guard = (permission: string, element: ReactNode) => <RequirePermission permission={permission}>{element}</RequirePermission>;
@@ -117,6 +120,10 @@ export const routes: RouteObject[] = [
           { path: "attempts/:attemptId", element: guard(Permissions.AttemptView, page(results, "AttemptAdminPage")) },
           { path: "question-reports", element: guard(Permissions.QuestionReportManage, page(questionReports, "QuestionReportsPage")) },
           { path: "practice-room", element: guard(Permissions.PracticeRoomManage, page(practiceRoom, "PracticeRoomAdminPage")) },
+          { path: "payroll", element: guard(Permissions.PayrollManage, page(payroll, "PayrollPage")) },
+          { path: "timetable", element: guard(Permissions.TimetableManage, page(timetable, "TimetablePage")) },
+          // Giáo viên / trợ giảng xem lịch dạy và phiếu lương của mình; backend kiểm tra vai trò
+          { path: "my-teaching", element: page(myTeaching, "MyTeachingPage") },
           { path: "audit-logs", element: guard(Permissions.AuditView, page(results, "AuditLogsPage")) },
           { path: "videos", element: guard(Permissions.VideoView, page(videos, "AdminVideoPages")) },
           { path: "attendance", element: guard(Permissions.AttendanceTake, page(attendance, "AttendancePage")) },

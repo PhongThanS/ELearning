@@ -24,6 +24,8 @@ public sealed record QuestionDetail(
     List<string> AcceptedAnswers,
     string RowVersion);
 
+public sealed record ClassifiedQuestion(Guid Id, Guid? CategoryId, string? Difficulty, string Content, List<OptionItem> Options);
+
 public sealed record QuestionListItem(Guid Id, string Code, string ContentPreview, string QuestionType, bool IsActive);
 
 /// <summary>Ngân hàng câu hỏi (docs/02-nghiep-vu.md mục 1, docs/05-api.md mục 6.3).</summary>
@@ -226,6 +228,41 @@ public class QuestionBankTests(ApiFactory factory)
         cloneBody.Data.Options.Select(o => (o.OptionCode, o.Content, o.IsCorrect))
             .Should().Equal(created.Options.Select(o => (o.OptionCode, o.Content, o.IsCorrect)));
         delete.StatusCode.Should().Be(HttpStatusCode.NoContent, "câu hỏi chưa được dùng thì xóa được (D-36)");
+    }
+
+    [Fact]
+    public async Task Classification_quick_edit_changes_only_category_and_difficulty()
+    {
+        var admin = await AdminAsync();
+        var created = await CreateSingleChoiceAsync(admin);
+        var (_, category) = await admin.PostJsonAsync<CategoryItem>(
+            "/api/question-categories", new { code = ApiClientExtensions.UniqueName("CLS"), name = "Sửa nhanh" });
+        var (_, off) = await admin.PostJsonAsync<CategoryItem>(
+            "/api/question-categories", new { code = ApiClientExtensions.UniqueName("CLX"), name = "Đã tắt" });
+        await admin.SendJsonAsync<CategoryItem>(HttpMethod.Patch, $"/api/question-categories/{off.Data!.Id}/status", new { isActive = false });
+
+        var (set, setBody) = await admin.SendJsonAsync<ClassifiedQuestion>(
+            HttpMethod.Patch, $"/api/questions/{created.Id}/classification", new { categoryId = category.Data!.Id, difficulty = "LEVEL3" });
+        var (inactive, inactiveBody) = await admin.SendJsonAsync<object>(
+            HttpMethod.Patch, $"/api/questions/{created.Id}/classification", new { categoryId = off.Data.Id, difficulty = "LEVEL3" });
+        var (clear, clearBody) = await admin.SendJsonAsync<ClassifiedQuestion>(
+            HttpMethod.Patch, $"/api/questions/{created.Id}/classification", new { categoryId = (Guid?)null, difficulty = (string?)null });
+        var student = factory.CreateHttpsClient();
+        await student.LoginAsync(ApiFactory.StudentUserName, ApiFactory.StudentPassword);
+        var (forbidden, _) = await student.SendJsonAsync<object>(
+            HttpMethod.Patch, $"/api/questions/{created.Id}/classification", new { categoryId = (Guid?)null, difficulty = (string?)null });
+
+        set.StatusCode.Should().Be(HttpStatusCode.OK);
+        setBody.Data!.CategoryId.Should().Be(category.Data.Id);
+        setBody.Data.Difficulty.Should().Be("LEVEL3");
+        setBody.Data.Content.Should().Be(created.Content, "chỉ đổi chuyên đề / độ khó");
+        setBody.Data.Options.Select(o => (o.OptionCode, o.IsCorrect)).Should().Equal(created.Options.Select(o => (o.OptionCode, o.IsCorrect)));
+        inactive.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        inactiveBody.Errors.Single().Field.Should().Be("categoryId");
+        clear.StatusCode.Should().Be(HttpStatusCode.OK);
+        clearBody.Data!.CategoryId.Should().BeNull();
+        clearBody.Data.Difficulty.Should().BeNull();
+        forbidden.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Fact]

@@ -142,6 +142,9 @@ interface AdminNavItem extends Omit<AdminNavLeaf, "to" | "permission"> {
   section?: string;
 }
 
+/** Quyền giả cho mục menu chỉ cần vai trò Giáo viên / Trợ giảng (không cần permission). */
+const STAFF_NAV = "@staff";
+
 const adminNav: AdminNavItem[] = [
   { to: "/admin/dashboard", label: "nav.dashboard", icon: "bi-grid-1x2", permission: Permissions.ReportView },
   { section: "Giảng dạy", to: "/admin/attendance", label: "nav.attendance", icon: "bi-calendar-check", permission: Permissions.AttendanceTake },
@@ -159,6 +162,9 @@ const adminNav: AdminNavItem[] = [
   },
   { to: "/admin/categories", label: "nav.categories", icon: "bi-folder2", permission: Permissions.CategoryView, end: true },
   { to: "/admin/question-reports", label: "nav.questionReports", icon: "bi-flag", permission: Permissions.QuestionReportManage },
+  { section: "Nhân sự", to: "/admin/payroll", label: "nav.payroll", icon: "bi-cash-stack", permission: Permissions.PayrollManage },
+  { to: "/admin/timetable", label: "nav.timetable", icon: "bi-calendar3-week", permission: Permissions.TimetableManage },
+  { to: "/admin/my-teaching", label: "nav.myTeaching", icon: "bi-person-badge", permission: STAFF_NAV },
   // Nhóm người dùng đang ẩn (Features.userGroups)
   ...(Features.userGroups ? [{ to: "/admin/groups", label: "nav.groups", icon: "bi-people", permission: Permissions.GroupView } as AdminNavItem] : []),
   {
@@ -245,7 +251,7 @@ function SidebarGroupItem({ item, leaves }: { item: AdminNavItem; leaves: AdminN
 
 export function AdminLayout() {
   const { t } = useTranslation();
-  const { hasPermission } = useAuth();
+  const { hasPermission, hasRole } = useAuth();
   // Tải ngầm sẵn các trang quản trị khi trình duyệt rảnh: chuyển trang không phải chờ tải qua mạng
   useEffect(() => prefetchPages("admin"), []);
   // Mục con lọc theo quyền; mục chỉ gom nhóm hiện khi còn ít nhất một mục con
@@ -280,13 +286,15 @@ export function AdminLayout() {
     })),
     { to: "/admin/classes", label: "", text: `Xem tất cả ${classes.length} lớp`, icon: "", permission, muted: true, end: true },
   ];
+  const isStaff = hasRole("TEACHER") || hasRole("TEACHING_ASSISTANT");
+  const can = (permission: string) => (permission === STAFF_NAV ? isStaff : hasPermission(permission));
   const items = adminNav
     .map((item) => {
       const children = item.isClassesDropdown ? classLeaves(item.permission!) : (item.children ?? []);
-      return { item, leaves: children.filter((c) => hasPermission(c.permission)) };
+      return { item, leaves: children.filter((c) => can(c.permission)) };
     })
     .map((entry, index, all) => {
-      const visible = (e: typeof entry) => (e.item.permission ? hasPermission(e.item.permission) : e.leaves.length > 0);
+      const visible = (e: typeof entry) => (e.item.permission ? can(e.item.permission) : e.leaves.length > 0);
       let section: string | undefined;
       for (let i = index; i >= 0; i--) {
         if (all[i]!.item.section) {

@@ -198,6 +198,7 @@ Refresh token **không nằm trong body**; nó được set qua `Set-Cookie` (xe
 | POST | `/api/questions` | `Question.Create` |
 | PUT | `/api/questions/{id}` (kèm `rowVersion`) | `Question.Update` |
 | PATCH | `/api/questions/{id}/status` | `Question.Update` |
+| PATCH | `/api/questions/{id}/classification` | `Question.Update` — sửa nhanh trên danh sách: body `{ categoryId, difficulty }` (null = bỏ), chỉ đổi chuyên đề / độ khó, không đổi nội dung, đáp án, mã; chuyên đề phải đang bật và không có chuyên đề con (`CATEGORY_INVALID` / `CATEGORY_HAS_CHILDREN`) |
 | POST | `/api/questions/{id}/clone` | `Question.Create` |
 | DELETE | `/api/questions/{id}?force=` → 204. Câu đang nằm trong version đề mà không có `force=true` → 409 `QUESTION_IN_USE`; `force=true` xóa câu, snapshot trong đề giữ nguyên (`02` mục 10, D-36) | `Question.Update` |
 | GET | `/api/questions/import/template` → file `.xlsx` | `Question.Create` |
@@ -433,7 +434,7 @@ Mọi route cần `Attendance.Take`; lớp không do mình chủ nhiệm (và kh
 | PUT | `/api/attendance/classes/{classId}/sessions/{date}` `{ topic, nextHomework, homeworkDeadline, parentNote, levelComments?, records: [{ studentId, status, homeworkStatus, homeworkScore, note, level }] }` | Lưu tự động: `topic` / `nextHomework` / `homeworkDeadline` (≤ 200 ký tự, 400 `DEADLINE_TOO_LONG`) / `parentNote` (≤ 1000, 400 `PARENT_NOTE_TOO_LONG`) luôn ghi; `levelComments` (đúng 5 phần tử, mỗi cái ≤ 500 ký tự) bỏ qua = giữ nguyên (400 `LEVEL_COMMENTS_INVALID`); `level` 1–5 hoặc null (400 `LEVEL_INVALID`); `records` chỉ cần học sinh vừa đổi (≤ 500). → `{ updatedAt, savedRecords }`. Điểm sai → 400 `SCORE_INVALID`; học sinh không thuộc lớp → 400 (`records`) |
 | POST | `/api/attendance/classes/{classId}/sessions/{date}/reset` | Làm mới buổi → `AttendanceSessionDto` |
 | GET | `/api/attendance/classes/{classId}/sessions/{date}/export` | File .xlsx (buổi + tổng hợp tháng) |
-| PUT | `/api/attendance/classes/{classId}/students/{studentId}/contact` `{ parentName, parentPhone }` | → `{ studentId, parentName, parentPhone }`; SĐT sai → 400 `PHONE_INVALID`; học sinh không trong lớp → 404 |
+| PUT | `/api/attendance/classes/{classId}/students/{studentId}/contact` `{ fullName?, studentPhone, parentName, parentPhone }` | → `{ studentId, parentName, parentPhone, studentPhone, fullName }`; `fullName` (bỏ qua = giữ nguyên): giáo viên của lớp / quản trị đổi họ tên học sinh, rỗng → 400 `FULLNAME_REQUIRED`, ghi audit `USER_UPDATED`. Học sinh không có API tự đổi họ tên (chỉ `PUT /api/users/{id}` cần `User.Update`). SĐT sai → 400 `PHONE_INVALID`; học sinh không trong lớp / lớp không phụ trách → 404 |
 | GET | `/api/attendance/classes/{classId}/students/{studentId}/history?month=yyyy-MM` (xem thêm mục "Gửi tin Zalo" ngay dưới bảng này) | `{ studentId, userName, fullName, parentName, parentPhone, classroomName, year, month, averageScore, classRank, rankedCount, items: [{ sessionDate, topic, status, homeworkStatus, homeworkScore, note }] }` |
 
 ### 6.8b Gửi tin Zalo cho phụ huynh (D-45)
@@ -469,6 +470,29 @@ Người xử lý (quyền `QuestionReport.Manage`):
 | GET | `/api/question-reports/open-count` | Số câu có báo lỗi `OPEN` (huy hiệu trên menu) |
 | GET | `/api/question-reports/{examQuestionId}` | `{ summary, content, contentFormat, answerDataType, score, options: [{ code, content, isCorrect }], acceptedAnswers, correctAnswerNumber, explanation, theoryBasis, reports: [{ id, attemptId, userId, userName, fullName, questionOrder, reason, note, status, createdAt, resolvedAt, resolvedByName, resolutionNote }], media }`. Có đáp án: chỉ cho người có quyền |
 | POST | `/api/question-reports/{examQuestionId}/resolve` `{ status: RESOLVED \| REJECTED \| OPEN, note? }` | `{ changed }`. RESOLVED / REJECTED đóng mọi báo lỗi `OPEN` của câu; `OPEN` mở lại các báo lỗi đã đóng. Không đổi đề hay điểm (sửa đáp án / hủy câu ở mục 6.6) |
+
+### 6.8d Chấm công, lương giáo viên, thời khóa biểu (D-57)
+
+| Method | Route | Quyền / ghi chú |
+|---|---|---|
+| GET | `/api/payroll/months/{year}/{month}` | `Payroll.Manage` → `{ year, month, days, teachers: [{ id, userName, fullName, roles, isActive, mainRate, tcRate, title, note, hasCustomRate }], cells: [{ teacherId, date, sheet, value }], adjustments: [{ teacherId, substituteShifts, bonus, note }], defaults }` |
+| PUT | `/api/payroll/months/{year}/{month}/cells` `{ cells: [{ teacherId, date, sheet, value }] }` (≤ 2000; `value` trống = xóa ô) | `Payroll.Manage` → `{ saved, cells }` (đã chuẩn hóa). 400 `VALUE_INVALID` / `DATE_OUT_OF_PERIOD` / `TEACHER_INVALID` / `SHEET_INVALID` |
+| PUT | `/api/payroll/months/{year}/{month}/teachers/{teacherId}` `{ substituteShifts, bonus, note }` | `Payroll.Manage` |
+| DELETE | `/api/payroll/months/{year}/{month}` | `Payroll.Manage`: xóa chấm công + dạy thay + thưởng của tháng → số dòng đã xóa |
+| GET | `/api/payroll/months/{year}/{month}/summary` | `Payroll.Manage` → `{ rows: [Payslip], totalMainShifts, totalTcShifts, totalSubstituteShifts, totalPayroll }` |
+| GET | `/api/payroll/months/{year}/{month}/export` | `Payroll.Manage`: file .xlsx (Tổng hợp + 3 sheet chấm công) |
+| PUT | `/api/payroll/rates/{teacherId}` `{ mainRate, tcRate, title, note }` | `Payroll.Manage` |
+| PUT | `/api/payroll/defaults` `{ mainRate, tcRate, applyToAll }` | `Payroll.Manage` |
+| GET | `/api/payroll/me/{year}/{month}` | Đăng nhập; chỉ giáo viên / trợ giảng (khác → 403) → `{ payslip, days: [{ date, thcs, thpt, tc }] }` |
+| GET | `/api/timetable?week=yyyy-MM-dd`, `/api/timetable/staff` | `Timetable.Manage` → `{ weekStart, shifts, slots, layout }` của tuần chứa `week` (mặc định tuần hiện tại, múi giờ nghiệp vụ); danh sách giáo viên / trợ giảng |
+| POST / PUT / DELETE | `/api/timetable/slots`, `/api/timetable/slots/{id}` | `Timetable.Manage`; body có `weekStart` (Thứ 2, sai → 400 `WEEK_INVALID`), kiểm trùng trong cùng tuần. 409 `ROOM_CONFLICT` / `STAFF_CONFLICT`; 400 `STAFF_DUPLICATE` / `STAFF_INVALID` / `STAFF_ROLE_INVALID` (đứng lớp phải là Giáo viên, trợ giảng phải là Trợ giảng) / `SHIFT_INVALID` |
+| PUT | `/api/timetable/shifts` `{ shifts: [{ code, label, time }] }` | `Timetable.Manage`; 0–10 khung giờ; `?fromWeek=`: khung bị bỏ thì các lớp xếp vào khung đó từ tuần `fromWeek` trở đi bị xóa (không truyền = mọi tuần) |
+| PUT | `/api/timetable/layout` `{ days, thcsRooms, thptRooms }` | `Timetable.Manage`; `?fromWeek=`: thứ / phòng bị bỏ thì các lớp ở đó từ tuần `fromWeek` trở đi bị xóa. `GET /api/timetable` trả thêm `layout` |
+| DELETE | `/api/timetable/slots?week=…&level=THCS` | `Timetable.Manage`; xóa hết lớp đã xếp của khối trong tuần (không truyền `level` = mọi khối), trả số lớp đã xóa |
+| POST | `/api/timetable/copy-week` `{ fromWeek, toWeek, level }` | `Timetable.Manage`; chép lịch khối từ tuần này sang tuần kia, thay lịch khối đó ở tuần đích, trả số lớp đã chép. 400 `WEEK_INVALID` / `WEEK_SAME` / `WEEK_EMPTY`; 409 `COPY_CONFLICT` |
+| GET | `/api/timetable/me` | `?week=`; đăng nhập: các ca mình đứng lớp / trợ giảng |
+
+`Payslip = { teacherId, userName, fullName, title, thcsShifts, thptShifts, substituteShifts, tcShifts, leaveDays, mainRate, tcRate, thcsAmount, thptAmount, tcAmount, bonus, total, note }`.
 
 ### 6.9 Hệ thống
 | Method | Route | Quyền |

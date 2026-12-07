@@ -68,9 +68,10 @@ public sealed record SaveAttendanceRequest(
 
 public sealed record SaveAttendanceResultDto(DateTime UpdatedAt, int SavedRecords);
 
-public sealed record UpdateStudentContactRequest(string? ParentName, string? ParentPhone, string? StudentPhone = null);
+/// <summary>FullName: giáo viên / quản trị đổi họ tên học sinh (học sinh không tự đổi được); null = giữ nguyên.</summary>
+public sealed record UpdateStudentContactRequest(string? ParentName, string? ParentPhone, string? StudentPhone = null, string? FullName = null);
 
-public sealed record StudentContactDto(Guid StudentId, string? ParentName, string? ParentPhone, string? StudentPhone = null);
+public sealed record StudentContactDto(Guid StudentId, string? ParentName, string? ParentPhone, string? StudentPhone = null, string? FullName = null);
 
 public sealed record AttendanceHistoryItemDto(
     DateOnly SessionDate, string? Topic, AttendanceStatus? Status, HomeworkStatus? HomeworkStatus, decimal? HomeworkScore, string? Note);
@@ -170,6 +171,7 @@ internal sealed class UpdateStudentContactRequestValidator : AbstractValidator<U
             .WithErrorCode("PHONE_INVALID").WithMessage("Số điện thoại không hợp lệ (8–20 ký tự: chữ số, +, khoảng trắng, dấu chấm, gạch ngang).");
         RuleFor(r => r.StudentPhone).Must(p => string.IsNullOrWhiteSpace(p) || StudentContact.IsValidPhone(p.Trim()))
             .WithErrorCode("PHONE_INVALID").WithMessage("Số điện thoại học sinh không hợp lệ (8–20 ký tự: chữ số, +, khoảng trắng, dấu chấm, gạch ngang).");
+        RuleFor(r => r.FullName!).ValidFullName().When(r => r.FullName is not null);
     }
 }
 
@@ -345,11 +347,21 @@ internal sealed class AttendanceService(
             db.StudentContacts.Add(contact);
         }
 
+        var student = await db.Users.SingleAsync(u => u.Id == studentId, ct);
+        var newName = request.FullName?.Trim();
+        if (newName is not null && newName != student.FullName)
+        {
+            // Họ tên học sinh chỉ giáo viên của lớp / quản trị đổi được, qua đây hoặc trang Người dùng
+            var oldName = student.FullName;
+            student.Rename(newName, Now);
+            audit.Write(AuditActions.UserUpdated, "User", studentId, new { FullName = oldName }, new { student.FullName });
+        }
+
         var old = new { contact.ParentName, contact.ParentPhone, contact.StudentPhone };
         contact.Update(request.ParentName, request.ParentPhone, request.StudentPhone, currentUser.RequiredUserId, Now);
         audit.Write(AuditActions.StudentContactUpdated, "User", studentId, old, new { contact.ParentName, contact.ParentPhone, contact.StudentPhone });
         await db.SaveChangesAsync(ct);
-        return new StudentContactDto(studentId, contact.ParentName, contact.ParentPhone, contact.StudentPhone);
+        return new StudentContactDto(studentId, contact.ParentName, contact.ParentPhone, contact.StudentPhone, student.FullName);
     }
 
     public async Task<Result<AttendanceStudentHistoryDto>> GetStudentHistoryAsync(

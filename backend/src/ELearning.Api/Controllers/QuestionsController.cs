@@ -185,6 +185,12 @@ public sealed class QuestionsController(IQuestionService questions, IQuestionImp
     public async Task<ActionResult> SetStatus(Guid id, SetActiveRequest request, CancellationToken ct) =>
         ToResponse(await questions.SetActiveAsync(id, request, ct));
 
+    [HttpPatch("{id:guid}/classification")]
+    [HasPermission(Permissions.QuestionUpdate)]
+    [ProducesResponseType<ApiResponse<QuestionDetailDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> SetClassification(Guid id, SetQuestionClassificationRequest request, CancellationToken ct) =>
+        ToResponse(await questions.SetClassificationAsync(id, request, ct));
+
     [HttpPost("{id:guid}/clone")]
     [HasPermission(Permissions.QuestionCreate)]
     [ProducesResponseType<ApiResponse<QuestionDetailDto>>(StatusCodes.Status201Created)]

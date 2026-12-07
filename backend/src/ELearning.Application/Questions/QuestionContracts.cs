@@ -121,6 +121,9 @@ public sealed record UpdateQuestionRequest : QuestionInput
 
 public sealed record SetActiveRequest(bool IsActive);
 
+/// <summary>Sửa nhanh chuyên đề và độ khó ngay trên danh sách câu hỏi (không đổi nội dung / đáp án).</summary>
+public sealed record SetQuestionClassificationRequest(Guid? CategoryId, QuestionDifficulty? Difficulty);
+
 /// <summary>Quy tắc hợp lệ (docs/02-nghiep-vu.md mục 1.1). Mã lỗi theo từng trường để UI hiển thị.</summary>
 internal class QuestionInputValidator<T> : AbstractValidator<T>
     where T : QuestionInput

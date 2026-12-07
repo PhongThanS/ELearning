@@ -11,6 +11,8 @@ public sealed record AttendanceStudentItem(
     Guid StudentId, string UserName, string FullName, string? ParentName, string? ParentPhone,
     string? Status, string? HomeworkStatus, decimal? HomeworkScore, string? Note, bool InClass, int? Level = null);
 
+public sealed record RenamedContact(Guid StudentId, string? FullName);
+
 public sealed record AttendanceSessionView(
     Guid ClassroomId, DateOnly SessionDate, bool Saved, string? Topic, string? NextHomework, List<AttendanceStudentItem> Students,
     List<string?>? LevelComments = null, string? HomeworkDeadline = null, string? ParentNote = null);
@@ -266,6 +268,34 @@ public class AttendanceTests(ApiFactory factory)
         var export = await teacher.GetAsync($"/api/attendance/classes/{classId}/sessions/{day1}/export");
         export.StatusCode.Should().Be(HttpStatusCode.OK);
         export.Content.Headers.ContentType!.MediaType.Should().Be("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    }
+
+    [Fact]
+    public async Task Only_teacher_or_admin_can_rename_student()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var (teacher, teacherId) = await CreateTeacherAsync(kit);
+        var (otherTeacher, _) = await CreateTeacherAsync(kit);
+        var (student, studentId, _) = await kit.CreateStudentAsync();
+        var classId = await CreateClassAsync(kit, teacherId, studentId);
+        var url = $"/api/attendance/classes/{classId}/students/{studentId}/contact";
+
+        var (renamed, renamedBody) = await teacher.SendJsonAsync<RenamedContact>(HttpMethod.Put, url, new { fullName = "  Trần Văn Mới  " });
+        var (empty, emptyBody) = await teacher.SendJsonAsync<object>(HttpMethod.Put, url, new { fullName = " " });
+        var (otherClass, _) = await otherTeacher.SendJsonAsync<object>(HttpMethod.Put, url, new { fullName = "Không được" });
+        var (selfAttendance, _) = await student.SendJsonAsync<object>(HttpMethod.Put, url, new { fullName = "Tự đổi" });
+        var (selfUser, _) = await student.SendJsonAsync<object>(
+            HttpMethod.Put, $"/api/users/{studentId}", new { email = "x@demo.local", fullName = "Tự đổi", rowVersion = "AAAAAAAAAAA=" });
+        var (_, session) = await teacher.GetJsonAsync<AttendanceSessionView>($"/api/attendance/classes/{classId}/sessions/{Today}");
+
+        renamed.StatusCode.Should().Be(HttpStatusCode.OK);
+        renamedBody.Data!.FullName.Should().Be("Trần Văn Mới");
+        empty.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        emptyBody.Errors.Single().Code.Should().Be("FULLNAME_REQUIRED");
+        otherClass.StatusCode.Should().Be(HttpStatusCode.NotFound, "giáo viên lớp khác không đổi được");
+        selfAttendance.StatusCode.Should().Be(HttpStatusCode.Forbidden, "học sinh không tự đổi tên");
+        selfUser.StatusCode.Should().Be(HttpStatusCode.Forbidden, "học sinh không tự đổi tên");
+        session.Data!.Students.Single(s => s.StudentId == studentId).FullName.Should().Be("Trần Văn Mới");
     }
 
     [Fact]

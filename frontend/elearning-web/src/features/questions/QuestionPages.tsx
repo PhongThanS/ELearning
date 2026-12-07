@@ -27,6 +27,7 @@ import { useAuth } from "../auth/useAuth";
 import type { Category, ContentFormat, MediaUpload, MediaUrlMap, QuestionDetail, QuestionDifficulty, QuestionInput, QuestionListItem, QuestionType } from "../../types/api";
 import "./categoryTree.css";
 import { nextChildCode, validateCategory } from "./categoryForm";
+import { categoryLabel, orderCategories } from "../../utils/categoryTree";
 
 /** Giá trị riêng của ô lọc danh mục: câu chưa có chuyên đề (mục "Chưa phân loại", D-53). */
 const UNCATEGORIZED = "__uncategorized__";
@@ -534,6 +535,21 @@ export function QuestionsPage() {
     onError: (e) => toast.error(e),
   });
 
+  const canUpdate = hasPermission(Permissions.QuestionUpdate);
+  // Chọn nhanh chuyên đề: chỉ chuyên đề con hoặc chuyên đề không có con (D-32)
+  const leafCategories = useMemo(() => orderCategories(categories.data?.items ?? []).filter((c) => !c.childCount), [categories.data]);
+  const classify = useMutation({
+    mutationFn: ({ q, categoryId, difficulty }: { q: QuestionListItem; categoryId: string | null; difficulty: QuestionDifficulty | null }) =>
+      questionsApi.setClassification(q.id, { categoryId, difficulty }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["questions"] });
+      void queryClient.invalidateQueries({ queryKey: ["categories"] });
+      toast.success(t("common.saved"));
+    },
+    onError: (e) => toast.error(e),
+  });
+  const savingId = classify.isPending ? classify.variables?.q.id : undefined;
+
   const isAllSelected = query.data?.items.length && query.data?.items.every((q) => selectedIds.has(q.id));
 
   const columns: Column<QuestionListItem>[] = [
@@ -589,7 +605,6 @@ export function QuestionsPage() {
               </Link>
             }
             separator={false}
-            meta={q.categoryName && <span className="d-xxl-none"> · {q.categoryName}</span>}
           />
         );
       },
@@ -605,19 +620,56 @@ export function QuestionsPage() {
         </>
       ),
     },
-    { key: "category", header: t("nav.categories"), className: "cell-min-8 d-none d-xxl-table-cell", render: (q) => q.categoryName ?? "—" },
+    {
+      key: "category",
+      header: t("nav.categories"),
+      className: "cell-min-8",
+      render: (q) =>
+        canUpdate ? (
+          <Form.Select
+            size="sm"
+            className="question-inline-select"
+            aria-label={`Chuyên đề của câu ${q.code}`}
+            title={q.categoryName ?? "Chưa phân loại"}
+            value={q.categoryId ?? ""}
+            disabled={savingId === q.id}
+            onChange={(e) => classify.mutate({ q, categoryId: e.target.value || null, difficulty: q.difficulty })}
+          >
+            <option value="">— Chưa phân loại —</option>
+            {/* Câu đang ở chuyên đề đã tắt / có con: vẫn hiện để không mất giá trị đang chọn */}
+            {q.categoryId && !leafCategories.some((c) => c.id === q.categoryId) && <option value={q.categoryId}>{q.categoryName}</option>}
+            {leafCategories.map((c) => (
+              <option key={c.id} value={c.id}>{categoryLabel(c)}</option>
+            ))}
+          </Form.Select>
+        ) : (
+          q.categoryName ?? "—"
+        ),
+    },
     {
       key: "difficulty",
-      header: "Độ khó / tag",
+      header: "Độ khó",
       className: "cell-min-8",
-      render: (q) => (
-        <div className="d-flex flex-wrap gap-1">
-          {q.difficulty && <span className="cell-tag">{t(`enums.difficulty.${q.difficulty}`)}</span>}
-          {q.tags.map((tag) => (
-            <span key={tag} className="cell-tag">{tag}</span>
-          ))}
-        </div>
-      ),
+      render: (q) =>
+        canUpdate ? (
+          <Form.Select
+            size="sm"
+            className="question-inline-select"
+            aria-label={`Độ khó của câu ${q.code}`}
+            value={q.difficulty ?? ""}
+            disabled={savingId === q.id}
+            onChange={(e) => classify.mutate({ q, categoryId: q.categoryId, difficulty: (e.target.value || null) as QuestionDifficulty | null })}
+          >
+            <option value="">—</option>
+            {DIFFICULTIES.map((d) => (
+              <option key={d} value={d}>{t(`enums.difficulty.${d}`)}</option>
+            ))}
+          </Form.Select>
+        ) : q.difficulty ? (
+          <span className="cell-tag">{t(`enums.difficulty.${q.difficulty}`)}</span>
+        ) : (
+          "—"
+        ),
     },
     { key: "score", header: "Điểm", className: "text-center text-nowrap", render: (q) => formatNumber(q.defaultScore) },
     {

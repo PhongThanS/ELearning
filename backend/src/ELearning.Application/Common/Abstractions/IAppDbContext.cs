@@ -88,6 +88,14 @@ public interface IAppDbContext
 
     DbSet<ELearning.Domain.Exams.QuestionReport> QuestionReports { get; }
 
+    DbSet<ELearning.Domain.Payroll.TeacherPayRate> TeacherPayRates { get; }
+
+    DbSet<ELearning.Domain.Payroll.TimesheetEntry> TimesheetEntries { get; }
+
+    DbSet<ELearning.Domain.Payroll.TimesheetMonth> TimesheetMonths { get; }
+
+    DbSet<ELearning.Domain.Payroll.TimetableSlot> TimetableSlots { get; }
+
     DbSet<PracticeSection> PracticeSections { get; }
 
     DbSet<PracticeSectionExam> PracticeSectionExams { get; }

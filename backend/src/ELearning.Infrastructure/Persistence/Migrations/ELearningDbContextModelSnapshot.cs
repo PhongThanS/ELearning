@@ -1759,6 +1759,217 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ELearning.Domain.Payroll.TeacherPayRate", b =>
+                {
+                    b.Property<Guid>("TeacherId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("MainRate")
+                        .HasPrecision(12)
+                        .HasColumnType("numeric(12,0)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<decimal>("TcRate")
+                        .HasPrecision(12)
+                        .HasColumnType("numeric(12,0)");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("TeacherId");
+
+                    b.HasIndex("UpdatedBy");
+
+                    b.ToTable("TeacherPayRates", (string)null);
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Payroll.TimesheetEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Sheet")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<Guid>("TeacherId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<DateOnly>("WorkDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id")
+                        .HasName("PK_TimesheetEntries");
+
+                    b.HasIndex("UpdatedBy");
+
+                    b.HasIndex("WorkDate")
+                        .HasDatabaseName("IX_TimesheetEntries_WorkDate");
+
+                    b.HasIndex("TeacherId", "WorkDate", "Sheet")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_TimesheetEntries_Teacher_Date_Sheet");
+
+                    b.ToTable("TimesheetEntries", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TimesheetEntries_Sheet", "\"Sheet\" IN ('THCS','THPT','TC')");
+                        });
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Payroll.TimesheetMonth", b =>
+                {
+                    b.Property<Guid>("TeacherId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Bonus")
+                        .HasPrecision(14)
+                        .HasColumnType("numeric(14,0)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<decimal>("SubstituteShifts")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("numeric(6,2)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("TeacherId", "Year", "Month");
+
+                    b.HasIndex("UpdatedBy");
+
+                    b.HasIndex("Year", "Month")
+                        .HasDatabaseName("IX_TimesheetMonths_Period");
+
+                    b.ToTable("TimesheetMonths", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TimesheetMonths_Month", "\"Month\" BETWEEN 1 AND 12");
+                        });
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Payroll.TimetableSlot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("Assistant1Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("Assistant2Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ClassName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DayOfWeek")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsTc")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Level")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Room")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("ShiftCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid?>("TeacherId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("WeekStart")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id")
+                        .HasName("PK_TimetableSlots");
+
+                    b.HasIndex("Assistant1Id");
+
+                    b.HasIndex("Assistant2Id");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("TeacherId");
+
+                    b.HasIndex("UpdatedBy");
+
+                    b.HasIndex("WeekStart", "DayOfWeek", "ShiftCode")
+                        .HasDatabaseName("IX_TimetableSlots_Week_Day_Shift");
+
+                    b.ToTable("TimetableSlots", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TimetableSlots_DayOfWeek", "\"DayOfWeek\" BETWEEN 1 AND 7");
+
+                            t.HasCheckConstraint("CK_TimetableSlots_Level", "\"Level\" IN ('THCS','THPT')");
+
+                            t.HasCheckConstraint("CK_TimetableSlots_WeekStart_Monday", "EXTRACT(ISODOW FROM \"WeekStart\") = 1");
+                        });
+                });
+
             modelBuilder.Entity("ELearning.Domain.Questions.Question", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2953,6 +3164,90 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_MediaFiles_CreatedBy");
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Payroll.TeacherPayRate", b =>
+                {
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_TeacherPayRates_Teacher");
+
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_TeacherPayRates_UpdatedBy");
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Payroll.TimesheetEntry", b =>
+                {
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_TimesheetEntries_Teacher");
+
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_TimesheetEntries_UpdatedBy");
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Payroll.TimesheetMonth", b =>
+                {
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_TimesheetMonths_Teacher");
+
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_TimesheetMonths_UpdatedBy");
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Payroll.TimetableSlot", b =>
+                {
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("Assistant1Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_TimetableSlots_Assistant1");
+
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("Assistant2Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_TimetableSlots_Assistant2");
+
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_TimetableSlots_CreatedBy");
+
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_TimetableSlots_Teacher");
+
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_TimetableSlots_UpdatedBy");
                 });
 
             modelBuilder.Entity("ELearning.Domain.Questions.Question", b =>

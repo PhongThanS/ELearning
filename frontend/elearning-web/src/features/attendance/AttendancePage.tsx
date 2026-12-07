@@ -11,7 +11,7 @@ import { ZaloBroadcastModal } from "./ZaloBroadcastModal";
 import { ZaloPerParentModal } from "./ZaloPerParentModal";
 import { Features } from "../../constants/features";
 import { useTranslation } from "react-i18next";
-import type { AttendanceEntry, AttendanceSession, AttendanceStudent } from "../../types/api";
+import type { AttendanceEntry, AttendanceSession, AttendanceStudent, StudentContact } from "../../types/api";
 import { Permissions } from "../../constants/permissions";
 import { useAuth } from "../auth/useAuth";
 import { useToast } from "../../components/common/toast";
@@ -746,7 +746,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                           <span>Chưa có liên hệ phụ huynh</span>
                         )}
                         {s.inClass && (
-                          <Button variant="link" size="sm" className="p-0 ms-2 align-baseline" onClick={() => setContactFor(s)} title="Sửa liên hệ phụ huynh">
+                          <Button variant="link" size="sm" className="p-0 ms-2 align-baseline" onClick={() => setContactFor(s)} title="Sửa họ tên, liên hệ học sinh và phụ huynh">
                             <i className="bi bi-pencil-square" />
                           </Button>
                         )}
@@ -982,7 +982,15 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
         student={contactFor}
         classId={classId}
         onHide={() => setContactFor(null)}
-        onSaved={(c) => setStudents((list) => list.map((s) => (s.studentId === c.studentId ? { ...s, ...c } : s)))}
+        onSaved={(c) =>
+          setStudents((list) =>
+            list.map((s) =>
+              s.studentId === c.studentId
+                ? { ...s, parentName: c.parentName, parentPhone: c.parentPhone, studentPhone: c.studentPhone, fullName: c.fullName || s.fullName }
+                : s,
+            ),
+          )
+        }
       />
 
       <HistoryModal student={historyFor} classId={classId} month={date.slice(0, 7)} onHide={() => setHistoryFor(null)} onCopy={(t) => void copy(t, "Đã sao chép tổng kết tháng.")} />
@@ -1149,15 +1157,19 @@ function ContactModal({
   student: AttendanceStudent | null;
   classId: string;
   onHide: () => void;
-  onSaved: (c: { studentId: string; parentName: string | null; parentPhone: string | null; studentPhone?: string | null }) => void;
+  onSaved: (c: StudentContact) => void;
 }) {
   const toast = useToast();
-  const [form, setForm] = useState({ parentName: "", parentPhone: "", studentPhone: "" });
+  const [form, setForm] = useState({ fullName: "", parentName: "", parentPhone: "", studentPhone: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
   const save = async () => {
     if (!student) return;
+    if (!form.fullName.trim()) {
+      setError(new Error("Vui lòng nhập họ tên học sinh."));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -1165,9 +1177,10 @@ function ContactModal({
         parentName: form.parentName.trim() || null,
         parentPhone: form.parentPhone.trim() || null,
         studentPhone: form.studentPhone.trim() || null,
+        fullName: form.fullName.trim(),
       });
       onSaved(saved);
-      toast.success("Đã lưu thông tin liên hệ.");
+      toast.success("Đã lưu thông tin học sinh.");
       onHide();
     } catch (e) {
       setError(e);
@@ -1182,17 +1195,27 @@ function ContactModal({
       onHide={onHide}
       centered
       onShow={() => {
-        setForm({ parentName: student?.parentName ?? "", parentPhone: student?.parentPhone ?? "", studentPhone: student?.studentPhone ?? "" });
+        setForm({
+          fullName: student?.fullName ?? "",
+          parentName: student?.parentName ?? "",
+          parentPhone: student?.parentPhone ?? "",
+          studentPhone: student?.studentPhone ?? "",
+        });
         setError(null);
       }}
     >
       <Modal.Header closeButton>
         <Modal.Title as="h2" className="h5">
-          Liên hệ — {student?.fullName}
+          Thông tin học sinh — {student?.fullName}
         </Modal.Title>
       </Modal.Header>
       <Modal.Body>
         {error !== null && <ErrorAlert error={error} />}
+        <Form.Group className="mb-3" controlId="contact-full-name">
+          <Form.Label>Họ tên học sinh</Form.Label>
+          <Form.Control value={form.fullName} maxLength={200} onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))} />
+          <Form.Text>Học sinh không tự đổi được họ tên; chỉ giáo viên của lớp hoặc quản trị đổi.</Form.Text>
+        </Form.Group>
         <Form.Group className="mb-3" controlId="contact-student-phone">
           <Form.Label>SĐT học sinh</Form.Label>
           <Form.Control

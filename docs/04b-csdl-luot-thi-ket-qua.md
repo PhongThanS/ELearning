@@ -289,6 +289,17 @@ Token Zalo OA lưu ở `SystemSettings` khóa `Zalo.OaToken` (JSON; xem `09` m�
 
 Index: `UQ_QuestionReports_Attempt_Question` (AttemptId, ExamQuestionId) UNIQUE — mỗi lượt báo một câu một lần; `IX_QuestionReports_Status_Question` (Status, ExamQuestionId); `IX_QuestionReports_ExamQuestion`; `IX_QuestionReports_ReportedBy`.
 
+## 3d. Chấm công, lương giáo viên, thời khóa biểu (D-57)
+
+| Bảng | Cột chính | Ghi chú |
+|---|---|---|
+| **TeacherPayRates** | `TeacherId` PK FK → Users, `MainRate` decimal(12,0), `TcRate` decimal(12,0), `Title` varchar(100)?, `Note` varchar(500)?, `UpdatedBy`?, `UpdatedAt` | Đơn giá riêng; không có dòng = dùng mặc định |
+| **TimesheetEntries** | `Id`, `TeacherId` FK → Users, `WorkDate` date, `Sheet` (`THCS` / `THPT` / `TC`, CHECK), `Value` varchar(10) (số ca dạng `1.5`, `X`, `TC`), `UpdatedBy`, `UpdatedAt` | `UQ_TimesheetEntries_Teacher_Date_Sheet` UNIQUE, `IX_TimesheetEntries_WorkDate`. Ô trống = không có dòng |
+| **TimesheetMonths** | PK (`TeacherId`, `Year`, `Month`), `SubstituteShifts` decimal(6,2), `Bonus` decimal(14,0), `Note` varchar(500)?, `UpdatedBy`, `UpdatedAt` | Dạy thay + thưởng theo tháng; `CK_TimesheetMonths_Month` |
+| **TimetableSlots** | `Id`, `WeekStart` date (Thứ 2 của tuần, CHECK `ISODOW = 1`), `DayOfWeek` 1–7 (1 = Thứ 2, 7 = CN, CHECK), `ShiftCode` varchar(30), `Level` (`THCS` / `THPT`, CHECK), `IsTc`, `Subject`?, `ClassName`, `Room`?, `TeacherId`? / `Assistant1Id`? / `Assistant2Id`? FK → Users, `CreatedBy` / `CreatedAt`, `UpdatedBy`? / `UpdatedAt`? | `IX_TimetableSlots_Week_Day_Shift` (`WeekStart`, `DayOfWeek`, `ShiftCode`). Trùng phòng / trùng người kiểm ở ứng dụng |
+
+Cấu hình trong `SystemSettings`: `Payroll.DefaultRates` (`{ mainRate, tcRate }`), `Timetable.Shifts` (`[{ code, label, time }]`, rỗng khi chưa tạo), `Timetable.Layout` (`{ days: [1..7], thcsRooms: [], thptRooms: [] }`). Tài khoản có dữ liệu ở 4 bảng này không bị xóa tự động khi khóa quá 90 ngày (D-41).
+
 ## 4. Tổng hợp index
 
 | Index | Mục đích |

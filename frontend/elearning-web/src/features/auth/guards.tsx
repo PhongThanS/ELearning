@@ -52,7 +52,7 @@ export function Forbidden() {
 
 /** Trang admin mặc định: mục đầu tiên người dùng có quyền. */
 export function AdminHome() {
-  const { hasPermission } = useAuth();
+  const { hasPermission, hasRole } = useAuth();
   const first = [
     [Permissions.ReportView, "/admin/dashboard"],
     [Permissions.ExamView, "/admin/exams"],
@@ -61,8 +61,11 @@ export function AdminHome() {
     // Giáo viên chỉ có quyền điểm danh (D-31) vào thẳng trang điểm danh
     [Permissions.AttendanceTake, "/admin/attendance"],
     [Permissions.PracticeRoomManage, "/admin/practice-room"],
+    [Permissions.PayrollManage, "/admin/payroll"],
+    [Permissions.TimetableManage, "/admin/timetable"],
   ].find(([permission]) => hasPermission(permission!));
-  return <Navigate to={first?.[1] ?? "/profile"} replace />;
+  const staffHome = hasRole("TEACHER") || hasRole("TEACHING_ASSISTANT") ? "/admin/my-teaching" : "/profile";
+  return <Navigate to={first?.[1] ?? staffHome} replace />;
 }
 
 /** Trang gốc: chuyển tới khu vực phù hợp với người dùng. */
@@ -76,6 +79,9 @@ export function HomeRedirect() {
   }
   if (user.permissions.length > 0) {
     return <Navigate to="/admin" replace />;
+  }
+  if (hasRole("TEACHER") || hasRole("TEACHING_ASSISTANT")) {
+    return <Navigate to="/admin/my-teaching" replace />;
   }
   return <Navigate to={hasRole(StudentRole) ? "/student/attendance" : "/profile"} replace />;
 }

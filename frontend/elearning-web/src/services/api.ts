@@ -1,6 +1,21 @@
 import { apiClient, http, request, toApiError } from "./apiClient";
 import type {
+  QuestionDifficulty,
   AccessMode,
+  MyPayslip,
+  PayrollDefaults,
+  PayrollSummary,
+  PayrollTeacher,
+  StaffMember,
+  Timetable,
+  SchoolLevel,
+  TimetableLayout,
+  TimetableShift,
+  TimetableSlot,
+  TimetableSlotInput,
+  TimesheetAdjustment,
+  TimesheetCell,
+  TimesheetMonth,
   ExamDeleteCheck,
   MyQuestionReport,
   QuestionReportReason,
@@ -202,6 +217,9 @@ export const questionsApi = {
   create: (body: QuestionInput) => http.post<QuestionDetail>("/questions", body),
   update: (id: string, body: QuestionInput) => http.put<QuestionDetail>(`/questions/${id}`, body),
   setStatus: (id: string, isActive: boolean) => http.patch<QuestionDetail>(`/questions/${id}/status`, { isActive }),
+  /** Sửa nhanh chuyên đề / độ khó trên danh sách (không đổi nội dung, đáp án). */
+  setClassification: (id: string, body: { categoryId: string | null; difficulty: QuestionDifficulty | null }) =>
+    http.patch<QuestionDetail>(`/questions/${id}/classification`, body),
   clone: (id: string) => http.post<QuestionDetail>(`/questions/${id}/clone`),
   remove: (id: string, force = false) => http.delete<void>(`/questions/${id}${force ? "?force=true" : ""}`),
   importTemplate: () => downloadFile("/questions/import/template", undefined, "mau-import-cau-hoi.xlsx"),
@@ -425,7 +443,7 @@ export const attendanceApi = {
   updateContact: (
     classId: string,
     studentId: string,
-    data: { parentName: string | null; parentPhone: string | null; studentPhone: string | null },
+    data: { parentName: string | null; parentPhone: string | null; studentPhone: string | null; fullName?: string },
   ) =>
     http.put<StudentContact>(`/attendance/classes/${classId}/students/${studentId}/contact`, data),
   history: (classId: string, studentId: string, month: string) =>
@@ -468,4 +486,35 @@ export const questionReportsApi = {
   get: (examQuestionId: string) => http.get<ReportedQuestionDetail>(`/question-reports/${examQuestionId}`),
   resolve: (examQuestionId: string, body: { status: QuestionReportStatus; note?: string }) =>
     http.post<{ changed: number }>(`/question-reports/${examQuestionId}/resolve`, body),
+};
+
+/** Chấm công và bảng lương giáo viên (D-57). */
+export const payrollApi = {
+  month: (year: number, month: number) => http.get<TimesheetMonth>(`/payroll/months/${year}/${month}`),
+  saveCells: (year: number, month: number, cells: { teacherId: string; date: string; sheet: string; value: string }[]) =>
+    http.put<{ saved: number; cells: TimesheetCell[] }>(`/payroll/months/${year}/${month}/cells`, { cells }),
+  saveAdjustment: (year: number, month: number, teacherId: string, body: { substituteShifts: number; bonus: number; note: string | null }) =>
+    http.put<TimesheetAdjustment>(`/payroll/months/${year}/${month}/teachers/${teacherId}`, body),
+  clearMonth: (year: number, month: number) => http.delete<number>(`/payroll/months/${year}/${month}`),
+  summary: (year: number, month: number) => http.get<PayrollSummary>(`/payroll/months/${year}/${month}/summary`),
+  export: (year: number, month: number) =>
+    downloadFile(`/payroll/months/${year}/${month}/export`, undefined, `bang-luong-giao-vien-${year}-${String(month).padStart(2, "0")}.xlsx`),
+  saveRate: (teacherId: string, body: { mainRate: number; tcRate: number; title: string | null; note: string | null }) =>
+    http.put<PayrollTeacher>(`/payroll/rates/${teacherId}`, body),
+  saveDefaults: (body: { mainRate: number; tcRate: number; applyToAll: boolean }) => http.put<PayrollDefaults>("/payroll/defaults", body),
+  mine: (year: number, month: number) => http.get<MyPayslip>(`/payroll/me/${year}/${month}`),
+};
+
+/** Thời khóa biểu giảng dạy (D-57). */
+export const timetableApi = {
+  get: (week: string) => http.get<Timetable>("/timetable", { week }),
+  mine: (week: string) => http.get<Timetable>("/timetable/me", { week }),
+  staff: () => http.get<StaffMember[]>("/timetable/staff"),
+  create: (body: TimetableSlotInput) => http.post<TimetableSlot>("/timetable/slots", body),
+  update: (id: string, body: TimetableSlotInput) => http.put<TimetableSlot>(`/timetable/slots/${id}`, body),
+  remove: (id: string) => http.delete<void>(`/timetable/slots/${id}`),
+  saveShifts: (shifts: TimetableShift[], fromWeek: string) => http.put<TimetableShift[]>(`/timetable/shifts?fromWeek=${fromWeek}`, { shifts }),
+  saveLayout: (layout: TimetableLayout, fromWeek: string) => http.put<TimetableLayout>(`/timetable/layout?fromWeek=${fromWeek}`, layout),
+  clear: (week: string, level: SchoolLevel) => http.delete<number>(`/timetable/slots?week=${week}&level=${level}`),
+  copyWeek: (fromWeek: string, toWeek: string, level: SchoolLevel) => http.post<number>("/timetable/copy-week", { fromWeek, toWeek, level }),
 };

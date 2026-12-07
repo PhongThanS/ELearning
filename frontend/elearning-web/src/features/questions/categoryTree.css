@@ -76,3 +76,17 @@
 .table-card .table > tbody > tr > td a.cat-tree__link:hover {
   text-decoration: underline;
 }
+
+/* Sửa nhanh chuyên đề / độ khó trên danh sách câu hỏi */
+.question-inline-select {
+  min-width: 8rem;
+  max-width: 14rem;
+  font-size: 0.8125rem;
+  border-color: transparent;
+  background-color: transparent;
+}
+.question-inline-select:hover,
+.question-inline-select:focus {
+  border-color: var(--bs-border-color);
+  background-color: var(--bs-body-bg);
+}

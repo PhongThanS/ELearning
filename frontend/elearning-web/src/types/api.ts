@@ -1359,6 +1359,8 @@ export interface StudentContact {
   parentName: string | null;
   parentPhone: string | null;
   studentPhone?: string | null;
+  /** Họ tên học sinh sau khi lưu (giáo viên / quản trị đổi; học sinh không tự đổi). */
+  fullName?: string | null;
 }
 
 export interface AttendanceHistoryItem {
@@ -1535,4 +1537,148 @@ export interface ExamDeleteCheck {
   attemptCount: number;
   studentCount: number;
   activeAttemptCount: number;
+}
+
+/* ---------- Chấm công & lương giáo viên, thời khóa biểu (D-57) ---------- */
+
+export type TimesheetSheet = "THCS" | "THPT" | "TC";
+export type SchoolLevel = "THCS" | "THPT";
+
+export interface PayrollTeacher {
+  id: string;
+  userName: string;
+  fullName: string;
+  roles: string[];
+  isActive: boolean;
+  mainRate: number;
+  tcRate: number;
+  title: string | null;
+  note: string | null;
+  hasCustomRate: boolean;
+}
+
+export interface PayrollDefaults {
+  mainRate: number;
+  tcRate: number;
+}
+
+export interface TimesheetCell {
+  teacherId: string;
+  date: string;
+  sheet: TimesheetSheet;
+  value: string;
+}
+
+export interface TimesheetAdjustment {
+  teacherId: string;
+  substituteShifts: number;
+  bonus: number;
+  note: string | null;
+}
+
+export interface TimesheetMonth {
+  year: number;
+  month: number;
+  days: string[];
+  teachers: PayrollTeacher[];
+  cells: TimesheetCell[];
+  adjustments: TimesheetAdjustment[];
+  defaults: PayrollDefaults;
+}
+
+export interface Payslip {
+  teacherId: string;
+  userName: string;
+  fullName: string;
+  title: string | null;
+  thcsShifts: number;
+  thptShifts: number;
+  substituteShifts: number;
+  tcShifts: number;
+  leaveDays: number;
+  mainRate: number;
+  tcRate: number;
+  thcsAmount: number;
+  thptAmount: number;
+  tcAmount: number;
+  bonus: number;
+  total: number;
+  note: string | null;
+}
+
+export interface PayrollSummary {
+  year: number;
+  month: number;
+  rows: Payslip[];
+  totalMainShifts: number;
+  totalTcShifts: number;
+  totalSubstituteShifts: number;
+  totalPayroll: number;
+}
+
+export interface MyPayslip {
+  year: number;
+  month: number;
+  payslip: Payslip;
+  days: { date: string; thcs: string | null; thpt: string | null; tc: string | null }[];
+}
+
+export interface StaffMember {
+  id: string;
+  userName: string;
+  fullName: string;
+  roles: string[];
+}
+
+export interface TimetableShift {
+  code: string;
+  label: string;
+  time: string | null;
+}
+
+export interface TimetableSlot {
+  id: string;
+  /** Thứ 2 của tuần (yyyy-MM-dd). */
+  weekStart: string;
+  dayOfWeek: number;
+  shiftCode: string;
+  level: SchoolLevel;
+  isTc: boolean;
+  subject: string | null;
+  className: string;
+  room: string | null;
+  teacherId: string | null;
+  teacherName: string | null;
+  assistant1Id: string | null;
+  assistant1Name: string | null;
+  assistant2Id: string | null;
+  assistant2Name: string | null;
+}
+
+/** Bố cục do người dùng tự tạo: các thứ (1 = T2 … 7 = CN) và phòng của từng khối. */
+export interface TimetableLayout {
+  days: number[];
+  thcsRooms: string[];
+  thptRooms: string[];
+}
+
+export interface Timetable {
+  weekStart: string;
+  shifts: TimetableShift[];
+  slots: TimetableSlot[];
+  layout: TimetableLayout;
+}
+
+export interface TimetableSlotInput {
+  weekStart: string;
+  dayOfWeek: number;
+  shiftCode: string;
+  level: SchoolLevel;
+  isTc: boolean;
+  subject: string | null;
+  className: string;
+  room: string | null;
+  teacherId: string | null;
+  assistant1Id: string | null;
+  assistant2Id: string | null;
 }

@@ -120,6 +120,15 @@ public sealed class User : Entity, IHasRowVersion
         UpdatedAt = now;
     }
 
+    /// <summary>Đổi họ tên (giáo viên của lớp đổi cho học sinh); email giữ nguyên.</summary>
+    public void Rename(string fullName, DateTime now)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fullName);
+        EnsureNotAnonymized();
+        FullName = fullName.Trim();
+        UpdatedAt = now;
+    }
+
     public void SetActive(bool isActive, DateTime now)
     {
         if (isActive)

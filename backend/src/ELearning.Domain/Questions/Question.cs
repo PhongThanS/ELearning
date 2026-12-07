@@ -128,6 +128,15 @@ public sealed class Question : Entity, IHasRowVersion
         UpdatedAt = now;
     }
 
+    /// <summary>Đổi chuyên đề / độ khó, giữ nguyên nội dung và đáp án.</summary>
+    public void SetClassification(Guid? categoryId, QuestionDifficulty? difficulty, Guid updatedBy, DateTime now)
+    {
+        CategoryId = categoryId;
+        Difficulty = difficulty;
+        UpdatedBy = updatedBy;
+        UpdatedAt = now;
+    }
+
     public Question Clone(string newCode, Guid createdBy, DateTime now) => Create(newCode, ToData(), createdBy, now);
 
     public QuestionData ToData() => new(
