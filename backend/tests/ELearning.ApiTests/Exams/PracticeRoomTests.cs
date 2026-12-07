@@ -6,7 +6,7 @@ using ELearning.ApiTests.Attempts;
 namespace ELearning.ApiTests.Exams;
 
 public sealed record SectionView(
-    Guid Id, string Name, string? Description, bool IsActive, int SortOrder, int ExamCount, string RowVersion);
+    Guid Id, string Name, string? Description, bool IsActive, int SortOrder, int ExamCount, string RowVersion, Guid? ParentId = null);
 
 public sealed record SectionExamView(
     Guid ExamId, string Code, string Name, string Kind, string Status, string AccessMode, int AssignmentCount,
@@ -103,14 +103,15 @@ public class PracticeRoomTests(ApiFactory factory)
         staleBody.Errors.Single().Code.Should().Be("CONCURRENCY_CONFLICT");
 
         var (_, all) = await kit.Admin.GetJsonAsync<List<SectionView>>(Admin);
-        var reversed = all.Data!.Select(s => s.Id).Reverse().ToList();
+        // Sắp xếp theo từng cấp: chỉ gửi các mục gốc (mục con sắp xếp riêng trong mục cha)
+        var reversed = all.Data!.Where(s => s.ParentId is null).Select(s => s.Id).Reverse().ToList();
         var (reorder, reorderBody) = await kit.Admin.SendJsonAsync<List<SectionView>>(
             HttpMethod.Put, $"{Admin}/order", new { sectionIds = reversed });
         var (partial, _) = await kit.Admin.SendJsonAsync<object>(
             HttpMethod.Put, $"{Admin}/order", new { sectionIds = new[] { second.Id } });
 
         reorder.StatusCode.Should().Be(HttpStatusCode.OK);
-        reorderBody.Data!.Select(s => s.Id).Should().Equal(reversed);
+        reorderBody.Data!.Where(s => s.ParentId is null).Select(s => s.Id).Should().Equal(reversed);
         partial.StatusCode.Should().Be(HttpStatusCode.Conflict, "phải gửi đủ mọi mục");
 
         var exam = await kit.CreatePublishedExamAsync();

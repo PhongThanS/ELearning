@@ -125,7 +125,9 @@ internal sealed class ExamMarkdownImportService(
         var doc = ExamMarkdownParser.Parse(request.Markdown);
         var fileIssues = doc.FileIssues.ToList();
         var perQuestion = request.CategoryId is null && request.QuestionCategoryIds is not null;
-        var categoryId = perQuestion ? null : await ResolveCategoryAsync(request.CategoryId, doc.Header.CategoryCode, fileIssues, ct);
+        // @category trong file chỉ dùng cho bản xem trước; nhập thật không chọn chuyên đề thì vào mục Chưa phân loại (D-53)
+        var fileCategory = request.DryRun ? doc.Header.CategoryCode : null;
+        var categoryId = perQuestion ? null : await ResolveCategoryAsync(request.CategoryId, fileCategory, fileIssues, ct);
         var questionCategories = perQuestion
             ? await ResolveQuestionCategoriesAsync(request.QuestionCategoryIds!, doc.Questions.Count, fileIssues, ct)
             : null;
@@ -208,7 +210,7 @@ internal sealed class ExamMarkdownImportService(
             missingImages.Distinct(StringComparer.OrdinalIgnoreCase).ToList());
     }
 
-    /// <summary>Danh mục chọn trên giao diện được ưu tiên; nếu không chọn thì dùng @category trong file.</summary>
+    /// <summary>Danh mục chọn trên giao diện được ưu tiên; nếu không chọn thì dùng @category trong file (chỉ bản xem trước, D-53).</summary>
     private async Task<Guid?> ResolveCategoryAsync(Guid? requested, string? code, List<MarkdownImportIssue> issues, CancellationToken ct)
     {
         if (requested is { } id)
