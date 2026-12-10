@@ -159,6 +159,40 @@ body {
   box-shadow: none;
 }
 
+/* Nút chọn mục con ở Phòng luyện: to, dễ bấm, mục đang chọn tô đậm */
+.section-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 3rem;
+  padding: 0.6rem 1.35rem;
+  border-width: 2px;
+  border-radius: 0.85rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+.section-tab.btn-outline-primary {
+  background: #fff;
+  border-color: var(--clean-border);
+  color: var(--clean-brand);
+}
+.section-tab.btn-outline-primary:hover {
+  background: #eef2fb;
+  border-color: var(--clean-brand);
+  color: var(--clean-brand);
+}
+.section-tab-count {
+  min-width: 1.75rem;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: #eef2fb;
+  color: var(--clean-brand);
+  font-size: 0.85rem;
+}
+.section-tab.btn-primary .section-tab-count {
+  background: #fff;
+}
+
 /* Banner đầu trang (Tổng quan, trang đề học viên): một màu navy, bỏ chấm trang trí */
 .sclass-hero,
 .page-hero {

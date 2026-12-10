@@ -105,7 +105,10 @@ function PracticeSectionGroup({
     return <PracticeSectionExams section={section} keyword={keyword} />;
   }
 
-  const options = [...(hasOwn ? [{ id: section.id, name: t("student.sectionGeneral") }] : []), ...tags.map((c) => ({ id: c.id, name: c.name }))];
+  const options = [
+    ...(hasOwn ? [{ id: section.id, name: t("student.sectionGeneral"), examCount: section.examCount }] : []),
+    ...tags.map((c) => ({ id: c.id, name: c.name, examCount: c.examCount })),
+  ];
   const activeId = options.some((o) => o.id === picked) ? picked! : options[0]!.id;
 
   return (
@@ -115,18 +118,19 @@ function PracticeSectionGroup({
         {section.name}
       </h2>
       {section.description && <p className="small text-secondary mb-2">{section.description}</p>}
-      <div className="d-flex flex-wrap gap-2 mb-3" role="tablist" aria-label={section.name}>
+      <div className="d-flex flex-wrap gap-3 my-3" role="tablist" aria-label={section.name}>
         {options.map((o) => (
           <Button
             key={o.id}
-            size="sm"
             role="tab"
             aria-selected={o.id === activeId}
-            className="rounded-pill"
-            variant={o.id === activeId ? "primary" : "outline-secondary"}
+            className="section-tab"
+            variant={o.id === activeId ? "primary" : "outline-primary"}
             onClick={() => setPicked(o.id)}
           >
+            <i className={`bi ${o.id === activeId ? "bi-folder2-open" : "bi-folder2"}`} aria-hidden="true" />
             {o.name}
+            <span className="section-tab-count">{o.examCount}</span>
           </Button>
         ))}
       </div>
