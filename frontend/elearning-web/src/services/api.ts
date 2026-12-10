@@ -74,7 +74,6 @@ import type {
   StudentClassProgress,
   ClassScoreReport,
   HomeworkReport,
-  HomeworkReportStudent,
   Dashboard,
   ExamDetail,
   ExamListItem,
@@ -455,7 +454,7 @@ export const attendanceApi = {
   /** Báo cáo BTVN tháng (month = yyyy-MM): điểm BTVN các buổi, ĐTB, điểm cuối tháng, tổng kết. */
   homeworkReport: (classId: string, month: string) => http.get<HomeworkReport>(`/attendance/classes/${classId}/homework-report`, { month }),
   setMonthlyScore: (classId: string, year: number, month: number, studentId: string, finalScore: number | null) =>
-    http.put<HomeworkReportStudent>(`/attendance/classes/${classId}/homework-report/${year}/${month}/students/${studentId}`, { finalScore }),
+    http.put<HomeworkReport>(`/attendance/classes/${classId}/homework-report/${year}/${month}/students/${studentId}`, { finalScore }),
   exportHomeworkReport: (classId: string, month: string) =>
     downloadFile(`/attendance/classes/${classId}/homework-report/export`, { month }, `btvn-${month}.xlsx`),
   updateContact: (

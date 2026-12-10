@@ -61,7 +61,7 @@ public sealed class AttendanceController(IAttendanceService attendance, IHomewor
         ToResponse(await homeworkReports.GetAsync(classId, query, ct));
 
     [HttpPut("classes/{classId:guid}/homework-report/{year:int}/{month:int}/students/{studentId:guid}")]
-    [ProducesResponseType<ApiResponse<HomeworkReportStudentDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ApiResponse<HomeworkReportDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> SetMonthlyHomeworkScore(
         Guid classId, int year, int month, Guid studentId, SetMonthlyHomeworkScoreRequest request, CancellationToken ct) =>
         ToResponse(await homeworkReports.SetFinalScoreAsync(classId, year, month, studentId, request, ct));

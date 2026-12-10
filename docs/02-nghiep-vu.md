@@ -409,13 +409,16 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - Số điện thoại lấy từ `StudentContacts.ParentPhone`. Bấm vào **số điện thoại** phụ huynh: tin của đúng học sinh được sao chép và mở `https://zalo.me/<số>` (Zalo PC / app); thầy cô dán và tự bấm gửi từ Zalo của mình. Zalo không cho điền sẵn nội dung qua link; gửi tự động tới số điện thoại chỉ có qua ZNS (5.2a, tính phí). Server chạy http thì sao chép dùng `execCommand` vì không có Clipboard API.
 - Thầy cô tự tích ô **"Đã gửi"** sau khi gửi; đánh dấu theo lớp + ngày chỉ lưu trên trình duyệt (localStorage) để tránh nhắn trùng; không ghi gì vào server.
 
-### 5.2c Báo cáo bài tập về nhà tháng của lớp
+### 5.2c Bảng tổng hợp điểm BTVN tháng của lớp
 
 - Cùng phạm vi với điểm danh: quyền `Attendance.Take`, giáo viên chủ nhiệm xem lớp mình; `Attendance.ManageAll` xem mọi lớp; lớp ngoài phạm vi → 404.
-- Lấy **mọi điểm BTVN** (`AttendanceRecords.HomeworkScore` khác null) của các buổi trong tháng (`SessionDate`) cho học viên hiện tại của lớp. **ĐTB BTVN** = tổng điểm ÷ số buổi có điểm, làm tròn 2 chữ số.
-- **Điểm cuối tháng** do giáo viên nhập cho từng học viên (0–10, tối đa 2 chữ số thập phân; để trống = xóa), lưu ở `MonthlyHomeworkScores`, có audit `MONTHLY_HOMEWORK_SCORE_UPDATED`.
-- **Tổng kết** = (ĐTB BTVN + điểm cuối tháng) ÷ 2, làm tròn 2 chữ số; thiếu một trong hai thì chưa có tổng kết.
-- Học viên xếp tổng kết **cao → thấp**, chưa có tổng kết xuống cuối (rồi theo ĐTB BTVN, họ tên). Xuất Excel: sheet "Chi tiết" và "Tổng kết".
+- **Cột buổi** (B1, B2, …): các buổi điểm danh trong tháng (`SessionDate`) có ít nhất một học viên được chấm điểm BTVN. Mỗi học viên hiện tại của lớp một dòng; buổi học viên không có điểm ghi **KP** (không nộp).
+- **TB BTVN (1)** = tổng điểm BTVN ÷ **số buổi của tháng** (buổi KP tính 0), làm tròn 2 chữ số. Tháng chưa có buổi nào → trống.
+- **KT tháng (2)**: điểm kiểm tra cuối tháng giáo viên nhập cho từng học viên (0–10, tối đa 2 chữ số thập phân; để trống = xóa), lưu ở `MonthlyHomeworkScores`, có audit `MONTHLY_HOMEWORK_SCORE_UPDATED`.
+- **TB tháng** = ((1) + (2)) ÷ 2, làm tròn 2 chữ số; chưa có KT tháng thì trống.
+- **Xếp loại** theo TB tháng: ≥ 8,5 Xuất sắc; ≥ 7 Khá; ≥ 5 Đạt; dưới 5 Cần cố gắng; chưa có KT tháng = Chờ KT.
+- Xếp TB tháng **cao → thấp** (chưa có TB tháng xuống cuối, theo TB BTVN). **Hạng**: cùng TB tháng thì đồng hạng, hạng sau nhảy cóc (1, 2, 2, 4).
+- Xuất Excel: một sheet "Tổng hợp" cùng bố cục với màn hình.
 
 ### 5.4 Chấm công, lương giáo viên và thời khóa biểu (D-57)
 

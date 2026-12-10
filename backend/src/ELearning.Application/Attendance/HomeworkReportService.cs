@@ -13,29 +13,59 @@ using Microsoft.Extensions.Options;
 
 namespace ELearning.Application.Attendance;
 
-/// <summary>Một buổi có điểm BTVN của học sinh trong tháng.</summary>
-public sealed record HomeworkReportItemDto(DateOnly SessionDate, string? Topic, decimal Score);
+/// <summary>Một cột buổi của bảng tổng hợp: buổi trong tháng có chấm điểm BTVN (B1, B2, …).</summary>
+public sealed record HomeworkReportSessionDto(DateOnly SessionDate, string? Topic);
+
+/// <summary>Xếp loại theo điểm TB tháng (docs/02-nghiep-vu.md mục 5.2c).</summary>
+public static class HomeworkGrades
+{
+    public const string Excellent = "EXCELLENT";
+    public const string Good = "GOOD";
+    public const string Pass = "PASS";
+    public const string Weak = "WEAK";
+
+    /// <summary>Chưa có điểm kiểm tra cuối tháng nên chưa có điểm TB tháng.</summary>
+    public const string Pending = "PENDING";
+
+    public static string Of(decimal? total) => total switch
+    {
+        null => Pending,
+        >= 8.5m => Excellent,
+        >= 7m => Good,
+        >= 5m => Pass,
+        _ => Weak,
+    };
+}
 
 /// <summary>
-/// Học sinh trong báo cáo BTVN tháng: điểm từng buổi, ĐTB BTVN = tổng ÷ số buổi có điểm, điểm cuối tháng (giáo viên nhập)
-/// và điểm tổng kết = (ĐTB BTVN + điểm cuối tháng) ÷ 2 (chỉ có khi đủ cả hai).
+/// Một dòng của bảng tổng hợp: điểm từng buổi (thẳng hàng với <see cref="HomeworkReportDto.Sessions"/>, null = không nộp),
+/// TB BTVN = tổng ÷ số buổi của tháng (buổi không nộp tính 0), KT tháng (giáo viên nhập), TB tháng = (TB BTVN + KT) ÷ 2,
+/// xếp loại và hạng (đồng điểm đồng hạng).
 /// </summary>
 public sealed record HomeworkReportStudentDto(
     Guid UserId,
     string UserName,
     string FullName,
-    IReadOnlyList<HomeworkReportItemDto> Items,
+    string? ParentName,
+    string? ParentPhone,
+    int Rank,
+    IReadOnlyList<decimal?> Scores,
+    int SubmittedCount,
     decimal TotalHomework,
     decimal? HomeworkAverage,
     decimal? FinalScore,
-    decimal? Total);
+    decimal? Total,
+    string Grade);
 
 public sealed record HomeworkReportDto(
     Guid ClassroomId,
     string ClassroomCode,
     string ClassroomName,
+    string? TeacherName,
+    string? TeacherUserName,
     int Year,
     int Month,
+    IReadOnlyList<HomeworkReportSessionDto> Sessions,
     IReadOnlyList<HomeworkReportStudentDto> Students,
     decimal? ClassAverage);
 
@@ -57,8 +87,8 @@ public interface IHomeworkReportService
 {
     Task<Result<HomeworkReportDto>> GetAsync(Guid classroomId, HomeworkReportQuery query, CancellationToken ct);
 
-    /// <summary>Lưu điểm cuối tháng của một học sinh; trả lại dòng báo cáo của học sinh đó (đã tính lại điểm tổng kết).</summary>
-    Task<Result<HomeworkReportStudentDto>> SetFinalScoreAsync(
+    /// <summary>Lưu điểm KT cuối tháng của một học sinh; trả lại cả bảng tổng hợp (đã tính lại TB tháng, xếp loại, hạng).</summary>
+    Task<Result<HomeworkReportDto>> SetFinalScoreAsync(
         Guid classroomId, int year, int month, Guid studentId, SetMonthlyHomeworkScoreRequest request, CancellationToken ct);
 
     Task<Result<ExportFile>> ExportAsync(Guid classroomId, HomeworkReportQuery query, CancellationToken ct);
@@ -95,21 +125,10 @@ internal sealed class HomeworkReportService(
             return Error.Validation(ErrorCodes.ValidationFailed, "Tháng không hợp lệ (định dạng yyyy-MM).", "month");
         }
 
-        var students = await LoadStudentsAsync(classroomId, null, year, month, ct);
-        var ordered = students
-            .OrderBy(s => s.Total is null)
-            .ThenByDescending(s => s.Total)
-            .ThenBy(s => s.HomeworkAverage is null)
-            .ThenByDescending(s => s.HomeworkAverage)
-            .ThenBy(s => s.FullName, NameComparer)
-            .ThenBy(s => s.UserName, StringComparer.Ordinal)
-            .ToList();
-        var totals = ordered.Where(s => s.Total is not null).Select(s => s.Total!.Value).ToList();
-        decimal? classAverage = totals.Count > 0 ? Round(totals.Average()) : null;
-        return new HomeworkReportDto(classroom.Id, classroom.Code, classroom.Name, year, month, ordered, classAverage);
+        return await BuildAsync(classroom, year, month, ct);
     }
 
-    public async Task<Result<HomeworkReportStudentDto>> SetFinalScoreAsync(
+    public async Task<Result<HomeworkReportDto>> SetFinalScoreAsync(
         Guid classroomId, int year, int month, Guid studentId, SetMonthlyHomeworkScoreRequest request, CancellationToken ct)
     {
         var classroom = await FindClassAsync(classroomId, ct);
@@ -163,7 +182,7 @@ internal sealed class HomeworkReportService(
             }
         }
 
-        return (await LoadStudentsAsync(classroomId, studentId, year, month, ct)).Single();
+        return await BuildAsync(classroom, year, month, ct);
     }
 
     public async Task<Result<ExportFile>> ExportAsync(Guid classroomId, HomeworkReportQuery query, CancellationToken ct)
@@ -183,48 +202,85 @@ internal sealed class HomeworkReportService(
 
     internal static decimal Round(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
 
-    /// <summary>Điểm tổng kết = (ĐTB BTVN + điểm cuối tháng) ÷ 2; thiếu một trong hai thì chưa có.</summary>
+    /// <summary>TB tháng = (TB BTVN + KT tháng) ÷ 2; thiếu một trong hai thì chưa có.</summary>
     internal static decimal? Total(decimal? homeworkAverage, decimal? finalScore) =>
         homeworkAverage is { } a && finalScore is { } f ? Round((a + f) / 2) : null;
 
-    private async Task<List<HomeworkReportStudentDto>> LoadStudentsAsync(Guid classroomId, Guid? onlyStudent, int year, int month, CancellationToken ct)
+    /// <summary>
+    /// Dựng bảng tổng hợp tháng: cột = các buổi trong tháng có chấm điểm BTVN (ít nhất một học sinh có điểm); mỗi học sinh hiện tại
+    /// của lớp một dòng. Xếp TB tháng cao → thấp (chưa có TB tháng xuống cuối, theo TB BTVN), đồng điểm đồng hạng.
+    /// </summary>
+    private async Task<HomeworkReportDto> BuildAsync(Classroom classroom, int year, int month, CancellationToken ct)
     {
         var from = new DateOnly(year, month, 1);
         var to = from.AddMonths(1);
 
-        var membersQuery = db.ClassroomStudents.AsNoTracking().Where(s => s.ClassroomId == classroomId);
-        if (onlyStudent is { } only)
-        {
-            membersQuery = membersQuery.Where(s => s.UserId == only);
-        }
-
-        var students = await membersQuery
+        var students = await db.ClassroomStudents.AsNoTracking()
+            .Where(s => s.ClassroomId == classroom.Id)
             .Join(db.Users, s => s.UserId, u => u.Id, (s, u) => new { u.Id, u.UserName, u.FullName })
             .ToListAsync(ct);
         var ids = students.Select(s => s.Id).ToList();
+        var contacts = await db.StudentContacts.AsNoTracking()
+            .Where(c => ids.Contains(c.UserId))
+            .ToDictionaryAsync(c => c.UserId, c => new { c.ParentName, c.ParentPhone }, ct);
+        var teacher = classroom.HomeroomTeacherId is { } teacherId
+            ? await db.Users.AsNoTracking().Where(u => u.Id == teacherId).Select(u => new { u.FullName, u.UserName }).SingleOrDefaultAsync(ct)
+            : null;
 
-        // Mọi điểm BTVN của các buổi trong tháng
+        // Mọi điểm BTVN của các buổi trong tháng (buổi chưa ai có điểm không thành cột)
         var scores = await db.AttendanceSessions.AsNoTracking()
-            .Where(s => s.ClassroomId == classroomId && s.SessionDate >= from && s.SessionDate < to)
+            .Where(s => s.ClassroomId == classroom.Id && s.SessionDate >= from && s.SessionDate < to)
             .SelectMany(s => s.Records
                 .Where(r => r.HomeworkScore != null && ids.Contains(r.StudentId))
                 .Select(r => new { r.StudentId, s.SessionDate, s.Topic, Score = r.HomeworkScore!.Value }))
             .ToListAsync(ct);
+        var sessions = scores
+            .GroupBy(x => x.SessionDate)
+            .OrderBy(g => g.Key)
+            .Select(g => new HomeworkReportSessionDto(g.Key, g.First().Topic))
+            .ToList();
         var finals = await db.MonthlyHomeworkScores.AsNoTracking()
-            .Where(s => s.ClassroomId == classroomId && s.Year == year && s.Month == month && ids.Contains(s.StudentId))
+            .Where(s => s.ClassroomId == classroom.Id && s.Year == year && s.Month == month && ids.Contains(s.StudentId))
             .ToDictionaryAsync(s => s.StudentId, s => s.FinalScore, ct);
 
-        return students.Select(st =>
+        var rows = students.Select(st =>
         {
-            var items = scores.Where(x => x.StudentId == st.Id)
-                .OrderBy(x => x.SessionDate)
-                .Select(x => new HomeworkReportItemDto(x.SessionDate, x.Topic, x.Score))
-                .ToList();
-            var sum = items.Sum(i => i.Score);
-            decimal? average = items.Count > 0 ? Round(sum / items.Count) : null;
+            var byDate = scores.Where(x => x.StudentId == st.Id).ToDictionary(x => x.SessionDate, x => x.Score);
+            var cells = sessions.Select(s => byDate.TryGetValue(s.SessionDate, out var v) ? v : (decimal?)null).ToList();
+            var sum = byDate.Values.Sum();
+            // Buổi không nộp tính 0: chia cho số buổi của tháng, không chỉ số buổi có điểm
+            decimal? average = sessions.Count > 0 ? Round(sum / sessions.Count) : null;
             var final = finals.GetValueOrDefault(st.Id);
-            return new HomeworkReportStudentDto(st.Id, st.UserName, st.FullName, items, sum, average, final, Total(average, final));
-        }).ToList();
+            var total = Total(average, final);
+            var contact = contacts.GetValueOrDefault(st.Id);
+            return new HomeworkReportStudentDto(
+                st.Id, st.UserName, st.FullName, contact?.ParentName, contact?.ParentPhone, 0, cells, byDate.Count, sum, average, final, total,
+                HomeworkGrades.Of(total));
+        });
+
+        var ordered = rows
+            .OrderBy(s => s.Total is null)
+            .ThenByDescending(s => s.Total)
+            .ThenBy(s => s.HomeworkAverage is null)
+            .ThenByDescending(s => s.HomeworkAverage)
+            .ThenBy(s => s.FullName, NameComparer)
+            .ThenBy(s => s.UserName, StringComparer.Ordinal)
+            .ToList();
+
+        // Hạng kiểu thi đấu: cùng TB tháng thì đồng hạng, hạng sau nhảy cóc (1, 2, 2, 4); chưa có TB tháng thì xét TB BTVN
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            var (cur, prev) = (ordered[i], i > 0 ? ordered[i - 1] : null);
+            var tie = prev is not null && (cur.Total is not null
+                ? cur.Total == prev.Total
+                : prev.Total is null && cur.HomeworkAverage is not null && cur.HomeworkAverage == prev.HomeworkAverage);
+            ordered[i] = ordered[i] with { Rank = tie ? ordered[i - 1].Rank : i + 1 };
+        }
+
+        var totals = ordered.Where(s => s.Total is not null).Select(s => s.Total!.Value).ToList();
+        decimal? classAverage = totals.Count > 0 ? Round(totals.Average()) : null;
+        return new HomeworkReportDto(
+            classroom.Id, classroom.Code, classroom.Name, teacher?.FullName, teacher?.UserName, year, month, sessions, ordered, classAverage);
     }
 
     private async Task<Classroom?> FindClassAsync(Guid classroomId, CancellationToken ct)

@@ -1743,33 +1743,46 @@ export interface ClassScoreReport {
   classAverage10: number | null;
 }
 
-/** Báo cáo BTVN tháng (GET /attendance/classes/{id}/homework-report). */
-export interface HomeworkReportItem {
+/** Bảng tổng hợp điểm BTVN tháng (GET /attendance/classes/{id}/homework-report). */
+export interface HomeworkReportSession {
   /** yyyy-MM-dd. */
   sessionDate: string;
   topic: string | null;
-  score: number;
 }
+
+/** Xếp loại theo TB tháng: ≥ 8,5 xuất sắc, ≥ 7 khá, ≥ 5 đạt, dưới 5 cần cố gắng; chưa có KT tháng = chờ KT. */
+export type HomeworkGrade = "EXCELLENT" | "GOOD" | "PASS" | "WEAK" | "PENDING";
 
 export interface HomeworkReportStudent {
   userId: string;
   userName: string;
   fullName: string;
-  items: HomeworkReportItem[];
+  parentName: string | null;
+  parentPhone: string | null;
+  /** Hạng (cùng TB tháng thì đồng hạng). */
+  rank: number;
+  /** Điểm từng buổi, thẳng hàng với sessions; null = không nộp (KP). */
+  scores: (number | null)[];
+  submittedCount: number;
   totalHomework: number;
+  /** TB BTVN = tổng ÷ số buổi của tháng (buổi không nộp tính 0). */
   homeworkAverage: number | null;
-  /** Điểm cuối tháng giáo viên nhập (0–10). */
+  /** KT tháng giáo viên nhập (0–10). */
   finalScore: number | null;
-  /** (ĐTB BTVN + điểm cuối tháng) ÷ 2; null khi thiếu một trong hai. */
+  /** TB tháng = (TB BTVN + KT tháng) ÷ 2. */
   total: number | null;
+  grade: HomeworkGrade;
 }
 
 export interface HomeworkReport {
   classroomId: string;
   classroomCode: string;
   classroomName: string;
+  teacherName: string | null;
+  teacherUserName: string | null;
   year: number;
   month: number;
+  sessions: HomeworkReportSession[];
   students: HomeworkReportStudent[];
   classAverage: number | null;
 }

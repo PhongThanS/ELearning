@@ -149,20 +149,3 @@
   color: #b45309;
 }
 
-/* Báo cáo BTVN: ô điểm cuối tháng giáo viên nhập, dòng tổng kết nhấn mạnh */
-.score-final-input {
-  width: 4.5rem;
-  text-align: center;
-  font-weight: 700;
-  border-color: #99f6e4;
-}
-.score-final-input:focus {
-  border-color: #0f766e;
-  box-shadow: 0 0 0 0.15rem rgba(15, 118, 110, 0.2);
-}
-.score-table tfoot tr + tr td {
-  border-top: 1px solid #ccfbf1;
-}
-.score-table tfoot .score-total-row td {
-  background: #ccfbf1;
-}

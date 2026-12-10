@@ -1,20 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Form, Modal, Spinner } from "react-bootstrap";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { attendanceApi } from "../../services/api";
 import { ErrorAlert, Loading } from "../../components/common/Feedback";
 import { useToast } from "../../components/common/toast";
-import type { HomeworkReport, HomeworkReportStudent } from "../../types/api";
-import { averageTone, currentMonth, formatScore10 } from "./ClassScoreReportModal";
-import "./classScoreReport.css";
+import type { HomeworkGrade, HomeworkReport, HomeworkReportStudent } from "../../types/api";
+import { currentMonth } from "./ClassScoreReportModal";
+import "./homeworkReport.css";
 
-/** yyyy-MM-dd → dd/MM/yyyy. */
-function formatDay(date: string): string {
-  const [y, m, d] = date.split("-");
-  return y && m && d ? `${d}/${m}/${y}` : date;
-}
-
-/** Đọc ô điểm cuối tháng: trống = xóa; nhận dấu phẩy; 0–10, tối đa 2 chữ số thập phân. Sai → undefined. */
+/** Đọc ô KT tháng: trống = xóa; nhận dấu phẩy; 0–10, tối đa 2 chữ số thập phân. Sai → undefined. */
 export function parseFinalScore(text: string): number | null | undefined {
   const t = text.trim().replace(",", ".");
   if (t === "") return null;
@@ -23,20 +17,64 @@ export function parseFinalScore(text: string): number | null | undefined {
   return value >= 0 && value <= 10 ? value : undefined;
 }
 
+/** Điểm 2 chữ số thập phân, dấu phẩy: 9.5 → "9,50"; null → "—". */
+export function formatFixed(value: number | null | undefined): string {
+  return value == null ? "—" : value.toFixed(2).replace(".", ",");
+}
+
+/** Điểm buổi gọn: 9 → "9", 9.5 → "9,5". */
+export function formatShort(value: number): string {
+  return String(value).replace(".", ",");
+}
+
+/** Tông màu ô điểm buổi: ≥ 8,5 xanh lá, ≥ 7 xanh dương, còn lại vàng; KP (không nộp) đỏ. */
+export function scoreTone(value: number | null): "good" | "fair" | "low" | "missing" {
+  if (value == null) return "missing";
+  if (value >= 8.5) return "good";
+  if (value >= 7) return "fair";
+  return "low";
+}
+
+export const GRADE_LABEL: Record<HomeworkGrade, string> = {
+  EXCELLENT: "Xuất sắc",
+  GOOD: "Khá",
+  PASS: "Đạt",
+  WEAK: "Cần cố gắng",
+  PENDING: "Chờ KT",
+};
+
+const GRADES: HomeworkGrade[] = ["EXCELLENT", "GOOD", "PASS", "WEAK", "PENDING"];
+
+/** Giữ thứ tự dòng hiện có khi lưu KT (dòng đang nhập không nhảy chỗ); dòng mới thêm vào cuối. */
+export function keepOrder(students: HomeworkReportStudent[], order: string[]): HomeworkReportStudent[] {
+  const index = new Map(order.map((id, i) => [id, i]));
+  return [...students].sort((a, b) => (index.get(a.userId) ?? Infinity) - (index.get(b.userId) ?? Infinity));
+}
+
 /**
- * Báo cáo BTVN tháng của lớp: mỗi học sinh một khối (bảng ngày / nội dung / điểm BTVN, ĐTB BTVN), ô điểm cuối tháng giáo viên nhập
- * (lưu khi rời ô hoặc Enter) và điểm tổng kết = (ĐTB BTVN + điểm cuối tháng) ÷ 2. Xếp tổng kết cao → thấp (backend sắp xếp).
+ * Bảng tổng hợp điểm tháng của lớp: điểm BTVN từng buổi (KP = không nộp, tính 0), TB BTVN (1), KT tháng (2) giáo viên nhập ngay
+ * trong bảng, TB tháng = ((1) + (2)) ÷ 2, xếp loại và hạng. Xuất Excel cùng bố cục.
  */
 export function HomeworkReportModal({ classroomId, classroomName, onHide }: { classroomId: string; classroomName: string; onHide: () => void }) {
   const toast = useToast();
   const [month, setMonth] = useState(currentMonth);
   const [exporting, setExporting] = useState(false);
-  const key = ["homework-report", classroomId, month];
+  const key = useMemo(() => ["homework-report", classroomId, month], [classroomId, month]);
   const report = useQuery({
     queryKey: key,
     queryFn: () => attendanceApi.homeworkReport(classroomId, month),
     enabled: /^\d{4}-\d{2}$/.test(month),
   });
+  const data = report.data;
+
+  // Thứ tự hiển thị chốt lúc tải; sau khi nhập KT, bấm "Xếp hạng lại" để theo hạng mới
+  const [order, setOrder] = useState<string[] | null>(null);
+  useEffect(() => setOrder(null), [month]);
+  useEffect(() => {
+    if (data && order === null) setOrder(data.students.map((s) => s.userId));
+  }, [data, order]);
+  const rows = data ? keepOrder(data.students, order ?? data.students.map((s) => s.userId)) : [];
+  const reordered = data && order ? data.students.some((s, i) => s.userId !== order[i]) : false;
 
   const exportExcel = async () => {
     setExporting(true);
@@ -49,50 +87,96 @@ export function HomeworkReportModal({ classroomId, classroomName, onHide }: { cl
     }
   };
 
-  const data = report.data;
   const [y, m] = month.split("-");
-  const withTotal = data?.students.filter((s) => s.total != null).length ?? 0;
+  const done = data?.students.filter((s) => s.finalScore != null).length ?? 0;
+  const counts = GRADES.map((g) => [g, data?.students.filter((s) => s.grade === g).length ?? 0] as const);
+  const teacher = data?.teacherName ? `GV: ${data.teacherName}${data.teacherUserName ? ` (${data.teacherUserName})` : ""}` : null;
 
   return (
-    <Modal show onHide={onHide} size="xl" scrollable>
+    <Modal show onHide={onHide} fullscreen="xl-down" dialogClassName="hw-report-dialog" scrollable>
       <Modal.Header closeButton>
         <Modal.Title className="h6 mb-0">
           <i className="bi bi-journal-check me-2 text-primary" aria-hidden="true" />
-          Báo cáo bài tập về nhà
+          Tổng hợp điểm bài tập về nhà
         </Modal.Title>
       </Modal.Header>
       <Modal.Body className="bg-body-tertiary">
         <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
           <Form.Label htmlFor="homework-report-month" className="mb-0 fw-semibold small">Tháng</Form.Label>
           <Form.Control id="homework-report-month" type="month" size="sm" style={{ width: "11rem" }} value={month} max={currentMonth()} onChange={(e) => setMonth(e.target.value)} />
-          <span className="small text-secondary ms-auto">Tổng kết = (ĐTB BTVN + điểm cuối tháng) ÷ 2 · Xếp tổng kết cao → thấp</span>
+          <span className="small text-secondary ms-auto">
+            KP = không nộp (tính 0 điểm) · Xuất sắc ≥ 8,5 · Khá ≥ 7 · Đạt ≥ 5 · Nhập KT tháng rồi Enter hoặc rời ô để lưu
+          </span>
         </div>
 
-        <div className="score-report">
-          <header className="score-report__head">
-            <h2 className="score-report__title">Báo cáo bài tập về nhà lớp {data?.classroomName ?? classroomName}</h2>
-            <div className="score-report__month">Tháng {m}/{y}</div>
-            {data && (
-              <div className="score-report__summary">
-                <span>Sĩ số: <strong>{data.students.length}</strong></span>
-                <span>Đã có tổng kết: <strong>{withTotal}</strong></span>
-                <span>Tổng kết TB cả lớp: <strong className={`score-avg ${averageTone(data.classAverage)}`}>{formatScore10(data.classAverage)}</strong></span>
+        <div className="hw-report">
+          <header className="hw-report__head">
+            <div className="min-w-0">
+              <h2 className="hw-report__title">Báo cáo tổng hợp điểm lớp {data?.classroomName ?? classroomName}</h2>
+              <div className="hw-report__sub">
+                {[`Tháng ${m}/${y}`, teacher, data ? `Hoàn thành KT: ${done}/${data.students.length} HS` : null].filter(Boolean).join(" • ")}
               </div>
-            )}
+            </div>
+            <span className="hw-report__badge">Tổng hợp điểm tháng</span>
           </header>
+
+          {data && (
+            <div className="hw-report__pills">
+              {counts.map(([g, n]) => (
+                <span key={g} className={`hw-pill grade-${g.toLowerCase()}`}>{GRADE_LABEL[g]}: {n}</span>
+              ))}
+              {reordered && (
+                <Button size="sm" variant="outline-primary" className="ms-auto" onClick={() => setOrder(data.students.map((s) => s.userId))}>
+                  <i className="bi bi-sort-numeric-down me-1" aria-hidden="true" />
+                  Xếp hạng lại
+                </Button>
+              )}
+            </div>
+          )}
 
           {report.isLoading && <Loading />}
           {report.error && <ErrorAlert error={report.error} />}
           {data && data.students.length === 0 && <div className="text-center text-secondary py-4">Lớp chưa có học sinh.</div>}
-          {data?.students.map((s, index) => (
-            <StudentBlock key={s.userId} student={s} rank={index + 1} classroomId={classroomId} report={data} queryKey={key} />
-          ))}
+          {data && data.students.length > 0 && (
+            <div className="hw-table-wrap">
+              <table className="hw-table">
+                <thead>
+                  <tr>
+                    <th rowSpan={2} className="col-rank">Hạng</th>
+                    <th rowSpan={2} className="col-student">Học sinh</th>
+                    {data.sessions.length > 0 && <th colSpan={data.sessions.length} className="group">Điểm BTVN từng buổi (báo cáo ngày)</th>}
+                    <th colSpan={4} className="group is-summary">Tổng hợp cuối tháng</th>
+                  </tr>
+                  <tr>
+                    {data.sessions.map((s, i) => (
+                      <th key={s.sessionDate} className="col-session" title={s.topic ?? undefined}>
+                        B{i + 1}
+                        <small>{s.sessionDate.slice(8, 10)}/{s.sessionDate.slice(5, 7)}</small>
+                      </th>
+                    ))}
+                    <th className="col-sum is-summary">TB BTVN<small>(1)</small></th>
+                    <th className="col-kt is-summary">KT Tháng<small>(2)</small></th>
+                    <th className="col-sum is-summary">TB Tháng<small>((1)+(2))/2</small></th>
+                    <th className="col-grade is-summary">Xếp loại</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((s) => (
+                    <StudentRow key={s.userId} student={s} sessionCount={data.sessions.length} classroomId={classroomId} report={data} queryKey={key} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </Modal.Body>
       <Modal.Footer>
-        <span className="small text-secondary me-auto">Nhập điểm cuối tháng rồi bấm Enter hoặc rời ô để lưu. Mở lại báo cáo để xếp lại thứ tự.</span>
         <Button variant="outline-secondary" onClick={onHide}>Đóng</Button>
-        <Button variant="success" disabled={!data || exporting} onClick={() => void exportExcel()}>
+        <Button
+          variant="success"
+          disabled={!data || exporting}
+          onClick={() => void exportExcel()}
+        >
           {exporting ? <Spinner size="sm" className="me-1" /> : <i className="bi bi-file-earmark-excel me-1" aria-hidden="true" />}
           Xuất Excel
         </Button>
@@ -101,110 +185,92 @@ export function HomeworkReportModal({ classroomId, classroomName, onHide }: { cl
   );
 }
 
-function StudentBlock({ student: s, rank, classroomId, report, queryKey }: {
+function StudentRow({ student: s, sessionCount, classroomId, report, queryKey }: {
   student: HomeworkReportStudent;
-  rank: number;
+  sessionCount: number;
   classroomId: string;
   report: HomeworkReport;
   queryKey: unknown[];
 }) {
   const toast = useToast();
   const queryClient = useQueryClient();
-  const [text, setText] = useState(s.finalScore == null ? "" : String(s.finalScore).replace(".", ","));
-  useEffect(() => setText(s.finalScore == null ? "" : String(s.finalScore).replace(".", ",")), [s.finalScore]);
+  const shown = s.finalScore == null ? "" : String(s.finalScore).replace(".", ",");
+  const [text, setText] = useState(shown);
+  useEffect(() => setText(shown), [shown]);
   const parsed = parseFinalScore(text);
-  const save = useMutation({
-    mutationFn: (value: number | null) => attendanceApi.setMonthlyScore(classroomId, report.year, report.month, s.userId, value),
-    // Cập nhật tại chỗ, không xếp lại để dòng đang nhập không nhảy chỗ
-    onSuccess: (updated) =>
-      queryClient.setQueryData<HomeworkReport>(queryKey, (old) =>
-        old ? { ...old, students: old.students.map((x) => (x.userId === updated.userId ? updated : x)) } : old),
-    onError: (e) => toast.error(e),
-  });
   // Enter rồi rời ô (ô bị khóa khi đang lưu) gọi commit 2 lần: chỉ gửi mỗi giá trị một lần
   const sent = useRef<number | null | undefined>(s.finalScore);
   useEffect(() => {
     sent.current = s.finalScore;
   }, [s.finalScore]);
+  const save = useMutation({
+    mutationFn: (value: number | null) => attendanceApi.setMonthlyScore(classroomId, report.year, report.month, s.userId, value),
+    onSuccess: (updated) => queryClient.setQueryData<HomeworkReport>(queryKey, updated),
+    onError: (e) => {
+      sent.current = s.finalScore;
+      toast.error(e);
+    },
+  });
   const commit = () => {
     if (parsed === undefined || parsed === sent.current || save.isPending) return;
     sent.current = parsed;
-    save.mutate(parsed, { onError: () => (sent.current = s.finalScore) });
+    save.mutate(parsed);
   };
 
+  const podium = s.total != null && s.rank <= 3;
+  const contact = [s.parentName, s.parentPhone].filter(Boolean).join(" - ");
+  const grade = s.grade.toLowerCase();
+
   return (
-    <section className="score-student">
-      <div className="score-student__info">
-        <span className="score-student__rank">{rank}</span>
-        <div className="min-w-0">
-          <div className="score-student__name">{s.fullName}</div>
-          <div className="score-student__user">{s.userName}</div>
+    <tr className={podium ? "is-podium" : undefined}>
+      <td className="col-rank">
+        {podium ? (
+          <span className={`hw-medal rank-${s.rank}`}>
+            <i className="bi bi-award-fill" aria-hidden="true" />
+            {s.rank}
+          </span>
+        ) : (
+          <span className="text-secondary">{s.rank}.</span>
+        )}
+      </td>
+      <td className="col-student">
+        <div className="hw-name">{s.fullName}</div>
+        <div className="hw-meta">
+          Nộp {s.submittedCount}/{sessionCount} buổi
+          {contact && <> · {contact}</>}
         </div>
-        <div className="score-student__avg">
-          <span className="small text-secondary">Tổng kết</span>
-          <span className={`score-avg ${averageTone(s.total)}`}>{formatScore10(s.total)}</span>
+      </td>
+      {s.scores.map((score, i) => (
+        <td key={i} className={`col-session tone-${scoreTone(score)}`} title={score == null ? "Không nộp" : undefined}>
+          {score == null ? "KP" : formatShort(score)}
+        </td>
+      ))}
+      <td className={`col-sum is-summary grade-text-${grade}`}>{formatFixed(s.homeworkAverage)}</td>
+      <td className="col-kt is-summary">
+        <div className="d-flex align-items-center justify-content-center gap-1">
+          <Form.Control
+            size="sm"
+            inputMode="decimal"
+            className="hw-kt-input"
+            placeholder="—"
+            aria-label={`KT tháng của ${s.fullName}`}
+            value={text}
+            isInvalid={parsed === undefined}
+            disabled={save.isPending}
+            onChange={(e) => setText(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commit();
+              }
+            }}
+          />
+          {save.isPending && <Spinner size="sm" />}
         </div>
-      </div>
-      <table className="score-table">
-        <thead>
-          <tr>
-            <th className="col-stt">STT</th>
-            <th className="col-date">Ngày</th>
-            <th>Nội dung buổi học</th>
-            <th className="col-score">Điểm BTVN</th>
-          </tr>
-        </thead>
-        <tbody>
-          {s.items.length === 0 && (
-            <tr>
-              <td colSpan={4} className="score-table__empty">Chưa có điểm BTVN trong tháng</td>
-            </tr>
-          )}
-          {s.items.map((item, i) => (
-            <tr key={item.sessionDate}>
-              <td className="col-stt">{i + 1}</td>
-              <td className="col-date">{formatDay(item.sessionDate)}</td>
-              <td>{item.topic || <span className="text-secondary">—</span>}</td>
-              <td className="col-score">{formatScore10(item.score)}</td>
-            </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr>
-            <td colSpan={3} className="text-end">ĐTB BTVN: {formatScore10(s.totalHomework)} ÷ {s.items.length} buổi</td>
-            <td className="col-score">{formatScore10(s.homeworkAverage)}</td>
-          </tr>
-          <tr>
-            <td colSpan={3} className="text-end">
-              <label htmlFor={`final-${s.userId}`} className="mb-0">Điểm cuối tháng (giáo viên nhập)</label>
-            </td>
-            <td className="col-score">
-              <div className="d-flex align-items-center justify-content-center gap-1">
-                <Form.Control
-                  id={`final-${s.userId}`}
-                  size="sm"
-                  inputMode="decimal"
-                  className="score-final-input"
-                  placeholder="0–10"
-                  value={text}
-                  isInvalid={parsed === undefined}
-                  disabled={save.isPending}
-                  onChange={(e) => setText(e.target.value)}
-                  onBlur={commit}
-                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } }}
-                />
-                {save.isPending && <Spinner size="sm" />}
-              </div>
-            </td>
-          </tr>
-          <tr className="score-total-row">
-            <td colSpan={3} className="text-end">Tổng kết = (ĐTB BTVN + điểm cuối tháng) ÷ 2</td>
-            <td className="col-score">
-              <span className={`score-avg ${averageTone(s.total)}`}>{formatScore10(s.total)}</span>
-            </td>
-          </tr>
-        </tfoot>
-      </table>
-    </section>
+      </td>
+      <td className={`col-sum is-summary hw-total grade-text-${grade}`}>{formatFixed(s.total)}</td>
+      <td className={`col-grade is-summary grade-text-${grade}`}>{GRADE_LABEL[s.grade]}</td>
+    </tr>
   );
 }
