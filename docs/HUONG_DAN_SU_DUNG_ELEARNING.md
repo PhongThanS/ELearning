@@ -239,7 +239,7 @@ Bấm nút **Tạo đề thi** và thiết lập các thông số:
 - **Chế độ truy cập (Access Mode):**
   - `PUBLIC`: Mọi học viên đều nhìn thấy và được làm bài.
   - `ASSIGNED`: Chỉ những Lớp học hoặc Học viên được phân công mới có quyền vào thi.
-- **Bảo mật đề:** Tick chọn *Xáo trộn thứ tự câu hỏi* và *Xáo trộn thứ tự phương án* để mỗi học sinh có một mã đề hiển thị khác nhau, hạn chế nhìn bài nhau.
+- **Bảo mật đề:** Tick chọn *Xáo trộn thứ tự câu hỏi* và *Xáo trộn thứ tự phương án* để mỗi học sinh có một mã đề hiển thị khác nhau, hạn chế nhìn bài nhau. Câu hỏi chỉ được xáo trong từng phần (trắc nghiệm, đúng sai, trả lời ngắn), không trộn giữa các phần.
 
 #### 2. Trình dựng đề thi (Version Builder)
 1. Nhấn nút **Thêm câu hỏi từ ngân hàng**: Lọc theo chuyên đề, độ khó và tick chọn câu hỏi đưa vào đề.

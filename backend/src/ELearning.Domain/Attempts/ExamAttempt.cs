@@ -106,7 +106,7 @@ public sealed class ExamAttempt : Entity, IHasRowVersion
         var questions = version.DrawQuestions(random).ToArray();
         if (version.ShuffleQuestions)
         {
-            random.Shuffle(questions);
+            ShuffleWithinParts(questions, random);
         }
 
         var order = 1;
@@ -117,6 +117,27 @@ public sealed class ExamAttempt : Entity, IHasRowVersion
 
         attempt.QuestionCount = attempt._questions.Count;
         return attempt;
+    }
+
+    /// <summary>
+    /// Chỉ đổi chỗ các câu cùng phần (D-60): trắc nghiệm (chọn một / chọn nhiều), đúng sai, trả lời ngắn, tự luận.
+    /// Vị trí của mỗi phần trong đề giữ nguyên, nên đề xếp Phần 1 → 2 → 3 thì sau khi xáo vẫn như vậy.
+    /// </summary>
+    private static void ShuffleWithinParts(ExamQuestion[] questions, Random random)
+    {
+        var parts = questions
+            .Select((question, slot) => (question, slot))
+            .GroupBy(x => x.question.QuestionType == QuestionType.MultipleChoice ? QuestionType.SingleChoice : x.question.QuestionType)
+            .ToList();
+        foreach (var part in parts)
+        {
+            var shuffled = part.Select(x => x.question).ToArray();
+            random.Shuffle(shuffled);
+            foreach (var (question, slot) in shuffled.Zip(part.Select(x => x.slot)))
+            {
+                questions[slot] = question;
+            }
+        }
     }
 
     /// <summary>

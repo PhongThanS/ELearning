@@ -453,7 +453,7 @@ export function VersionSettingsFields({
         </Form.Group>
       </Col>
       <Col md={12}>
-        <Form.Check inline type="switch" id="v-shuffle-questions" label="Xáo thứ tự câu hỏi" disabled={disabled}
+        <Form.Check inline type="switch" id="v-shuffle-questions" label="Xáo thứ tự câu hỏi (trong từng phần)" disabled={disabled}
           checked={value.shuffleQuestions} onChange={(e) => onChange({ ...value, shuffleQuestions: e.target.checked })} />
         <Form.Check inline type="switch" id="v-shuffle-options" label="Xáo thứ tự đáp án (câu chọn một / chọn nhiều)" disabled={disabled}
           checked={value.shuffleOptions} onChange={(e) => onChange({ ...value, shuffleOptions: e.target.checked })} />
