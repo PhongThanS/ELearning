@@ -5,10 +5,11 @@ import { formatReportDate, wrap } from "./dailyReport";
 
 const WIDTH = 900;
 const PAD = 28;
+// Cùng bảng màu với thời khóa biểu và phiếu điểm danh (attendanceReport.ts)
 const TEAL = "#0f766e";
-const BORDER = "#cbd5e1";
-const TEXT = "#1e293b";
-const MUTED = "#64748b";
+const BORDER = "#eaecf0";
+const TEXT = "#101828";
+const MUTED = "#667085";
 const LINE = 18;
 const CELL_PAD = 8;
 /** Cột bảng từng buổi: [tiêu đề, độ rộng]; Nhận xét lấy phần còn lại. */
@@ -93,10 +94,10 @@ export async function renderMonthlyReport(h: AttendanceStudentHistory, scale = 2
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   ctx.font = font(800, 22);
-  ctx.fillStyle = "#0f172a";
+  ctx.fillStyle = TEXT;
   ctx.fillText(`TỔNG KẾT THÁNG ${String(h.month).padStart(2, "0")}/${h.year}`, PAD, titleTop);
   ctx.font = font(600, 14);
-  ctx.fillStyle = "#475569";
+  ctx.fillStyle = "#475467";
   ctx.fillText(`Học sinh: ${h.fullName}  ·  Lớp: ${h.classroomName}`, PAD, titleTop + 34);
   ctx.fillStyle = TEAL;
   ctx.fillRect(PAD, lineY, tableW, 2);
@@ -128,7 +129,7 @@ export async function renderMonthlyReport(h: AttendanceStudentHistory, scale = 2
   tiles.forEach((t, idx) => {
     const x = PAD + idx * (tileW + tileGap);
     roundRect(ctx, x, tilesTop, tileW, tileH, 8);
-    ctx.fillStyle = "#f8fafc";
+    ctx.fillStyle = "#fcfcfd";
     ctx.fill();
     ctx.strokeStyle = BORDER;
     ctx.lineWidth = 1;
@@ -149,10 +150,10 @@ export async function renderMonthlyReport(h: AttendanceStudentHistory, scale = 2
   });
 
   // Bảng từng buổi
-  ctx.fillStyle = TEAL;
+  ctx.fillStyle = "#f0fdfa";
   ctx.fillRect(PAD, tableTop, tableW, headerH);
   ctx.font = font(700, 13);
-  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = TEAL;
   ctx.textBaseline = "middle";
   let cx = PAD;
   COLS.forEach(([title], idx) => {
@@ -170,7 +171,7 @@ export async function renderMonthlyReport(h: AttendanceStudentHistory, scale = 2
   }
   rows.forEach((r, rowIdx) => {
     if (rowIdx % 2 === 1) {
-      ctx.fillStyle = "#f8fafc";
+      ctx.fillStyle = "#fcfcfd";
       ctx.fillRect(PAD, y, tableW, r.height);
     }
     const top = y + CELL_PAD;
@@ -216,7 +217,7 @@ export async function renderMonthlyReport(h: AttendanceStudentHistory, scale = 2
     ctx.fillStyle = TEXT;
     r.note.forEach((line, i) => ctx.fillText(line, x + CELL_PAD, firstMid + i * LINE));
     y += r.height;
-    ctx.fillStyle = "#e2e8f0";
+    ctx.fillStyle = BORDER;
     ctx.fillRect(PAD, y - 1, tableW, 1);
   });
   ctx.strokeStyle = BORDER;
@@ -225,7 +226,7 @@ export async function renderMonthlyReport(h: AttendanceStudentHistory, scale = 2
 
   // Chân trang
   const footY = tableBottom + 14;
-  ctx.fillStyle = "#e2e8f0";
+  ctx.fillStyle = BORDER;
   ctx.fillRect(PAD, footY, tableW, 1);
   ctx.textBaseline = "middle";
   ctx.font = font(500, 12);
@@ -233,7 +234,7 @@ export async function renderMonthlyReport(h: AttendanceStudentHistory, scale = 2
   ctx.textAlign = "left";
   ctx.fillText("Trung tâm Luyện thi Toán SClass", PAD, footY + 16);
   ctx.textAlign = "right";
-  ctx.fillStyle = "#475569";
+  ctx.fillStyle = "#475467";
   ctx.fillText("Trân trọng cảm ơn Quý Phụ huynh!", WIDTH - PAD, footY + 16);
   return canvas;
 }

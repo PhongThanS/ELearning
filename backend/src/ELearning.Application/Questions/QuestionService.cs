@@ -16,6 +16,9 @@ public interface IQuestionService
 {
     Task<PagedResult<QuestionListItemDto>> ListAsync(QuestionListQuery query, CancellationToken ct);
 
+    /// <summary>Các tag đang dùng (không trùng, xếp A→Z, tối đa 500) để chọn khi lọc / gắn tag.</summary>
+    Task<IReadOnlyList<string>> ListTagsAsync(CancellationToken ct);
+
     Task<Result<QuestionDetailDto>> GetAsync(Guid id, CancellationToken ct);
 
     Task<Result<QuestionDetailDto>> CreateAsync(QuestionInput request, CancellationToken ct);
@@ -134,6 +137,9 @@ internal sealed class QuestionService(
         return new PagedResult<QuestionListItemDto>(items, query.Page, query.PageSize, total);
     }
 
+    public async Task<IReadOnlyList<string>> ListTagsAsync(CancellationToken ct) =>
+        await db.Questions.AsNoTracking().SelectMany(q => q.Tags).Select(t => t.Tag).Distinct().OrderBy(t => t).Take(500).ToListAsync(ct);
+
     public async Task<Result<QuestionDetailDto>> GetAsync(Guid id, CancellationToken ct)
     {
         var question = await LoadAsync(id, tracking: false, ct);
@@ -247,7 +253,20 @@ internal sealed class QuestionService(
             return QuestionNotFound;
         }
 
-        if (question.CategoryId == request.CategoryId && question.Difficulty == request.Difficulty)
+        var tags = request.Tags is null ? null : Question.NormalizeTags(request.Tags);
+        if (tags is { Count: > Question.MaxTags })
+        {
+            return Error.Validation("TAGS_TOO_MANY", $"Tối đa {Question.MaxTags} tag.", "tags");
+        }
+
+        if (tags is not null && tags.Exists(t => t.Length > Question.MaxTagLength))
+        {
+            return Error.Validation("TAG_TOO_LONG", $"Mỗi tag tối đa {Question.MaxTagLength} ký tự.", "tags");
+        }
+
+        var oldTags = question.Tags.Select(t => t.Tag).Order(StringComparer.Ordinal).ToList();
+        var tagsChanged = tags is not null && !tags.Order(StringComparer.Ordinal).SequenceEqual(oldTags);
+        if (question.CategoryId == request.CategoryId && question.Difficulty == request.Difficulty && !tagsChanged)
         {
             return await ToDetailAsync(question, ct);
         }
@@ -257,9 +276,14 @@ internal sealed class QuestionService(
             return categoryError;
         }
 
-        var old = new { question.CategoryId, question.Difficulty };
+        var old = new { question.CategoryId, question.Difficulty, Tags = oldTags };
         question.SetClassification(request.CategoryId, request.Difficulty, currentUser.RequiredUserId, Now);
-        audit.Write(AuditActions.QuestionUpdated, nameof(Question), question.Id, old, new { request.CategoryId, request.Difficulty });
+        if (tagsChanged)
+        {
+            question.SetTags(tags, currentUser.RequiredUserId, Now);
+        }
+
+        audit.Write(AuditActions.QuestionUpdated, nameof(Question), question.Id, old, new { request.CategoryId, request.Difficulty, Tags = tags ?? oldTags });
         await db.SaveChangesAsync(ct);
         return await ToDetailAsync(question, ct);
     }

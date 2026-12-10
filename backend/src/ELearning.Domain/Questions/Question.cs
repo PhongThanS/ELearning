@@ -137,6 +137,34 @@ public sealed class Question : Entity, IHasRowVersion
         UpdatedAt = now;
     }
 
+    /// <summary>Thay bộ tag (sửa nhanh trên danh sách), giữ nguyên nội dung và đáp án.</summary>
+    public void SetTags(IReadOnlyList<string>? tags, Guid updatedBy, DateTime now)
+    {
+        ReplaceTags(tags);
+        UpdatedBy = updatedBy;
+        UpdatedAt = now;
+    }
+
+    /// <summary>Tag sau chuẩn hóa: chữ thường, bỏ khoảng trắng thừa, không trùng.</summary>
+    public static List<string> NormalizeTags(IEnumerable<string>? tags) =>
+        (tags ?? []).Select(NormalizeTag).Where(t => t.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+
+    private void ReplaceTags(IEnumerable<string>? input)
+    {
+        var tags = NormalizeTags(input);
+        if (tags.Count > MaxTags || tags.Exists(t => t.Length > MaxTagLength))
+        {
+            throw new DomainException(DomainErrorCodes.InvalidQuestion, $"Tối đa {MaxTags} tag, mỗi tag tối đa {MaxTagLength} ký tự.");
+        }
+
+        // Giữ tag cũ còn dùng, chỉ thêm / bớt phần thay đổi (tránh xóa rồi thêm lại cùng khóa)
+        _tags.RemoveAll(t => !tags.Contains(t.Tag));
+        foreach (var tag in tags.Where(t => !_tags.Exists(x => x.Tag == t)))
+        {
+            _tags.Add(new QuestionTag(tag));
+        }
+    }
+
     public Question Clone(string newCode, Guid createdBy, DateTime now) => Create(newCode, ToData(), createdBy, now);
 
     public QuestionData ToData() => new(
@@ -272,18 +300,7 @@ public sealed class Question : Entity, IHasRowVersion
         Difficulty = data.Difficulty;
         PartialScoring = data.QuestionType == QuestionType.MultipleChoice && data.PartialScoring;
 
-        var tags = (data.Tags ?? []).Select(NormalizeTag).Where(t => t.Length > 0).Distinct(StringComparer.Ordinal).ToList();
-        if (tags.Count > MaxTags || tags.Exists(t => t.Length > MaxTagLength))
-        {
-            throw new DomainException(DomainErrorCodes.InvalidQuestion, $"Tối đa {MaxTags} tag, mỗi tag tối đa {MaxTagLength} ký tự.");
-        }
-
-        // Giữ tag cũ còn dùng, chỉ thêm / bớt phần thay đổi (tránh xóa rồi thêm lại cùng khóa)
-        _tags.RemoveAll(t => !tags.Contains(t.Tag));
-        foreach (var tag in tags.Where(t => !_tags.Exists(x => x.Tag == t)))
-        {
-            _tags.Add(new QuestionTag(tag));
-        }
+        ReplaceTags(data.Tags);
 
         _options.Clear();
         if (!isFillIn)

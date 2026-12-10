@@ -31,6 +31,7 @@ public static class DependencyInjection
         services.AddScoped<ILockedUserCleanupService, LockedUserCleanupService>();
         services.AddScoped<IGroupService, GroupService>();
         services.AddScoped<IClassroomService, ClassroomService>();
+        services.AddScoped<IClassScoreReportService, ClassScoreReportService>();
         services.AddScoped<IRoleService, RoleService>();
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<IQuestionService, QuestionService>();
@@ -44,6 +45,7 @@ public static class DependencyInjection
         services.AddScoped<IVideoService, VideoService>();
         services.AddScoped<IVideoPracticeService, VideoPracticeService>();
         services.AddScoped<ELearning.Application.Attendance.IAttendanceService, ELearning.Application.Attendance.AttendanceService>();
+        services.AddScoped<ELearning.Application.Attendance.IHomeworkReportService, ELearning.Application.Attendance.HomeworkReportService>();
 
         services.AddSingleton<ELearning.Application.Zalo.ZaloMessageComposer>();
         services.AddScoped<ELearning.Application.Zalo.IZaloBroadcastService, ELearning.Application.Zalo.ZaloBroadcastService>();

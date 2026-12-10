@@ -26,6 +26,8 @@ public sealed record QuestionDetail(
 
 public sealed record ClassifiedQuestion(Guid Id, Guid? CategoryId, string? Difficulty, string Content, List<OptionItem> Options);
 
+public sealed record TaggedQuestion(Guid Id, string? Difficulty, string Content, List<string> Tags);
+
 public sealed record QuestionListItem(Guid Id, string Code, string ContentPreview, string QuestionType, bool IsActive);
 
 /// <summary>Ngân hàng câu hỏi (docs/02-nghiep-vu.md mục 1, docs/05-api.md mục 6.3).</summary>
@@ -266,6 +268,34 @@ public class QuestionBankTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Classification_quick_edit_replaces_tags_only_when_sent()
+    {
+        var admin = await AdminAsync();
+        var created = await CreateSingleChoiceAsync(admin);
+        var url = $"/api/questions/{created.Id}/classification";
+
+        var (set, setBody) = await admin.SendJsonAsync<TaggedQuestion>(
+            HttpMethod.Patch, url, new { categoryId = (Guid?)null, difficulty = "LEVEL2", tags = new[] { " Hàm  Số ", "hàm số", "OOP" } });
+        var (keep, keepBody) = await admin.SendJsonAsync<TaggedQuestion>(
+            HttpMethod.Patch, url, new { categoryId = (Guid?)null, difficulty = "LEVEL3" });
+        var (tooMany, tooManyBody) = await admin.SendJsonAsync<object>(
+            HttpMethod.Patch, url, new { categoryId = (Guid?)null, difficulty = "LEVEL3", tags = Enumerable.Range(1, 11).Select(i => $"t{i}").ToArray() });
+        var (clear, clearBody) = await admin.SendJsonAsync<TaggedQuestion>(
+            HttpMethod.Patch, url, new { categoryId = (Guid?)null, difficulty = "LEVEL3", tags = Array.Empty<string>() });
+
+        set.StatusCode.Should().Be(HttpStatusCode.OK);
+        setBody.Data!.Tags.Should().BeEquivalentTo("hàm số", "oop");
+        setBody.Data.Content.Should().Be(created.Content, "chỉ đổi phân loại / tag");
+        keep.StatusCode.Should().Be(HttpStatusCode.OK);
+        keepBody.Data!.Tags.Should().BeEquivalentTo(["hàm số", "oop"], "không gửi tags thì giữ nguyên");
+        keepBody.Data.Difficulty.Should().Be("LEVEL3");
+        tooMany.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        tooManyBody.Errors.Single().Code.Should().Be("TAGS_TOO_MANY");
+        clear.StatusCode.Should().Be(HttpStatusCode.OK);
+        clearBody.Data!.Tags.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task List_filters_by_keyword_type_and_category()
     {
         var admin = await AdminAsync();
@@ -296,6 +326,34 @@ public class QuestionBankTests(ApiFactory factory)
         byCategory.StatusCode.Should().Be(HttpStatusCode.OK);
         wrongType.StatusCode.Should().Be(HttpStatusCode.OK);
         wildcard.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Tags_endpoint_lists_used_tags_and_list_filters_by_tag()
+    {
+        var admin = await AdminAsync();
+        var tag = ApiClientExtensions.UniqueName("Hàm Số").ToLowerInvariant();
+        await admin.PostJsonAsync<object>("/api/questions", new
+        {
+            content = "Câu có tag chuyên đề",
+            questionType = "FILL_IN",
+            answerDataType = "NUMBER",
+            correctAnswerNumber = 1,
+            tags = new[] { tag.ToUpperInvariant(), "  " + tag + " " },
+        });
+
+        var (tags, tagsBody) = await admin.GetJsonAsync<List<string>>("/api/questions/tags");
+        var (byTag, byTagBody) = await admin.GetJsonAsync<Paged<QuestionListItem>>($"/api/questions?tag={Uri.EscapeDataString(tag)}");
+
+        tags.StatusCode.Should().Be(HttpStatusCode.OK);
+        tagsBody.Data.Should().Contain(tag, "tag được chuẩn hóa chữ thường, bỏ khoảng trắng thừa và không trùng");
+        byTag.StatusCode.Should().Be(HttpStatusCode.OK);
+        byTagBody.Data!.TotalCount.Should().Be(1);
+
+        var student = factory.CreateHttpsClient();
+        await student.LoginAsync(ApiFactory.StudentUserName, ApiFactory.StudentPassword);
+        var (forbidden, _) = await student.GetJsonAsync<object>("/api/questions/tags");
+        forbidden.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Fact]

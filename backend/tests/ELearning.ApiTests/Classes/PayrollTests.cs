@@ -15,13 +15,15 @@ public sealed record SaveCellsResult(int Saved, List<TimesheetCell> Cells);
 
 public sealed record Payslip(
     Guid TeacherId, decimal ThcsShifts, decimal ThptShifts, decimal SubstituteShifts, decimal TcShifts, int LeaveDays,
-    decimal MainRate, decimal TcRate, decimal ThcsAmount, decimal ThptAmount, decimal TcAmount, decimal Bonus, decimal Total);
+    decimal MainRate, decimal TcRate, decimal ThcsAmount, decimal ThptAmount, decimal TcAmount, decimal Bonus, decimal Total, decimal BaseSalary);
 
 public sealed record PayrollSummary(int Year, int Month, List<Payslip> Rows, decimal TotalPayroll);
 
 public sealed record PayslipDay(DateOnly Date, string? Thcs, string? Thpt, string? Tc);
 
-public sealed record MyPayslip(Payslip Payslip, List<PayslipDay> Days);
+public sealed record MyPayslip(Payslip Payslip, List<PayslipDay> Days, bool CanEdit);
+
+public sealed record TimesheetAdjustment(Guid TeacherId, decimal SubstituteShifts, decimal Bonus, string? Note);
 
 public sealed record TimetableSlotView(Guid Id, DateOnly WeekStart, int DayOfWeek, string ShiftCode, string Level, string ClassName, string? Room, Guid? TeacherId, string? TeacherName);
 
@@ -46,9 +48,11 @@ public class PayrollTests(ApiFactory factory)
         var month = $"/api/payroll/months/{_year}/3";
         DateOnly Day(int d) => new(_year, 3, d);
 
-        // Đơn giá riêng: 200k / ca chính, 400k / ca tăng cường
+        // Đơn giá riêng: 200k / ca chính, 400k / ca tăng cường, lương cứng 1 triệu / tháng
         (await kit.Admin.SendJsonAsync<PayrollTeacher>(HttpMethod.Put, $"/api/payroll/rates/{teacherId}",
-            new { mainRate = 200000, tcRate = 400000, title = "Giáo viên" })).Item1.StatusCode.Should().Be(HttpStatusCode.OK);
+            new { mainRate = 200000, tcRate = 400000, title = "Giáo viên", baseSalary = 1000000 })).Item1.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await kit.Admin.SendJsonAsync<object>(HttpMethod.Put, $"/api/payroll/rates/{teacherId}",
+            new { mainRate = 200000, tcRate = 400000, baseSalary = -1 })).Item1.StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         var (save, saved) = await kit.Admin.SendJsonAsync<SaveCellsResult>(HttpMethod.Put, $"{month}/cells", new
         {
@@ -86,17 +90,20 @@ public class PayrollTests(ApiFactory factory)
         badBody.Errors.Select(e => e.Code).Should().BeEquivalentTo(["VALUE_INVALID", "DATE_OUT_OF_PERIOD", "VALUE_INVALID", "TEACHER_INVALID"]);
 
         // THCS 1,5 ca; THPT 2 ca + 1 dạy thay; TC 1 ca + 1 ô "TC"; 1 ngày nghỉ
-        // = 1,5×200k + 3×200k + 2×400k + 50k = 300k + 600k + 800k + 50k = 1.750.000
+        // = 1tr lương cứng + 1,5×200k + 3×200k + 2×400k + 50k = 1tr + 300k + 600k + 800k + 50k = 2.750.000
         var (_, summary) = await kit.Admin.GetJsonAsync<PayrollSummary>($"{month}/summary");
         var row = summary.Data!.Rows.Single(r => r.TeacherId == teacherId);
         row.Should().Match<Payslip>(r => r.ThcsShifts == 1.5m && r.ThptShifts == 2m && r.SubstituteShifts == 1m && r.TcShifts == 2m
-            && r.LeaveDays == 1 && r.ThcsAmount == 300000m && r.ThptAmount == 600000m && r.TcAmount == 800000m && r.Total == 1750000m);
-        // Trợ giảng chưa có đơn giá riêng → đơn giá mặc định
-        summary.Data.Rows.Single(r => r.TeacherId == assistantId).ThcsShifts.Should().Be(1m);
+            && r.LeaveDays == 1 && r.ThcsAmount == 300000m && r.ThptAmount == 600000m && r.TcAmount == 800000m
+            && r.BaseSalary == 1000000m && r.Total == 2750000m);
+        // Trợ giảng chưa có đơn giá riêng → đơn giá mặc định, lương cứng 0
+        var assistantRow = summary.Data.Rows.Single(r => r.TeacherId == assistantId);
+        assistantRow.ThcsShifts.Should().Be(1m);
+        assistantRow.BaseSalary.Should().Be(0m);
 
         // Giáo viên chỉ xem được phiếu lương của mình; không vào được bảng quản trị
         var (_, mine) = await teacher.GetJsonAsync<MyPayslip>($"/api/payroll/me/{_year}/3");
-        mine.Data!.Payslip.Total.Should().Be(1750000m);
+        mine.Data!.Payslip.Total.Should().Be(2750000m);
         mine.Data.Days.Should().HaveCount(5);
         (await teacher.GetJsonAsync<object>($"{month}/summary")).Item1.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await student.GetJsonAsync<object>($"/api/payroll/me/{_year}/3")).Item1.StatusCode.Should().Be(HttpStatusCode.Forbidden);
@@ -109,6 +116,52 @@ public class PayrollTests(ApiFactory factory)
         var (_, cleared) = await kit.Admin.GetJsonAsync<TimesheetMonthView>(month);
         cleared.Data!.Cells.Should().BeEmpty();
         cleared.Data.Days.Should().HaveCount(DateTime.DaysInMonth(_year, 3));
+    }
+
+    [Fact]
+    public async Task Teaching_assistant_edits_only_own_timesheet_row_and_note()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var (assistant, assistantId) = await CreateStaffAsync(kit, Role.TeachingAssistantCode);
+        var (teacher, teacherId) = await CreateStaffAsync(kit, Role.TeacherCode);
+        var me = $"/api/payroll/me/{_year}/5";
+        DateOnly Day(int d) => new(_year, 5, d);
+
+        // Quản trị nhập dạy thay + thưởng trước; trợ giảng ghi chú không được làm mất
+        (await kit.Admin.SendJsonAsync<object>(HttpMethod.Put, $"/api/payroll/months/{_year}/5/teachers/{assistantId}",
+            new { substituteShifts = 2, bonus = 100000, note = (string?)null })).Item1.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // teacherId trong body bị bỏ qua: ô luôn ghi vào dòng của chính trợ giảng
+        var (save, saved) = await assistant.SendJsonAsync<SaveCellsResult>(HttpMethod.Put, $"{me}/cells", new
+        {
+            cells = new object[]
+            {
+                new { teacherId, date = Day(2), sheet = "THPT", value = "1,5" },
+                new { date = Day(3), sheet = "TC", value = "1" },
+            },
+        });
+        save.StatusCode.Should().Be(HttpStatusCode.OK);
+        saved.Data!.Cells.Should().OnlyContain(c => c.TeacherId == assistantId);
+
+        var (note, noteBody) = await assistant.SendJsonAsync<TimesheetAdjustment>(HttpMethod.Put, $"{me}/note", new { note = "7/5 làm thay ca Dung lớp 10T3" });
+        note.StatusCode.Should().Be(HttpStatusCode.OK);
+        noteBody.Data!.Should().Match<TimesheetAdjustment>(a => a.SubstituteShifts == 2m && a.Bonus == 100000m && a.Note == "7/5 làm thay ca Dung lớp 10T3");
+
+        var (_, mine) = await assistant.GetJsonAsync<MyPayslip>(me);
+        mine.Data!.CanEdit.Should().BeTrue();
+        mine.Data.Payslip.ThptShifts.Should().Be(1.5m);
+        mine.Data.Payslip.TcShifts.Should().Be(1m);
+
+        var (_, month) = await kit.Admin.GetJsonAsync<TimesheetMonthView>($"/api/payroll/months/{_year}/5");
+        month.Data!.Cells.Should().NotContain(c => c.TeacherId == teacherId);
+
+        // Ô sai → 400; giáo viên (không phải trợ giảng) không tự chấm / ghi chú được
+        (await assistant.SendJsonAsync<object>(HttpMethod.Put, $"{me}/cells", new { cells = new[] { new { date = Day(4), sheet = "THCS", value = "abc" } } }))
+            .Item1.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await teacher.GetJsonAsync<MyPayslip>(me)).Item2.Data!.CanEdit.Should().BeFalse();
+        (await teacher.SendJsonAsync<object>(HttpMethod.Put, $"{me}/cells", new { cells = new[] { new { date = Day(2), sheet = "THCS", value = "1" } } }))
+            .Item1.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await teacher.SendJsonAsync<object>(HttpMethod.Put, $"{me}/note", new { note = "x" })).Item1.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Fact]

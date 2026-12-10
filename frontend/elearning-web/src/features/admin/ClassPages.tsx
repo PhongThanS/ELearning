@@ -17,6 +17,8 @@ import { useAuth } from "../auth/useAuth";
 import type { Classroom, ClassroomStudent } from "../../types/api";
 import { StudentHistoryModal } from "../attendance/StudentHistoryModal";
 import { StudentProgressPanel } from "./StudentProgressPanel";
+import { ClassScoreReportModal } from "./ClassScoreReportModal";
+import { HomeworkReportModal } from "./HomeworkReportModal";
 
 interface ClassForm {
   code: string;
@@ -166,6 +168,9 @@ export function ClassesPage() {
   const queryClient = useQueryClient();
   const list = useListQuery({ sortBy: "code", sortDir: "asc" });
   const query = useQuery({ queryKey: ["classes", list.params], queryFn: () => classesApi.list(list.params) });
+  const [scoreClass, setScoreClass] = useState<Classroom | null>(null);
+  const [homeworkClass, setHomeworkClass] = useState<Classroom | null>(null);
+  const canTakeAttendance = hasPermission(Permissions.AttendanceTake);
   const [creating, setCreating] = useState(false);
   const create = useMutation({
     mutationFn: (form: ClassForm) => classesApi.create({ code: form.code.trim(), ...toInput(form) }),
@@ -231,6 +236,25 @@ export function ClassesPage() {
         />
       ),
     },
+    {
+      key: "report",
+      header: <span className="visually-hidden">Báo cáo</span>,
+      className: "text-end text-nowrap",
+      render: (c) => (
+        <div className="d-inline-flex gap-1">
+          <Button size="sm" variant="outline-primary" onClick={() => setScoreClass(c)} title={`Báo cáo điểm trung bình lớp ${c.name}`}>
+            <i className="bi bi-bar-chart-line me-1" aria-hidden="true" />
+            Điểm TB
+          </Button>
+          {canTakeAttendance && (
+            <Button size="sm" variant="outline-success" onClick={() => setHomeworkClass(c)} title={`Báo cáo bài tập về nhà lớp ${c.name}`}>
+              <i className="bi bi-journal-check me-1" aria-hidden="true" />
+              BTVN
+            </Button>
+          )}
+        </div>
+      ),
+    },
   ];
 
   return (
@@ -259,6 +283,8 @@ export function ClassesPage() {
       {creating && (
         <ClassFormModal initial={emptyForm} editing={false} error={create.error} pending={create.isPending} onHide={() => setCreating(false)} onSubmit={(f) => create.mutate(f)} />
       )}
+      {scoreClass && <ClassScoreReportModal classroomId={scoreClass.id} classroomName={scoreClass.name} onHide={() => setScoreClass(null)} />}
+      {homeworkClass && <HomeworkReportModal classroomId={homeworkClass.id} classroomName={homeworkClass.name} onHide={() => setHomeworkClass(null)} />}
     </>
   );
 }
@@ -281,6 +307,8 @@ export function ClassDetailPage() {
     queryFn: () => usersApi.list({ keyword: search, pageSize: 10, isActive: true, roleCode: StudentRole }),
     enabled: canManage && search.length >= 2,
   });
+  const [showScoreReport, setShowScoreReport] = useState(false);
+  const [showHomeworkReport, setShowHomeworkReport] = useState(false);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const navigate = useNavigate();
@@ -389,7 +417,18 @@ export function ClassDetailPage() {
       <PageHeader
         title={`${c.name} (${c.code})`}
         actions={
-          canManage && (
+          <>
+            <Button variant="primary" onClick={() => setShowScoreReport(true)}>
+              <i className="bi bi-bar-chart-line me-1" aria-hidden="true" />
+              Báo cáo điểm TB
+            </Button>
+            {hasPermission(Permissions.AttendanceTake) && (
+              <Button variant="success" onClick={() => setShowHomeworkReport(true)}>
+                <i className="bi bi-journal-check me-1" aria-hidden="true" />
+                Báo cáo BTVN
+              </Button>
+            )}
+            {canManage && (
             <>
               <Button variant="outline-primary" onClick={() => { update.reset(); setEditing(true); }}>
                 <i className="bi bi-pencil me-1" aria-hidden="true" />
@@ -403,7 +442,8 @@ export function ClassDetailPage() {
                 {t("common.delete")}
               </Button>
             </>
-          )
+            )}
+          </>
         }
       >
         <ActiveBadge active={c.isActive} />
@@ -490,6 +530,8 @@ export function ClassDetailPage() {
         </div>
       </div>
       <DataTable data={students.data} columns={columns} rowKey={(s) => s.userId} isLoading={students.isLoading} error={students.error} onPage={list.setPage} />
+      {showScoreReport && <ClassScoreReportModal classroomId={id} classroomName={c.name} onHide={() => setShowScoreReport(false)} />}
+      {showHomeworkReport && <HomeworkReportModal classroomId={id} classroomName={c.name} onHide={() => setShowHomeworkReport(false)} />}
       <ConfirmDialog
         show={confirmDelete}
         title={t("classes.deleteTitle", { code: c.code })}

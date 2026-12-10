@@ -13,7 +13,8 @@ public sealed record PayrollTeacherDto(
     decimal TcRate,
     string? Title,
     string? Note,
-    bool HasCustomRate);
+    bool HasCustomRate,
+    decimal BaseSalary);
 
 /// <summary>Đơn giá mặc định cho người chưa có đơn giá riêng.</summary>
 public sealed record PayrollDefaultsDto(decimal MainRate, decimal TcRate);
@@ -64,7 +65,8 @@ public sealed record PayslipDto(
     decimal TcAmount,
     decimal Bonus,
     decimal Total,
-    string? Note);
+    string? Note,
+    decimal BaseSalary);
 
 public sealed record PayrollSummaryDto(
     int Year,
@@ -78,9 +80,22 @@ public sealed record PayrollSummaryDto(
 /// <summary>Một ngày có chấm công trong phiếu lương cá nhân.</summary>
 public sealed record PayslipDayDto(DateOnly Date, string? Thcs, string? Thpt, string? Tc);
 
-public sealed record MyPayslipDto(int Year, int Month, PayslipDto Payslip, IReadOnlyList<PayslipDayDto> Days);
+/// <summary>
+/// Phiếu lương cá nhân. <c>CanEdit</c> = người xem là trợ giảng: được tự chấm công dòng của mình và ghi chú tháng
+/// (dạy thay, thưởng, đơn giá vẫn do quản trị nhập).
+/// </summary>
+public sealed record MyPayslipDto(int Year, int Month, PayslipDto Payslip, IReadOnlyList<PayslipDayDto> Days, bool CanEdit);
 
-public sealed record UpdatePayRateRequest(decimal MainRate, decimal TcRate, string? Title, string? Note);
+/// <summary>Một ô trợ giảng tự chấm cho chính mình; <c>Value</c> trống = xóa ô.</summary>
+public sealed record MyTimesheetCellInput(DateOnly Date, TimesheetSheet Sheet, string? Value);
+
+public sealed record SaveMyTimesheetCellsRequest(IReadOnlyList<MyTimesheetCellInput> Cells);
+
+/// <summary>Ghi chú tháng của trợ giảng (VD "7/12 làm thay ca Dung lớp 10T3").</summary>
+public sealed record UpdateMyTimesheetNoteRequest(string? Note);
+
+/// <summary>Đơn giá riêng; <c>BaseSalary</c> = lương cứng / tháng (không gửi = 0).</summary>
+public sealed record UpdatePayRateRequest(decimal MainRate, decimal TcRate, string? Title, string? Note, decimal BaseSalary = 0);
 
 /// <summary>Đặt đơn giá mặc định và (nếu <c>ApplyToAll</c>) ghi đè đơn giá của mọi giáo viên.</summary>
 public sealed record UpdatePayrollDefaultsRequest(decimal MainRate, decimal TcRate, bool ApplyToAll);

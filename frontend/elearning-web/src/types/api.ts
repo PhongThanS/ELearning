@@ -1555,6 +1555,8 @@ export interface PayrollTeacher {
   title: string | null;
   note: string | null;
   hasCustomRate: boolean;
+  /** Lương cứng / tháng (VNĐ), cộng thẳng vào thực lĩnh. */
+  baseSalary: number;
 }
 
 export interface PayrollDefaults {
@@ -1604,6 +1606,8 @@ export interface Payslip {
   bonus: number;
   total: number;
   note: string | null;
+  /** Lương cứng / tháng (VNĐ). */
+  baseSalary: number;
 }
 
 export interface PayrollSummary {
@@ -1621,6 +1625,8 @@ export interface MyPayslip {
   month: number;
   payslip: Payslip;
   days: { date: string; thcs: string | null; thpt: string | null; tc: string | null }[];
+  /** Trợ giảng: được tự chấm công dòng của mình và ghi chú tháng. */
+  canEdit: boolean;
 }
 
 export interface StaffMember {
@@ -1681,4 +1687,71 @@ export interface TimetableSlotInput {
   teacherId: string | null;
   assistant1Id: string | null;
   assistant2Id: string | null;
+}
+
+/** Báo cáo điểm trung bình tháng của lớp (GET /classes/{id}/score-report): điểm quy về thang 10. */
+export interface ClassScoreItem {
+  examId: string;
+  examCode: string;
+  examName: string;
+  attemptId: string;
+  submittedAt: string;
+  /** Ngày nộp theo giờ nghiệp vụ, yyyy-MM-dd. */
+  submittedDate: string;
+  totalScore: number;
+  maxScore: number;
+  score10: number;
+  /** Còn câu tự luận chờ chấm: hiện nhưng không tính vào trung bình. */
+  pendingManual: boolean;
+}
+
+export interface ClassScoreStudent {
+  userId: string;
+  userName: string;
+  fullName: string;
+  items: ClassScoreItem[];
+  countedExams: number;
+  totalScore10: number;
+  average10: number | null;
+}
+
+export interface ClassScoreReport {
+  classroomId: string;
+  classroomCode: string;
+  classroomName: string;
+  year: number;
+  month: number;
+  students: ClassScoreStudent[];
+  classAverage10: number | null;
+}
+
+/** Báo cáo BTVN tháng (GET /attendance/classes/{id}/homework-report). */
+export interface HomeworkReportItem {
+  /** yyyy-MM-dd. */
+  sessionDate: string;
+  topic: string | null;
+  score: number;
+}
+
+export interface HomeworkReportStudent {
+  userId: string;
+  userName: string;
+  fullName: string;
+  items: HomeworkReportItem[];
+  totalHomework: number;
+  homeworkAverage: number | null;
+  /** Điểm cuối tháng giáo viên nhập (0–10). */
+  finalScore: number | null;
+  /** (ĐTB BTVN + điểm cuối tháng) ÷ 2; null khi thiếu một trong hai. */
+  total: number | null;
+}
+
+export interface HomeworkReport {
+  classroomId: string;
+  classroomCode: string;
+  classroomName: string;
+  year: number;
+  month: number;
+  students: HomeworkReportStudent[];
+  classAverage: number | null;
 }

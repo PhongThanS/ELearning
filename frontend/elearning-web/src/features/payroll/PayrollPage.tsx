@@ -502,7 +502,7 @@ function TimesheetGrid({
 const matches = (t: { fullName: string; userName: string }, search: string) =>
   !search || `${t.fullName} ${t.userName}`.toLowerCase().includes(search.trim().toLowerCase());
 
-function SaveBadge({ state }: { state: "idle" | "pending" | "saving" | "saved" | "error" }) {
+export function SaveBadge({ state }: { state: "idle" | "pending" | "saving" | "saved" | "error" }) {
   if (state === "idle") return null;
   const map = {
     pending: ["secondary", "Chờ lưu…"],
@@ -576,7 +576,7 @@ function SummaryTab({
         <div className="me-auto">
           <div className="fw-bold">Quy tắc tính tổng lương riêng khối THCS & khối THPT</div>
           <div className="small text-secondary">
-            Lương THCS = Ca THCS × Đơn giá | Lương THPT = (Ca THPT + Dạy thay) × Đơn giá | Thực lĩnh = Lương THCS + Lương THPT + Lương TC + Thưởng
+            Lương THCS = Ca THCS × Đơn giá | Lương THPT = (Ca THPT + Dạy thay) × Đơn giá | Thực lĩnh = Lương cứng + Lương THCS + Lương THPT + Lương TC + Thưởng
           </div>
         </div>
         <Button size="sm" variant="outline-warning" className="pr-btn-amber" onClick={onEditRates}>
@@ -617,6 +617,9 @@ function SummaryTab({
                 <th className="text-end col-tc">
                   Lương/ca<div className="pr-th-sub">Tăng cường</div>
                 </th>
+                <th className="text-end col-base">
+                  Lương cứng<div className="pr-th-sub">/ tháng</div>
+                </th>
                 <th className="text-end col-bonus" style={{ width: 140 }}>Thưởng (VNĐ)</th>
                 <th className="text-end col-total">Thực lĩnh (VNĐ)</th>
                 <th className="text-center">Xem</th>
@@ -625,7 +628,7 @@ function SummaryTab({
             <tbody>
               {shown.length === 0 && (
                 <tr>
-                  <td colSpan={13} className="text-center text-secondary py-4">
+                  <td colSpan={14} className="text-center text-secondary py-4">
                     {rows.length === 0 ? "Chưa có giáo viên / trợ giảng." : "Không có giáo viên khớp tìm kiếm."}
                   </td>
                 </tr>
@@ -671,6 +674,7 @@ function SummaryTab({
                       {r.tcShifts > 0 ? <span className="pr-chip tone-violet">{formatShifts(r.tcShifts)}</span> : <span className="text-secondary opacity-50">0</span>}
                     </td>
                     <td className="text-end col-tc text-violet">{formatVnd(r.tcRate)}</td>
+                    <td className={`text-end col-base ${dim(r.baseSalary)}`}>{formatVnd(r.baseSalary)}</td>
                     <td className="col-bonus">
                       <Form.Control
                         size="sm"
@@ -695,7 +699,7 @@ function SummaryTab({
             {shown.length > 0 && (
               <tfoot>
                 <tr className="fw-bold">
-                  <td colSpan={11} className="text-end">Tổng quỹ lương</td>
+                  <td colSpan={12} className="text-end">Tổng quỹ lương</td>
                   <td className="text-end col-total text-success">{formatVnd(shown.reduce((s, r) => s + r.total, 0))}</td>
                   <td />
                 </tr>
@@ -727,6 +731,12 @@ export function PayslipBreakdown({ p }: { p: Payslip }) {
         </tr>
       </thead>
       <tbody>
+        <tr>
+          <td>Lương cứng</td>
+          <td className="text-center text-secondary">—</td>
+          <td className="text-end text-secondary">/ tháng</td>
+          <td className="text-end">{formatVnd(p.baseSalary)}</td>
+        </tr>
         {lines.map(([label, shifts, rate, amount]) => (
           <tr key={label}>
             <td>{label}</td>
@@ -798,8 +808,8 @@ function RatesTab({ month, search, onChanged, onBack }: { month: TimesheetMonth;
     onError: (e) => toast.error(e),
   });
   const saveRate = useMutation({
-    mutationFn: (v: { teacher: PayrollTeacher; mainRate: number; tcRate: number; title: string | null; note: string | null }) =>
-      payrollApi.saveRate(v.teacher.id, { mainRate: v.mainRate, tcRate: v.tcRate, title: v.title, note: v.note }),
+    mutationFn: (v: { teacher: PayrollTeacher; mainRate: number; tcRate: number; baseSalary: number; title: string | null; note: string | null }) =>
+      payrollApi.saveRate(v.teacher.id, { mainRate: v.mainRate, tcRate: v.tcRate, baseSalary: v.baseSalary, title: v.title, note: v.note }),
     onSuccess: (t) => {
       toast.success(`Đã lưu đơn giá của ${t.fullName}.`);
       invalidate();
@@ -850,6 +860,9 @@ function RatesTab({ month, search, onChanged, onBack }: { month: TimesheetMonth;
               <th className="text-end col-tc" style={{ width: 200 }}>
                 Lương / 1 ca tăng cường<div className="pr-th-sub">(Tính cho bảng tăng cường & TC)</div>
               </th>
+              <th className="text-end col-base" style={{ width: 180 }}>
+                Lương cứng<div className="pr-th-sub">(Cố định mỗi tháng)</div>
+              </th>
               <th>Ghi chú mức lương</th>
               <th />
             </tr>
@@ -857,7 +870,7 @@ function RatesTab({ month, search, onChanged, onBack }: { month: TimesheetMonth;
           <tbody>
             {shown.map((t) => (
               <RateRow
-                key={`${t.id}-${t.mainRate}-${t.tcRate}-${t.title}`}
+                key={`${t.id}-${t.mainRate}-${t.tcRate}-${t.baseSalary}-${t.title}`}
                 index={month.teachers.indexOf(t)}
                 teacher={t}
                 busy={saveRate.isPending}
@@ -895,14 +908,19 @@ function RateRow({
   index: number;
   teacher: PayrollTeacher;
   busy: boolean;
-  onSave: (v: { mainRate: number; tcRate: number; title: string | null; note: string | null }) => void;
+  onSave: (v: { mainRate: number; tcRate: number; baseSalary: number; title: string | null; note: string | null }) => void;
 }) {
   const [main, setMain] = useState(teacher.mainRate.toLocaleString("vi-VN"));
   const [tc, setTc] = useState(teacher.tcRate.toLocaleString("vi-VN"));
+  const [base, setBase] = useState(teacher.baseSalary ? teacher.baseSalary.toLocaleString("vi-VN") : "");
   const [title, setTitle] = useState(teacher.title ?? "Trợ giảng");
   const [note, setNote] = useState(teacher.note ?? "");
   const dirty =
-    parseMoney(main) !== teacher.mainRate || parseMoney(tc) !== teacher.tcRate || title !== (teacher.title ?? "Trợ giảng") || note !== (teacher.note ?? "");
+    parseMoney(main) !== teacher.mainRate ||
+    parseMoney(tc) !== teacher.tcRate ||
+    (parseMoney(base) ?? 0) !== teacher.baseSalary ||
+    title !== (teacher.title ?? "Trợ giảng") ||
+    note !== (teacher.note ?? "");
   const options = TITLE_OPTIONS.includes(title) ? TITLE_OPTIONS : [...TITLE_OPTIONS, title];
   return (
     <tr>
@@ -940,6 +958,12 @@ function RateRow({
           <span>đ</span>
         </div>
       </td>
+      <td className="col-base">
+        <div className="pr-money tone-teal">
+          <input value={base} placeholder="0" onChange={(e) => setBase(e.target.value)} aria-label={`Lương cứng ${teacher.fullName}`} />
+          <span>đ</span>
+        </div>
+      </td>
       <td>
         <Form.Control size="sm" value={note} maxLength={500} placeholder="VD: Trợ giảng khối 12, tăng cường buổi tối…" onChange={(e) => setNote(e.target.value)} />
       </td>
@@ -951,8 +975,9 @@ function RateRow({
           onClick={() => {
             const m = parseMoney(main);
             const t = parseMoney(tc);
-            if (m === null || t === null || m < 0 || t < 0) return;
-            onSave({ mainRate: m, tcRate: t, title: title.trim() || null, note: note.trim() || null });
+            const b = parseMoney(base) ?? 0;
+            if (m === null || t === null || m < 0 || t < 0 || b < 0) return;
+            onSave({ mainRate: m, tcRate: t, baseSalary: b, title: title.trim() || null, note: note.trim() || null });
           }}
         >
           Lưu

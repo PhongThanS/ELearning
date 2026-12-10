@@ -76,6 +76,20 @@ public sealed class PayrollController(IPayrollService payroll, ICurrentUser curr
     [ProducesResponseType<ApiResponse<MyPayslipDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> Mine(int year, int month, CancellationToken ct) =>
         ToResponse(await payroll.GetMyPayslipAsync(currentUser.RequiredUserId, year, month, ct));
+
+    /// <summary>Trợ giảng tự chấm công dòng của mình (ô của người khác không gửi được); người khác → 403.</summary>
+    [HttpPut("me/{year:int}/{month:int}/cells")]
+    [Authorize]
+    [ProducesResponseType<ApiResponse<SaveTimesheetCellsResult>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> SaveMyCells(int year, int month, SaveMyTimesheetCellsRequest request, CancellationToken ct) =>
+        ToResponse(await payroll.SaveMyCellsAsync(currentUser.RequiredUserId, year, month, request, ct));
+
+    /// <summary>Trợ giảng ghi chú tháng của mình (VD "7/12 làm thay ca Dung lớp 10T3"); người khác → 403.</summary>
+    [HttpPut("me/{year:int}/{month:int}/note")]
+    [Authorize]
+    [ProducesResponseType<ApiResponse<TimesheetAdjustmentDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> UpdateMyNote(int year, int month, UpdateMyTimesheetNoteRequest request, CancellationToken ct) =>
+        ToResponse(await payroll.UpdateMyNoteAsync(currentUser.RequiredUserId, year, month, request, ct));
 }
 
 /// <summary>Thời khóa biểu giảng dạy (D-57). Xếp lịch cần <c>Timetable.Manage</c>; ai đăng nhập cũng xem được lịch của mình.</summary>

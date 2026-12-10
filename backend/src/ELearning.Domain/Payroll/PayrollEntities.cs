@@ -31,6 +31,9 @@ public sealed class TeacherPayRate
     /// <summary>Lương 1 ca tăng cường (VNĐ).</summary>
     public decimal TcRate { get; private set; }
 
+    /// <summary>Lương cứng (VNĐ / tháng), cộng thẳng vào thực lĩnh mỗi tháng, không phụ thuộc số ca.</summary>
+    public decimal BaseSalary { get; private set; }
+
     /// <summary>Chức danh hiển thị trên bảng lương (VD "Giáo viên", "Trợ giảng").</summary>
     public string? Title { get; private set; }
 
@@ -40,10 +43,11 @@ public sealed class TeacherPayRate
 
     public DateTime UpdatedAt { get; private set; }
 
-    public void Update(decimal mainRate, decimal tcRate, string? title, string? note, Guid updatedBy, DateTime now)
+    public void Update(decimal mainRate, decimal tcRate, decimal baseSalary, string? title, string? note, Guid updatedBy, DateTime now)
     {
         MainRate = decimal.Round(mainRate, 0);
         TcRate = decimal.Round(tcRate, 0);
+        BaseSalary = decimal.Round(baseSalary, 0);
         Title = string.IsNullOrWhiteSpace(title) ? null : title.Trim();
         Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
         UpdatedBy = updatedBy;

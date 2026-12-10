@@ -438,6 +438,53 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.ToTable("AttendanceSessions", (string)null);
                 });
 
+            modelBuilder.Entity("ELearning.Domain.Attendance.MonthlyHomeworkScore", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClassroomId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("FinalScore")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("numeric(4,2)");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id")
+                        .HasName("PK_MonthlyHomeworkScores");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("UpdatedBy");
+
+                    b.HasIndex("ClassroomId", "Year", "Month", "StudentId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_MonthlyHomeworkScores_Class_Month_Student");
+
+                    b.ToTable("MonthlyHomeworkScores", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MonthlyHomeworkScores_Month", "\"Month\" BETWEEN 1 AND 12");
+
+                            t.HasCheckConstraint("CK_MonthlyHomeworkScores_Score", "\"FinalScore\" IS NULL OR (\"FinalScore\" >= 0 AND \"FinalScore\" <= 10)");
+                        });
+                });
+
             modelBuilder.Entity("ELearning.Domain.Attendance.StudentContact", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -1764,6 +1811,12 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TeacherId")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal>("BaseSalary")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(12)
+                        .HasColumnType("numeric(12,0)")
+                        .HasDefaultValue(0m);
+
                     b.Property<decimal>("MainRate")
                         .HasPrecision(12)
                         .HasColumnType("numeric(12,0)");
@@ -2758,6 +2811,29 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UpdatedBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_AttendanceSessions_UpdatedBy");
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Attendance.MonthlyHomeworkScore", b =>
+                {
+                    b.HasOne("ELearning.Domain.Classes.Classroom", null)
+                        .WithMany()
+                        .HasForeignKey("ClassroomId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_MonthlyHomeworkScores_Classroom");
+
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_MonthlyHomeworkScores_Student");
+
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_MonthlyHomeworkScores_UpdatedBy");
                 });
 
             modelBuilder.Entity("ELearning.Domain.Attendance.StudentContact", b =>

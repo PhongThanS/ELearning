@@ -1,0 +1,168 @@
+/* Báo cáo điểm trung bình tháng — cùng bảng màu với thời khóa biểu (payroll.css): xanh ngọc chủ đạo, viền xám nhạt */
+.score-report {
+  background: #fff;
+  border: 1px solid #eaecf0;
+  border-radius: 0.75rem;
+  padding: 1.25rem 1.25rem 0.5rem;
+}
+
+.score-report__head {
+  text-align: center;
+  padding-bottom: 1rem;
+  margin-bottom: 1rem;
+  border-bottom: 2px solid #0f766e;
+}
+.score-report__title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #101828;
+}
+.score-report__month {
+  margin-top: 0.2rem;
+  font-weight: 700;
+  color: #0f766e;
+}
+.score-report__summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem 1.25rem;
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+  color: #475467;
+}
+
+.score-student {
+  margin-bottom: 1rem;
+  border: 1px solid #eaecf0;
+  border-radius: 0.6rem;
+  overflow: hidden;
+}
+.score-student__info {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 0.85rem;
+  background: #f9fafb;
+  border-bottom: 1px solid #eaecf0;
+}
+.score-student__rank {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 50%;
+  background: #0f766e;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.score-student__name {
+  font-weight: 700;
+  color: #101828;
+}
+.score-student__user {
+  font-size: 0.75rem;
+  color: #667085;
+}
+.score-student__avg {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.score-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.score-table th {
+  background: #f0fdfa;
+  color: #0f766e;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  padding: 0.4rem 0.75rem;
+  border-bottom: 1px solid #ccfbf1;
+}
+.score-table td {
+  padding: 0.4rem 0.75rem;
+  border-bottom: 1px solid #f2f4f7;
+  color: #101828;
+}
+.score-table tbody tr:nth-child(even) td {
+  background: #fcfcfd;
+}
+.score-table .col-stt {
+  width: 3.5rem;
+  text-align: center;
+  color: #98a2b3;
+}
+.score-table th.col-stt {
+  color: #0f766e;
+}
+.score-table .col-date {
+  width: 7.5rem;
+  white-space: nowrap;
+}
+.score-table .col-score {
+  width: 7rem;
+  text-align: center;
+  font-weight: 700;
+}
+.score-table__empty {
+  text-align: center;
+  font-style: italic;
+  color: #98a2b3 !important;
+}
+.score-table tfoot td {
+  background: #f0fdfa;
+  font-weight: 700;
+  color: #115e59;
+  border-bottom: 0;
+}
+
+.score-avg {
+  display: inline-block;
+  min-width: 3.4rem;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-weight: 800;
+  text-align: center;
+}
+.score-avg.is-good { background: #f0fdf4; color: #15803d; border-color: #22c55e; }
+.score-avg.is-fair { background: #ccfbf1; color: #0f766e; border-color: #99f6e4; }
+.score-avg.is-mid { background: #fef3c7; color: #b45309; border-color: #fde68a; }
+.score-avg.is-low { background: #fee4e2; color: #b42318; border-color: #fecdd3; }
+.score-avg.is-none { background: #f2f4f7; color: #98a2b3; border-color: #e4e7ec; }
+
+.score-pending {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #b45309;
+}
+
+/* Báo cáo BTVN: ô điểm cuối tháng giáo viên nhập, dòng tổng kết nhấn mạnh */
+.score-final-input {
+  width: 4.5rem;
+  text-align: center;
+  font-weight: 700;
+  border-color: #99f6e4;
+}
+.score-final-input:focus {
+  border-color: #0f766e;
+  box-shadow: 0 0 0 0.15rem rgba(15, 118, 110, 0.2);
+}
+.score-table tfoot tr + tr td {
+  border-top: 1px solid #ccfbf1;
+}
+.score-table tfoot .score-total-row td {
+  background: #ccfbf1;
+}

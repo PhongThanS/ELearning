@@ -356,6 +356,15 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - Quản lý lớp cần quyền `Class.View` / `Class.Manage`; gán đề cho lớp vẫn dùng `Exam.Assign`.
 - Lớp đã có buổi điểm danh (mục 5.2) không xóa được → 409 `CLASSROOM_IN_USE`; tắt lớp thay vì xóa.
 
+### 5.1a Báo cáo điểm trung bình tháng của lớp
+
+- Chọn tháng (giờ nghiệp vụ `App:BusinessTimeZone`). Lấy các **học viên hiện tại** của lớp và kết quả nộp bài (`ExamResults.SubmittedAt` trong tháng) của các đề **đã phát hành được gán cho lớp**.
+- Một đề làm nhiều lần trong tháng: chọn một kết quả theo `RetakeScoringPolicy` của đề (`HIGHEST` = tỉ lệ điểm cao nhất, `LATEST` = lần nộp cuối).
+- Điểm mỗi bài quy về **thang 10**: `TotalScore / MaxScore × 10`, làm tròn 2 chữ số (đề có tổng điểm khác nhau vẫn cộng được).
+- **Điểm trung bình** = tổng điểm thang 10 các bài ÷ số bài, làm tròn 2 chữ số. Bài còn câu tự luận chờ chấm (`PendingManualCount > 0`) vẫn hiện, ghi "Chờ chấm", **không** tính vào trung bình. Chưa có bài → ĐTB trống.
+- Học viên xếp ĐTB **cao → thấp**, người chưa có ĐTB xuống cuối (cùng ĐTB thì theo họ tên). ĐTB cả lớp = trung bình ĐTB của những học viên có điểm.
+- Xuất Excel: sheet "Chi tiết" (mỗi học viên: thông tin, bảng ngày / đề / điểm, dòng tổng kết) và sheet "Xếp hạng". Quyền `Class.View`.
+
 ### 5.2 Điểm danh & BTVN theo buổi (D-31)
 
 - **Ai điểm danh:** người có `Attendance.Take` điểm danh các lớp mình là **giáo viên chủ nhiệm** (`HomeroomTeacherId`); thêm `Attendance.ManageAll` thì điểm danh mọi lớp. Lớp ngoài phạm vi → 404 `CLASSROOM_NOT_FOUND`. Danh sách lớp chỉ gồm lớp đang hoạt động (tối đa 100).
@@ -397,11 +406,19 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - Số điện thoại lấy từ `StudentContacts.ParentPhone`. Bấm vào **số điện thoại** phụ huynh: tin của đúng học sinh được sao chép và mở `https://zalo.me/<số>` (Zalo PC / app); thầy cô dán và tự bấm gửi từ Zalo của mình. Zalo không cho điền sẵn nội dung qua link; gửi tự động tới số điện thoại chỉ có qua ZNS (5.2a, tính phí). Server chạy http thì sao chép dùng `execCommand` vì không có Clipboard API.
 - Thầy cô tự tích ô **"Đã gửi"** sau khi gửi; đánh dấu theo lớp + ngày chỉ lưu trên trình duyệt (localStorage) để tránh nhắn trùng; không ghi gì vào server.
 
+### 5.2c Báo cáo bài tập về nhà tháng của lớp
+
+- Cùng phạm vi với điểm danh: quyền `Attendance.Take`, giáo viên chủ nhiệm xem lớp mình; `Attendance.ManageAll` xem mọi lớp; lớp ngoài phạm vi → 404.
+- Lấy **mọi điểm BTVN** (`AttendanceRecords.HomeworkScore` khác null) của các buổi trong tháng (`SessionDate`) cho học viên hiện tại của lớp. **ĐTB BTVN** = tổng điểm ÷ số buổi có điểm, làm tròn 2 chữ số.
+- **Điểm cuối tháng** do giáo viên nhập cho từng học viên (0–10, tối đa 2 chữ số thập phân; để trống = xóa), lưu ở `MonthlyHomeworkScores`, có audit `MONTHLY_HOMEWORK_SCORE_UPDATED`.
+- **Tổng kết** = (ĐTB BTVN + điểm cuối tháng) ÷ 2, làm tròn 2 chữ số; thiếu một trong hai thì chưa có tổng kết.
+- Học viên xếp tổng kết **cao → thấp**, chưa có tổng kết xuống cuối (rồi theo ĐTB BTVN, họ tên). Xuất Excel: sheet "Chi tiết" và "Tổng kết".
+
 ### 5.4 Chấm công, lương giáo viên và thời khóa biểu (D-57)
 
 - **Ai:** quản lý có `Payroll.Manage` (chấm công, đơn giá, tổng hợp, xuất Excel) và `Timetable.Manage` (xếp thời khóa biểu). Giáo viên / trợ giảng (vai trò `TEACHER` / `TEACHING_ASSISTANT`) chỉ xem **phiếu lương và lịch dạy của mình** ở trang "Lịch dạy & lương của tôi"; trợ giảng chưa có quyền nào thì đăng nhập vào thẳng trang này.
 - **Chấm công theo tháng dương lịch**, 3 bảng: THCS, THPT, Tăng cường (giáo viên × ngày). Ô ghi số ca (`1`, `1,5`…, 0–10), `x` = nghỉ phép, `TC` = 1 ca tăng cường ghi ngay ở bảng THCS / THPT. Ô tự lưu; giá trị sai bị báo, không lưu. Mỗi tháng mỗi người thêm **số ca dạy thay** và **thưởng** (số âm = khấu trừ).
-- **Lương:** Lương THCS = ca THCS × đơn giá ca chính; Lương THPT = (ca THPT + dạy thay) × đơn giá ca chính; Lương TC = (ca bảng TC + số ô `TC`) × đơn giá TC; **Thực lĩnh** = tổng ba khoản + thưởng. Làm tròn tới đồng.
+- **Lương:** Lương THCS = ca THCS × đơn giá ca chính; Lương THPT = (ca THPT + dạy thay) × đơn giá ca chính; Lương TC = (ca bảng TC + số ô `TC`) × đơn giá TC; **Thực lĩnh** = lương cứng + tổng ba khoản + thưởng. Làm tròn tới đồng. **Lương cứng** là số tiền cố định mỗi tháng đặt riêng từng người (mặc định 0), không phụ thuộc số ca hay ngày nghỉ; "Áp dụng cho toàn bộ GV" chỉ đổi đơn giá ca, giữ nguyên lương cứng.
 - **Đơn giá:** mỗi người một đơn giá ca chính + một đơn giá ca TC (kèm chức danh, ghi chú). Chưa đặt thì dùng đơn giá mặc định; "Áp dụng cho tất cả" ghi đè đơn giá của mọi người. Đổi đơn giá thì bảng lương **mọi tháng** tính lại theo đơn giá mới (chưa có lịch sử đơn giá / khóa kỳ).
 - **Xóa dữ liệu tháng:** xóa mọi ô chấm công, dạy thay, thưởng của tháng; giữ đơn giá; có nhật ký `TIMESHEET_MONTH_CLEARED`.
 - **Thời khóa biểu** theo tuần: **mỗi tuần một lịch riêng** (`WeekStart` = Thứ 2), chuyển tuần trước / sau, chọn ngày bất kỳ; **sao chép** lịch một khối từ tuần khác về tuần đang xem hoặc từ tuần đang xem sang tuần khác (lịch khối đó ở tuần đích bị thay, có cảnh báo; trùng phòng / người với khối kia ở tuần đích → 409 `COPY_CONFLICT`). Mỗi ô: thứ × khung giờ × phòng; ô Lớp chọn trong danh sách lớp đã có (mục Lớp học), ô Phòng chọn trong danh sách phòng đã khai báo của khối. **Không có dữ liệu cố định:** người dùng tự tạo các thứ trong tuần, danh sách phòng từng khối và các khung giờ; chưa tạo thì bảng trống. Xếp lớp vào thứ / phòng chưa có thì tự thêm vào bố cục. Bỏ một thứ, phòng hoặc khung giờ thì **xóa luôn** các lớp đã xếp ở đó **từ tuần đang xem trở đi** (các tuần trước giữ nguyên làm lịch sử) (giao diện báo trước số lớp bị xóa và bắt xác nhận); nút "Xóa hết lịch" xóa mọi lớp của một khối trong tuần đang xem, giữ nguyên thứ / phòng / khung giờ. Mỗi lớp: khối THCS / THPT, môn, lớp / nhóm, phòng, 1 giáo viên đứng lớp (chỉ tài khoản vai trò Giáo viên), tối đa 2 trợ giảng (chỉ vai trò Trợ giảng), đánh dấu ca tăng cường. **Chặn** trùng phòng và một người bị xếp hai nơi trong cùng ca. Thời khóa biểu **chưa tự sinh** chấm công: quản lý vẫn ghi ô chấm công.

@@ -20,14 +20,14 @@ export interface AttendanceReportOptions {
 
 export const REPORT_STATUSES: AttendanceStatus[] = ["PRESENT", "LATE", "ONLINE", "EXCUSED", "UNEXCUSED"];
 
-/** Nhãn và màu (nền / chữ / viền) của từng trạng thái trên phiếu. */
+/** Nhãn và màu (nền / chữ / viền) của từng trạng thái trên phiếu — cùng tông với thời khóa biểu (payroll.css: tone-amber, tone-violet, tone-sky); Đúng giờ xanh lá như ô "Có mặt" ở trang điểm danh. */
 export const ATTENDANCE_REPORT_STYLE: Record<AttendanceStatus | "NONE", { label: string; bg: string; fg: string; border: string }> = {
-  PRESENT: { label: "Đúng giờ", bg: "#d1fae5", fg: "#065f46", border: "#a7f3d0" },
-  LATE: { label: "Đi muộn", bg: "#fef3c7", fg: "#92400e", border: "#fde68a" },
-  ONLINE: { label: "Online", bg: "#e0e7ff", fg: "#3730a3", border: "#c7d2fe" },
-  EXCUSED: { label: "Vắng có phép", bg: "#e0f2fe", fg: "#075985", border: "#bae6fd" },
-  UNEXCUSED: { label: "Vắng không phép", bg: "#ffe4e6", fg: "#9f1239", border: "#fecdd3" },
-  NONE: { label: "Chưa điểm danh", bg: "#f1f5f9", fg: "#94a3b8", border: "#e2e8f0" },
+  PRESENT: { label: "Đúng giờ", bg: "#f0fdf4", fg: "#15803d", border: "#22c55e" },
+  LATE: { label: "Đi muộn", bg: "#fef3c7", fg: "#b45309", border: "#fde68a" },
+  ONLINE: { label: "Online", bg: "#f3e8ff", fg: "#6d28d9", border: "#ddd6fe" },
+  EXCUSED: { label: "Vắng có phép", bg: "#e0f2fe", fg: "#0369a1", border: "#bae6fd" },
+  UNEXCUSED: { label: "Vắng không phép", bg: "#fee4e2", fg: "#b42318", border: "#fecdd3" },
+  NONE: { label: "Chưa điểm danh", bg: "#f2f4f7", fg: "#98a2b3", border: "#e4e7ec" },
 };
 
 const STATUS_ORDER: Record<AttendanceStatus, number> = { PRESENT: 1, ONLINE: 2, LATE: 3, EXCUSED: 4, UNEXCUSED: 5 };
@@ -89,11 +89,14 @@ const GAP = 14;
 const ROW_H = 32;
 const HEADER_H = 34;
 const STATUS_COL = 140;
+// Bảng màu chung với thời khóa biểu (payroll.css): xanh ngọc chủ đạo, viền xám nhạt, đầu bảng nền ngọc nhạt
 const TEAL = "#0f766e";
-const TEAL_DARK = "#115e59";
-const BORDER = "#cbd5e1";
-const TEXT = "#1e293b";
-const MUTED = "#64748b";
+const TEAL_SOFT = "#f0fdfa";
+const TEAL_LINE = "#99f6e4";
+const BORDER = "#eaecf0";
+const TEXT = "#101828";
+const MUTED = "#667085";
+const SUBTLE = "#475467";
 
 function font(weight: number, size: number) {
   return `${weight} ${size}px "Be Vietnam Pro", "Segoe UI", Arial, sans-serif`;
@@ -137,13 +140,13 @@ function pill(ctx: CanvasRenderingContext2D, text: string, x: number, cy: number
 }
 
 function drawTable(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, list: AttendanceReportStudent[], rowCount: number) {
-  ctx.fillStyle = TEAL;
+  ctx.fillStyle = TEAL_SOFT;
   ctx.fillRect(x, y, w, HEADER_H);
-  ctx.strokeStyle = TEAL_DARK;
+  ctx.strokeStyle = TEAL_LINE;
   ctx.strokeRect(x + 0.5, y + 0.5, w - STATUS_COL, HEADER_H);
   ctx.strokeRect(x + w - STATUS_COL + 0.5, y + 0.5, STATUS_COL, HEADER_H);
   ctx.font = font(800, 12);
-  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = TEAL;
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   ctx.fillText("HỌC SINH", x + 12, y + HEADER_H / 2);
@@ -154,7 +157,7 @@ function drawTable(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   for (let i = 0; i < rows; i++) {
     const top = y + HEADER_H + i * ROW_H;
     const st = list[i];
-    ctx.fillStyle = i % 2 === 1 ? "#f8fafc" : "#ffffff";
+    ctx.fillStyle = i % 2 === 1 ? "#fcfcfd" : "#ffffff";
     ctx.fillRect(x, top, w, ROW_H);
     ctx.strokeStyle = BORDER;
     ctx.strokeRect(x + 0.5, top + 0.5, w - STATUS_COL, ROW_H);
@@ -163,7 +166,7 @@ function drawTable(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
     if (!st) {
       if (list.length === 0 && i === 0) {
         ctx.font = font(400, 12);
-        ctx.fillStyle = "#94a3b8";
+        ctx.fillStyle = "#98a2b3";
         ctx.textAlign = "center";
         ctx.fillText("Trống", x + w / 2, cy);
       }
@@ -172,7 +175,7 @@ function drawTable(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.font = font(400, 13);
-    ctx.fillStyle = "#94a3b8";
+    ctx.fillStyle = "#98a2b3";
     const num = `${st.order}.`;
     ctx.fillText(num, x + 10, cy);
     const numW = ctx.measureText(num).width + 6;
@@ -214,20 +217,18 @@ export async function renderAttendanceReport(
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   ctx.font = font(800, 22);
-  ctx.fillStyle = "#0f172a";
+  ctx.fillStyle = TEXT;
   ctx.fillText(fit(ctx, `BÁO CÁO ĐIỂM DANH LỚP ${header.className}`.toUpperCase(), WIDTH - 2 * PAD - 200), PAD, titleTop);
   ctx.font = font(600, 13);
-  ctx.fillStyle = "#475569";
+  ctx.fillStyle = SUBTLE;
   ctx.fillText(fit(ctx, attendanceReportSubtitle(header, data, onlyRecorded), WIDTH - 2 * PAD - 200), PAD, titleTop + 34);
   ctx.font = font(800, 12);
   const badge = "ĐIỂM DANH ĐẦU GIỜ";
   const badgeW = ctx.measureText(badge).width + 24;
   roundRect(ctx, WIDTH - PAD - badgeW, titleTop + 14, badgeW, 26, 7);
-  ctx.fillStyle = "#f0fdfa";
+  ctx.fillStyle = TEAL;
   ctx.fill();
-  ctx.strokeStyle = "#99f6e4";
-  ctx.stroke();
-  ctx.fillStyle = "#115e59";
+  ctx.fillStyle = "#ffffff";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(badge, WIDTH - PAD - badgeW / 2, titleTop + 27.5);
@@ -248,7 +249,7 @@ export async function renderAttendanceReport(
 
   // Chân trang
   const footY = tableBottom + 14;
-  ctx.fillStyle = "#e2e8f0";
+  ctx.fillStyle = BORDER;
   ctx.fillRect(PAD, footY, WIDTH - 2 * PAD, 1);
   ctx.textBaseline = "middle";
   ctx.font = font(500, 12);
@@ -256,7 +257,7 @@ export async function renderAttendanceReport(
   ctx.textAlign = "left";
   ctx.fillText("Trung tâm Luyện thi Toán SClass", PAD, footY + 16);
   ctx.textAlign = "right";
-  ctx.fillStyle = "#475569";
+  ctx.fillStyle = SUBTLE;
   ctx.fillText(fit(ctx, header.footerNote, WIDTH - 2 * PAD - 260), WIDTH - PAD, footY + 16);
   return canvas;
 }

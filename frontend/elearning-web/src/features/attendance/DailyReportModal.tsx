@@ -15,6 +15,7 @@ import {
   type DailyReportInfo,
   type DailyReportRow,
   REPORT_ATTENDANCE_COLORS,
+  reportFullName,
 } from "./dailyReport";
 import { statusLabel } from "./attendanceLogic";
 import type { AttendanceStatus } from "../../types/api";
@@ -161,8 +162,7 @@ export function DailyReportModal({
               <thead>
                 <tr>
                   <th style={{ width: 56 }}>STT</th>
-                  <th style={{ width: 200 }}>HỌ VÀ TÊN ĐỆM</th>
-                  <th style={{ width: 110 }}>TÊN</th>
+                  <th style={{ width: 280 }}>HỌ VÀ TÊN</th>
                   <th style={{ width: 130 }}>ĐIỂM DANH</th>
                   <th style={{ width: 110 }}>ĐIỂM BTVN</th>
                   <th>NHẬN XÉT</th>
@@ -172,7 +172,7 @@ export function DailyReportModal({
               <tbody>
                 {rows.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="text-center text-secondary py-4">
+                    <td colSpan={6} className="text-center text-secondary py-4">
                       Chưa có học sinh nào được điểm danh để báo cáo.
                     </td>
                   </tr>
@@ -180,8 +180,7 @@ export function DailyReportModal({
                 {rows.map((r, index) => (
                   <tr key={r.key}>
                     <td className="text-center fw-bold">{r.order}</td>
-                    <td className="fw-bold">{r.lastName}</td>
-                    <td className="text-center fw-bold">{r.firstName}</td>
+                    <td className="fw-bold">{reportFullName(r)}</td>
                     <td className="text-center fw-bold" style={{ color: r.attendanceColor }}>
                       {r.attendance}
                     </td>

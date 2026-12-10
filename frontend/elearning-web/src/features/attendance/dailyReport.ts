@@ -166,11 +166,10 @@ const WIDTH = 1100;
 const MARGIN = 24;
 const COLS = [
   { key: "order", title: "STT", width: 64, align: "center" as const },
-  { key: "lastName", title: "HỌ VÀ TÊN ĐỆM", width: 230, align: "left" as const },
-  { key: "firstName", title: "TÊN", width: 130, align: "center" as const },
+  { key: "fullName", title: "HỌ VÀ TÊN", width: 330, align: "left" as const },
   { key: "attendance", title: "ĐIỂM DANH", width: 150, align: "center" as const },
   { key: "score", title: "ĐIỂM BTVN", width: 120, align: "center" as const },
-  { key: "comment", title: "NHẬN XÉT", width: WIDTH - 2 * MARGIN - 64 - 230 - 130 - 150 - 120, align: "left" as const },
+  { key: "comment", title: "NHẬN XÉT", width: WIDTH - 2 * MARGIN - 64 - 330 - 150 - 120, align: "left" as const },
 ];
 const LINE = 22;
 const CELL_PAD_X = 10;
@@ -288,9 +287,9 @@ function layoutReport(ctx: CanvasRenderingContext2D, info: DailyReportInfo, rows
   const cells = mergeCommentCells(rows);
   const heights = rows.map((row) => {
     ctx.font = font(700, 15);
-    const attendanceLines = wrap(ctx, row.attendance, COLS[3]!.width - 2 * CELL_PAD_X);
-    const lastLines = wrap(ctx, row.lastName, COLS[1]!.width - 2 * CELL_PAD_X);
-    return Math.max(40, Math.max(lastLines.length, attendanceLines.length, 1) * LINE + 2 * CELL_PAD_Y);
+    const attendanceLines = wrap(ctx, row.attendance, COLS[2]!.width - 2 * CELL_PAD_X);
+    const nameLines = wrap(ctx, reportFullName(row), COLS[1]!.width - 2 * CELL_PAD_X);
+    return Math.max(40, Math.max(nameLines.length, attendanceLines.length, 1) * LINE + 2 * CELL_PAD_Y);
   });
   const commentLines = cells.map((cell, i) => {
     if (!cell) return [];
@@ -320,12 +319,11 @@ function layoutReport(ctx: CanvasRenderingContext2D, info: DailyReportInfo, rows
       c.strokeStyle = COLORS.border;
       c.lineWidth = 1;
       c.font = font(700, 15);
-      const lastLines = wrap(c, row.lastName, COLS[1]!.width - 2 * CELL_PAD_X);
-      const attendanceLines = wrap(c, row.attendance, COLS[3]!.width - 2 * CELL_PAD_X);
+      const nameLines = wrap(c, reportFullName(row), COLS[1]!.width - 2 * CELL_PAD_X);
+      const attendanceLines = wrap(c, row.attendance, COLS[2]!.width - 2 * CELL_PAD_X);
       const rowCells: { text: string[]; color?: string }[] = [
         { text: [String(row.order)] },
-        { text: lastLines },
-        { text: [row.firstName] },
+        { text: nameLines },
         { text: attendanceLines, color: row.attendanceColor },
         { text: [formatReportScore(row.score)] },
       ];
@@ -427,4 +425,9 @@ export function downloadImage(blob: Blob, fileName: string): void {
   a.click();
   a.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Họ tên đầy đủ hiển thị trong một cột "HỌ VÀ TÊN". */
+export function reportFullName(row: { lastName: string; firstName: string }): string {
+  return `${row.lastName} ${row.firstName}`.trim();
 }

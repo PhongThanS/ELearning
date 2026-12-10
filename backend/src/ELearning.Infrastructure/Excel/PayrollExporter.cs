@@ -24,12 +24,13 @@ internal sealed class PayrollExporter : IPayrollExporter
     private static void WriteSummary(IXLWorksheet ws, PayrollSummaryDto s)
     {
         ws.Cell(1, 1).Value = $"BẢNG TỔNG HỢP CHẤM CÔNG & LƯƠNG GIÁO VIÊN THÁNG {s.Month:00}/{s.Year}";
-        ws.Range(1, 1, 1, 15).Merge().Style.Font.SetBold().Font.SetFontSize(14);
+        ws.Range(1, 1, 1, 16).Merge().Style.Font.SetBold().Font.SetFontSize(14);
         string[] headers =
         [
             "STT", "Họ và tên", "Tên đăng nhập", "Chức danh", "Ca THCS", "Ca THPT", "Dạy thay", "Ca tăng cường", "Ngày nghỉ",
-            "Đơn giá ca chính", "Đơn giá ca TC", "Lương THCS", "Lương THPT (+ dạy thay)", "Lương TC", "Thưởng", "Thực lĩnh", "Ghi chú",
+            "Đơn giá ca chính", "Đơn giá ca TC", "Lương cứng", "Lương THCS", "Lương THPT (+ dạy thay)", "Lương TC", "Thưởng", "Thực lĩnh", "Ghi chú",
         ];
+        const int totalColumn = 17;
         for (var c = 0; c < headers.Length; c++)
         {
             ws.Cell(3, c + 1).Value = headers[c];
@@ -43,7 +44,7 @@ internal sealed class PayrollExporter : IPayrollExporter
             object?[] values =
             [
                 i + 1, r.FullName, r.UserName, r.Title, r.ThcsShifts, r.ThptShifts, r.SubstituteShifts, r.TcShifts, r.LeaveDays,
-                r.MainRate, r.TcRate, r.ThcsAmount, r.ThptAmount, r.TcAmount, r.Bonus, r.Total, r.Note,
+                r.MainRate, r.TcRate, r.BaseSalary, r.ThcsAmount, r.ThptAmount, r.TcAmount, r.Bonus, r.Total, r.Note,
             ];
             for (var c = 0; c < values.Length; c++)
             {
@@ -54,9 +55,9 @@ internal sealed class PayrollExporter : IPayrollExporter
         }
 
         ws.Cell(row, 2).Value = "TỔNG CỘNG";
-        ws.Cell(row, 16).Value = s.TotalPayroll;
+        ws.Cell(row, totalColumn).Value = s.TotalPayroll;
         ws.Range(row, 1, row, headers.Length).Style.Font.SetBold();
-        ws.Range(4, 10, row, 16).Style.NumberFormat.Format = MoneyFormat;
+        ws.Range(4, 10, row, totalColumn).Style.NumberFormat.Format = MoneyFormat;
         ws.Range(3, 1, row, headers.Length).Style.Border.SetOutsideBorder(XLBorderStyleValues.Thin).Border.SetInsideBorder(XLBorderStyleValues.Thin);
         ws.Columns().AdjustToContents(3, row);
         ws.Column(2).Width = 28;

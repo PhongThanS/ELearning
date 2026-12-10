@@ -15,6 +15,7 @@ internal sealed class TeacherPayRateConfiguration : IEntityTypeConfiguration<Tea
         builder.HasKey(r => r.TeacherId);
         builder.Property(r => r.MainRate).HasPrecision(12, 0);
         builder.Property(r => r.TcRate).HasPrecision(12, 0);
+        builder.Property(r => r.BaseSalary).HasPrecision(12, 0).HasDefaultValue(0m);
         builder.Property(r => r.Title).HasMaxLength(TeacherPayRate.MaxTitleLength);
         builder.Property(r => r.Note).HasMaxLength(TeacherPayRate.MaxNoteLength);
         builder.HasOne<User>().WithMany().HasForeignKey(r => r.TeacherId).HasConstraintName("FK_TeacherPayRates_Teacher");

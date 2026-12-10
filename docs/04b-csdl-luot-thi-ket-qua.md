@@ -228,6 +228,8 @@ Index: `UQ_AttendanceSessions_Classroom_Date` (ClassroomId, SessionDate) UNIQUE 
 Index: `UQ_AttendanceRecords_Session_Student` UNIQUE, `IX_AttendanceRecords_Student`.
 "Làm mới buổi" chỉ đặt các cột về NULL (kể cả `Level` và 5 nhận xét phân loại), không xóa dòng.
 
+**MonthlyHomeworkScores** — điểm cuối tháng của báo cáo BTVN (`02` mục 5.2c): `Id` uuid PK, `ClassroomId` uuid NOT NULL (FK → Classrooms), `StudentId` uuid NOT NULL (FK → Users), `Year` int, `Month` int (`CK_MonthlyHomeworkScores_Month` 1–12), `FinalScore` numeric(4,2) NULL (`CK_MonthlyHomeworkScores_Score` 0–10; NULL = chưa nhập / đã xóa), `UpdatedBy` uuid NULL (FK → Users), `UpdatedAt` timestamptz. Unique `UQ_MonthlyHomeworkScores_Class_Month_Student` (`ClassroomId`, `Year`, `Month`, `StudentId`). Lớp có dòng ở bảng này không xóa được (như lớp có buổi điểm danh); dọn tài khoản bị khóa xóa dòng của học sinh và để trống `UpdatedBy`.
+
 **StudentContacts** — liên hệ phụ huynh, PK = `UserId` (FK → Users): `ParentName` varchar(200) NULL, `ParentPhone` varchar(20) NULL, `StudentPhone` varchar(20) NULL (D-43),
 `UpdatedBy`, `UpdatedAt`. Tách khỏi `Users` để không đụng luồng tài khoản; ẩn danh hóa user xóa trắng tên và số điện thoại phụ huynh.
 
@@ -293,7 +295,7 @@ Index: `UQ_QuestionReports_Attempt_Question` (AttemptId, ExamQuestionId) UNIQUE 
 
 | Bảng | Cột chính | Ghi chú |
 |---|---|---|
-| **TeacherPayRates** | `TeacherId` PK FK → Users, `MainRate` decimal(12,0), `TcRate` decimal(12,0), `Title` varchar(100)?, `Note` varchar(500)?, `UpdatedBy`?, `UpdatedAt` | Đơn giá riêng; không có dòng = dùng mặc định |
+| **TeacherPayRates** | `TeacherId` PK FK → Users, `MainRate` decimal(12,0), `TcRate` decimal(12,0), `BaseSalary` decimal(12,0) mặc định 0 (lương cứng / tháng), `Title` varchar(100)?, `Note` varchar(500)?, `UpdatedBy`?, `UpdatedAt` | Đơn giá riêng; không có dòng = dùng mặc định |
 | **TimesheetEntries** | `Id`, `TeacherId` FK → Users, `WorkDate` date, `Sheet` (`THCS` / `THPT` / `TC`, CHECK), `Value` varchar(10) (số ca dạng `1.5`, `X`, `TC`), `UpdatedBy`, `UpdatedAt` | `UQ_TimesheetEntries_Teacher_Date_Sheet` UNIQUE, `IX_TimesheetEntries_WorkDate`. Ô trống = không có dòng |
 | **TimesheetMonths** | PK (`TeacherId`, `Year`, `Month`), `SubstituteShifts` decimal(6,2), `Bonus` decimal(14,0), `Note` varchar(500)?, `UpdatedBy`, `UpdatedAt` | Dạy thay + thưởng theo tháng; `CK_TimesheetMonths_Month` |
 | **TimetableSlots** | `Id`, `WeekStart` date (Thứ 2 của tuần, CHECK `ISODOW = 1`), `DayOfWeek` 1–7 (1 = Thứ 2, 7 = CN, CHECK), `ShiftCode` varchar(30), `Level` (`THCS` / `THPT`, CHECK), `IsTc`, `Subject`?, `ClassName`, `Room`?, `TeacherId`? / `Assistant1Id`? / `Assistant2Id`? FK → Users, `CreatedBy` / `CreatedAt`, `UpdatedBy`? / `UpdatedAt`? | `IX_TimetableSlots_Week_Day_Shift` (`WeekStart`, `DayOfWeek`, `ShiftCode`). Trùng phòng / trùng người kiểm ở ứng dụng |

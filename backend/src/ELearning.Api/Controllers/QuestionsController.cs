@@ -162,6 +162,11 @@ public sealed class QuestionsController(IQuestionService questions, IQuestionImp
     public async Task<ActionResult> List([FromQuery] QuestionListQuery query, CancellationToken ct) =>
         Ok(ApiResponse.Ok(await questions.ListAsync(query, ct), TraceId));
 
+    [HttpGet("tags")]
+    [HasPermission(Permissions.QuestionView)]
+    [ProducesResponseType<ApiResponse<IReadOnlyList<string>>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> Tags(CancellationToken ct) => Ok(ApiResponse.Ok(await questions.ListTagsAsync(ct), TraceId));
+
     [HttpGet("{id:guid}")]
     [HasPermission(Permissions.QuestionView)]
     [ProducesResponseType<ApiResponse<QuestionDetailDto>>(StatusCodes.Status200OK)]

@@ -25,6 +25,7 @@ export function VideoListTable({
   actionsHeader,
   renderActions,
   showHidden = false,
+  renderPractice,
 }: {
   videos: VideoLesson[];
   page: number;
@@ -35,6 +36,8 @@ export function VideoListTable({
   renderActions: (v: VideoLesson) => ReactNode;
   /** Quản trị: đánh dấu và làm mờ bài đang ẩn. */
   showHidden?: boolean;
+  /** Cột "Đề luyện" (trang quản trị): bỏ trống thì không hiện cột. */
+  renderPractice?: (v: VideoLesson) => ReactNode;
 }) {
   const offset = (page - 1) * pageSize;
   return (
@@ -53,6 +56,7 @@ export function VideoListTable({
               <th className="text-center">Xem video</th>
               <th className="text-center">Link tài liệu</th>
               <th className="text-center">Link BTVN</th>
+              {renderPractice && <th className="text-center">Đề luyện</th>}
               <th>Ghi chú</th>
               <th className="text-end">{actionsHeader}</th>
             </tr>
@@ -112,6 +116,7 @@ export function VideoListTable({
                     <span className="text-secondary">—</span>
                   )}
                 </td>
+                {renderPractice && <td className="text-center">{renderPractice(v)}</td>}
                 <td className="small text-secondary video-note-cell">
                   <span className="line-clamp-2" title={v.description ?? undefined}>
                     {v.description || "—"}

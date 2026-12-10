@@ -36,13 +36,19 @@ public interface IPayrollService
     /// <summary>Phiếu lương của chính người đang đăng nhập (chỉ giáo viên / trợ giảng).</summary>
     Task<Result<MyPayslipDto>> GetMyPayslipAsync(Guid userId, int year, int month, CancellationToken ct);
 
+    /// <summary>Trợ giảng tự chấm công dòng của chính mình; người không phải trợ giảng → 403.</summary>
+    Task<Result<SaveTimesheetCellsResult>> SaveMyCellsAsync(Guid userId, int year, int month, SaveMyTimesheetCellsRequest request, CancellationToken ct);
+
+    /// <summary>Trợ giảng ghi chú tháng của chính mình (không đổi dạy thay / thưởng).</summary>
+    Task<Result<TimesheetAdjustmentDto>> UpdateMyNoteAsync(Guid userId, int year, int month, UpdateMyTimesheetNoteRequest request, CancellationToken ct);
+
     Task<IReadOnlyList<StaffDto>> ListStaffAsync(CancellationToken ct);
 }
 
 /// <summary>
 /// Chấm công và tính lương giáo viên theo tháng (D-57, docs/02-nghiep-vu.md mục 5.4). Công thức giữ đúng bảng chấm công cũ:
 /// Lương THCS = ca THCS × đơn giá ca chính; Lương THPT = (ca THPT + dạy thay) × đơn giá ca chính;
-/// Lương TC = (ca bảng Tăng cường + số ô "TC") × đơn giá TC; Thực lĩnh = cộng ba khoản + thưởng.
+/// Lương TC = (ca bảng Tăng cường + số ô "TC") × đơn giá TC; Thực lĩnh = lương cứng + ba khoản + thưởng.
 /// </summary>
 internal sealed class PayrollService(
     IAppDbContext db,
@@ -284,6 +290,11 @@ internal sealed class PayrollService(
             return invalid;
         }
 
+        if (request.BaseSalary < 0 || request.BaseSalary > TeacherPayRate.MaxRate)
+        {
+            return Error.Validation("BASE_SALARY_INVALID", "Lương cứng phải từ 0 đến 100.000.000 đ.", "baseSalary");
+        }
+
         if (request.Title?.Length > TeacherPayRate.MaxTitleLength || request.Note?.Length > TeacherPayRate.MaxNoteLength)
         {
             return Error.Validation("TEXT_TOO_LONG", "Chức danh tối đa 100 ký tự, ghi chú tối đa 500 ký tự.", "note");
@@ -297,20 +308,20 @@ internal sealed class PayrollService(
         }
 
         var rate = await db.TeacherPayRates.SingleOrDefaultAsync(r => r.TeacherId == teacherId, ct);
-        var old = rate is null ? null : new { rate.MainRate, rate.TcRate };
+        var old = rate is null ? null : new { rate.MainRate, rate.TcRate, rate.BaseSalary };
         if (rate is null)
         {
             rate = new TeacherPayRate(teacherId);
             db.TeacherPayRates.Add(rate);
         }
 
-        rate.Update(request.MainRate, request.TcRate, request.Title, request.Note, currentUser.RequiredUserId, Now);
-        audit.Write(AuditActions.PayRateUpdated, "TeacherPayRate", teacherId, old, new { rate.MainRate, rate.TcRate });
+        rate.Update(request.MainRate, request.TcRate, request.BaseSalary, request.Title, request.Note, currentUser.RequiredUserId, Now);
+        audit.Write(AuditActions.PayRateUpdated, "TeacherPayRate", teacherId, old, new { rate.MainRate, rate.TcRate, rate.BaseSalary });
         await db.SaveChangesAsync(ct);
         var roles = await RolesOfAsync([teacherId], ct);
         return new PayrollTeacherDto(
             user.Id, user.UserName, user.FullName, roles.GetValueOrDefault(user.Id, []), user.IsActive,
-            rate.MainRate, rate.TcRate, rate.Title, rate.Note, true);
+            rate.MainRate, rate.TcRate, rate.Title, rate.Note, true, rate.BaseSalary);
     }
 
     public async Task<PayrollDefaultsDto> GetDefaultsAsync(CancellationToken ct)
@@ -358,7 +369,7 @@ internal sealed class PayrollService(
 
         if (request.ApplyToAll)
         {
-            // Ghi đè đơn giá riêng của mọi giáo viên / trợ giảng; giữ chức danh và ghi chú
+            // Ghi đè đơn giá riêng của mọi giáo viên / trợ giảng; giữ lương cứng, chức danh và ghi chú
             var staff = await StaffIdsAsync(ct);
             var rates = await db.TeacherPayRates.Where(r => staff.Contains(r.TeacherId)).ToDictionaryAsync(r => r.TeacherId, ct);
             foreach (var teacherId in staff)
@@ -369,7 +380,7 @@ internal sealed class PayrollService(
                     db.TeacherPayRates.Add(rate);
                 }
 
-                rate.Update(defaults.MainRate, defaults.TcRate, rate.Title, rate.Note, userId, now);
+                rate.Update(defaults.MainRate, defaults.TcRate, rate.BaseSalary, rate.Title, rate.Note, userId, now);
             }
         }
 
@@ -401,7 +412,51 @@ internal sealed class PayrollService(
                 g.SingleOrDefault(c => c.Sheet == TimesheetSheet.Thpt)?.Value,
                 g.SingleOrDefault(c => c.Sheet == TimesheetSheet.Tc)?.Value))
             .ToList();
-        return new MyPayslipDto(year, month, payslip, days);
+        return new MyPayslipDto(year, month, payslip, days, teacher.Roles.Contains(Role.TeachingAssistantCode));
+    }
+
+    public async Task<Result<SaveTimesheetCellsResult>> SaveMyCellsAsync(
+        Guid userId, int year, int month, SaveMyTimesheetCellsRequest request, CancellationToken ct)
+    {
+        if (!await IsAssistantAsync(userId, ct))
+        {
+            return Error.Forbidden("Chỉ trợ giảng mới tự chấm công được.");
+        }
+
+        // teacherId luôn là chính người đăng nhập: không sửa được dòng của người khác
+        var cells = (request.Cells ?? []).Select(c => new TimesheetCellInput(userId, c.Date, c.Sheet, c.Value)).ToList();
+        return await SaveCellsAsync(year, month, new SaveTimesheetCellsRequest(cells), ct);
+    }
+
+    public async Task<Result<TimesheetAdjustmentDto>> UpdateMyNoteAsync(
+        Guid userId, int year, int month, UpdateMyTimesheetNoteRequest request, CancellationToken ct)
+    {
+        if (ValidatePeriod(year, month) is { } invalid)
+        {
+            return invalid;
+        }
+
+        if (!await IsAssistantAsync(userId, ct))
+        {
+            return Error.Forbidden("Chỉ trợ giảng mới tự ghi chú chấm công được.");
+        }
+
+        if (request.Note?.Length > TimesheetMonth.MaxNoteLength)
+        {
+            return Error.Validation("NOTE_TOO_LONG", $"Ghi chú tối đa {TimesheetMonth.MaxNoteLength} ký tự.", "note");
+        }
+
+        var row = await db.TimesheetMonths.SingleOrDefaultAsync(m => m.TeacherId == userId && m.Year == year && m.Month == month, ct);
+        if (row is null)
+        {
+            row = new TimesheetMonth(userId, year, month);
+            db.TimesheetMonths.Add(row);
+        }
+
+        // Giữ nguyên dạy thay và thưởng do quản trị nhập
+        row.Update(row.SubstituteShifts, row.Bonus, request.Note, userId, Now);
+        await db.SaveChangesAsync(ct);
+        return new TimesheetAdjustmentDto(row.TeacherId, row.SubstituteShifts, row.Bonus, row.Note);
     }
 
     public async Task<IReadOnlyList<StaffDto>> ListStaffAsync(CancellationToken ct)
@@ -438,8 +493,9 @@ internal sealed class PayrollService(
             thcs, thpt, substitute, tc, leaveDays,
             teacher.MainRate, teacher.TcRate,
             thcsAmount, thptAmount, tcAmount, bonus,
-            thcsAmount + thptAmount + tcAmount + bonus,
-            adjustment?.Note);
+            teacher.BaseSalary + thcsAmount + thptAmount + tcAmount + bonus,
+            adjustment?.Note,
+            teacher.BaseSalary);
     }
 
     private static PayrollSummaryDto BuildSummary(TimesheetMonthDto sheet)
@@ -482,7 +538,8 @@ internal sealed class PayrollService(
             rates.TryGetValue(u.Id, out var rate);
             return new PayrollTeacherDto(
                 u.Id, u.UserName, u.FullName, roles.GetValueOrDefault(u.Id, []), u.IsActive,
-                rate?.MainRate ?? defaults.MainRate, rate?.TcRate ?? defaults.TcRate, rate?.Title, rate?.Note, rate is not null);
+                rate?.MainRate ?? defaults.MainRate, rate?.TcRate ?? defaults.TcRate, rate?.Title, rate?.Note, rate is not null,
+                rate?.BaseSalary ?? 0m);
         }).ToList();
     }
 
@@ -490,6 +547,11 @@ internal sealed class PayrollService(
         db.UserRoles.Where(ur => db.Roles.Any(r => r.Id == ur.RoleId && StaffRoleCodes.Contains(r.Code))).Select(ur => ur.UserId);
 
     private async Task<HashSet<Guid>> StaffIdsAsync(CancellationToken ct) => [.. await StaffQuery().Distinct().ToListAsync(ct)];
+
+    private Task<bool> IsAssistantAsync(Guid userId, CancellationToken ct) =>
+        db.UserRoles.AnyAsync(
+            ur => ur.UserId == userId && db.Roles.Any(r => r.Id == ur.RoleId && r.Code == Role.TeachingAssistantCode),
+            ct);
 
     private async Task<Dictionary<Guid, IReadOnlyList<string>>> RolesOfAsync(List<Guid> userIds, CancellationToken ct)
     {

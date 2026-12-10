@@ -16,6 +16,7 @@ import type {
   TimesheetAdjustment,
   TimesheetCell,
   TimesheetMonth,
+  TimesheetSheet,
   ExamDeleteCheck,
   MyQuestionReport,
   QuestionReportReason,
@@ -70,6 +71,9 @@ import type {
   ClassroomStudent,
   MyClassroom,
   StudentClassProgress,
+  ClassScoreReport,
+  HomeworkReport,
+  HomeworkReportStudent,
   Dashboard,
   ExamDetail,
   ExamListItem,
@@ -191,6 +195,10 @@ export const classesApi = {
   removeStudent: (id: string, userId: string) => http.delete<Classroom>(`/classes/${id}/students/${userId}`),
   studentProgress: (classroomId: string, userId: string) =>
     http.get<StudentClassProgress>(`/classes/${classroomId}/students/${userId}/progress`),
+  /** Báo cáo điểm trung bình tháng (month = yyyy-MM). */
+  scoreReport: (id: string, month: string) => http.get<ClassScoreReport>(`/classes/${id}/score-report`, { month }),
+  exportScoreReport: (id: string, month: string) =>
+    downloadFile(`/classes/${id}/score-report/export`, { month }, `diem-trung-binh-${month}.xlsx`),
 };
 
 export const rolesApi = {
@@ -213,12 +221,14 @@ export const categoriesApi = {
 
 export const questionsApi = {
   list: (q: Query) => http.get<Paged<QuestionListItem>>("/questions", q),
+  /** Các tag đang dùng (không trùng, A→Z) cho ô lọc tag. */
+  tags: () => http.get<string[]>("/questions/tags"),
   get: (id: string) => http.get<QuestionDetail>(`/questions/${id}`),
   create: (body: QuestionInput) => http.post<QuestionDetail>("/questions", body),
   update: (id: string, body: QuestionInput) => http.put<QuestionDetail>(`/questions/${id}`, body),
   setStatus: (id: string, isActive: boolean) => http.patch<QuestionDetail>(`/questions/${id}/status`, { isActive }),
   /** Sửa nhanh chuyên đề / độ khó trên danh sách (không đổi nội dung, đáp án). */
-  setClassification: (id: string, body: { categoryId: string | null; difficulty: QuestionDifficulty | null }) =>
+  setClassification: (id: string, body: { categoryId: string | null; difficulty: QuestionDifficulty | null; tags?: string[] }) =>
     http.patch<QuestionDetail>(`/questions/${id}/classification`, body),
   clone: (id: string) => http.post<QuestionDetail>(`/questions/${id}/clone`),
   remove: (id: string, force = false) => http.delete<void>(`/questions/${id}${force ? "?force=true" : ""}`),
@@ -440,6 +450,12 @@ export const attendanceApi = {
   reset: (classId: string, date: string) => http.post<AttendanceSession>(`/attendance/classes/${classId}/sessions/${date}/reset`),
   export: (classId: string, date: string) =>
     downloadFile(`/attendance/classes/${classId}/sessions/${date}/export`, undefined, `diem-danh-${date}.xlsx`),
+  /** Báo cáo BTVN tháng (month = yyyy-MM): điểm BTVN các buổi, ĐTB, điểm cuối tháng, tổng kết. */
+  homeworkReport: (classId: string, month: string) => http.get<HomeworkReport>(`/attendance/classes/${classId}/homework-report`, { month }),
+  setMonthlyScore: (classId: string, year: number, month: number, studentId: string, finalScore: number | null) =>
+    http.put<HomeworkReportStudent>(`/attendance/classes/${classId}/homework-report/${year}/${month}/students/${studentId}`, { finalScore }),
+  exportHomeworkReport: (classId: string, month: string) =>
+    downloadFile(`/attendance/classes/${classId}/homework-report/export`, { month }, `btvn-${month}.xlsx`),
   updateContact: (
     classId: string,
     studentId: string,
@@ -499,10 +515,14 @@ export const payrollApi = {
   summary: (year: number, month: number) => http.get<PayrollSummary>(`/payroll/months/${year}/${month}/summary`),
   export: (year: number, month: number) =>
     downloadFile(`/payroll/months/${year}/${month}/export`, undefined, `bang-luong-giao-vien-${year}-${String(month).padStart(2, "0")}.xlsx`),
-  saveRate: (teacherId: string, body: { mainRate: number; tcRate: number; title: string | null; note: string | null }) =>
+  saveRate: (teacherId: string, body: { mainRate: number; tcRate: number; baseSalary: number; title: string | null; note: string | null }) =>
     http.put<PayrollTeacher>(`/payroll/rates/${teacherId}`, body),
   saveDefaults: (body: { mainRate: number; tcRate: number; applyToAll: boolean }) => http.put<PayrollDefaults>("/payroll/defaults", body),
   mine: (year: number, month: number) => http.get<MyPayslip>(`/payroll/me/${year}/${month}`),
+  saveMyCells: (year: number, month: number, cells: { date: string; sheet: TimesheetSheet; value: string }[]) =>
+    http.put<{ saved: number; cells: TimesheetCell[] }>(`/payroll/me/${year}/${month}/cells`, { cells }),
+  saveMyNote: (year: number, month: number, note: string | null) =>
+    http.put<TimesheetAdjustment>(`/payroll/me/${year}/${month}/note`, { note }),
 };
 
 /** Thời khóa biểu giảng dạy (D-57). */

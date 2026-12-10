@@ -12,7 +12,7 @@ namespace ELearning.Api.Controllers;
 /// </summary>
 [Route("api/attendance")]
 [HasPermission(Permissions.AttendanceTake)]
-public sealed class AttendanceController(IAttendanceService attendance) : ApiControllerBase
+public sealed class AttendanceController(IAttendanceService attendance, IHomeworkReportService homeworkReports) : ApiControllerBase
 {
     [HttpGet("classes")]
     [ProducesResponseType<ApiResponse<IReadOnlyList<AttendanceClassDto>>>(StatusCodes.Status200OK)]
@@ -53,4 +53,26 @@ public sealed class AttendanceController(IAttendanceService attendance) : ApiCon
     [ProducesResponseType<ApiResponse<AttendanceStudentHistoryDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> History(Guid classId, Guid studentId, [FromQuery] AttendanceHistoryQuery query, CancellationToken ct) =>
         ToResponse(await attendance.GetStudentHistoryAsync(classId, studentId, query, ct));
+
+    /// <summary>Báo cáo BTVN tháng: điểm BTVN các buổi, ĐTB BTVN, điểm cuối tháng, tổng kết = (ĐTB + cuối tháng) ÷ 2.</summary>
+    [HttpGet("classes/{classId:guid}/homework-report")]
+    [ProducesResponseType<ApiResponse<HomeworkReportDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> HomeworkReport(Guid classId, [FromQuery] HomeworkReportQuery query, CancellationToken ct) =>
+        ToResponse(await homeworkReports.GetAsync(classId, query, ct));
+
+    [HttpPut("classes/{classId:guid}/homework-report/{year:int}/{month:int}/students/{studentId:guid}")]
+    [ProducesResponseType<ApiResponse<HomeworkReportStudentDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> SetMonthlyHomeworkScore(
+        Guid classId, int year, int month, Guid studentId, SetMonthlyHomeworkScoreRequest request, CancellationToken ct) =>
+        ToResponse(await homeworkReports.SetFinalScoreAsync(classId, year, month, studentId, request, ct));
+
+    [HttpGet("classes/{classId:guid}/homework-report/export")]
+    [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> ExportHomeworkReport(Guid classId, [FromQuery] HomeworkReportQuery query, CancellationToken ct)
+    {
+        var result = await homeworkReports.ExportAsync(classId, query, ct);
+        return result.IsSuccess
+            ? File(result.Value.Content, result.Value.ContentType, result.Value.FileName)
+            : Failure(result);
+    }
 }

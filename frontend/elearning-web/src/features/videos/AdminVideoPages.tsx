@@ -278,6 +278,21 @@ export function AdminVideoPages() {
           onWatch={watch}
           showHidden
           actionsHeader="Thao tác"
+          renderPractice={(v) =>
+            v.practiceExamId ? (
+              // Quản trị mở trang đề luyện (xem trước, sửa) — không tạo lượt thi
+              <Link
+                to={`/admin/exams/${v.practiceExamId}`}
+                className="btn btn-sm btn-outline-warning video-link-btn"
+                title={`Đề luyện: ${v.practiceExamName ?? ""}`}
+              >
+                <i className="bi bi-pencil-square me-1" aria-hidden="true" />
+                {v.practiceExamCode ?? "Đề luyện"}
+              </Link>
+            ) : (
+              <span className="text-secondary">—</span>
+            )
+          }
           renderActions={(v) => (
             <div className="d-inline-flex align-items-center gap-1">
               <StatusSwitch
@@ -286,17 +301,6 @@ export function AdminVideoPages() {
                 disabled={toggleStatusMutation.isPending}
                 onToggle={() => toggleStatusMutation.mutate({ id: v.id, isActive: !v.isActive })}
               />
-              {v.practiceExamId && (
-                // Quản trị xem đề luyện của video (trang đề: xem trước, sửa) — không tạo lượt thi
-                <Link
-                  to={`/admin/exams/${v.practiceExamId}`}
-                  className="btn btn-link btn-sm text-warning px-1"
-                  title={`Xem đề luyện: ${v.practiceExamName ?? ""}`}
-                  aria-label={`Xem đề luyện ${v.practiceExamName ?? ""}`}
-                >
-                  <i className="bi bi-pencil-square" aria-hidden="true"></i>
-                </Link>
-              )}
               <Button variant="link" size="sm" className="text-secondary px-1" title="Chỉnh sửa" aria-label={`Sửa video ${v.title}`} onClick={() => handleOpenEdit(v)}>
                 <i className="bi bi-pencil" aria-hidden="true"></i>
               </Button>

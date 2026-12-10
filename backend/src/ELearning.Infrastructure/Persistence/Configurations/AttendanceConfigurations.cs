@@ -61,6 +61,25 @@ internal sealed class AttendanceRecordConfiguration : IEntityTypeConfiguration<A
     }
 }
 
+/// <summary>Điểm cuối tháng của báo cáo BTVN (docs/04b-csdl-luot-thi-ket-qua.md mục 3a).</summary>
+internal sealed class MonthlyHomeworkScoreConfiguration : IEntityTypeConfiguration<MonthlyHomeworkScore>
+{
+    public void Configure(EntityTypeBuilder<MonthlyHomeworkScore> builder)
+    {
+        builder.ConfigureEntity("MonthlyHomeworkScores");
+        builder.Property(s => s.FinalScore).HasPrecision(4, 2);
+        builder.HasOne<Classroom>().WithMany().HasForeignKey(s => s.ClassroomId).HasConstraintName("FK_MonthlyHomeworkScores_Classroom");
+        builder.HasUserReference(s => s.StudentId, "FK_MonthlyHomeworkScores_Student");
+        builder.HasUserReference(s => s.UpdatedBy, "FK_MonthlyHomeworkScores_UpdatedBy");
+        builder.HasIndex(s => new { s.ClassroomId, s.Year, s.Month, s.StudentId }).IsUnique().HasDatabaseName("UQ_MonthlyHomeworkScores_Class_Month_Student");
+        builder.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_MonthlyHomeworkScores_Score", "\"FinalScore\" IS NULL OR (\"FinalScore\" >= 0 AND \"FinalScore\" <= 10)");
+            t.HasCheckConstraint("CK_MonthlyHomeworkScores_Month", "\"Month\" BETWEEN 1 AND 12");
+        });
+    }
+}
+
 internal sealed class StudentContactConfiguration : IEntityTypeConfiguration<StudentContact>
 {
     public void Configure(EntityTypeBuilder<StudentContact> builder)

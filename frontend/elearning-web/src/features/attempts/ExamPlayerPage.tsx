@@ -838,28 +838,6 @@ function SquareGridAnswerBox({
     }
   };
 
-  const handleVirtualKey = (key: string) => {
-    if (readOnly) return;
-    if (key === "BACKSPACE") {
-      const lastFilledIndex = chars.reduce((last, c, idx) => (c ? idx : last), -1);
-      if (lastFilledIndex >= 0) {
-        const newChars = [...chars];
-        newChars[lastFilledIndex] = "";
-        onChange(newChars.join("").trimEnd());
-        inputRefs.current[lastFilledIndex]?.focus();
-        setActiveIndex(lastFilledIndex);
-      }
-    } else if (key === "CLEAR") {
-      onChange("");
-      inputRefs.current[0]?.focus();
-      setActiveIndex(0);
-    } else {
-      const targetIndex = chars[activeIndex] === "" ? activeIndex : chars.findIndex((c) => c === "");
-      const idx = targetIndex === -1 ? activeIndex : targetIndex;
-      handleCharInput(idx, key);
-    }
-  };
-
   return (
     <div className="mt-3 p-3 border rounded bg-light">
       <div className="small text-secondary fw-semibold mb-2 d-flex align-items-center gap-1">
@@ -875,8 +853,9 @@ function SquareGridAnswerBox({
               key={index}
               ref={(el) => { inputRefs.current[index] = el; }}
               type="text"
-              // Đã có bàn phím số trên trang: không mở thêm bàn phím của điện thoại (phím cứng vẫn gõ được)
-              inputMode="none"
+              // Gõ bằng bàn phím của thiết bị (máy tính hoặc bàn phím điện thoại); bàn phím thường để gõ được cả dấu âm và dấu phẩy
+              inputMode="text"
+              autoComplete="off"
               readOnly={readOnly}
               aria-label={t("player.numberCell", { index: index + 1 })}
               className={`form-control text-center fw-bold fs-3 rounded-2 shadow-sm ${
@@ -902,73 +881,6 @@ function SquareGridAnswerBox({
           );
         })}
       </div>
-
-      {!readOnly && (
-        <div className="mt-3 mx-auto num-keypad" style={{ maxWidth: "340px" }}>
-          <div className="row g-1 mb-1">
-            {["1", "2", "3", "-"].map((k) => (
-              <div className="col-3" key={k}>
-                <button
-                  type="button"
-                  className={`btn w-100 fw-bold fs-5 py-2 ${k === "-" ? "btn-warning" : "btn-outline-dark bg-white"}`}
-                  onClick={() => handleVirtualKey(k)}
-                >
-                  {k}
-                </button>
-              </div>
-            ))}
-          </div>
-          <div className="row g-1 mb-1">
-            {["4", "5", "6", ","].map((k) => (
-              <div className="col-3" key={k}>
-                <button
-                  type="button"
-                  className={`btn w-100 fw-bold fs-5 py-2 ${k === "," ? "btn-warning" : "btn-outline-dark bg-white"}`}
-                  onClick={() => handleVirtualKey(k)}
-                >
-                  {k}
-                </button>
-              </div>
-            ))}
-          </div>
-          <div className="row g-1 mb-1">
-            {["7", "8", "9", "0"].map((k) => (
-              <div className="col-3" key={k}>
-                <button
-                  type="button"
-                  className="btn w-100 fw-bold fs-5 py-2 btn-outline-dark bg-white"
-                  onClick={() => handleVirtualKey(k)}
-                >
-                  {k}
-                </button>
-              </div>
-            ))}
-          </div>
-          <div className="row g-1">
-            <div className="col-6">
-              <button
-                type="button"
-                className="btn w-100 btn-outline-danger py-2 fw-semibold"
-                onClick={() => handleVirtualKey("BACKSPACE")}
-                title="Xóa ký tự cuối"
-              >
-                <i className="bi bi-backspace me-1" />
-                Xóa lùi
-              </button>
-            </div>
-            <div className="col-6">
-              <button
-                type="button"
-                className="btn w-100 btn-outline-secondary py-2 fw-semibold"
-                onClick={() => handleVirtualKey("CLEAR")}
-                title="Xóa toàn bộ"
-              >
-                Xóa hết
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {value && (
         <div className="text-center mt-2 small text-secondary">

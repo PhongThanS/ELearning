@@ -9,7 +9,7 @@ namespace ELearning.Api.Controllers;
 
 /// <summary>Lớp học và học viên của lớp (D-28, docs/05-api.md). Xóa được khi lớp không còn được gán cho đề thi nào.</summary>
 [Route("api/classes")]
-public sealed class ClassesController(IClassroomService classrooms) : ApiControllerBase
+public sealed class ClassesController(IClassroomService classrooms, IClassScoreReportService scoreReports) : ApiControllerBase
 {
     [HttpGet]
     [HasPermission(Permissions.ClassView)]
@@ -72,4 +72,22 @@ public sealed class ClassesController(IClassroomService classrooms) : ApiControl
     [ProducesResponseType<ApiResponse<StudentClassProgressDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> StudentProgress(Guid id, Guid userId, CancellationToken ct) =>
         ToResponse(await classrooms.GetStudentProgressAsync(id, userId, ct));
+
+    /// <summary>Báo cáo điểm trung bình tháng của lớp (thang 10), học sinh xếp ĐTB cao → thấp.</summary>
+    [HttpGet("{id:guid}/score-report")]
+    [HasPermission(Permissions.ClassView)]
+    [ProducesResponseType<ApiResponse<ClassScoreReportDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> ScoreReport(Guid id, [FromQuery] ClassScoreReportQuery query, CancellationToken ct) =>
+        ToResponse(await scoreReports.GetAsync(id, query, ct));
+
+    [HttpGet("{id:guid}/score-report/export")]
+    [HasPermission(Permissions.ClassView)]
+    [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> ExportScoreReport(Guid id, [FromQuery] ClassScoreReportQuery query, CancellationToken ct)
+    {
+        var result = await scoreReports.ExportAsync(id, query, ct);
+        return result.IsSuccess
+            ? File(result.Value.Content, result.Value.ContentType, result.Value.FileName)
+            : Failure(result);
+    }
 }

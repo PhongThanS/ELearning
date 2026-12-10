@@ -48,6 +48,8 @@ public static class DependencyInjection
         services.AddScoped<IReportQuery, ReportQuery>();
         services.AddSingleton<IResultExporter, ResultExporter>();
         services.AddSingleton<ELearning.Application.Attendance.IAttendanceExporter, AttendanceExporter>();
+        services.AddSingleton<ELearning.Application.Classes.IClassScoreExporter, ClassScoreExporter>();
+        services.AddSingleton<ELearning.Application.Attendance.IHomeworkReportExporter, HomeworkReportExporter>();
         services.AddSingleton<ELearning.Application.Payroll.IPayrollExporter, PayrollExporter>();
         services.AddSingleton<IQuestionImportWorkbook, QuestionImportWorkbook>();
         services.AddSingleton<IUserImportWorkbook, UserImportWorkbook>();

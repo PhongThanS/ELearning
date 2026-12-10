@@ -96,6 +96,8 @@ public sealed class ELearningDbContext(DbContextOptions<ELearningDbContext> opti
 
     public DbSet<StudentContact> StudentContacts => Set<StudentContact>();
 
+    public DbSet<MonthlyHomeworkScore> MonthlyHomeworkScores => Set<MonthlyHomeworkScore>();
+
     public DbSet<ELearning.Domain.Zalo.ZaloBroadcast> ZaloBroadcasts => Set<ELearning.Domain.Zalo.ZaloBroadcast>();
 
     public DbSet<ELearning.Domain.Zalo.ZaloMessage> ZaloMessages => Set<ELearning.Domain.Zalo.ZaloMessage>();

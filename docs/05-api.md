@@ -1,3 +1,8 @@
+| GET | `/api/attendance/classes/{classId}/homework-report?month=yyyy-MM` → `HomeworkReportDto { classroomId, classroomCode, classroomName, year, month, classAverage, students[{ userId, userName, fullName, items[{ sessionDate, topic, score }], totalHomework, homeworkAverage, finalScore, total }] }`, xếp `total` cao → thấp (`02` mục 5.2c) | `Attendance.Take` (lớp chủ nhiệm; `Attendance.ManageAll` mọi lớp) |
+| PUT | `/api/attendance/classes/{classId}/homework-report/{year}/{month}/students/{studentId}` `{ finalScore }` (0–10, tối đa 2 chữ số thập phân; null = xóa) → `HomeworkReportStudentDto`; học viên không thuộc lớp → 404 | `Attendance.Take` |
+| GET | `/api/attendance/classes/{classId}/homework-report/export?month=yyyy-MM` → file `.xlsx` (sheet "Chi tiết", "Tổng kết") | `Attendance.Take` |
+| GET | `/api/classes/{id}/score-report?month=yyyy-MM` (bỏ trống = tháng hiện tại; sai định dạng → 400) → `ClassScoreReportDto { classroomId, classroomCode, classroomName, year, month, classAverage10, students[{ userId, userName, fullName, countedExams, totalScore10, average10, items[{ examId, examCode, examName, attemptId, submittedAt, submittedDate, totalScore, maxScore, score10, pendingManual }] }] }`, học viên xếp `average10` cao → thấp (`02` mục 5.1a) | `Class.View` |
+| GET | `/api/classes/{id}/score-report/export?month=yyyy-MM` → file `.xlsx` (sheet "Chi tiết", "Xếp hạng") | `Class.View` |
 # 05 — API
 
 ## 1. Quy ước chung
@@ -193,12 +198,13 @@ Refresh token **không nằm trong body**; nó được set qua `Set-Cookie` (xe
 | GET/POST/PUT | `/api/question-categories[/{id}]` (POST/PUT nhận `parentId`; PUT bỏ trống `parentId` = chuyển thành chuyên đề gốc; lỗi `PARENT_INVALID`) | `Category.View` / `Category.Manage` |
 | PATCH | `/api/question-categories/{id}/status` | `Category.Manage` |
 | DELETE | `/api/question-categories/{id}?force=` → 204. Còn chuyên đề con → 409 `CATEGORY_HAS_CHILDREN`; còn câu hỏi / đề mà không có `force=true` → 409 `CATEGORY_HAS_QUESTIONS`; `force=true` xóa cả câu hỏi trực thuộc (`02` mục 10, D-36) | `Category.Manage` |
-| GET | `/api/questions` (lọc `categoryId`, `uncategorized=true` (câu chưa có chuyên đề), `questionType`, `keyword`, `isActive`; sort `code`, `createdAt`, `updatedAt`) | `Question.View` |
+| GET | `/api/questions` (lọc `categoryId`, `uncategorized=true` (câu chưa có chuyên đề), `questionType`, `keyword`, `isActive`, `difficulty`, `tag` (so khớp tag đã chuẩn hóa chữ thường); sort `code`, `createdAt`, `updatedAt`) | `Question.View` |
+| GET | `/api/questions/tags` → `string[]`: các tag đang gắn trên câu hỏi, không trùng, xếp A→Z, tối đa 500 (dùng cho ô lọc tag ở danh sách câu hỏi) | `Question.View` |
 | GET | `/api/questions/{id}` | `Question.View` |
 | POST | `/api/questions` | `Question.Create` |
 | PUT | `/api/questions/{id}` (kèm `rowVersion`) | `Question.Update` |
 | PATCH | `/api/questions/{id}/status` | `Question.Update` |
-| PATCH | `/api/questions/{id}/classification` | `Question.Update` — sửa nhanh trên danh sách: body `{ categoryId, difficulty }` (null = bỏ), chỉ đổi chuyên đề / độ khó, không đổi nội dung, đáp án, mã; chuyên đề phải đang bật và không có chuyên đề con (`CATEGORY_INVALID` / `CATEGORY_HAS_CHILDREN`) |
+| PATCH | `/api/questions/{id}/classification` | `Question.Update` — sửa nhanh trên danh sách: body `{ categoryId, difficulty, tags? }` (null = bỏ; `tags` không gửi / null = giữ nguyên tag, mảng = thay toàn bộ tag, lỗi `TAGS_TOO_MANY` / `TAG_TOO_LONG`), chỉ đổi chuyên đề / độ khó / tag, không đổi nội dung, đáp án, mã; chuyên đề phải đang bật và không có chuyên đề con (`CATEGORY_INVALID` / `CATEGORY_HAS_CHILDREN`) |
 | POST | `/api/questions/{id}/clone` | `Question.Create` |
 | DELETE | `/api/questions/{id}?force=` → 204. Câu đang nằm trong version đề mà không có `force=true` → 409 `QUESTION_IN_USE`; `force=true` xóa câu, snapshot trong đề giữ nguyên (`02` mục 10, D-36) | `Question.Update` |
 | GET | `/api/questions/import/template` → file `.xlsx` | `Question.Create` |
@@ -481,9 +487,11 @@ Người xử lý (quyền `QuestionReport.Manage`):
 | DELETE | `/api/payroll/months/{year}/{month}` | `Payroll.Manage`: xóa chấm công + dạy thay + thưởng của tháng → số dòng đã xóa |
 | GET | `/api/payroll/months/{year}/{month}/summary` | `Payroll.Manage` → `{ rows: [Payslip], totalMainShifts, totalTcShifts, totalSubstituteShifts, totalPayroll }` |
 | GET | `/api/payroll/months/{year}/{month}/export` | `Payroll.Manage`: file .xlsx (Tổng hợp + 3 sheet chấm công) |
-| PUT | `/api/payroll/rates/{teacherId}` `{ mainRate, tcRate, title, note }` | `Payroll.Manage` |
+| PUT | `/api/payroll/rates/{teacherId}` `{ mainRate, tcRate, baseSalary, title, note }` (`baseSalary` = lương cứng / tháng, 0 – 100.000.000; không gửi = 0) | `Payroll.Manage` |
 | PUT | `/api/payroll/defaults` `{ mainRate, tcRate, applyToAll }` | `Payroll.Manage` |
-| GET | `/api/payroll/me/{year}/{month}` | Đăng nhập; chỉ giáo viên / trợ giảng (khác → 403) → `{ payslip, days: [{ date, thcs, thpt, tc }] }` |
+| GET | `/api/payroll/me/{year}/{month}` | Đăng nhập; chỉ giáo viên / trợ giảng (khác → 403) → `{ payslip, days: [{ date, thcs, thpt, tc }], canEdit }`; `canEdit` = có vai trò Trợ giảng |
+| PUT | `/api/payroll/me/{year}/{month}/cells` | Chỉ trợ giảng (khác → 403). `{ cells: [{ date, sheet, value }] }`, luật giá trị như `/months/.../cells`; luôn ghi vào dòng của chính người đăng nhập (`teacherId` gửi lên bị bỏ qua) |
+| PUT | `/api/payroll/me/{year}/{month}/note` | Chỉ trợ giảng (khác → 403). `{ note }` (≤ 500 ký tự) → ghi chú tháng của mình; giữ nguyên dạy thay / thưởng → `TimesheetAdjustmentDto` |
 | GET | `/api/timetable?week=yyyy-MM-dd`, `/api/timetable/staff` | `Timetable.Manage` → `{ weekStart, shifts, slots, layout }` của tuần chứa `week` (mặc định tuần hiện tại, múi giờ nghiệp vụ); danh sách giáo viên / trợ giảng |
 | POST / PUT / DELETE | `/api/timetable/slots`, `/api/timetable/slots/{id}` | `Timetable.Manage`; body có `weekStart` (Thứ 2, sai → 400 `WEEK_INVALID`), kiểm trùng trong cùng tuần. 409 `ROOM_CONFLICT` / `STAFF_CONFLICT`; 400 `STAFF_DUPLICATE` / `STAFF_INVALID` / `STAFF_ROLE_INVALID` (đứng lớp phải là Giáo viên, trợ giảng phải là Trợ giảng) / `SHIFT_INVALID` |
 | PUT | `/api/timetable/shifts` `{ shifts: [{ code, label, time }] }` | `Timetable.Manage`; 0–10 khung giờ; `?fromWeek=`: khung bị bỏ thì các lớp xếp vào khung đó từ tuần `fromWeek` trở đi bị xóa (không truyền = mọi tuần) |

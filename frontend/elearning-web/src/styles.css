@@ -1742,20 +1742,3 @@ body {
     display: none;
   }
 }
-
-/* Bàn phím số khi làm câu trả lời ngắn: không đổi màu khi rê chuột / bấm (nút viền đen có nền trắng cố định nên
-   chữ trắng lúc hover bị mất). Chỉ thu nhỏ nhẹ khi bấm để biết đã nhấn. */
-.num-keypad .btn:hover,
-.num-keypad .btn:focus,
-.num-keypad .btn:focus-visible,
-.num-keypad .btn:active,
-.num-keypad .btn.active {
-  color: var(--bs-btn-color);
-  background-color: var(--bs-btn-bg);
-  border-color: var(--bs-btn-border-color);
-  box-shadow: none;
-}
-
-.num-keypad .btn:active {
-  transform: scale(0.96);
-}

@@ -25,6 +25,12 @@ public sealed record AttendanceHistoryItem(DateOnly SessionDate, string? Status,
 
 public sealed record AttendanceHistoryView(Guid StudentId, int Year, int Month, decimal? AverageScore, int? ClassRank, int RankedCount, List<AttendanceHistoryItem> Items);
 
+public sealed record HomeworkItemView(DateOnly SessionDate, string? Topic, decimal Score);
+
+public sealed record HomeworkStudentView(Guid UserId, string FullName, List<HomeworkItemView> Items, decimal? HomeworkAverage, decimal? FinalScore, decimal? Total);
+
+public sealed record HomeworkReportView(int Year, int Month, List<HomeworkStudentView> Students, decimal? ClassAverage);
+
 /// <summary>Điểm danh + BTVN theo buổi (D-31).</summary>
 [Collection(ApiCollection.Name)]
 public class AttendanceTests(ApiFactory factory)
@@ -380,6 +386,67 @@ public class AttendanceTests(ApiFactory factory)
 
         delete.StatusCode.Should().Be(HttpStatusCode.Conflict);
         body.Errors.Single().Code.Should().Be("CLASSROOM_IN_USE");
+    }
+
+    [Fact]
+    public async Task Homework_report_averages_month_scores_and_combines_with_teacher_final_score()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var (teacher, teacherId) = await CreateTeacherAsync(kit);
+        var (_, studentA, _) = await kit.CreateStudentAsync();
+        var (_, studentB, _) = await kit.CreateStudentAsync();
+        var (_, outsider, _) = await kit.CreateStudentAsync();
+        var classId = await CreateClassAsync(kit, teacherId, studentA, studentB);
+        var otherClass = await CreateClassAsync(kit, homeroomTeacherId: null, studentA);
+        var first = new DateOnly(Now.Year, Now.Month, 1);
+        var month = first.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+        foreach (var (date, a, b) in new[] { (first, 9.5m, (decimal?)6m), (first.AddDays(1), 8m, null) })
+        {
+            var (save, _) = await teacher.SendJsonAsync<object>(HttpMethod.Put, $"/api/attendance/classes/{classId}/sessions/{date:yyyy-MM-dd}", new
+            {
+                topic = $"Buổi {date:dd/MM}",
+                records = new object[]
+                {
+                    new { studentId = studentA, status = "PRESENT", homeworkScore = a },
+                    new { studentId = studentB, status = "PRESENT", homeworkScore = b },
+                },
+            });
+            save.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        var url = $"/api/attendance/classes/{classId}/homework-report";
+        var scoreUrl = $"{url}/{first.Year}/{first.Month}/students";
+        var (setA, setABody) = await teacher.SendJsonAsync<HomeworkStudentView>(HttpMethod.Put, $"{scoreUrl}/{studentA}", new { finalScore = 9m });
+        var (_, report) = await teacher.GetJsonAsync<HomeworkReportView>($"{url}?month={month}");
+
+        setA.StatusCode.Should().Be(HttpStatusCode.OK);
+        setABody.Data!.Total.Should().Be(8.88m, "(ĐTB 8,75 + cuối tháng 9) ÷ 2 = 8,875 → 8,88");
+        report.Data!.Students.Select(s => s.UserId).Should().Equal(studentA, studentB);
+        var a0 = report.Data.Students[0];
+        a0.Items.Select(i => i.Score).Should().Equal(9.5m, 8m);
+        a0.HomeworkAverage.Should().Be(8.75m);
+        a0.FinalScore.Should().Be(9m);
+        var b0 = report.Data.Students[1];
+        b0.Items.Should().ContainSingle(i => i.Score == 6m, "chỉ buổi có điểm BTVN");
+        b0.HomeworkAverage.Should().Be(6m);
+        b0.Total.Should().BeNull("chưa nhập điểm cuối tháng");
+
+        // Nhập rồi xóa điểm cuối tháng; điểm sai → 400; học sinh ngoài lớp / lớp ngoài phạm vi → 404
+        var (_, setB) = await teacher.SendJsonAsync<HomeworkStudentView>(HttpMethod.Put, $"{scoreUrl}/{studentB}", new { finalScore = 7m });
+        setB.Data!.Total.Should().Be(6.5m);
+        var (_, clearB) = await teacher.SendJsonAsync<HomeworkStudentView>(HttpMethod.Put, $"{scoreUrl}/{studentB}", new { finalScore = (decimal?)null });
+        clearB.Data!.FinalScore.Should().BeNull();
+        clearB.Data.Total.Should().BeNull();
+        var (bad, _) = await teacher.SendJsonAsync<object>(HttpMethod.Put, $"{scoreUrl}/{studentB}", new { finalScore = 10.5m });
+        bad.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var (notMember, _) = await teacher.SendJsonAsync<object>(HttpMethod.Put, $"{scoreUrl}/{outsider}", new { finalScore = 5m });
+        notMember.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var (otherReport, _) = await teacher.GetJsonAsync<object>($"/api/attendance/classes/{otherClass}/homework-report");
+        otherReport.StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        var export = await teacher.GetAsync($"{url}/export?month={month}");
+        export.StatusCode.Should().Be(HttpStatusCode.OK);
+        export.Content.Headers.ContentType!.MediaType.Should().Be("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     }
 
     private async Task<(HttpClient Client, Guid UserId)> CreateTeacherAsync(AttemptTestKit kit)

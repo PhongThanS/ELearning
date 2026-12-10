@@ -18,11 +18,11 @@ import { MediaUrls } from "../../components/common/MediaUrls";
 import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import { ImageInsertButton, insertAt } from "./ImageInsertButton";
 import { QuestionImportDialog } from "./QuestionImportDialog";
+import { normalizeTag, TagCell, TagPicker, tagOptions } from "./TagPicker";
 import { useListQuery } from "../../hooks/useListQuery";
 import { formatAnswerNumber, formatDateTime, formatNumber, markdownExcerpt } from "../../utils/format";
 import { isValidNumberAnswer } from "../attempts/playerState";
 import { Permissions } from "../../constants/permissions";
-import { Features } from "../../constants/features";
 import { useAuth } from "../auth/useAuth";
 import type { Category, ContentFormat, MediaUpload, MediaUrlMap, QuestionDetail, QuestionDifficulty, QuestionInput, QuestionListItem, QuestionType } from "../../types/api";
 import "./categoryTree.css";
@@ -539,9 +539,10 @@ export function QuestionsPage() {
   // Chọn nhanh chuyên đề: chỉ chuyên đề con hoặc chuyên đề không có con (D-32)
   const leafCategories = useMemo(() => orderCategories(categories.data?.items ?? []).filter((c) => !c.childCount), [categories.data]);
   const classify = useMutation({
-    mutationFn: ({ q, categoryId, difficulty }: { q: QuestionListItem; categoryId: string | null; difficulty: QuestionDifficulty | null }) =>
-      questionsApi.setClassification(q.id, { categoryId, difficulty }),
-    onSuccess: () => {
+    mutationFn: ({ q, categoryId, difficulty, tags }: { q: QuestionListItem; categoryId: string | null; difficulty: QuestionDifficulty | null; tags?: string[] }) =>
+      questionsApi.setClassification(q.id, { categoryId, difficulty, tags }),
+    onSuccess: (_, { tags }) => {
+      if (tags) void queryClient.invalidateQueries({ queryKey: ["question-tags"] });
       void queryClient.invalidateQueries({ queryKey: ["questions"] });
       void queryClient.invalidateQueries({ queryKey: ["categories"] });
       toast.success(t("common.saved"));
@@ -549,6 +550,9 @@ export function QuestionsPage() {
     onError: (e) => toast.error(e),
   });
   const savingId = classify.isPending ? classify.variables?.q.id : undefined;
+  // Sửa tag ngay trên danh sách: chọn tên chuyên đề hoặc tag đã dùng ở câu khác
+  const usedTags = useQuery({ queryKey: ["question-tags"], queryFn: () => questionsApi.tags(), staleTime: 60_000, enabled: canUpdate });
+  const setTags = (q: QuestionListItem, tags: string[]) => classify.mutate({ q, categoryId: q.categoryId, difficulty: q.difficulty, tags });
 
   const isAllSelected = query.data?.items.length && query.data?.items.every((q) => selectedIds.has(q.id));
 
@@ -671,6 +675,22 @@ export function QuestionsPage() {
           "—"
         ),
     },
+    {
+      key: "tags",
+      header: "Tag",
+      className: "cell-min-8",
+      render: (q) => (
+        <TagCell
+          tags={q.tags}
+          options={canUpdate ? tagOptions(categories.data?.items ?? [], usedTags.data ?? [], q.tags) : []}
+          editable={canUpdate}
+          busy={savingId === q.id}
+          label={`câu ${q.code}`}
+          onChange={(tags) => setTags(q, tags)}
+          onFilter={(tag) => list.setFilter({ tag })}
+        />
+      ),
+    },
     { key: "score", header: "Điểm", className: "text-center text-nowrap", render: (q) => formatNumber(q.defaultScore) },
     {
       key: "status",
@@ -787,6 +807,14 @@ export function QuestionsPage() {
 
 export function QuestionFilters({ list, categories }: { list: ReturnType<typeof useListQuery>; categories: Category[] }) {
   const { t } = useTranslation();
+  // Ô lọc tag: các tag đang gắn trên câu hỏi (giữ cả tag đang lọc dù không còn câu nào)
+  const usedTags = useQuery({ queryKey: ["question-tags"], queryFn: () => questionsApi.tags(), staleTime: 60_000 });
+  const tagFilterOptions = useMemo(() => {
+    const used = new Set((usedTags.data ?? []).map(normalizeTag));
+    const current = normalizeTag(String(list.state.tag ?? ""));
+    if (current) used.add(current);
+    return [...used].sort((a, b) => a.localeCompare(b, "vi")).map((tag) => ({ value: tag, label: tag }));
+  }, [usedTags.data, list.state.tag]);
   return (
     <Row className="g-2 mb-3">
       <Col xs={12} md={6} xl={4} xxl={3}>
@@ -800,13 +828,18 @@ export function QuestionFilters({ list, categories }: { list: ReturnType<typeof 
           ))}
         </Form.Select>
       </Col>
-      {Features.tagFilter && (
-        <Col xs={6} md={3} xl={2}>
-          <Form.Control size="sm" aria-label="Tag" placeholder="Tag" defaultValue={String(list.state.tag ?? "")}
-            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); list.setFilter({ tag: e.currentTarget.value.trim() }); } }}
-            onBlur={(e) => list.setFilter({ tag: e.currentTarget.value.trim() })} />
-        </Col>
-      )}
+      <Col xs={6} md={3} xl={2}>
+        <SearchableSelect
+          size="sm"
+          value={String(list.state.tag ?? "")}
+          onChange={(tag) => list.setFilter({ tag })}
+          options={tagFilterOptions}
+          emptyLabel="Mọi tag"
+          emptyValue=""
+          placeholder="Mọi tag"
+          searchPlaceholder="Tìm tag..."
+        />
+      </Col>
       <Col xs={12} md={6} xl={4} xxl={3}>
         <SearchableSelect
           size="sm"
@@ -979,8 +1012,8 @@ function QuestionEditor({ id, existing }: { id: string | undefined; existing: Qu
   const [mode, setMode] = useState<"preview" | "edit">(existing ? "preview" : "edit");
   const [pendingType, setPendingType] = useState<QuestionType | null>(null);
   const [tryValue, setTryValue] = useState("");
-  // Tag nhập dạng "a, b, c"; tách khi lưu để gõ dấu phẩy không bị mất
-  const [tagText, setTagText] = useState(() => form.tags.join(", "));
+  // Tag: chọn tên chuyên đề (chuyên đề phụ) hoặc tag đã dùng ở câu khác
+  const usedTags = useQuery({ queryKey: ["question-tags"], queryFn: () => questionsApi.tags(), staleTime: 60_000 });
   // Ảnh (D-27): bảng id → URL đã ký của câu đang sửa, thêm dần khi tải ảnh mới để xem trước được
   const { hasPermission } = useAuth();
   const canUpload = hasPermission(Permissions.QuestionCreate);
@@ -1009,6 +1042,7 @@ function QuestionEditor({ id, existing }: { id: string | undefined; existing: Qu
     mutationFn: (body: QuestionInput) => (id ? questionsApi.update(id, body) : questionsApi.create(body)),
     onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: ["questions"] });
+      void queryClient.invalidateQueries({ queryKey: ["question-tags"] });
       queryClient.setQueryData(["question", saved.id], saved);
       setMedia((m) => ({ ...m, ...saved.media }));
       toast.success(t("common.saved"));
@@ -1047,7 +1081,7 @@ function QuestionEditor({ id, existing }: { id: string | undefined; existing: Qu
       ...form,
       content: fullContentWithImages,
       code: form.code?.trim() || null,
-      tags: parseTags(tagText),
+      tags: form.tags,
       options: form.questionType === "FILL_IN" ? [] : form.options,
       partialScoring: form.questionType === "MULTIPLE_CHOICE" && form.partialScoring,
       acceptedAnswers: form.questionType === "FILL_IN" && form.answerDataType === "TEXT" ? form.acceptedAnswers.filter((a) => a.trim()) : [],
@@ -1307,9 +1341,16 @@ function QuestionEditor({ id, existing }: { id: string | undefined; existing: Qu
                 </Form.Group>
                 <Form.Group controlId="q-tags" className="mb-3">
                   <Form.Label>Tag</Form.Label>
-                  <Form.Control value={tagText} placeholder="ví dụ: oop, linq" isInvalid={!!err("tags")} onChange={(e) => setTagText(e.target.value)} />
-                  <Form.Text>Cách nhau bởi dấu phẩy, tối đa 10 tag. Dùng để lọc và lập pool ngẫu nhiên.</Form.Text>
-                  <Form.Control.Feedback type="invalid">{err("tags")}</Form.Control.Feedback>
+                  <TagPicker
+                    id="q-tags"
+                    value={form.tags}
+                    onChange={(tags) => set({ tags })}
+                    categories={categories.data?.items ?? []}
+                    usedTags={usedTags.data ?? []}
+                    isInvalid={!!err("tags")}
+                  />
+                  <Form.Text>Chọn thêm các chuyên đề liên quan (tối đa 10 tag). Dùng để lọc câu hỏi theo tag.</Form.Text>
+                  {err("tags") && <div className="invalid-feedback d-block">{err("tags")}</div>}
                 </Form.Group>
                 <Form.Group controlId="q-score" className="mb-3">
                   <Form.Label>Điểm mặc định</Form.Label>
@@ -1796,7 +1837,3 @@ function TryNumber({ value, answer, tolerance }: { value: string; answer: number
 }
 
 const DIFFICULTIES: QuestionDifficulty[] = ["LEVEL1", "LEVEL2", "LEVEL3", "LEVEL4", "LEVEL5", "LEVEL6", "LEVEL7", "LEVEL8", "LEVEL9", "LEVEL10"];
-
-function parseTags(text: string): string[] {
-  return [...new Set(text.split(/[,;]/).map((t) => t.trim().toLowerCase()).filter(Boolean))];
-}

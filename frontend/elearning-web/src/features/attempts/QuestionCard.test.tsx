@@ -90,7 +90,7 @@ describe("QuestionCard", () => {
     expect(screen.queryByText(/Số không hợp lệ/)).toBeNull();
   });
 
-  it("câu điền số không mở bàn phím điện thoại, dùng phím trên trang hoặc phím cứng", async () => {
+  it("câu điền số gõ bằng bàn phím của thiết bị, không có bàn phím ảo trên trang", async () => {
     const onText = vi.fn();
     render(
       <QuestionCard
@@ -104,10 +104,10 @@ describe("QuestionCard", () => {
     );
 
     const cells = screen.getAllByRole("textbox");
-    for (const cell of cells) expect(cell).toHaveAttribute("inputmode", "none");
+    for (const cell of cells) expect(cell).not.toHaveAttribute("inputmode", "none");
+    expect(screen.queryByRole("button", { name: "7" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Xóa lùi/ })).toBeNull();
 
-    await userEvent.click(screen.getByRole("button", { name: "7" }));
-    expect(onText).toHaveBeenLastCalledWith("7");
     await userEvent.type(cells[0]!, "5");
     expect(onText).toHaveBeenLastCalledWith("5");
   });
