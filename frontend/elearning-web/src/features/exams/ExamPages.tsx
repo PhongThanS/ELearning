@@ -370,6 +370,8 @@ export interface VersionSettingsValue {
   reviewPolicy: ReviewPolicy;
   shuffleQuestions: boolean;
   shuffleOptions: boolean;
+  hintsEnabled: boolean;
+  maxHints: number | null;
 }
 
 export function VersionSettingsFields({
@@ -459,6 +461,25 @@ export function VersionSettingsFields({
           checked={value.shuffleOptions} onChange={(e) => onChange({ ...value, shuffleOptions: e.target.checked })} />
         <Form.Text className="d-block">Mỗi lượt thi có thứ tự riêng, cố định từ lúc bắt đầu; điểm không phụ thuộc thứ tự.</Form.Text>
       </Col>
+      {practice && (
+        <>
+          <Col md={12}>
+            <Form.Check type="switch" id="v-hints" label="Cho học sinh xem gợi ý khi xem lại bài" disabled={disabled}
+              checked={value.hintsEnabled} onChange={(e) => onChange({ ...value, hintsEnabled: e.target.checked, maxHints: null })} />
+          </Col>
+          {value.hintsEnabled && (
+            <Col md={4}>
+              <Form.Group controlId="v-max-hints">
+                <Form.Label>Số câu được xem gợi ý mỗi lượt</Form.Label>
+                <Form.Control type="number" min={1} max={500} disabled={disabled} placeholder="Không giới hạn"
+                  value={value.maxHints ?? ""}
+                  onChange={(e) => onChange({ ...value, maxHints: e.target.value === "" ? null : Number(e.target.value) })} />
+                <Form.Text>Để trống: hiện hết. Có số: học sinh bấm chọn câu muốn xem.</Form.Text>
+              </Form.Group>
+            </Col>
+          )}
+        </>
+      )}
     </Row>
   );
 }
@@ -483,6 +504,7 @@ function CreateExamModal({ show, onHide }: { show: boolean; onHide: () => void }
   });
   const [settings, setSettings] = useState<VersionSettingsValue>({
     durationMinutes: 60, passPercentage: 50, scoreVisibility: "IMMEDIATE", reviewPolicy: "NEVER", shuffleQuestions: false, shuffleOptions: false,
+    hintsEnabled: true, maxHints: null,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
 

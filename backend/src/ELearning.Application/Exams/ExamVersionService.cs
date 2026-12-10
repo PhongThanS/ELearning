@@ -146,7 +146,8 @@ internal sealed class ExamVersionService(
 
         var old = version.Settings;
         version.UpdateSettings(new VersionSettings(
-            request.DurationMinutes, request.PassPercentage, request.ScoreVisibility, request.ReviewPolicy, request.ShuffleQuestions, request.ShuffleOptions));
+            request.DurationMinutes, request.PassPercentage, request.ScoreVisibility, request.ReviewPolicy, request.ShuffleQuestions, request.ShuffleOptions,
+            request.HintsEnabled, request.MaxHints));
         audit.Write(AuditActions.ExamUpdated, nameof(ExamVersion), version.Id, old, version.Settings);
         await db.SaveChangesAsync(ct);
         return await ToDetailAsync(version, ct);
@@ -341,13 +342,15 @@ internal sealed class ExamVersionService(
 
         // Đề có chuyên đề (D-30): quy tắc không chọn chuyên đề thì lấy chuyên đề của đề; chọn chuyên đề khác là lỗi
         var examCategory = await ExamCategoryAsync(examId, ct);
-        if (examCategory is { } examCategoryId && request.CategoryId is { } ruleCategory
-            && !(await db.CategoryFamilyIdsAsync(examCategoryId, ct)).Contains(ruleCategory))
+        var requested = request.CategoryIds ?? [];
+        if (examCategory is { } examCategoryId && requested.Count > 0
+            && !requested.All((await db.CategoryFamilyIdsAsync(examCategoryId, ct)).Contains))
         {
             return Error.Business(ErrorCodes.QuestionCategoryMismatch, "Đề thuộc một chuyên đề: quy tắc chỉ được lấy câu của chuyên đề đó.");
         }
 
-        var criteria = new PoolRuleCriteria(request.CategoryId ?? examCategory, request.Difficulty, request.Tag, request.QuestionType);
+        IReadOnlyList<Guid> categoryIdsOfRule = requested.Count == 0 && examCategory is { } ownCategory ? [ownCategory] : requested;
+        var criteria = new PoolRuleCriteria(categoryIdsOfRule, request.Difficulties ?? [], request.Tag, request.QuestionType);
         var candidates = await LoadPoolCandidatesAsync(version, criteria, excludeRuleId: null, ct);
         if (candidates.IsFailure)
         {
@@ -649,7 +652,7 @@ internal sealed class ExamVersionService(
 
                 foreach (var item in LevelCounts(topic).Select(x => (x.Difficulty, x.Count)))
                 {
-                    var criteria = new PoolRuleCriteria(topic.CategoryId, item.Difficulty, request.Tag, request.QuestionType);
+                    var criteria = new PoolRuleCriteria(topic.CategoryId is { } topicCategory ? [topicCategory] : [], [item.Difficulty], request.Tag, request.QuestionType);
                     var candidates = await LoadPoolCandidatesAsync(version, criteria, excludeRuleId: null, ct);
                     if (candidates.IsFailure)
                     {
@@ -720,15 +723,22 @@ internal sealed class ExamVersionService(
             .Select(q => q.SourceQuestionId!.Value)
             .ToList();
         var query = db.Questions.AsNoTracking().Where(q => q.IsActive && !existing.Contains(q.Id));
-        if (criteria.CategoryId is { } categoryId)
+        if (criteria.CategoryIds.Count > 0)
         {
-            var family = await db.CategoryFamilyIdsAsync(categoryId, ct);
-            query = query.Where(q => q.CategoryId != null && family.Contains(q.CategoryId.Value));
+            var families = new HashSet<Guid>();
+            foreach (var categoryId in criteria.CategoryIds)
+            {
+                families.UnionWith(await db.CategoryFamilyIdsAsync(categoryId, ct));
+            }
+
+            var wanted = families.ToList();
+            query = query.Where(q => q.CategoryId != null && wanted.Contains(q.CategoryId.Value));
         }
 
-        if (criteria.Difficulty is { } difficulty)
+        if (criteria.Difficulties.Count > 0)
         {
-            query = query.Where(q => q.Difficulty == difficulty);
+            var levels = criteria.Difficulties.ToList();
+            query = query.Where(q => q.Difficulty != null && levels.Contains(q.Difficulty.Value));
         }
 
         if (criteria.QuestionType is { } type)
@@ -948,16 +958,16 @@ internal sealed class ExamVersionService(
                 q.TheoryBasis);
         }).ToList();
 
-        var categoryIds = version.PoolRules.Where(r => r.CategoryId != null).Select(r => r.CategoryId!.Value).Distinct().ToList();
+        var categoryIds = version.PoolRules.SelectMany(r => r.CategoryIds).Distinct().ToList();
         var categoryNames = await db.QuestionCategories.AsNoTracking()
             .Where(c => categoryIds.Contains(c.Id))
             .ToDictionaryAsync(c => c.Id, c => c.Name, ct);
         var poolRules = version.PoolRules.OrderBy(r => r.RuleOrder).Select(r => new PoolRuleDto(
                 r.Id,
                 r.RuleOrder,
-                r.CategoryId,
-                r.CategoryId is { } cid && categoryNames.TryGetValue(cid, out var name) ? name : null,
-                r.Difficulty,
+                r.CategoryIds,
+                r.CategoryIds.Where(categoryNames.ContainsKey).Select(cid => categoryNames[cid]).ToList(),
+                r.Difficulties,
                 r.Tag,
                 r.QuestionType,
                 r.DrawCount,
@@ -976,6 +986,8 @@ internal sealed class ExamVersionService(
             version.ReviewPolicy,
             version.ShuffleQuestions,
             version.ShuffleOptions,
+            version.HintsEnabled,
+            version.MaxHints,
             version.EffectiveQuestionCount,
             version.EffectiveMaxScore,
             version.PublishedAt,

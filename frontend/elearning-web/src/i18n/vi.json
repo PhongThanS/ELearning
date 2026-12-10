@@ -27,7 +27,7 @@
     "tooLarge": "Vùng chọn tạo ra ảnh quá 2 MB, hãy khoanh nhỏ hơn."
   },
   "theoryBasis": {
-    "title": "Cơ sở lý thuyết"
+    "title": "Gợi ý"
   },
   "app": {
     "name": "SClass",
@@ -346,7 +346,9 @@
     "encourage": "Chưa đạt lần này — xem lại bài để làm tốt hơn nhé 💪",
     "done": "Bạn đã hoàn thành bài thi 👏",
     "wrong": "Câu chưa đúng",
-    "jumpTo": "Đi tới câu"
+    "jumpTo": "Đi tới câu",
+    "openHint": "Xem gợi ý",
+    "hintsLeft": "Còn {{left}}/{{limit}} lượt gợi ý"
   },
   "zalo": {
     "open": "Gửi Zalo tự động",
@@ -530,7 +532,7 @@
     "statementTrue": "Đúng",
     "statementFalse": "Sai",
     "explanation": "Giải thích (hiển thị khi xem lại bài)",
-    "theoryBasis": "Cơ sở lý thuyết (không bắt buộc, nên ghi cho câu khó)",
+    "theoryBasis": "Gợi ý (không bắt buộc, nên ghi cho câu khó)",
     "theoryBasisHint": "Lý thuyết, định lý, công thức được áp dụng. Học viên chỉ thấy khi xem lại bài của đề luyện; đề tính điểm không hiện.",
     "noAnswer": "(Chưa có đáp án)",
     "noContent": "_(Chưa có nội dung)_"

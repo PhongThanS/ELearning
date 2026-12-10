@@ -427,9 +427,9 @@ export interface VersionQuestion {
 export interface PoolRule {
   id: string;
   order: number;
-  categoryId: string | null;
-  categoryName: string | null;
-  difficulty: QuestionDifficulty | null;
+  categoryIds: string[];
+  categoryNames: string[];
+  difficulties: QuestionDifficulty[];
   tag: string | null;
   questionType: QuestionType | null;
   drawCount: number;
@@ -438,8 +438,9 @@ export interface PoolRule {
 }
 
 export interface PoolRuleInput {
-  categoryId: string | null;
-  difficulty: QuestionDifficulty | null;
+  /** Rỗng = mọi chuyên đề / mọi mức. */
+  categoryIds: string[];
+  difficulties: QuestionDifficulty[];
   tag: string | null;
   questionType: QuestionType | null;
   drawCount: number;
@@ -531,6 +532,9 @@ export interface VersionDetail {
   reviewPolicy: ReviewPolicy;
   shuffleQuestions: boolean;
   shuffleOptions: boolean;
+  hintsEnabled: boolean;
+  /** null = hiện hết gợi ý khi xem lại bài. */
+  maxHints: number | null;
   questionCount: number;
   maxScore: number;
   publishedAt: string | null;
@@ -758,8 +762,16 @@ export interface ReviewQuestion {
   isVoided: boolean;
   explanation: string | null;
   theoryBasis: string | null;
+  /** Câu có gợi ý nhưng chưa mở (đề giới hạn số câu được xem). */
+  hintAvailable: boolean;
   /** Nhận xét của người chấm (câu tự luận). */
   manualComment: string | null;
+}
+
+export interface OpenedHint {
+  theoryBasis: string;
+  hintsUsed: number;
+  hintLimit: number | null;
 }
 
 export interface StudentResult {
@@ -786,6 +798,8 @@ export interface StudentResult {
   pendingManualGrading: boolean;
   /** Ảnh trong nội dung: id → URL đã ký, chỉ gồm ảnh của các trường được trả về (D-27). */
   media?: MediaUrlMap;
+  hintLimit: number | null;
+  hintsUsed: number;
 }
 
 export interface StudentHistoryItem {

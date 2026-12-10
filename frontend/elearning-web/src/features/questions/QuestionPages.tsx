@@ -1263,7 +1263,7 @@ function QuestionEditor({ id, existing }: { id: string | undefined; existing: Qu
                       <i className="bi bi-journal-bookmark-fill me-2" aria-hidden="true" />
                       {t("questionEditor.theoryBasis")}
                     </Form.Label>
-                    {canUpload && <ImageInsertButton target="phần cơ sở lý thuyết" onInserted={insertIntoTheory} />}
+                    {canUpload && <ImageInsertButton target="phần gợi ý" onInserted={insertIntoTheory} />}
                   </div>
                   <Form.Control
                     ref={theoryRef}

@@ -153,7 +153,11 @@ public sealed record ReviewQuestionDto(
     bool IsVoided,
     string? Explanation,
     string? ManualComment = null,
-    string? TheoryBasis = null);
+    string? TheoryBasis = null,
+    bool HintAvailable = false);
+
+/// <summary>Gợi ý vừa mở (D-62).</summary>
+public sealed record HintDto(string TheoryBasis, int HintsUsed, int? HintLimit, IReadOnlyDictionary<string, string> Media);
 
 /// <summary>Kết quả cho học viên, đã áp chính sách hiển thị (D-09, docs/05-api.md mục 6.7).</summary>
 public sealed record StudentResultDto(
@@ -177,7 +181,9 @@ public sealed record StudentResultDto(
     DateTime? ReviewAvailableAt,
     IReadOnlyList<ReviewQuestionDto>? Questions,
     bool PendingManualGrading = false,
-    IReadOnlyDictionary<string, string>? Media = null);
+    IReadOnlyDictionary<string, string>? Media = null,
+    int? HintLimit = null,
+    int HintsUsed = 0);
 
 public sealed record StudentHistoryItemDto(
     Guid AttemptId,

@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from "react";
 import { Alert, Badge, Button, Card, Col, ListGroup, Nav, ProgressBar, Row, Table } from "react-bootstrap";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { studentApi } from "../../services/api";
 import { ConfirmDialog, Empty, ErrorAlert, Loading } from "../../components/common/Feedback";
 import { describeError } from "../../utils/errors";
@@ -893,6 +893,7 @@ export function ResultPage() {
                 )}
 
                 <TheoryBasisBox content={q.theoryBasis} />
+                {q.hintAvailable && <OpenHintButton attemptId={r.attemptId} questionId={q.id} used={r.hintsUsed} limit={r.hintLimit} />}
 
                 {q.explanation && (
                   <div className="mt-2 p-2 px-3 rounded bg-info-subtle border border-info text-info-emphasis small">
@@ -1001,6 +1002,28 @@ export function HistoryPage() {
 /**
  * Bảng xem lại kết quả câu hỏi trắc nghiệm Đúng / Sai đa mệnh đề
  */
+/** Đề giới hạn số câu được xem gợi ý (D-62): bấm mới mở; mở rồi thì tải lại kết quả để hiện nội dung và ảnh. */
+function OpenHintButton({ attemptId, questionId, used, limit }: { attemptId: string; questionId: string; used: number; limit: number | null }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const open = useMutation({
+    mutationFn: () => studentApi.openHint(attemptId, questionId),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["result", attemptId] }),
+  });
+  const left = limit === null ? null : Math.max(0, limit - used);
+
+  return (
+    <div className="mt-2">
+      <Button size="sm" variant="warning" disabled={open.isPending || left === 0} onClick={() => open.mutate()}>
+        <i className="bi bi-lightbulb me-1" aria-hidden="true" />
+        {t("result.openHint")}
+      </Button>
+      {left !== null && <span className="small text-secondary ms-2">{t("result.hintsLeft", { left, limit })}</span>}
+      {open.error && <div className="small text-danger mt-1">{describeError(open.error)}</div>}
+    </div>
+  );
+}
+
 function TrueFalseReviewTable({
   question,
 }: {

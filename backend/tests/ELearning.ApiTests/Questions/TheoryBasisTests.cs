@@ -75,6 +75,93 @@ public class TheoryBasisTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Limited_hints_are_opened_one_by_one()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var (result, student, attemptId) = await SubmitPracticeAsync(kit, hintsEnabled: true, maxHints: 1);
+        var questions = result.GetProperty("questions");
+        var first = questions[0].GetProperty("id").GetGuid();
+        var second = questions[1].GetProperty("id").GetGuid();
+        string HintUrl(Guid questionId) => $"/api/student/attempts/{attemptId}/questions/{questionId}/hint";
+
+        result.ToString().Should().NotContain("Py-ta-go", "chưa mở thì không trả nội dung gợi ý");
+        result.GetProperty("hintLimit").GetInt32().Should().Be(1);
+        questions[0].GetProperty("hintAvailable").GetBoolean().Should().BeTrue();
+
+        var (opened, openedBody) = await student.PostJsonAsync<JsonElement>(HintUrl(first));
+        var (again, againBody) = await student.PostJsonAsync<JsonElement>(HintUrl(first));
+        var (over, overBody) = await student.PostJsonAsync<JsonElement>(HintUrl(second));
+        var (_, after) = await student.GetJsonAsync<JsonElement>($"/api/student/attempts/{attemptId}/result");
+
+        opened.StatusCode.Should().Be(HttpStatusCode.OK);
+        openedBody.Data.GetProperty("theoryBasis").GetString().Should().Be(Theory);
+        again.StatusCode.Should().Be(HttpStatusCode.OK);
+        againBody.Data.GetProperty("hintsUsed").GetInt32().Should().Be(1, "mở lại câu cũ không tính thêm");
+        over.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        overBody.Errors.Should().Contain(e => e.Code == "HINT_LIMIT_REACHED");
+        after.Data.GetProperty("hintsUsed").GetInt32().Should().Be(1);
+        after.Data.GetProperty("questions")[0].GetProperty("theoryBasis").GetString().Should().Be(Theory);
+        after.Data.GetProperty("questions")[1].GetProperty("theoryBasis").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Turned_off_hints_are_never_returned()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var (result, student, attemptId) = await SubmitPracticeAsync(kit, hintsEnabled: false, maxHints: null);
+        var questionId = result.GetProperty("questions")[0].GetProperty("id").GetGuid();
+
+        var (opened, _) = await student.PostJsonAsync<JsonElement>($"/api/student/attempts/{attemptId}/questions/{questionId}/hint");
+
+        result.ToString().Should().NotContain("Py-ta-go");
+        result.GetProperty("questions")[0].GetProperty("hintAvailable").GetBoolean().Should().BeFalse();
+        opened.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    /// <summary>Đề luyện 2 câu đều có gợi ý, một học viên làm và nộp; trả về kết quả.</summary>
+    private static async Task<(JsonElement Result, HttpClient Student, Guid AttemptId)> SubmitPracticeAsync(
+        AttemptTestKit kit, bool hintsEnabled, int? maxHints)
+    {
+        var admin = kit.Admin;
+        var questionIds = new List<Guid>();
+        for (var i = 0; i < 2; i++)
+        {
+            var (_, question) = await admin.PostJsonAsync<JsonElement>("/api/questions", new
+            {
+                content = $"Câu {i}: cạnh huyền của tam giác vuông 3 - 4 là?",
+                questionType = "SINGLE_CHOICE",
+                options = new[] { new { content = "5", isCorrect = true }, new { content = "7", isCorrect = false } },
+                theoryBasis = Theory,
+            });
+            questionIds.Add(question.Data.GetProperty("id").GetGuid());
+        }
+
+        var (_, exam) = await admin.PostJsonAsync<JsonElement>("/api/exams", new
+        {
+            code = ApiClientExtensions.UniqueName("HINT-"),
+            name = "Đề luyện có gợi ý",
+            maxAttempts = 1,
+            accessMode = "PUBLIC",
+            kind = "PRACTICE",
+            durationMinutes = 30,
+            reviewPolicy = "AFTER_SUBMIT",
+            scoreVisibility = "IMMEDIATE",
+            hintsEnabled,
+            maxHints,
+        });
+        var examId = exam.Data.GetProperty("id").GetGuid();
+        var versionUrl = $"/api/exams/{examId}/versions/{exam.Data.GetProperty("draftVersionId").GetGuid()}";
+        await admin.PostJsonAsync<object>($"{versionUrl}/questions", new { questionIds });
+        await admin.PostJsonAsync<object>($"{versionUrl}/publish");
+
+        var (student, _, _) = await kit.CreateStudentAsync();
+        var (_, start) = await student.PostJsonAsync<JsonElement>($"/api/student/exams/{examId}/start");
+        var attemptId = start.Data.GetProperty("attemptId").GetGuid();
+        var (_, submitted) = await student.PostJsonAsync<JsonElement>($"/api/student/attempts/{attemptId}/submit");
+        return (submitted.Data, student, attemptId);
+    }
+
+    [Fact]
     public async Task Excel_and_markdown_import_keep_the_theory()
     {
         var admin = factory.CreateHttpsClient();

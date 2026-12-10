@@ -30,7 +30,10 @@ public static class QuestionImportColumns
     public const string Difficulty = "Độ khó";
     public const string Tags = "Tag";
     public const string PartialScoring = "Chấm từng phần";
-    public const string TheoryBasis = "Cơ sở lý thuyết";
+    public const string TheoryBasis = "Gợi ý";
+
+    /// <summary>Tiêu đề cột cũ của <see cref="TheoryBasis"/>, file đã soạn vẫn nhập được.</summary>
+    public const string LegacyTheoryBasis = "Cơ sở lý thuyết";
 
     /// <summary>Số câu tối đa mỗi lần import.</summary>
     public const int MaxRows = 1000;
@@ -127,7 +130,7 @@ internal static class QuestionImportMapper
             QuestionType = type.Value,
             DefaultScore = score,
             Explanation = Get(QuestionImportColumns.Explanation),
-            TheoryBasis = Get(QuestionImportColumns.TheoryBasis),
+            TheoryBasis = Get(QuestionImportColumns.TheoryBasis) ?? Get(QuestionImportColumns.LegacyTheoryBasis),
             Difficulty = ParseDifficulty(Get(QuestionImportColumns.Difficulty), issues),
             Tags = (Get(QuestionImportColumns.Tags) ?? string.Empty)
                 .Split([',', ';', '|', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),

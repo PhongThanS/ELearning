@@ -269,7 +269,7 @@ internal sealed class CategoryService(
 
         // Gỡ liên kết CategoryId ở các ExamPoolRules (nếu có)
         await db.Database.ExecuteSqlInterpolatedAsync(
-            $"UPDATE \"ExamPoolRules\" SET \"CategoryId\" = NULL WHERE \"CategoryId\" = {id}",
+            $"UPDATE \"ExamPoolRules\" SET \"CategoryIds\" = array_remove(\"CategoryIds\", {id}) WHERE {id} = ANY(\"CategoryIds\")",
             ct);
 
         db.QuestionCategories.Remove(category);

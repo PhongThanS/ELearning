@@ -43,6 +43,8 @@ public interface IAttemptService
 
     Task<Result<StudentResultDto>> GetResultAsync(Guid userId, Guid attemptId, CancellationToken ct);
 
+    Task<Result<HintDto>> OpenHintAsync(Guid userId, Guid attemptId, Guid questionId, CancellationToken ct);
+
     Task<PagedResult<StudentHistoryItemDto>> HistoryAsync(Guid userId, StudentHistoryQuery query, CancellationToken ct);
 }
 
@@ -427,7 +429,7 @@ internal sealed class AttemptService(
         IReadOnlyList<ReviewQuestionDto>? review = null;
         if (visibility.ReviewAvailable && result is not null && !pending)
         {
-            review = await BuildReviewAsync(attempt, exam.IsPractice, ct);
+            review = await BuildReviewAsync(attempt, HintsAllowed(exam, version), version.MaxHints, ct);
         }
 
         return new StudentResultDto(
@@ -454,7 +456,62 @@ internal sealed class AttemptService(
             // Chỉ ký ảnh của nội dung đang được trả về: chưa cho xem lại thì không có ảnh giải thích nào (D-27)
             review is null
                 ? MediaLinks.EmptyMap
-                : mediaLinks.For(review.SelectMany(q => (IEnumerable<string?>)[q.Content, q.Explanation, q.TheoryBasis, .. q.Options.Select(o => o.Content)])));
+                : mediaLinks.For(review.SelectMany(q => (IEnumerable<string?>)[q.Content, q.Explanation, q.TheoryBasis, .. q.Options.Select(o => o.Content)])),
+            review is not null && HintsAllowed(exam, version) ? version.MaxHints : null,
+            review is not null ? attempt.HintsUsed : 0);
+    }
+
+    /// <summary>Gợi ý chỉ dành cho đề luyện (D-58) và khi version bật gợi ý (D-62).</summary>
+    private static bool HintsAllowed(Exam exam, ExamVersion version) => exam.IsPractice && version.HintsEnabled;
+
+    public async Task<Result<HintDto>> OpenHintAsync(Guid userId, Guid attemptId, Guid questionId, CancellationToken ct)
+    {
+        // Cùng điều kiện với xem lại bài: đã nộp, chính sách cho xem, không còn câu chờ chấm
+        var result = await GetResultAsync(userId, attemptId, ct);
+        if (result.IsFailure)
+        {
+            return Result<HintDto>.Failure(result.Errors);
+        }
+
+        if (!result.Value.ReviewAvailable)
+        {
+            return Error.Business(ErrorCodes.ResultNotAvailable, "Chưa được xem lại bài.");
+        }
+
+        var strategy = db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            // Khóa lượt thi: hai yêu cầu cùng lúc không vượt được giới hạn
+            await attemptLock.LockAsync(attemptId, ct);
+
+            var attempt = await db.ExamAttempts.Include(a => a.Questions)
+                .SingleAsync(a => a.Id == attemptId && a.UserId == userId, ct);
+            var question = attempt.Questions.SingleOrDefault(q => q.Id == questionId);
+            if (question is null)
+            {
+                return (Result<HintDto>)Error.NotFound(ErrorCodes.NotFound, "Không tìm thấy câu hỏi.");
+            }
+
+            var exam = await db.Exams.AsNoTracking().SingleAsync(e => e.Id == attempt.ExamId, ct);
+            var version = await db.ExamVersions.AsNoTracking().SingleAsync(v => v.Id == attempt.ExamVersionId, ct);
+            var theory = await db.ExamQuestions.AsNoTracking()
+                .Where(q => q.Id == question.ExamQuestionId).Select(q => q.TheoryBasis).SingleAsync(ct);
+            if (!HintsAllowed(exam, version) || string.IsNullOrWhiteSpace(theory))
+            {
+                return Error.NotFound(ErrorCodes.NotFound, "Câu này không có gợi ý.");
+            }
+
+            if (!attempt.TryOpenHint(question, version.MaxHints, Now))
+            {
+                return Error.Business(ErrorCodes.HintLimitReached, $"Bạn đã dùng hết {version.MaxHints} lượt gợi ý của bài này.");
+            }
+
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return Result<HintDto>.Success(new HintDto(theory, attempt.HintsUsed, version.MaxHints, mediaLinks.For(theory)));
+        });
     }
 
     public async Task<PagedResult<StudentHistoryItemDto>> HistoryAsync(Guid userId, StudentHistoryQuery query, CancellationToken ct)
@@ -772,7 +829,7 @@ internal sealed class AttemptService(
             : (Error.Business(ErrorCodes.InvalidOption, "Lựa chọn không thuộc câu hỏi.") with { Field = $"{field}.selectedOptions" }, null, null);
     }
 
-    private async Task<IReadOnlyList<ReviewQuestionDto>> BuildReviewAsync(ExamAttempt attempt, bool includeTheory, CancellationToken ct)
+    private async Task<IReadOnlyList<ReviewQuestionDto>> BuildReviewAsync(ExamAttempt attempt, bool hintsAllowed, int? hintLimit, CancellationToken ct)
     {
         var snapshot = await db.ExamQuestions.AsNoTracking()
             .Include(q => q.Options).Include(q => q.AcceptedAnswers)
@@ -783,6 +840,9 @@ internal sealed class AttemptService(
         {
             var eq = snapshot[q.ExamQuestionId];
             var player = ExamVersionService.ToPlayerQuestion(eq, q.Id, q.QuestionOrder, q.OptionOrder);
+            // Gợi ý chỉ trả khi đề cho phép (D-58, D-62); có giới hạn thì phải mở từng câu
+            var hasHint = hintsAllowed && !string.IsNullOrWhiteSpace(eq.TheoryBasis);
+            var showHint = hasHint && (hintLimit is null || q.HintOpenedAt is not null);
             return new ReviewQuestionDto(
                 q.Id,
                 q.QuestionOrder,
@@ -802,8 +862,8 @@ internal sealed class AttemptService(
                 eq.IsVoided,
                 eq.Explanation,
                 q.Answer.ManualComment,
-                // Gợi ý / cơ sở lý thuyết chỉ dành cho đề luyện; đề tính điểm không trả về, kể cả khi được xem lại (D-58)
-                includeTheory ? eq.TheoryBasis : null);
+                showHint ? eq.TheoryBasis : null,
+                hasHint && !showHint);
         }).ToList();
     }
 }

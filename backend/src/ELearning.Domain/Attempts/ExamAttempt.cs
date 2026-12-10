@@ -160,6 +160,28 @@ public sealed class ExamAttempt : Entity, IHasRowVersion
         return string.Join(",", codes);
     }
 
+    /// <summary>
+    /// Mở gợi ý của một câu khi xem lại bài (D-62). Câu đã mở thì mở lại không tính thêm;
+    /// trả false khi đã dùng hết <paramref name="limit"/> câu.
+    /// </summary>
+    public bool TryOpenHint(AttemptQuestion question, int? limit, DateTime now)
+    {
+        if (question.HintOpenedAt is not null)
+        {
+            return true;
+        }
+
+        if (limit is { } max && HintsUsed >= max)
+        {
+            return false;
+        }
+
+        question.HintOpenedAt = now;
+        return true;
+    }
+
+    public int HintsUsed => _questions.Count(q => q.HintOpenedAt is not null);
+
     /// <summary>Còn nhận câu trả lời: đang làm và chưa quá ExpiredAt + ân hạn (D-05).</summary>
     public bool AcceptsAnswers(DateTime now, TimeSpan grace) => IsInProgress && now <= ExpiredAt + grace;
 
@@ -241,6 +263,9 @@ public sealed class AttemptQuestion : Entity
 
     /// <summary>Ví dụ "C,A,D,B"; null = theo DisplayOrder của snapshot.</summary>
     public string? OptionOrder { get; private set; }
+
+    /// <summary>Lúc học viên mở gợi ý của câu này (D-62); null = chưa mở.</summary>
+    public DateTime? HintOpenedAt { get; internal set; }
 
     public AttemptAnswer Answer { get; private set; } = null!;
 }

@@ -68,11 +68,11 @@ Bảng các ý a), b), c), d) của câu Đúng/Sai, bảng xếp phương án A
 Làm đúng theo PHẦN B trong file prompt-chuyen-de-thi.md: chuyển đề thi trong file đính kèm thành file elearning-exam/1.
 ```
 
-**Muốn có cơ sở lý thuyết:** đề đã có sẵn mục này thì AI tự chép vào `@theory`, không cần nói gì thêm. Đề chưa có mà
+**Muốn có gợi ý:** đề đã có sẵn mục này thì AI tự chép vào `@theory`, không cần nói gì thêm. Đề chưa có mà
 muốn AI **soạn thêm** cho câu khó thì gõ thêm một dòng:
 
 ```text
-Soạn thêm cơ sở lý thuyết (@theory) cho các câu mức độ 3 và 4.
+Soạn thêm gợi ý (@theory) cho các câu mức độ 3 và 4.
 ```
 
 Có thể đổi thành "cho câu 12, 20, 21 phần I" hoặc "cho tất cả các câu". Phần AI soạn **không phải nội dung của đề**, nên
@@ -137,7 +137,7 @@ và câu đó, nhắn "sửa câu này theo đúng định dạng elearning-exam
 |---|---|---|
 | Dòng đầu tiên phải là `@format: elearning-exam/1` | Chép thiếu dòng đầu, hoặc chép cả lời dẫn của AI | Dòng đầu file phải đúng `@format: elearning-exam/1` |
 | Có nội dung nằm ngoài mọi trường | Có dòng chữ trước câu đầu / giữa các câu | Xóa dòng đó, hoặc đưa vào `@content` / `@explanation` / `@theory` |
-| Không có trường @… (ví dụ `@coso`, `@lythuyet`) | AI tự đặt tên trường cho cơ sở lý thuyết | Đổi thành `@theory:` |
+| Không có trường @… (ví dụ `@coso`, `@lythuyet`) | AI tự đặt tên trường cho gợi ý | Đổi thành `@theory:` |
 | Từ dòng này trở đi là phần "Ghi chú" / lời của AI | Chép cả phần AI viết sau khối code | Xóa từ dòng được chỉ ra tới cuối file |
 | File còn dòng "TIẾP TỤC Ở PHẦN SAU" | Đề chưa chuyển hết | Nhắn AI "tiếp tục", ghép phần sau, xóa dòng đó |
 | … còn chỗ AI không đọc được (`[?]`) | Chữ / công thức mờ, hoặc MathType trong `.docx` | Điền đúng theo đề gốc; nhiều chỗ thì gửi lại AI bản PDF |
@@ -266,7 +266,7 @@ chọn`. Ngay sau `@part` (trước câu đầu tiên của phần) có thể kh
 | `@case_sensitive:` | Không | Chỉ `TEXT`: `yes` nếu phân biệt hoa thường |
 | `@partial:` | Không | Chỉ `MULTIPLE_CHOICE`: `yes` nếu chấm điểm từng phần |
 | `@explanation:` | Không | Lời giải / hướng dẫn chấm (nhiều dòng). Với `ESSAY` ghi đáp án mẫu / thang điểm ở đây |
-| `@theory:` | Không | Cơ sở lý thuyết áp dụng cho câu (nên có ở câu khó; nhiều dòng). Chỉ ghi khi đề / lời giải **có sẵn** phần này hoặc người dùng yêu cầu bạn soạn thêm — xem mục B5b |
+| `@theory:` | Không | Gợi ý áp dụng cho câu (nên có ở câu khó; nhiều dòng). Chỉ ghi khi đề / lời giải **có sẵn** phần này hoặc người dùng yêu cầu bạn soạn thêm — xem mục B5b |
 
 Có thể kết thúc câu bằng dòng `@end` (không bắt buộc). Các trường một dòng (`@type`, `@score`, `@difficulty`,
 `@answer`, `@tolerance`…) **chỉ** viết trên đúng một dòng.
@@ -314,7 +314,7 @@ dấu `*`); (4) kết luận trong lời giải. Không có cả bốn → `@ans
 **b) Lời giải ngay dưới từng câu** (dòng "Lời giải" / "Hướng dẫn giải" / "Giải" sau các phương án):
 - Dòng "Chọn C" / "Chọn đáp án C" / "Đáp án C" → `@answer: C`, **không** chép dòng đó vào lời giải.
 - Toàn bộ phần còn lại của lời giải (kể cả hình vẽ, bảng biểu/đồ thị dạng dòng ảnh) → `@explanation`. **Không** chép chữ "Lời giải".
-- Đoạn cơ sở lý thuyết trong lời giải → `@theory`, không gộp vào `@explanation` (mục B5b).
+- Đoạn gợi ý trong lời giải → `@theory`, không gộp vào `@explanation` (mục B5b).
 - Lời giải là của **câu ngay phía trên**; câu tiếp theo bắt đầu ở dòng "Câu …" kế tiếp.
 
 **c) Câu Đúng/Sai trình bày bằng bảng** "Mệnh đề | Đúng | Sai" với các dòng a), b), c), d):
@@ -389,7 +389,7 @@ a) $I$ là trung điểm của $AB$ nên $\overrightarrow{IA} + \overrightarrow{
 b) Theo quy tắc trung điểm, $\overrightarrow{CA} + \overrightarrow{CB} = 2\overrightarrow{CI}$. Chọn ĐÚNG.
 ```
 
-### B5b. Cơ sở lý thuyết (`@theory`)
+### B5b. Gợi ý (`@theory`)
 
 Phần mềm hiện `@theory` trong một khung nổi bật riêng, tách khỏi lời giải, khi học sinh xem lại bài **của đề luyện**.
 Đề thi tính điểm không hiện khung này, nên vẫn chép `@theory` như bình thường (câu hỏi còn dùng lại cho đề luyện).
@@ -403,14 +403,14 @@ Phần mềm hiện `@theory` trong một khung nổi bật riêng, tách khỏi
 
 **2. Đề không có sẵn** — mặc định **bỏ** trường này, không tự thêm.
 
-**3. Người dùng yêu cầu soạn thêm** (ví dụ "soạn thêm cơ sở lý thuyết cho câu mức 3 và 4"):
+**3. Người dùng yêu cầu soạn thêm** (ví dụ "soạn thêm gợi ý cho câu mức 3 và 4"):
 - Chỉ soạn cho **đúng các câu được yêu cầu**. Yêu cầu theo mức độ thì dùng `@difficulty` của câu.
 - Nội dung: định nghĩa, định lý, công thức, phương pháp **tổng quát** mà câu đó vận dụng; ngắn gọn (khoảng 2–6 dòng),
   công thức viết bằng LaTeX như mục B6.
 - **Không** ghi đáp án, chữ cái phương án, hay thay số liệu của câu vào (đó là việc của lời giải).
 - Không chắc kiến thức nào được áp dụng thì **bỏ qua câu đó** và nêu trong "Ghi chú". Không bịa tên định lý, công thức.
 - Soạn thêm `@theory` **không** được làm thay đổi `@content`, phương án, `@answer` hay `@explanation`.
-- Trong "Ghi chú", liệt kê rõ các câu có cơ sở lý thuyết **do bạn soạn** (theo phần và số câu) để giáo viên kiểm tra.
+- Trong "Ghi chú", liệt kê rõ các câu có gợi ý **do bạn soạn** (theo phần và số câu) để giáo viên kiểm tra.
 
 Ví dụ:
 
@@ -505,7 +505,7 @@ bằng $+\infty$ hoặc $-\infty$.
       trong đề, đúng thứ tự.
 - [ ] Không còn "Câu 1.", "A.", "a)", "Lời giải", "Chọn C", nhãn `[MĐ1]` trong nội dung / lời giải; không còn tiêu đề
       hành chính.
-- [ ] Cơ sở lý thuyết nằm ở `@theory`, không lặp trong `@explanation`; `@theory` chỉ có khi đề có sẵn hoặc người dùng yêu
+- [ ] Gợi ý nằm ở `@theory`, không lặp trong `@explanation`; `@theory` chỉ có khi đề có sẵn hoặc người dùng yêu
       cầu soạn, không chứa đáp án; câu do bạn soạn đã liệt kê trong "Ghi chú".
 - [ ] Không có dòng chữ nào nằm ngoài một trường; mọi dòng bắt đầu bằng `@` đều là tên trường hợp lệ ở bảng mục B3.
 
@@ -561,7 +561,7 @@ bằng $+\infty$ hoặc $-\infty$.
 @explanation:
 <lời giải, nếu có>
 @theory:
-<cơ sở lý thuyết, chỉ khi đề có sẵn hoặc được yêu cầu soạn (mục B5b); không có thì bỏ cả dòng @theory>
+<gợi ý, chỉ khi đề có sẵn hoặc được yêu cầu soạn (mục B5b); không có thì bỏ cả dòng @theory>
 ```
 
 ### B10. Cách trả lời
@@ -662,6 +662,6 @@ Gọi hai số lẻ là $2m + 1$ và $2n + 1$; tổng bằng $2(m + n + 1)$ chia
 - Ảnh: `hinh-p1-c2.png` — đồ thị hàm số ở Câu 2, Phần I.
 - Không chắc chắn: không có.
 - Câu chưa có đáp án: không có.
-- Cơ sở lý thuyết do AI soạn: không có.
+- Gợi ý do AI soạn: không có.
 
 Bây giờ hãy chuyển đề thi được gửi kèm theo đúng PHẦN B.

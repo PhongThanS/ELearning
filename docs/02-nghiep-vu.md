@@ -327,12 +327,13 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - Thứ tự được **chốt lúc bắt đầu lượt thi** vào `AttemptQuestions.QuestionOrder` / `OptionOrder` (ví dụ `C,A,D,B`). Tải lại trang, thi tiếp trên máy khác hay xem lại bài đều thấy đúng thứ tự đó. Mỗi lượt thi có thứ tự riêng.
 - Xáo câu hỏi **chỉ trong từng phần** (D-60): câu trắc nghiệm (chọn một / chọn nhiều), câu đúng sai, câu trả lời ngắn và câu tự luận chỉ đổi chỗ với câu cùng loại; vị trí của mỗi phần trong đề giữ nguyên.
 - Chỉ xáo đáp án của câu chọn một / chọn nhiều. Câu Đúng / Sai giữ thứ tự Đúng → Sai; câu điền không có lựa chọn.
+- **Gợi ý khi xem lại bài** (D-62): đề luyện có thể tắt gợi ý, hoặc giới hạn số câu được mở gợi ý trong mỗi lượt thi.
 - Học viên luôn thấy nhãn **theo vị trí trên màn hình** (A, B, C…); client vẫn gửi **mã gốc** của lựa chọn nên chấm điểm, sửa đáp án và thống kê không phụ thuộc thứ tự. Màn hình admin hiển thị mã gốc.
 
 ### 4.8 Pool câu hỏi ngẫu nhiên (sau MVP, đã làm)
 
 - Câu hỏi có thêm **độ khó** 10 mức `LEVEL1` … `LEVEL10` (hiển thị Mức 1 … Mức 10: Mức 1–4 = nhận biết, thông hiểu, vận dụng, vận dụng cao, Mức 5–10 = nâng cao; Mức 5 thêm bằng migration `QuestionDifficultyLevel5`, Mức 6–10 bằng `QuestionDifficultyTenLevels` (chỉ đổi CHECK); có thể để trống; migration `QuestionDifficultyFourLevels` chuyển dữ liệu cũ Dễ / Trung bình / Khó → Mức 1 / 2 / 3). File Excel / `.md` ghi số 1–10. Ma trận đề ngẫu nhiên nhập số câu theo 10 mức (`level1Count` … `level10Count`) và tối đa 10 **tag** (chuẩn hóa chữ thường, tối đa 50 ký tự). Ngân hàng lọc được theo độ khó và tag; import Excel có cột `Độ khó`, `Tag`.
-- Một version gồm **câu cố định** (lượt thi nào cũng có) và các **quy tắc pool** (`ExamPoolRules`): tiêu chí danh mục / độ khó / tag / loại câu (để trống = không lọc), `DrawCount` câu bốc mỗi lượt, `ScorePerQuestion`.
+- Một version gồm **câu cố định** (lượt thi nào cũng có) và các **quy tắc pool** (`ExamPoolRules`): tiêu chí **nhiều chuyên đề** / **nhiều mức độ khó** (D-61), tag, loại câu (để trống = không lọc), `DrawCount` câu bốc mỗi lượt (bốc chung từ mọi chuyên đề và mức đã chọn), `ScorePerQuestion`.
 - **Giữ D-01:** khi thêm quy tắc (hoặc bấm "Làm mới"), các câu **đang hoạt động** khớp tiêu chí được **snapshot** vào `ExamQuestions` với `PoolRuleId` (câu ứng viên). Chấm điểm, sửa đáp án, hủy câu, thống kê vẫn chỉ đọc snapshot.
 - Câu đã có trong version (cố định hoặc thuộc quy tắc khác) bị loại khỏi ứng viên → một lượt thi không gặp trùng câu. Tối đa **500** câu ứng viên mỗi quy tắc; vượt thì báo `POOL_TOO_LARGE` để admin lọc thêm.
 - Chỉ sửa được khi version là DRAFT. Câu ứng viên không sửa điểm / xóa riêng lẻ (điểm theo quy tắc); đồng bộ nội dung vẫn dùng được.

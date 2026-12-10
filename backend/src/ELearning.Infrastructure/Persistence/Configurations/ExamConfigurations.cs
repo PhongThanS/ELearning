@@ -3,6 +3,7 @@ using ELearning.Domain.Enums;
 using ELearning.Domain.Exams;
 using ELearning.Domain.Identity;
 using ELearning.Domain.Questions;
+using ELearning.Infrastructure.Persistence.Converters;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -125,12 +126,14 @@ internal sealed class ExamPoolRuleConfiguration : IEntityTypeConfiguration<ExamP
         builder.Property(r => r.Id).ValueGeneratedNever();
         builder.Property(r => r.Tag).HasMaxLength(Question.MaxTagLength);
         builder.HasIndex(r => new { r.ExamVersionId, r.RuleOrder }).IsUnique().HasDatabaseName("UQ_ExamPoolRules_Order");
-        builder.HasOne<QuestionCategory>().WithMany().HasForeignKey(r => r.CategoryId)
-            .HasConstraintName("FK_ExamPoolRules_Category");
+        // Mảng uuid[] / text[] (D-61): không có FK; xóa chuyên đề thì CategoryService gỡ khỏi mảng
+        builder.PrimitiveCollection(r => r.CategoryIds);
+        builder.PrimitiveCollection(r => r.Difficulties).ElementType(e => e.HasConversion<SnakeCaseEnumConverter<QuestionDifficulty>>());
 
         builder.ToTable(t =>
         {
-            t.HasEnumCheck<QuestionDifficulty>("CK_ExamPoolRules_Difficulty", "Difficulty");
+            var levels = string.Join(",", EnumNaming.DbValues(typeof(QuestionDifficulty)).Select(v => $"'{v}'"));
+            t.HasCheckConstraint("CK_ExamPoolRules_Difficulties", $"\"Difficulties\" <@ ARRAY[{levels}]::text[]");
             t.HasEnumCheck<QuestionType>("CK_ExamPoolRules_Type", "QuestionType");
             t.HasCheckConstraint("CK_ExamPoolRules_DrawCount", "\"DrawCount\" BETWEEN 1 AND 500");
             t.HasCheckConstraint("CK_ExamPoolRules_Score", "\"ScorePerQuestion\" > 0");

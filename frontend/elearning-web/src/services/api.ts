@@ -46,6 +46,7 @@ import type {
   MediaUpload,
   ManualGradingItem,
   PoolRuleInput,
+  OpenedHint,
   MatrixDrawInput,
   MatrixStats,
   MatrixStatsQuery,
@@ -348,6 +349,7 @@ export const studentApi = {
     http.post<{ accepted: number }>(`/student/attempts/${id}/events`, { events }),
   submit: (id: string) => http.post<StudentResult>(`/student/attempts/${id}/submit`),
   result: (id: string) => http.get<StudentResult>(`/student/attempts/${id}/result`),
+  openHint: (id: string, questionId: string) => http.post<OpenedHint>(`/student/attempts/${id}/questions/${questionId}/hint`),
   history: (q: Query) => http.get<Paged<StudentHistoryItem>>("/student/history", q),
   questionReports: (attemptId: string) => http.get<MyQuestionReport[]>(`/student/attempts/${attemptId}/question-reports`),
   reportQuestion: (attemptId: string, body: { questionOrder: number; reason: QuestionReportReason; note?: string }) =>

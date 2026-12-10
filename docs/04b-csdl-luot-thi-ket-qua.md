@@ -53,6 +53,7 @@ CREATE TABLE AttemptQuestions (                    -- D-01: chỉ tham chiếu +
     ExamQuestionId UNIQUEIDENTIFIER NOT NULL CONSTRAINT FK_AttemptQuestions_ExamQuestion REFERENCES ExamQuestions(Id),
     QuestionOrder  INT            NOT NULL,        -- thứ tự hiển thị trong lượt này
     OptionOrder    VARCHAR(200)   NULL,            -- ví dụ 'C,A,D,B'; NULL = theo ExamQuestionOptions.DisplayOrder
+    HintOpenedAt   TIMESTAMPTZ    NULL,            -- D-62: lúc học viên mở gợi ý khi xem lại bài
     CONSTRAINT UQ_AttemptQuestions_Order    UNIQUE (AttemptId, QuestionOrder),
     CONSTRAINT UQ_AttemptQuestions_Question UNIQUE (AttemptId, ExamQuestionId)
 );
