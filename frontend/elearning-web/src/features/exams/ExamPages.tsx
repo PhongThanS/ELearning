@@ -464,17 +464,17 @@ export function VersionSettingsFields({
       {practice && (
         <>
           <Col md={12}>
-            <Form.Check type="switch" id="v-hints" label="Cho học sinh xem gợi ý khi xem lại bài" disabled={disabled}
+            <Form.Check type="switch" id="v-hints" label="Cho học sinh dùng gợi ý" disabled={disabled}
               checked={value.hintsEnabled} onChange={(e) => onChange({ ...value, hintsEnabled: e.target.checked, maxHints: null })} />
           </Col>
           {value.hintsEnabled && (
             <Col md={4}>
               <Form.Group controlId="v-max-hints">
-                <Form.Label>Số câu được xem gợi ý mỗi lượt</Form.Label>
+                <Form.Label>Số gợi ý được dùng khi đang làm bài</Form.Label>
                 <Form.Control type="number" min={1} max={500} disabled={disabled} placeholder="Không giới hạn"
                   value={value.maxHints ?? ""}
                   onChange={(e) => onChange({ ...value, maxHints: e.target.value === "" ? null : Number(e.target.value) })} />
-                <Form.Text>Để trống: hiện hết. Có số: học sinh bấm chọn câu muốn xem.</Form.Text>
+                <Form.Text>Để trống: không giới hạn. Xem lại sau khi nộp thì hiện hết gợi ý.</Form.Text>
               </Form.Group>
             </Col>
           )}

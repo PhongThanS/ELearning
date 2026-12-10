@@ -325,7 +325,7 @@ Response: số lượt đã chấm lại, và số học viên có điểm hoặ
 | POST | `/api/student/attempts/{attemptId}/events` | Student (chủ sở hữu) |
 | POST | `/api/student/attempts/{attemptId}/submit` | Student (chủ sở hữu) |
 | GET | `/api/student/attempts/{attemptId}/result` | Student (chủ sở hữu) |
-| POST | `/api/student/attempts/{attemptId}/questions/{questionId}/hint` (D-62; đề luyện, được xem lại bài) → `{ theoryBasis, hintsUsed, hintLimit, media }`. Lỗi: `HINT_LIMIT_REACHED` | Student (chủ sở hữu) |
+| POST | `/api/student/attempts/{attemptId}/questions/{questionId}/hint` (D-63; đề luyện, chỉ khi đang làm bài; đã nộp → 409 `ATTEMPT_NOT_IN_PROGRESS`) → `{ theoryBasis, hintsUsed, hintLimit, media }`. Lỗi: `HINT_LIMIT_REACHED` | Student (chủ sở hữu) |
 | GET | `/api/student/history` (phân trang) | Student |
 
 **Danh sách đề của học viên** — mỗi phần tử:
@@ -348,16 +348,19 @@ Response: số lượt đã chấm lại, và số học viên có điểm hoặ
     { "id": "<attemptQuestionId>", "order": 1, "content": "2 + 2 = ?", "contentFormat": "PLAIN",
       "type": "SINGLE_CHOICE", "answerDataType": null, "score": 1,
       "options": [ { "code": "A", "content": "3" }, { "code": "B", "content": "4" } ],
-      "answer": { "selectedOptions": ["B"], "answerText": null, "isMarkedForReview": false, "clientSeq": 17 } }
+      "answer": { "selectedOptions": ["B"], "answerText": null, "isMarkedForReview": false, "clientSeq": 17 },
+      "hintAvailable": true }
   ]
 }
 ```
+
+Đề luyện có gợi ý (D-63): response có thêm `hintLimit` (null = không giới hạn), `hintsUsed`; mỗi câu có `hintAvailable` (còn gợi ý chưa mở). Câu đã mở có `theoryBasis`.
 
 **Tuyệt đối không có trong DTO khi lượt thi còn `IN_PROGRESS`:**
 - `isCorrect` (của option hoặc câu).
 - `acceptedAnswers`, `correctAnswerNumber`, `numericTolerance`.
 - `explanation`.
-- `theoryBasis` (D-48).
+- `theoryBasis` (D-48), trừ câu học viên đã bấm mở gợi ý ở đề luyện (D-63).
 - `sourceQuestionId`, `examQuestionId`.
 - Điểm đã chấm của từng câu hoặc tổng điểm.
 

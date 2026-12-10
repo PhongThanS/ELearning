@@ -711,6 +711,10 @@ export interface AnswerState {
 
 export interface AttemptQuestion extends PlayerQuestion {
   answer: AnswerState;
+  /** Chỉ có khi đã mở gợi ý của câu này (đề luyện, D-63). */
+  theoryBasis?: string | null;
+  /** Câu có gợi ý nhưng chưa mở. */
+  hintAvailable?: boolean;
 }
 
 export interface Attempt {
@@ -727,6 +731,9 @@ export interface Attempt {
   questions: AttemptQuestion[];
   /** Ảnh trong nội dung: id → URL đã ký, chỉ gồm ảnh của các trường được trả về (D-27). */
   media?: MediaUrlMap;
+  /** Số câu được mở gợi ý trong lượt thi; null = không giới hạn. */
+  hintLimit?: number | null;
+  hintsUsed?: number;
 }
 
 export interface SaveAnswerItem {
@@ -762,8 +769,6 @@ export interface ReviewQuestion {
   isVoided: boolean;
   explanation: string | null;
   theoryBasis: string | null;
-  /** Câu có gợi ý nhưng chưa mở (đề giới hạn số câu được xem). */
-  hintAvailable: boolean;
   /** Nhận xét của người chấm (câu tự luận). */
   manualComment: string | null;
 }
@@ -772,6 +777,7 @@ export interface OpenedHint {
   theoryBasis: string;
   hintsUsed: number;
   hintLimit: number | null;
+  media?: MediaUrlMap;
 }
 
 export interface StudentResult {
@@ -798,8 +804,6 @@ export interface StudentResult {
   pendingManualGrading: boolean;
   /** Ảnh trong nội dung: id → URL đã ký, chỉ gồm ảnh của các trường được trả về (D-27). */
   media?: MediaUrlMap;
-  hintLimit: number | null;
-  hintsUsed: number;
 }
 
 export interface StudentHistoryItem {

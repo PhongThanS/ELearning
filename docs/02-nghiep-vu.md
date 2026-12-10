@@ -32,7 +32,7 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
 
 ### 1.2 Nội dung câu hỏi (D-17)
 
-- **Cơ sở lý thuyết (`TheoryBasis`, D-48):** lý thuyết / định lý / công thức áp dụng cho câu, không bắt buộc, cùng định dạng và giới hạn độ dài với `Explanation`, dùng được ảnh (mục 1.4). Học viên **chỉ thấy ở đề luyện** (`PRACTICE`, D-58), theo cùng chính sách với `Explanation` (mục `ReviewPolicy`), trong khung nổi bật; đề tính điểm (`GRADED`) không trả về kể cả khi được xem lại. Màn hình quản trị luôn thấy.
+- **Cơ sở lý thuyết (`TheoryBasis`, D-48):** lý thuyết / định lý / công thức áp dụng cho câu, không bắt buộc, cùng định dạng và giới hạn độ dài với `Explanation`, dùng được ảnh (mục 1.4). Học viên **chỉ thấy ở đề luyện** (`PRACTICE`, D-58), trong khung nổi bật: lúc đang làm bài thì bấm mở từng câu (D-63), khi xem lại bài thì theo cùng chính sách với `Explanation` (mục `ReviewPolicy`); đề tính điểm (`GRADED`) không trả về kể cả khi được xem lại. Màn hình quản trị luôn thấy.
 
 - `ContentFormat`: `PLAIN` hoặc `MARKDOWN`.
 - Markdown được hỗ trợ: đoạn văn, xuống dòng, **đậm**, *nghiêng*, `inline code`, code block có ngôn ngữ, danh sách, bảng.
@@ -327,7 +327,7 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - Thứ tự được **chốt lúc bắt đầu lượt thi** vào `AttemptQuestions.QuestionOrder` / `OptionOrder` (ví dụ `C,A,D,B`). Tải lại trang, thi tiếp trên máy khác hay xem lại bài đều thấy đúng thứ tự đó. Mỗi lượt thi có thứ tự riêng.
 - Xáo câu hỏi **chỉ trong từng phần** (D-60): câu trắc nghiệm (chọn một / chọn nhiều), câu đúng sai, câu trả lời ngắn và câu tự luận chỉ đổi chỗ với câu cùng loại; vị trí của mỗi phần trong đề giữ nguyên.
 - Chỉ xáo đáp án của câu chọn một / chọn nhiều. Câu Đúng / Sai giữ thứ tự Đúng → Sai; câu điền không có lựa chọn.
-- **Gợi ý khi xem lại bài** (D-62): đề luyện có thể tắt gợi ý, hoặc giới hạn số câu được mở gợi ý trong mỗi lượt thi.
+- **Gợi ý** (D-62, D-63): đề luyện có thể tắt gợi ý, hoặc giới hạn số câu được mở gợi ý trong mỗi lượt thi. Học viên bấm mở từng câu **ngay khi đang làm bài**; giới hạn chỉ tính lúc này. Xem lại sau khi nộp thì hiện hết gợi ý.
 - Học viên luôn thấy nhãn **theo vị trí trên màn hình** (A, B, C…); client vẫn gửi **mã gốc** của lựa chọn nên chấm điểm, sửa đáp án và thống kê không phụ thuộc thứ tự. Màn hình admin hiển thị mã gốc.
 
 ### 4.8 Pool câu hỏi ngẫu nhiên (sau MVP, đã làm)

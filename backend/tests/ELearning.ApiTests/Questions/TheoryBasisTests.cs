@@ -6,7 +6,7 @@ using ELearning.ApiTests.Attempts;
 
 namespace ELearning.ApiTests.Questions;
 
-/// <summary>Cơ sở lý thuyết của câu hỏi (D-48): nhập tay, import Excel / Markdown, chỉ hiện khi được xem lại bài.</summary>
+/// <summary>Gợi ý của câu hỏi (D-48): nhập tay, import Excel / Markdown, mở khi đang làm đề luyện (D-63) hoặc khi xem lại.</summary>
 [Collection(ApiCollection.Name)]
 public class TheoryBasisTests(ApiFactory factory)
 {
@@ -55,7 +55,7 @@ public class TheoryBasisTests(ApiFactory factory)
         var submit = await student.PostAsync(new Uri($"/api/student/attempts/{attemptId}/submit", UriKind.Relative), null);
         var resultJson = await submit.Content.ReadAsStringAsync();
 
-        startJson.Should().NotContain("theoryBasis").And.NotContain("Py-ta-go", "đang thi không được thấy cơ sở lý thuyết");
+        startJson.Should().NotContain("theoryBasis").And.NotContain("Py-ta-go", "chưa bấm mở thì không trả gợi ý");
         submit.StatusCode.Should().Be(HttpStatusCode.OK);
         if (visible)
         {
@@ -75,23 +75,23 @@ public class TheoryBasisTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Limited_hints_are_opened_one_by_one()
+    public async Task Hints_can_be_opened_while_taking_a_practice_exam()
     {
         var kit = await AttemptTestKit.CreateAsync(factory);
-        var (result, student, attemptId) = await SubmitPracticeAsync(kit, hintsEnabled: true, maxHints: 1);
-        var questions = result.GetProperty("questions");
+        var (start, student, attemptId) = await StartPracticeAsync(kit, hintsEnabled: true, maxHints: 1);
+        var questions = start.GetProperty("questions");
         var first = questions[0].GetProperty("id").GetGuid();
         var second = questions[1].GetProperty("id").GetGuid();
         string HintUrl(Guid questionId) => $"/api/student/attempts/{attemptId}/questions/{questionId}/hint";
 
-        result.ToString().Should().NotContain("Py-ta-go", "chưa mở thì không trả nội dung gợi ý");
-        result.GetProperty("hintLimit").GetInt32().Should().Be(1);
+        start.ToString().Should().NotContain("Py-ta-go", "chưa mở thì không trả nội dung gợi ý");
+        start.GetProperty("hintLimit").GetInt32().Should().Be(1);
         questions[0].GetProperty("hintAvailable").GetBoolean().Should().BeTrue();
 
         var (opened, openedBody) = await student.PostJsonAsync<JsonElement>(HintUrl(first));
         var (again, againBody) = await student.PostJsonAsync<JsonElement>(HintUrl(first));
         var (over, overBody) = await student.PostJsonAsync<JsonElement>(HintUrl(second));
-        var (_, after) = await student.GetJsonAsync<JsonElement>($"/api/student/attempts/{attemptId}/result");
+        var (_, resumed) = await student.GetJsonAsync<JsonElement>($"/api/student/attempts/{attemptId}");
 
         opened.StatusCode.Should().Be(HttpStatusCode.OK);
         openedBody.Data.GetProperty("theoryBasis").GetString().Should().Be(Theory);
@@ -99,28 +99,52 @@ public class TheoryBasisTests(ApiFactory factory)
         againBody.Data.GetProperty("hintsUsed").GetInt32().Should().Be(1, "mở lại câu cũ không tính thêm");
         over.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
         overBody.Errors.Should().Contain(e => e.Code == "HINT_LIMIT_REACHED");
-        after.Data.GetProperty("hintsUsed").GetInt32().Should().Be(1);
-        after.Data.GetProperty("questions")[0].GetProperty("theoryBasis").GetString().Should().Be(Theory);
-        after.Data.GetProperty("questions")[1].GetProperty("theoryBasis").ValueKind.Should().Be(JsonValueKind.Null);
+        resumed.Data.GetProperty("hintsUsed").GetInt32().Should().Be(1);
+        resumed.Data.GetProperty("questions")[0].GetProperty("theoryBasis").GetString().Should().Be(Theory);
+        resumed.Data.GetProperty("questions")[1].TryGetProperty("theoryBasis", out _).Should().BeFalse();
+        resumed.Data.ToString().Should().NotContain("isCorrect").And.NotContain("explanation");
+
+        // Nộp rồi thì xem lại thấy hết gợi ý, kể cả câu vượt giới hạn; không còn bấm mở
+        var (_, submitted) = await student.PostJsonAsync<JsonElement>($"/api/student/attempts/{attemptId}/submit");
+        var (afterSubmit, _) = await student.PostJsonAsync<JsonElement>(HintUrl(second));
+        var review = submitted.Data.GetProperty("questions");
+        review[0].GetProperty("theoryBasis").GetString().Should().Be(Theory);
+        review[1].GetProperty("theoryBasis").GetString().Should().Be(Theory);
+        afterSubmit.StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task Graded_exams_have_no_hint_while_taking()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var (start, student, attemptId) = await StartPracticeAsync(kit, hintsEnabled: true, maxHints: null, kind: "GRADED");
+        var questionId = start.GetProperty("questions")[0].GetProperty("id").GetGuid();
+
+        var (opened, _) = await student.PostJsonAsync<JsonElement>($"/api/student/attempts/{attemptId}/questions/{questionId}/hint");
+
+        start.ToString().Should().NotContain("Py-ta-go");
+        start.GetProperty("questions")[0].GetProperty("hintAvailable").GetBoolean().Should().BeFalse();
+        opened.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]
     public async Task Turned_off_hints_are_never_returned()
     {
         var kit = await AttemptTestKit.CreateAsync(factory);
-        var (result, student, attemptId) = await SubmitPracticeAsync(kit, hintsEnabled: false, maxHints: null);
-        var questionId = result.GetProperty("questions")[0].GetProperty("id").GetGuid();
+        var (start, student, attemptId) = await StartPracticeAsync(kit, hintsEnabled: false, maxHints: null);
+        var questionId = start.GetProperty("questions")[0].GetProperty("id").GetGuid();
 
         var (opened, _) = await student.PostJsonAsync<JsonElement>($"/api/student/attempts/{attemptId}/questions/{questionId}/hint");
+        var (_, submitted) = await student.PostJsonAsync<JsonElement>($"/api/student/attempts/{attemptId}/submit");
 
-        result.ToString().Should().NotContain("Py-ta-go");
-        result.GetProperty("questions")[0].GetProperty("hintAvailable").GetBoolean().Should().BeFalse();
+        start.GetProperty("questions")[0].GetProperty("hintAvailable").GetBoolean().Should().BeFalse();
         opened.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        submitted.Data.ToString().Should().NotContain("Py-ta-go");
     }
 
-    /// <summary>Đề luyện 2 câu đều có gợi ý, một học viên làm và nộp; trả về kết quả.</summary>
-    private static async Task<(JsonElement Result, HttpClient Student, Guid AttemptId)> SubmitPracticeAsync(
-        AttemptTestKit kit, bool hintsEnabled, int? maxHints)
+    /// <summary>Đề 2 câu đều có gợi ý, một học viên bắt đầu làm; trả về lượt thi.</summary>
+    private static async Task<(JsonElement Start, HttpClient Student, Guid AttemptId)> StartPracticeAsync(
+        AttemptTestKit kit, bool hintsEnabled, int? maxHints, string kind = "PRACTICE")
     {
         var admin = kit.Admin;
         var questionIds = new List<Guid>();
@@ -142,7 +166,7 @@ public class TheoryBasisTests(ApiFactory factory)
             name = "Đề luyện có gợi ý",
             maxAttempts = 1,
             accessMode = "PUBLIC",
-            kind = "PRACTICE",
+            kind,
             durationMinutes = 30,
             reviewPolicy = "AFTER_SUBMIT",
             scoreVisibility = "IMMEDIATE",
@@ -156,9 +180,7 @@ public class TheoryBasisTests(ApiFactory factory)
 
         var (student, _, _) = await kit.CreateStudentAsync();
         var (_, start) = await student.PostJsonAsync<JsonElement>($"/api/student/exams/{examId}/start");
-        var attemptId = start.Data.GetProperty("attemptId").GetGuid();
-        var (_, submitted) = await student.PostJsonAsync<JsonElement>($"/api/student/attempts/{attemptId}/submit");
-        return (submitted.Data, student, attemptId);
+        return (start.Data, student, start.Data.GetProperty("attemptId").GetGuid());
     }
 
     [Fact]

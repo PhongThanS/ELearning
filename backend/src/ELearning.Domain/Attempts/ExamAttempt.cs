@@ -161,7 +161,7 @@ public sealed class ExamAttempt : Entity, IHasRowVersion
     }
 
     /// <summary>
-    /// Mở gợi ý của một câu khi xem lại bài (D-62). Câu đã mở thì mở lại không tính thêm;
+    /// Mở gợi ý của một câu khi đang làm bài (D-63). Câu đã mở thì mở lại không tính thêm;
     /// trả false khi đã dùng hết <paramref name="limit"/> câu.
     /// </summary>
     public bool TryOpenHint(AttemptQuestion question, int? limit, DateTime now)
