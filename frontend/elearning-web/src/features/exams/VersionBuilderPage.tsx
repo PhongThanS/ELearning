@@ -710,6 +710,8 @@ function SettingsTab({
     reviewPolicy: version.reviewPolicy,
     shuffleQuestions: version.shuffleQuestions,
     shuffleOptions: version.shuffleOptions,
+    hintsEnabled: version.hintsEnabled,
+    maxHints: version.maxHints,
   });
   const save = useMutation({
     mutationFn: () => examsApi.updateVersion(examId, version.id, { ...value, rowVersion: version.rowVersion }),

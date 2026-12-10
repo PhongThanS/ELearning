@@ -427,9 +427,9 @@ export interface VersionQuestion {
 export interface PoolRule {
   id: string;
   order: number;
-  categoryId: string | null;
-  categoryName: string | null;
-  difficulty: QuestionDifficulty | null;
+  categoryIds: string[];
+  categoryNames: string[];
+  difficulties: QuestionDifficulty[];
   tag: string | null;
   questionType: QuestionType | null;
   drawCount: number;
@@ -438,8 +438,9 @@ export interface PoolRule {
 }
 
 export interface PoolRuleInput {
-  categoryId: string | null;
-  difficulty: QuestionDifficulty | null;
+  /** Rỗng = mọi chuyên đề / mọi mức. */
+  categoryIds: string[];
+  difficulties: QuestionDifficulty[];
   tag: string | null;
   questionType: QuestionType | null;
   drawCount: number;
@@ -531,6 +532,9 @@ export interface VersionDetail {
   reviewPolicy: ReviewPolicy;
   shuffleQuestions: boolean;
   shuffleOptions: boolean;
+  hintsEnabled: boolean;
+  /** null = hiện hết gợi ý khi xem lại bài. */
+  maxHints: number | null;
   questionCount: number;
   maxScore: number;
   publishedAt: string | null;
@@ -707,6 +711,10 @@ export interface AnswerState {
 
 export interface AttemptQuestion extends PlayerQuestion {
   answer: AnswerState;
+  /** Chỉ có khi đã mở gợi ý của câu này (đề luyện, D-63). */
+  theoryBasis?: string | null;
+  /** Câu có gợi ý nhưng chưa mở. */
+  hintAvailable?: boolean;
 }
 
 export interface Attempt {
@@ -723,6 +731,9 @@ export interface Attempt {
   questions: AttemptQuestion[];
   /** Ảnh trong nội dung: id → URL đã ký, chỉ gồm ảnh của các trường được trả về (D-27). */
   media?: MediaUrlMap;
+  /** Số câu được mở gợi ý trong lượt thi; null = không giới hạn. */
+  hintLimit?: number | null;
+  hintsUsed?: number;
 }
 
 export interface SaveAnswerItem {
@@ -760,6 +771,13 @@ export interface ReviewQuestion {
   theoryBasis: string | null;
   /** Nhận xét của người chấm (câu tự luận). */
   manualComment: string | null;
+}
+
+export interface OpenedHint {
+  theoryBasis: string;
+  hintsUsed: number;
+  hintLimit: number | null;
+  media?: MediaUrlMap;
 }
 
 export interface StudentResult {

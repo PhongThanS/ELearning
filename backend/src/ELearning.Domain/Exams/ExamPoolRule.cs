@@ -4,7 +4,8 @@ using ELearning.Domain.Enums;
 namespace ELearning.Domain.Exams;
 
 /// <summary>Tiêu chí chọn câu ứng viên từ ngân hàng; tiêu chí để trống thì không lọc theo tiêu chí đó.</summary>
-public sealed record PoolRuleCriteria(Guid? CategoryId, QuestionDifficulty? Difficulty, string? Tag, QuestionType? QuestionType);
+public sealed record PoolRuleCriteria(
+    IReadOnlyList<Guid> CategoryIds, IReadOnlyList<QuestionDifficulty> Difficulties, string? Tag, QuestionType? QuestionType);
 
 /// <summary>
 /// Quy tắc pool ngẫu nhiên của một version (docs/02-nghiep-vu.md mục 4.8): mỗi lượt thi bốc ngẫu nhiên
@@ -25,8 +26,8 @@ public sealed class ExamPoolRule : Entity
         Id = Guid.CreateVersion7();
         ExamVersionId = versionId;
         RuleOrder = ruleOrder;
-        CategoryId = criteria.CategoryId;
-        Difficulty = criteria.Difficulty;
+        CategoryIds = [.. criteria.CategoryIds.Distinct()];
+        Difficulties = [.. criteria.Difficulties.Distinct().Order()];
         Tag = string.IsNullOrWhiteSpace(criteria.Tag) ? null : Questions.Question.NormalizeTag(criteria.Tag);
         QuestionType = criteria.QuestionType;
 
@@ -48,9 +49,11 @@ public sealed class ExamPoolRule : Entity
 
     public int RuleOrder { get; private set; }
 
-    public Guid? CategoryId { get; private set; }
+    /// <summary>Chuyên đề được lấy (D-61), kể cả chuyên đề con; rỗng = mọi chuyên đề.</summary>
+    public Guid[] CategoryIds { get; private set; } = [];
 
-    public QuestionDifficulty? Difficulty { get; private set; }
+    /// <summary>Mức độ được lấy (D-61); rỗng = mọi mức.</summary>
+    public QuestionDifficulty[] Difficulties { get; private set; } = [];
 
     public string? Tag { get; private set; }
 
@@ -60,7 +63,7 @@ public sealed class ExamPoolRule : Entity
 
     public decimal ScorePerQuestion { get; private set; }
 
-    public PoolRuleCriteria Criteria => new(CategoryId, Difficulty, Tag, QuestionType);
+    public PoolRuleCriteria Criteria => new(CategoryIds, Difficulties, Tag, QuestionType);
 
     internal ExamPoolRule CopyTo(Guid versionId) => new(versionId, RuleOrder, Criteria, DrawCount, ScorePerQuestion);
 }

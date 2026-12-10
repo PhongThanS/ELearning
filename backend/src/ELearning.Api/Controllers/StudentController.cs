@@ -106,6 +106,13 @@ public sealed class StudentController(
     public async Task<ActionResult> GetResult(Guid attemptId, CancellationToken ct) =>
         ToResponse(await attempts.GetResultAsync(UserId, attemptId, ct));
 
+    /// <summary>Mở gợi ý của một câu khi xem lại bài; giới hạn số câu theo cấu hình đề (D-62).</summary>
+    [HttpPost("attempts/{attemptId:guid}/questions/{questionId:guid}/hint")]
+    [EnableRateLimiting(RateLimitPolicies.AttemptAction)]
+    [ProducesResponseType<ApiResponse<HintDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> OpenHint(Guid attemptId, Guid questionId, CancellationToken ct) =>
+        ToResponse(await attempts.OpenHintAsync(UserId, attemptId, questionId, ct));
+
     /// <summary>Các câu học sinh đã báo lỗi trong lượt thi này (D-46).</summary>
     [HttpGet("attempts/{attemptId:guid}/question-reports")]
     [ProducesResponseType<ApiResponse<IReadOnlyList<MyQuestionReportDto>>>(StatusCodes.Status200OK)]

@@ -104,6 +104,7 @@ Lỗi nghiệp vụ (422):
 | `PUBLISH_VALIDATION_FAILED` | 422 | Không publish được; `errors[]` liệt kê toàn bộ lỗi |
 | `INVALID_STATE_TRANSITION` | 422 | Chuyển trạng thái không hợp lệ |
 | `RESULT_NOT_AVAILABLE` | 422 | Chưa đến lúc được xem điểm / xem lại bài |
+| `HINT_LIMIT_REACHED` | 422 | Đã mở đủ số câu gợi ý cho phép của lượt thi (D-62) |
 | `USERNAME_TAKEN` / `EMAIL_TAKEN` | 409 | Tên đăng nhập / email đã được dùng |
 | `SYSTEM_ROLE_IMMUTABLE` | 409 | Sửa quyền của vai trò ADMIN hoặc vô hiệu hóa vai trò hệ thống |
 | `QUESTION_CATEGORY_MISMATCH` | 422 | Đề có chuyên đề: thêm câu / quy tắc ngẫu nhiên / ma trận của chuyên đề khác (D-30) |
@@ -257,14 +258,14 @@ Ví dụ tạo câu hỏi:
 | GET | `/api/exams/{id}/versions` | `Exam.View` |
 | POST | `/api/exams/{id}/versions` `{ copyFromVersionId? }` (tạo version DRAFT mới) | `Exam.Update` |
 | GET | `/api/exams/{id}/versions/{versionId}` | `Exam.View` |
-| PUT | `/api/exams/{id}/versions/{versionId}` (cấu hình version, chỉ khi DRAFT; gồm `shuffleQuestions`, `shuffleOptions`, mặc định `false`) | `Exam.Update` |
+| PUT | `/api/exams/{id}/versions/{versionId}` (cấu hình version, chỉ khi DRAFT; gồm `shuffleQuestions`, `shuffleOptions`, mặc định `false`; `hintsEnabled` mặc định `true`, `maxHints` 1–500 hoặc `null`) | `Exam.Update` |
 | DELETE | `/api/exams/{id}/versions/{versionId}` (chỉ khi DRAFT) | `Exam.Update` |
 | GET | `/api/exams/{id}/versions/{versionId}/preview` (hiển thị đúng như học viên thấy) | `Exam.View` |
 | POST | `/api/exams/{id}/versions/{versionId}/validate` (kiểm tra thử, không publish) | `Exam.Update` |
 | POST | `/api/exams/{id}/versions/{versionId}/publish` | `Exam.Publish` |
 | GET | `/api/exams/{id}/assignments` | `Exam.View` |
 | PUT | `/api/exams/{id}/assignments` `{ groupIds, userIds, classroomIds }` (thay toàn bộ danh sách) | `Exam.Assign` |
-| POST | `/api/exams/{id}/versions/{versionId}/pool-rules` `{ categoryId?, difficulty?, tag?, questionType?, drawCount, scorePerQuestion }` → `VersionDetail` (có `poolRules[]`). Lỗi: `POOL_TOO_LARGE` | `Exam.Update` |
+| POST | `/api/exams/{id}/versions/{versionId}/pool-rules` `{ categoryIds?, difficulties?, tag?, questionType?, drawCount, scorePerQuestion }` (D-61) → `VersionDetail` (có `poolRules[]`). Lỗi: `POOL_TOO_LARGE` | `Exam.Update` |
 | POST | `/api/exams/{id}/versions/{versionId}/pool-rules/{ruleId}/refresh` (snapshot lại câu ứng viên) | `Exam.Update` |
 | DELETE | `/api/exams/{id}/versions/{versionId}/pool-rules/{ruleId}` | `Exam.Update` |
 | GET | `/api/exams/{id}/versions/{versionId}/matrix-stats` (số câu đang có trong ngân hàng theo từng mức độ, theo bộ lọc chuyên đề / tag / loại câu — để nhập ma trận) | `Exam.View` |
@@ -330,6 +331,7 @@ Response: số lượt đã chấm lại, và số học viên có điểm hoặ
 | POST | `/api/student/attempts/{attemptId}/events` | Student (chủ sở hữu) |
 | POST | `/api/student/attempts/{attemptId}/submit` | Student (chủ sở hữu) |
 | GET | `/api/student/attempts/{attemptId}/result` | Student (chủ sở hữu) |
+| POST | `/api/student/attempts/{attemptId}/questions/{questionId}/hint` (D-63; đề luyện, chỉ khi đang làm bài; đã nộp → 409 `ATTEMPT_NOT_IN_PROGRESS`) → `{ theoryBasis, hintsUsed, hintLimit, media }`. Lỗi: `HINT_LIMIT_REACHED` | Student (chủ sở hữu) |
 | GET | `/api/student/history` (phân trang) | Student |
 
 **Danh sách đề của học viên** — mỗi phần tử:
@@ -352,16 +354,19 @@ Response: số lượt đã chấm lại, và số học viên có điểm hoặ
     { "id": "<attemptQuestionId>", "order": 1, "content": "2 + 2 = ?", "contentFormat": "PLAIN",
       "type": "SINGLE_CHOICE", "answerDataType": null, "score": 1,
       "options": [ { "code": "A", "content": "3" }, { "code": "B", "content": "4" } ],
-      "answer": { "selectedOptions": ["B"], "answerText": null, "isMarkedForReview": false, "clientSeq": 17 } }
+      "answer": { "selectedOptions": ["B"], "answerText": null, "isMarkedForReview": false, "clientSeq": 17 },
+      "hintAvailable": true }
   ]
 }
 ```
+
+Đề luyện có gợi ý (D-63): response có thêm `hintLimit` (null = không giới hạn), `hintsUsed`; mỗi câu có `hintAvailable` (còn gợi ý chưa mở). Câu đã mở có `theoryBasis`.
 
 **Tuyệt đối không có trong DTO khi lượt thi còn `IN_PROGRESS`:**
 - `isCorrect` (của option hoặc câu).
 - `acceptedAnswers`, `correctAnswerNumber`, `numericTolerance`.
 - `explanation`.
-- `theoryBasis` (D-48).
+- `theoryBasis` (D-48), trừ câu học viên đã bấm mở gợi ý ở đề luyện (D-63).
 - `sourceQuestionId`, `examQuestionId`.
 - Điểm đã chấm của từng câu hoặc tổng điểm.
 
@@ -388,7 +393,7 @@ Response: số lượt đã chấm lại, và số học viên có điểm hoặ
   "reviewAvailable": false, "reviewAvailableAt": "2026-09-30T10:00:00.000Z", "questions": null }
 ```
 - Khi `scoreVisible = false`: các trường điểm là `null`.
-- Khi `reviewAvailable = true`: `questions` gồm, cho từng câu, câu trả lời đã chọn, đáp án đúng, `isCorrect`, `score`, `explanation`, `theoryBasis` (D-48).
+- Khi `reviewAvailable = true`: `questions` gồm, cho từng câu, câu trả lời đã chọn, đáp án đúng, `isCorrect`, `score`, `explanation`, `theoryBasis` (D-48; luôn `null` với đề tính điểm, D-58).
 
 ### 6.8 Admin: lượt thi, kết quả, báo cáo
 | Method | Route | Quyền |

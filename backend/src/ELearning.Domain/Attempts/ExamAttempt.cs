@@ -106,7 +106,7 @@ public sealed class ExamAttempt : Entity, IHasRowVersion
         var questions = version.DrawQuestions(random).ToArray();
         if (version.ShuffleQuestions)
         {
-            random.Shuffle(questions);
+            ShuffleWithinParts(questions, random);
         }
 
         var order = 1;
@@ -117,6 +117,27 @@ public sealed class ExamAttempt : Entity, IHasRowVersion
 
         attempt.QuestionCount = attempt._questions.Count;
         return attempt;
+    }
+
+    /// <summary>
+    /// Chỉ đổi chỗ các câu cùng phần (D-60): trắc nghiệm (chọn một / chọn nhiều), đúng sai, trả lời ngắn, tự luận.
+    /// Vị trí của mỗi phần trong đề giữ nguyên, nên đề xếp Phần 1 → 2 → 3 thì sau khi xáo vẫn như vậy.
+    /// </summary>
+    private static void ShuffleWithinParts(ExamQuestion[] questions, Random random)
+    {
+        var parts = questions
+            .Select((question, slot) => (question, slot))
+            .GroupBy(x => x.question.QuestionType == QuestionType.MultipleChoice ? QuestionType.SingleChoice : x.question.QuestionType)
+            .ToList();
+        foreach (var part in parts)
+        {
+            var shuffled = part.Select(x => x.question).ToArray();
+            random.Shuffle(shuffled);
+            foreach (var (question, slot) in shuffled.Zip(part.Select(x => x.slot)))
+            {
+                questions[slot] = question;
+            }
+        }
     }
 
     /// <summary>
@@ -138,6 +159,28 @@ public sealed class ExamAttempt : Entity, IHasRowVersion
         random.Shuffle(codes);
         return string.Join(",", codes);
     }
+
+    /// <summary>
+    /// Mở gợi ý của một câu khi đang làm bài (D-63). Câu đã mở thì mở lại không tính thêm;
+    /// trả false khi đã dùng hết <paramref name="limit"/> câu.
+    /// </summary>
+    public bool TryOpenHint(AttemptQuestion question, int? limit, DateTime now)
+    {
+        if (question.HintOpenedAt is not null)
+        {
+            return true;
+        }
+
+        if (limit is { } max && HintsUsed >= max)
+        {
+            return false;
+        }
+
+        question.HintOpenedAt = now;
+        return true;
+    }
+
+    public int HintsUsed => _questions.Count(q => q.HintOpenedAt is not null);
 
     /// <summary>Còn nhận câu trả lời: đang làm và chưa quá ExpiredAt + ân hạn (D-05).</summary>
     public bool AcceptsAnswers(DateTime now, TimeSpan grace) => IsInProgress && now <= ExpiredAt + grace;
@@ -220,6 +263,9 @@ public sealed class AttemptQuestion : Entity
 
     /// <summary>Ví dụ "C,A,D,B"; null = theo DisplayOrder của snapshot.</summary>
     public string? OptionOrder { get; private set; }
+
+    /// <summary>Lúc học viên mở gợi ý của câu này (D-62); null = chưa mở.</summary>
+    public DateTime? HintOpenedAt { get; internal set; }
 
     public AttemptAnswer Answer { get; private set; } = null!;
 }

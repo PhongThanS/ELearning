@@ -5,12 +5,13 @@ import { examsApi } from "../../services/api";
 import { useActiveCategories } from "../../hooks/useCategories";
 import { formatNumber } from "../../utils/format";
 import { Features } from "../../constants/features";
-import { SearchableSelect, type SearchableOption } from "../../components/common/SearchableSelect";
+import type { SearchableOption } from "../../components/common/SearchableSelect";
+import { MultiSelect } from "../../components/common/MultiSelect";
 import type { PoolRuleInput, QuestionDifficulty, QuestionType, VersionDetail } from "../../types/api";
 
 const DIFFICULTIES: QuestionDifficulty[] = ["LEVEL1", "LEVEL2", "LEVEL3", "LEVEL4", "LEVEL5", "LEVEL6", "LEVEL7", "LEVEL8", "LEVEL9", "LEVEL10"];
 const TYPES: QuestionType[] = ["SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", "FILL_IN"];
-const emptyRule = (): PoolRuleInput => ({ categoryId: null, difficulty: null, tag: null, questionType: null, drawCount: 5, scorePerQuestion: 1 });
+const emptyRule = (): PoolRuleInput => ({ categoryIds: [], difficulties: [], tag: null, questionType: null, drawCount: 5, scorePerQuestion: 1 });
 
 /**
  * Pool ngẫu nhiên (docs/02-nghiep-vu.md mục 4.8): mỗi lượt thi bốc drawCount câu trong các câu ứng viên của quy tắc.
@@ -49,8 +50,8 @@ export function PoolRulesCard({
 
   const describe = (r: VersionDetail["poolRules"][number]) =>
     [
-      r.categoryName && `Danh mục ${r.categoryName}`,
-      r.difficulty && t(`enums.difficulty.${r.difficulty}`),
+      r.categoryNames.length > 0 && `Chuyên đề ${r.categoryNames.join(" hoặc ")}`,
+      r.difficulties.length > 0 && r.difficulties.map((d) => t(`enums.difficulty.${d}`)).join(" hoặc "),
       r.tag && `tag “${r.tag}”`,
       r.questionType && t(`enums.questionType.${r.questionType}`),
     ].filter(Boolean).join(" · ") || "Toàn bộ ngân hàng";
@@ -61,6 +62,7 @@ export function PoolRulesCard({
         <h2 className="h6">Pool ngẫu nhiên</h2>
         <p className="small text-secondary mb-2">
           Mỗi lượt thi có câu cố định bên dưới cộng thêm số câu bốc ngẫu nhiên theo từng quy tắc; hai học viên có thể nhận bộ câu khác nhau.
+          Chọn nhiều chuyên đề hay nhiều mức thì số câu bốc được lấy chung từ tất cả mục đã chọn.
         </p>
         {rules.length > 0 && (
           <Table size="sm" responsive className="mb-2 align-middle">
@@ -112,29 +114,28 @@ export function PoolRulesCard({
               setRule(emptyRule());
             }}
           >
-            <Row className="g-2 align-items-end">
+            <Row className="g-2 align-items-start">
               <Col md={4}>
                 <Form.Label htmlFor="pool-category" className="small mb-0">{t("nav.categories")}</Form.Label>
-                <SearchableSelect
+                <MultiSelect
                   id="pool-category"
-                  size="sm"
                   disabled={!!lockedCategoryId}
-                  value={lockedCategoryId ?? rule.categoryId ?? ""}
-                  onChange={(val) => setRule({ ...rule, categoryId: val || null })}
+                  value={lockedCategoryId ? [lockedCategoryId] : rule.categoryIds}
+                  onChange={(categoryIds) => setRule({ ...rule, categoryIds })}
                   options={categoryOptions}
-                  placeholder="Mọi danh mục"
+                  placeholder="Mọi chuyên đề"
                   searchPlaceholder="Tìm theo mã hoặc tên..."
-                  clearable={true}
                 />
               </Col>
               <Col md={4}>
                 <Form.Label htmlFor="pool-difficulty" className="small mb-0">Độ khó</Form.Label>
-                <Form.Select id="pool-difficulty" size="sm" value={rule.difficulty ?? ""} onChange={(e) => setRule({ ...rule, difficulty: (e.target.value || null) as QuestionDifficulty | null })}>
-                  <option value="">Mọi độ khó</option>
-                  {DIFFICULTIES.map((d) => (
-                    <option key={d} value={d}>{t(`enums.difficulty.${d}`)}</option>
-                  ))}
-                </Form.Select>
+                <MultiSelect
+                  id="pool-difficulty"
+                  value={rule.difficulties}
+                  onChange={(difficulties) => setRule({ ...rule, difficulties: difficulties as QuestionDifficulty[] })}
+                  options={DIFFICULTIES.map((d) => ({ value: d, label: t(`enums.difficulty.${d}`) }))}
+                  placeholder="Mọi độ khó"
+                />
               </Col>
               <Col md={4}>
                 <Form.Label htmlFor="pool-type" className="small mb-0">Loại câu</Form.Label>
@@ -161,7 +162,7 @@ export function PoolRulesCard({
                 <Form.Control id="pool-score" size="sm" type="number" min={0.25} max={100} step={0.25} required value={rule.scorePerQuestion}
                   onChange={(e) => setRule({ ...rule, scorePerQuestion: Number(e.target.value) })} />
               </Col>
-              <Col md={2}>
+              <Col md={2} className="align-self-end">
                 <Button type="submit" size="sm" className="w-100" disabled={change.isPending}>Thêm quy tắc</Button>
               </Col>
             </Row>

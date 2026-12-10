@@ -11,7 +11,9 @@ public sealed record VersionSettings(
     ScoreVisibility ScoreVisibility,
     ReviewPolicy ReviewPolicy,
     bool ShuffleQuestions = false,
-    bool ShuffleOptions = false);
+    bool ShuffleOptions = false,
+    bool HintsEnabled = true,
+    int? MaxHints = null);
 
 /// <summary>Một lỗi chặn publish; Field để UI dẫn tới đúng bước.</summary>
 public sealed record PublishIssue(string Code, string Message, string? Field = null);
@@ -50,6 +52,12 @@ public sealed class ExamVersion : Entity, IHasRowVersion
     public bool ShuffleQuestions { get; private set; }
 
     public bool ShuffleOptions { get; private set; }
+
+    /// <summary>Cho học viên xem gợi ý khi xem lại bài của đề luyện (D-62).</summary>
+    public bool HintsEnabled { get; private set; }
+
+    /// <summary>Số câu được mở gợi ý mỗi lượt thi (D-62); null = hiện hết, không cần mở.</summary>
+    public int? MaxHints { get; private set; }
 
     public int? QuestionCount { get; private set; }
 
@@ -106,7 +114,7 @@ public sealed class ExamVersion : Entity, IHasRowVersion
 
     public bool IsDraft => Status == ExamVersionStatus.Draft;
 
-    public VersionSettings Settings => new(DurationMinutes, PassPercentage, ScoreVisibility, ReviewPolicy, ShuffleQuestions, ShuffleOptions);
+    public VersionSettings Settings => new(DurationMinutes, PassPercentage, ScoreVisibility, ReviewPolicy, ShuffleQuestions, ShuffleOptions, HintsEnabled, MaxHints);
 
     public static ExamVersion CreateDraft(Guid examId, int versionNumber, VersionSettings settings, Guid createdBy, DateTime now)
     {
@@ -448,5 +456,12 @@ public sealed class ExamVersion : Entity, IHasRowVersion
         ReviewPolicy = settings.ReviewPolicy;
         ShuffleQuestions = settings.ShuffleQuestions;
         ShuffleOptions = settings.ShuffleOptions;
+        if (settings.MaxHints is < 1 or > MaxQuestions)
+        {
+            throw new DomainException(DomainErrorCodes.InvalidExam, $"Số câu được xem gợi ý phải từ 1 đến {MaxQuestions}, hoặc để trống.");
+        }
+
+        HintsEnabled = settings.HintsEnabled;
+        MaxHints = settings.HintsEnabled ? settings.MaxHints : null;
     }
 }

@@ -355,6 +355,8 @@ CREATE TABLE ExamVersions (
         CONSTRAINT CK_ExamVersions_ReviewPolicy CHECK (ReviewPolicy IN ('NEVER','AFTER_SUBMIT','AFTER_EXAM_END','AFTER_LAST_ATTEMPT')),
     ShuffleQuestions BIT            NOT NULL CONSTRAINT DF_ExamVersions_ShuffleQ DEFAULT 0,   -- sau MVP
     ShuffleOptions   BIT            NOT NULL CONSTRAINT DF_ExamVersions_ShuffleO DEFAULT 0,   -- sau MVP
+    HintsEnabled     BOOLEAN        NOT NULL DEFAULT TRUE,  -- D-62
+    MaxHints         INT            NULL,      -- D-62: null = hiện hết
     QuestionCount    INT            NULL,      -- tính lúc publish
     MaxScore         DECIMAL(10,2)  NULL,      -- tính lúc publish
     PublishedAt      DATETIME2(3)   NULL,
@@ -405,8 +407,8 @@ CREATE TABLE ExamPoolRules (                       -- pool ngẫu nhiên (02-ngh
     Id               UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,   -- domain sinh sẵn (ValueGeneratedNever)
     ExamVersionId    UNIQUEIDENTIFIER NOT NULL REFERENCES ExamVersions(Id),
     RuleOrder        INT              NOT NULL,
-    CategoryId       UNIQUEIDENTIFIER NULL REFERENCES QuestionCategories(Id),
-    Difficulty       VARCHAR(40)      NULL,           -- LEVEL1 | LEVEL2 | LEVEL3 | LEVEL4
+    CategoryIds      UUID[]           NOT NULL,   -- D-61: rỗng = mọi chuyên đề (không FK)
+    Difficulties     TEXT[]           NOT NULL,   -- D-61: LEVEL1..LEVEL10, rỗng = mọi mức
     Tag              NVARCHAR(50)     NULL,
     QuestionType     VARCHAR(40)      NULL,
     DrawCount        INT              NOT NULL CHECK (DrawCount BETWEEN 1 AND 500),
@@ -481,7 +483,7 @@ CREATE INDEX IX_AnswerKeyCorrections_Question ON AnswerKeyCorrections(ExamQuesti
 - Các ngoại lệ đang có trong code:
   1. `IAnswerKeyService` (D-11): sửa đáp án / hủy câu, có audit và lịch sử điểm.
   2. `PATCH /api/exams/{id}/review-policy` (D-37): đổi `ReviewPolicy` của mọi version của đề, kể cả đã publish, để mở xem lại bài sau khi thi. Chỉ ảnh hưởng hiển thị, không ảnh hưởng điểm.
-  3. Xóa câu hỏi / chuyên đề khỏi ngân hàng (D-36): `ExamQuestions.SourceQuestionId` (và `ExamPoolRules.CategoryId`, `Exams.CategoryId`) được đặt về `NULL` bằng SQL; nội dung snapshot giữ nguyên.
+  3. Xóa câu hỏi / chuyên đề khỏi ngân hàng (D-36): `ExamQuestions.SourceQuestionId` (và `Exams.CategoryId`) được đặt về `NULL`, chuyên đề bị xóa được gỡ khỏi `ExamPoolRules.CategoryIds`, bằng SQL; nội dung snapshot giữ nguyên.
 - Chưa có `SaveChangesInterceptor` chặn ở tầng hạ tầng; việc chặn nằm ở domain (`EnsureDraft()`).
 
 ### 4.1 Phòng luyện (D-49)

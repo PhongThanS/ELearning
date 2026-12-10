@@ -103,18 +103,19 @@ public sealed record VersionQuestionDto(
 public sealed record PoolRuleDto(
     Guid Id,
     int Order,
-    Guid? CategoryId,
-    string? CategoryName,
-    QuestionDifficulty? Difficulty,
+    IReadOnlyList<Guid> CategoryIds,
+    IReadOnlyList<string> CategoryNames,
+    IReadOnlyList<QuestionDifficulty> Difficulties,
     string? Tag,
     QuestionType? QuestionType,
     int DrawCount,
     decimal ScorePerQuestion,
     int CandidateCount);
 
+/// <summary>Bốc <paramref name="DrawCount"/> câu trong các câu thuộc một trong các chuyên đề và một trong các mức đã chọn.</summary>
 public sealed record AddPoolRuleRequest(
-    Guid? CategoryId,
-    QuestionDifficulty? Difficulty,
+    IReadOnlyList<Guid>? CategoryIds,
+    IReadOnlyList<QuestionDifficulty>? Difficulties,
     string? Tag,
     QuestionType? QuestionType,
     int DrawCount,
@@ -213,6 +214,8 @@ public sealed record VersionDetailDto(
     ReviewPolicy ReviewPolicy,
     bool ShuffleQuestions,
     bool ShuffleOptions,
+    bool HintsEnabled,
+    int? MaxHints,
     int QuestionCount,
     decimal MaxScore,
     DateTime? PublishedAt,
@@ -314,6 +317,10 @@ public sealed record CreateExamRequest : ExamDetailsInput
     public bool ShuffleQuestions { get; init; }
 
     public bool ShuffleOptions { get; init; }
+
+    public bool HintsEnabled { get; init; } = true;
+
+    public int? MaxHints { get; init; }
 }
 
 public sealed record SetReviewPolicyRequest(ReviewPolicy ReviewPolicy);
@@ -333,7 +340,9 @@ public sealed record UpdateVersionRequest(
     ReviewPolicy ReviewPolicy,
     string RowVersion,
     bool ShuffleQuestions = false,
-    bool ShuffleOptions = false);
+    bool ShuffleOptions = false,
+    bool HintsEnabled = true,
+    int? MaxHints = null);
 
 public sealed record CreateVersionRequest(Guid? CopyFromVersionId);
 

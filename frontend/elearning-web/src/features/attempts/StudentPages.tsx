@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import { Alert, Badge, Button, Card, Col, ListGroup, Nav, ProgressBar, Row, Table } from "react-bootstrap";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { studentApi } from "../../services/api";
@@ -105,7 +105,10 @@ function PracticeSectionGroup({
     return <PracticeSectionExams section={section} keyword={keyword} />;
   }
 
-  const options = [...(hasOwn ? [{ id: section.id, name: t("student.sectionGeneral") }] : []), ...tags.map((c) => ({ id: c.id, name: c.name }))];
+  const options = [
+    ...(hasOwn ? [{ id: section.id, name: t("student.sectionGeneral"), examCount: section.examCount }] : []),
+    ...tags.map((c) => ({ id: c.id, name: c.name, examCount: c.examCount })),
+  ];
   const activeId = options.some((o) => o.id === picked) ? picked! : options[0]!.id;
 
   return (
@@ -115,18 +118,19 @@ function PracticeSectionGroup({
         {section.name}
       </h2>
       {section.description && <p className="small text-secondary mb-2">{section.description}</p>}
-      <div className="d-flex flex-wrap gap-2 mb-3" role="tablist" aria-label={section.name}>
+      <div className="d-flex flex-wrap gap-3 my-3" role="tablist" aria-label={section.name}>
         {options.map((o) => (
           <Button
             key={o.id}
-            size="sm"
             role="tab"
             aria-selected={o.id === activeId}
-            className="rounded-pill"
-            variant={o.id === activeId ? "primary" : "outline-secondary"}
+            className="section-tab"
+            variant={o.id === activeId ? "primary" : "outline-primary"}
             onClick={() => setPicked(o.id)}
           >
+            <i className={`bi ${o.id === activeId ? "bi-folder2-open" : "bi-folder2"}`} aria-hidden="true" />
             {o.name}
+            <span className="section-tab-count">{o.examCount}</span>
           </Button>
         ))}
       </div>
@@ -135,32 +139,46 @@ function PracticeSectionGroup({
   );
 }
 
-/** Số đề mỗi trang trong Phòng luyện (3 cột × 4 hàng). */
-const PRACTICE_PAGE_SIZE = 12;
+/** Số đề xem trước của mỗi mục ở trang Phòng luyện (một hàng 3 cột). */
+const PRACTICE_PREVIEW_SIZE = 3;
+/** Số đề mỗi trang ở trang riêng của một mục (3 cột × 3 hàng). */
+const PRACTICE_PAGE_SIZE = 9;
 
-/** Đề của một mục Phòng luyện, theo thứ tự quản trị sắp, có phân trang. bare: không vẽ tiêu đề (đã có ở mục cha). */
-function PracticeSectionExams({ section, keyword, bare = false }: { section: StudentPracticeSection; keyword: string; bare?: boolean }) {
-  const { t } = useTranslation();
-  const [paging, setPaging] = useState({ keyword, page: 1 });
-  // Đổi từ khóa thì về trang 1
-  const page = paging.keyword === keyword ? paging.page : 1;
-  const query = useQuery({
-    queryKey: ["student-exams", "section", section.id, keyword, page],
-    queryFn: () =>
-      studentApi.exams({ page, pageSize: PRACTICE_PAGE_SIZE, sectionId: section.id, keyword: keyword || undefined }),
+function useSectionExams(sectionId: string, keyword: string, page: number, pageSize: number) {
+  return useQuery({
+    queryKey: ["student-exams", "section", sectionId, keyword, page, pageSize],
+    queryFn: () => studentApi.exams({ page, pageSize, sectionId, keyword: keyword || undefined }),
     placeholderData: keepPreviousData,
   });
+}
+
+function ExamGrid({ items, busy }: { items: StudentExamItem[]; busy: boolean }) {
+  return (
+    <Row xs={1} md={2} lg={3} className="g-3" aria-busy={busy}>
+      {items.map((exam) => (
+        <Col key={exam.examId}>
+          <ExamCard exam={exam} />
+        </Col>
+      ))}
+    </Row>
+  );
+}
+
+/** Vài đề đầu của một mục, theo thứ tự quản trị sắp; còn nữa thì có nút "Xem thêm". bare: không vẽ tiêu đề (đã có ở mục cha). */
+function PracticeSectionExams({ section, keyword, bare = false }: { section: StudentPracticeSection; keyword: string; bare?: boolean }) {
+  const { t } = useTranslation();
+  const query = useSectionExams(section.id, keyword, 1, PRACTICE_PREVIEW_SIZE);
   const items = query.data?.items ?? [];
 
   return (
     <section className={bare ? undefined : "mb-4"} aria-label={section.name}>
       {!bare && (
         <>
-      <h2 className={`h5 ${section.description ? "mb-1" : "mb-3"}`}>
-        <i className="bi bi-journal-text text-primary me-2" aria-hidden="true" />
-        {section.name}
-      </h2>
-      {section.description && <p className="small text-secondary mb-3">{section.description}</p>}
+          <h2 className={`h5 ${section.description ? "mb-1" : "mb-3"}`}>
+            <i className="bi bi-journal-text text-primary me-2" aria-hidden="true" />
+            {section.name}
+          </h2>
+          {section.description && <p className="small text-secondary mb-3">{section.description}</p>}
         </>
       )}
       {query.error && <ErrorAlert error={query.error} onRetry={() => void query.refetch()} />}
@@ -169,23 +187,77 @@ function PracticeSectionExams({ section, keyword, bare = false }: { section: Stu
       {query.data && items.length === 0 && (
         <p className="text-secondary small">{t(keyword ? "student.noSearchResult" : "student.noExamsInSection")}</p>
       )}
-      <Row xs={1} md={2} lg={3} className="g-3" aria-busy={query.isFetching}>
-        {items.map((exam) => (
-          <Col key={exam.examId}>
-            <ExamCard exam={exam} />
-          </Col>
-        ))}
-      </Row>
-      {query.data && query.data.totalPages > 1 && (
-        <div className="mt-3">
-          <Pager
-            data={query.data}
-            onPage={(next) => setPaging({ keyword, page: next })}
-            label={t("practiceRoom.examCount", { count: query.data.totalCount })}
-          />
+      <ExamGrid items={items} busy={query.isFetching} />
+      {query.data && query.data.totalCount > PRACTICE_PREVIEW_SIZE && (
+        <div className="text-center mt-3">
+          <Link
+            to={{ pathname: `/student/exams/sections/${section.id}`, search: keyword ? `?q=${encodeURIComponent(keyword)}` : "" }}
+            className="btn btn-sm btn-outline-primary rounded-pill px-4"
+            aria-label={t("student.seeMoreOf", { name: section.name })}
+          >
+            {t("student.seeMore")}
+            <i className="bi bi-arrow-right ms-1" aria-hidden="true" />
+          </Link>
         </div>
       )}
     </section>
+  );
+}
+
+/** Trang riêng của một mục Phòng luyện: chỉ đề của mục đó, 9 đề mỗi trang. Trang và từ khóa nằm trên URL. */
+export function StudentPracticeSectionPage() {
+  const { t } = useTranslation();
+  const { sectionId = "" } = useParams();
+  const [params, setParams] = useSearchParams();
+  const keyword = params.get("q") ?? "";
+  const page = Math.max(1, Math.trunc(Number(params.get("page"))) || 1);
+  const sections = useQuery({ queryKey: ["student-practice-room"], queryFn: () => studentApi.practiceRoom() });
+  const section = sections.data?.find((s) => s.id === sectionId);
+  const parent = sections.data?.find((s) => s.id === section?.parentId);
+  const query = useSectionExams(sectionId, keyword, page, PRACTICE_PAGE_SIZE);
+  const items = query.data?.items ?? [];
+
+  const go = (nextKeyword: string, nextPage: number) =>
+    setParams({ ...(nextKeyword ? { q: nextKeyword } : {}), ...(nextPage > 1 ? { page: String(nextPage) } : {}) });
+
+  return (
+    <>
+      <Link to="/student/exams" className="small d-inline-block mb-2">
+        ← {t("student.backToPracticeRoom")}
+      </Link>
+      {sections.error && <ErrorAlert error={sections.error} onRetry={() => void sections.refetch()} />}
+      {sections.isLoading && <Loading />}
+      {sections.data && !section && <Empty text={t("student.sectionNotFound")} />}
+      {section && (
+        <>
+          <section className="page-hero mb-4">
+            <div className="position-relative" style={{ zIndex: 1 }}>
+              <div className="opacity-75 small">{parent?.name ?? t("nav.practiceRoom")}</div>
+              <h1 className="h3 fw-bold mb-1">{section.name}</h1>
+              {section.description && <p className="mb-0 opacity-75">{section.description}</p>}
+            </div>
+          </section>
+          <div className="d-flex justify-content-end mb-3">
+            <div style={{ maxWidth: 360, width: "100%" }}>
+              <SearchBox value={keyword} onSearch={(next) => go(next, 1)} placeholder={t("student.searchExams")} />
+            </div>
+          </div>
+          {query.error && <ErrorAlert error={query.error} onRetry={() => void query.refetch()} />}
+          {query.isLoading && <Loading />}
+          {query.data && items.length === 0 && <Empty text={t(keyword ? "student.noSearchResult" : "student.noExamsInSection")} />}
+          <ExamGrid items={items} busy={query.isFetching} />
+          {query.data && query.data.totalPages > 1 && (
+            <div className="mt-3">
+              <Pager
+                data={query.data}
+                onPage={(next) => go(keyword, next)}
+                label={t("practiceRoom.examCount", { count: query.data.totalCount })}
+              />
+            </div>
+          )}
+        </>
+      )}
+    </>
   );
 }
 

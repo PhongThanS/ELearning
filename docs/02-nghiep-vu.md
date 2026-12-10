@@ -32,7 +32,7 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
 
 ### 1.2 Nội dung câu hỏi (D-17)
 
-- **Cơ sở lý thuyết (`TheoryBasis`, D-48):** lý thuyết / định lý / công thức áp dụng cho câu, không bắt buộc, cùng định dạng và giới hạn độ dài với `Explanation`, dùng được ảnh (mục 1.4). Hiển thị theo cùng chính sách với `Explanation` (mục `ReviewPolicy`), trong khung nổi bật.
+- **Cơ sở lý thuyết (`TheoryBasis`, D-48):** lý thuyết / định lý / công thức áp dụng cho câu, không bắt buộc, cùng định dạng và giới hạn độ dài với `Explanation`, dùng được ảnh (mục 1.4). Học viên **chỉ thấy ở đề luyện** (`PRACTICE`, D-58), trong khung nổi bật: lúc đang làm bài thì bấm mở từng câu (D-63), khi xem lại bài thì theo cùng chính sách với `Explanation` (mục `ReviewPolicy`); đề tính điểm (`GRADED`) không trả về kể cả khi được xem lại. Màn hình quản trị luôn thấy.
 
 - `ContentFormat`: `PLAIN` hoặc `MARKDOWN`.
 - Markdown được hỗ trợ: đoạn văn, xuống dòng, **đậm**, *nghiêng*, `inline code`, code block có ngôn ngữ, danh sách, bảng.
@@ -130,6 +130,7 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
   hệt** lúc lấy hình ở bước 2. Giáo viên gửi file này (hoặc PDF) cho AI kèm prompt, không gửi thẳng `.docx`. Không lưu
   gì trên server.
 - **File prompt** (`public/huong-dan/prompt-chuyen-de-thi.md`, nút "Tải prompt & hướng dẫn chi tiết") gồm **phần A** hướng dẫn giáo viên (gửi gì cho AI theo loại file, cách gửi cho mọi AI bằng đính kèm file, đề dài, lưu `.md`, bảng lỗi thường gặp → cách sửa) và **phần B** prompt cho AI (đọc đầu vào theo loại file, dừng khi không đọc được MathType, định dạng, LaTeX chỉ dùng `$` / `$$`, tự kiểm tra, cách trả lời / đề dài).
+- **Quyết định (2026-12-10): bảng biểu trong đề nhập là ảnh.** Prompt yêu cầu AI thay mọi bảng biểu (biến thiên, xét dấu, số liệu, tần số…) bằng dòng ảnh, không gõ lại thành bảng Markdown (trừ bảng ý Đúng/Sai, bảng phương án, bảng đáp án, bảng dàn trang). Giới hạn: "Chuyển đề Word cho AI" vẫn ghi bảng thành dòng `| … |` để AI đọc nội dung, và bước lấy hình từ `.docx` không dựng được bảng Table / Shape thành ảnh → giáo viên cắt từ PDF (D-50). Bảng Markdown vẫn hiển thị được ở câu hỏi soạn tay.
 - **Tự sửa lệch nhỏ của AI khi đọc file** (chắc chắn đúng, không đoán nội dung): `\( … \)` / `\[ … \]` → `$` / `$$`; dòng trường bị thụt lề; "Câu 1." sót đầu `@content`; nhãn `[MĐ2]`, `(NB)`… sót đầu `@content` → bỏ và dùng làm độ khó khi câu chưa có `@difficulty`; "A." / "a)" chép lại đầu `@option` / `@statement`; đáp án "Chọn C", "(C)", "Đáp án: 2,1" (tiền tố có dấu hai chấm để không cắt nhầm đáp án chữ như "Chọn lọc tự nhiên").
 - **Cách trình bày đề hay gặp** (prompt mục B5): nhãn mức độ `[MĐ1]`–`[MĐ4]` / NB / TH / VD / VDC → `@difficulty`
   (MĐ1 → 1, MĐ2 → 2, MĐ3 → 3, MĐ4 → 4; parser cũng nhận thẳng các nhãn này, NB / TH / VD / VDC, và giá trị cũ EASY / MEDIUM / HARD = 1 / 2 / 3); "Lời giải … Chọn C" dưới từng câu →
@@ -324,13 +325,15 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 
 - Cấu hình theo **version** (`ShuffleQuestions`, `ShuffleOptions`), sửa được khi version còn DRAFT như các cấu hình khác.
 - Thứ tự được **chốt lúc bắt đầu lượt thi** vào `AttemptQuestions.QuestionOrder` / `OptionOrder` (ví dụ `C,A,D,B`). Tải lại trang, thi tiếp trên máy khác hay xem lại bài đều thấy đúng thứ tự đó. Mỗi lượt thi có thứ tự riêng.
+- Xáo câu hỏi **chỉ trong từng phần** (D-60): câu trắc nghiệm (chọn một / chọn nhiều), câu đúng sai, câu trả lời ngắn và câu tự luận chỉ đổi chỗ với câu cùng loại; vị trí của mỗi phần trong đề giữ nguyên.
 - Chỉ xáo đáp án của câu chọn một / chọn nhiều. Câu Đúng / Sai giữ thứ tự Đúng → Sai; câu điền không có lựa chọn.
+- **Gợi ý** (D-62, D-63): đề luyện có thể tắt gợi ý, hoặc giới hạn số câu được mở gợi ý trong mỗi lượt thi. Học viên bấm mở từng câu **ngay khi đang làm bài**; giới hạn chỉ tính lúc này. Xem lại sau khi nộp thì hiện hết gợi ý.
 - Học viên luôn thấy nhãn **theo vị trí trên màn hình** (A, B, C…); client vẫn gửi **mã gốc** của lựa chọn nên chấm điểm, sửa đáp án và thống kê không phụ thuộc thứ tự. Màn hình admin hiển thị mã gốc.
 
 ### 4.8 Pool câu hỏi ngẫu nhiên (sau MVP, đã làm)
 
 - Câu hỏi có thêm **độ khó** 10 mức `LEVEL1` … `LEVEL10` (hiển thị Mức 1 … Mức 10: Mức 1–4 = nhận biết, thông hiểu, vận dụng, vận dụng cao, Mức 5–10 = nâng cao; Mức 5 thêm bằng migration `QuestionDifficultyLevel5`, Mức 6–10 bằng `QuestionDifficultyTenLevels` (chỉ đổi CHECK); có thể để trống; migration `QuestionDifficultyFourLevels` chuyển dữ liệu cũ Dễ / Trung bình / Khó → Mức 1 / 2 / 3). File Excel / `.md` ghi số 1–10. Ma trận đề ngẫu nhiên nhập số câu theo 10 mức (`level1Count` … `level10Count`) và tối đa 10 **tag** (chuẩn hóa chữ thường, tối đa 50 ký tự). Ngân hàng lọc được theo độ khó và tag; import Excel có cột `Độ khó`, `Tag`.
-- Một version gồm **câu cố định** (lượt thi nào cũng có) và các **quy tắc pool** (`ExamPoolRules`): tiêu chí danh mục / độ khó / tag / loại câu (để trống = không lọc), `DrawCount` câu bốc mỗi lượt, `ScorePerQuestion`.
+- Một version gồm **câu cố định** (lượt thi nào cũng có) và các **quy tắc pool** (`ExamPoolRules`): tiêu chí **nhiều chuyên đề** / **nhiều mức độ khó** (D-61), tag, loại câu (để trống = không lọc), `DrawCount` câu bốc mỗi lượt (bốc chung từ mọi chuyên đề và mức đã chọn), `ScorePerQuestion`.
 - **Giữ D-01:** khi thêm quy tắc (hoặc bấm "Làm mới"), các câu **đang hoạt động** khớp tiêu chí được **snapshot** vào `ExamQuestions` với `PoolRuleId` (câu ứng viên). Chấm điểm, sửa đáp án, hủy câu, thống kê vẫn chỉ đọc snapshot.
 - Câu đã có trong version (cố định hoặc thuộc quy tắc khác) bị loại khỏi ứng viên → một lượt thi không gặp trùng câu. Tối đa **500** câu ứng viên mỗi quy tắc; vượt thì báo `POOL_TOO_LARGE` để admin lọc thêm.
 - Chỉ sửa được khi version là DRAFT. Câu ứng viên không sửa điểm / xóa riêng lẻ (điểm theo quy tắc); đồng bộ nội dung vẫn dùng được.
@@ -446,6 +449,7 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 ### 5.4 Phòng luyện (D-49)
 
 - Trang "Phòng luyện" của học viên chia thành các **mục** do quản trị quản lý (có sẵn: Toán 10, Toán 11, Toán 12, HSA, Đề thi THPT Quốc gia). Tối đa 30 mục, mỗi mục tối đa 500 đề; tên mục không trùng nhau (không phân biệt hoa thường). Mỗi mục gốc có thể có **mục con** (D-52), ví dụ Toán 10 gồm Đề GK1, Đề CK1, Đề GK2, Đề CK2, Chuyên đề; học viên chọn mục con qua các nút tag dưới tiêu đề mục gốc.
+- Trang Phòng luyện chỉ xem trước **3 đề** mỗi mục; mục có nhiều hơn thì có nút **Xem thêm** mở trang riêng của mục đó (`/student/exams/sections/{sectionId}`), **9 đề mỗi trang**, tìm kiếm trong mục; trang và từ khóa nằm trên URL.
 - Chỉ đề **đã được thêm vào mục** mới hiện ở Phòng luyện, theo thứ tự quản trị sắp. Một đề được nằm ở nhiều mục. Chuyên đề của đề (D-30) không còn quyết định đề hiện ở đâu.
 - Mục **không cấp quyền**: danh sách trong mục = đề trong mục ∩ đề học viên được thấy (mục 5; đề còn `DRAFT` không bao giờ hiện). Số đề ghi trên mỗi mục chỉ đếm đề học viên đó thấy được. Muốn học viên làm đề `ASSIGNED` thì vẫn phải gán đề.
 - Chỉ thêm được đề đã publish (`PUBLISHED` hoặc `CLOSED`), cả `GRADED` lẫn `PRACTICE`. Thêm theo lô là "tất cả hoặc không" (tối đa 100 đề mỗi lần); đề đã có trong mục được bỏ qua.

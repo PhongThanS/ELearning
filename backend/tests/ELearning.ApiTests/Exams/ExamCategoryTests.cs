@@ -33,7 +33,7 @@ public class ExamCategoryTests(ApiFactory factory)
         var (other, otherBody) = await admin.PostJsonAsync<object>($"{versionUrl}/questions", new { questionIds = new[] { inMath.Id, inPhysics.Id } });
         var (none, _) = await admin.PostJsonAsync<object>($"{versionUrl}/questions", new { questionIds = new[] { noCategory.Id } });
         var (ok, okBody) = await admin.PostJsonAsync<VersionDetail>($"{versionUrl}/questions", new { questionIds = new[] { inMath.Id } });
-        var (rule, ruleBody) = await admin.PostJsonAsync<object>($"{versionUrl}/pool-rules", new { categoryId = physics.Id, drawCount = 1, scorePerQuestion = 1 });
+        var (rule, ruleBody) = await admin.PostJsonAsync<object>($"{versionUrl}/pool-rules", new { categoryIds = new[] { physics.Id }, drawCount = 1, scorePerQuestion = 1 });
         var (_, list) = await admin.GetJsonAsync<Paged<ExamCategoryListItem>>($"/api/exams?categoryId={math.Id}");
 
         exam.CategoryId.Should().Be(math.Id);
@@ -116,7 +116,7 @@ public class ExamCategoryTests(ApiFactory factory)
         var exam = await CreateExamAsync(admin, parent.Id);
         var versionUrl = $"/api/exams/{exam.Id}/versions/{exam.DraftVersionId}";
         var (add, addBody) = await admin.PostJsonAsync<VersionDetail>($"{versionUrl}/questions", new { questionIds = new[] { inChild2.Id, inChild.Id } });
-        var (rule, ruleBody) = await admin.PostJsonAsync<object>($"{versionUrl}/pool-rules", new { categoryId = leaf.Id, drawCount = 1, scorePerQuestion = 1 });
+        var (rule, ruleBody) = await admin.PostJsonAsync<object>($"{versionUrl}/pool-rules", new { categoryIds = new[] { leaf.Id }, drawCount = 1, scorePerQuestion = 1 });
         var (deleteParent, deleteParentBody) = await admin.SendJsonAsync<object>(HttpMethod.Delete, $"/api/question-categories/{parent.Id}?force=true");
 
         grandChild.StatusCode.Should().Be(HttpStatusCode.BadRequest, "chỉ có 2 cấp");
@@ -163,6 +163,43 @@ public class ExamCategoryTests(ApiFactory factory)
         children.Sum(c => c.Level2Candidates).Should().Be(1);
         draw.StatusCode.Should().Be(HttpStatusCode.OK, string.Join(",", drawBody.Errors.Select(e => e.Code)));
         drawBody.Data!.Questions.Should().HaveCount(3, "chọn chuyên đề cha thì bốc được câu của các chuyên đề con");
+    }
+
+    [Fact]
+    public async Task Pool_rule_takes_any_of_the_chosen_categories_and_levels()
+    {
+        var admin = await AdminAsync();
+        var first = await CreateCategoryAsync(admin);
+        var second = await CreateCategoryAsync(admin);
+        var other = await CreateCategoryAsync(admin);
+        await CreateQuestionAsync(admin, first.Id, "LEVEL1");
+        await CreateQuestionAsync(admin, first.Id, "LEVEL3");
+        await CreateQuestionAsync(admin, second.Id, "LEVEL2");
+        await CreateQuestionAsync(admin, other.Id, "LEVEL1");
+        var exam = await CreateExamAsync(admin, null);
+        var versionUrl = $"/api/exams/{exam.Id}/versions/{exam.DraftVersionId}";
+
+        var (added, body) = await admin.PostJsonAsync<System.Text.Json.JsonElement>($"{versionUrl}/pool-rules", new
+        {
+            categoryIds = new[] { first.Id, second.Id },
+            difficulties = new[] { "LEVEL1", "LEVEL2" },
+            drawCount = 1,
+            scorePerQuestion = 1,
+        });
+
+        added.StatusCode.Should().Be(HttpStatusCode.OK, string.Join(",", body.Errors.Select(e => e.Code)));
+        var rule = body.Data.GetProperty("poolRules")[0];
+        rule.GetProperty("candidateCount").GetInt32().Should().Be(2);
+        rule.GetProperty("categoryNames").GetArrayLength().Should().Be(2);
+        body.Data.GetProperty("questionCount").GetInt32().Should().Be(1);
+
+        // Xóa một chuyên đề: gỡ khỏi quy tắc, chuyên đề còn lại giữ nguyên
+        var (deleted, _) = await admin.SendJsonAsync<object>(HttpMethod.Delete, $"/api/question-categories/{second.Id}?force=true");
+        var (_, after) = await admin.GetJsonAsync<System.Text.Json.JsonElement>(versionUrl);
+
+        deleted.IsSuccessStatusCode.Should().BeTrue();
+        after.Data.GetProperty("poolRules")[0].GetProperty("categoryIds").EnumerateArray().Select(x => x.GetGuid())
+            .Should().Equal(first.Id);
     }
 
     private static async Task<(HttpResponseMessage, Envelope<ExamCategoryDetail>)> UpdateAsync(HttpClient admin, Guid examId, Guid? categoryId)

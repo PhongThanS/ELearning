@@ -2,12 +2,13 @@ import { useCallback, useEffect, useReducer, useRef, useState, type CSSPropertie
 import { Alert, Badge, Button, Card, Col, Form, Modal, Offcanvas, Row, Spinner } from "react-bootstrap";
 import { useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { studentApi } from "../../services/api";
 import { ErrorAlert, Loading } from "../../components/common/Feedback";
 import { describeError } from "../../utils/errors";
 import { MarkdownView } from "../../components/common/MarkdownView";
 import { MediaUrls } from "../../components/common/MediaUrls";
+import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import { formatDuration, formatNumber, optionLabel } from "../../utils/format";
 import type { Attempt, AttemptQuestion } from "../../types/api";
 import {
@@ -171,6 +172,7 @@ function Player({ attempt }: { attempt: Attempt }) {
               onMark={(marked) => dispatch({ type: "mark", questionId: current.id, marked })}
               onPaste={events.recordPaste}
             />
+            <PlayerHint key={current.id} attempt={attempt} question={current} />
             <div className="d-flex justify-content-between mt-3">
               <Button
                 variant="outline-primary"
@@ -263,6 +265,44 @@ function Player({ attempt }: { attempt: Attempt }) {
         </Modal.Body>
       </Modal>
     </>
+  );
+}
+
+/**
+ * Gợi ý trong lúc làm bài (đề luyện, D-63): bấm mới mở. Nội dung vừa mở được ghi vào cache của lượt thi
+ * để chuyển câu qua lại vẫn còn; tải lại trang thì server trả lại các câu đã mở.
+ */
+function PlayerHint({ attempt, question }: { attempt: Attempt; question: AttemptQuestion }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const open = useMutation({
+    mutationFn: () => studentApi.openHint(attempt.attemptId, question.id),
+    onSuccess: (hint) =>
+      queryClient.setQueryData<Attempt>(["attempt", attempt.attemptId], (old) =>
+        old && {
+          ...old,
+          hintsUsed: hint.hintsUsed,
+          media: { ...old.media, ...hint.media },
+          questions: old.questions.map((q) => (q.id === question.id ? { ...q, theoryBasis: hint.theoryBasis, hintAvailable: false } : q)),
+        },
+      ),
+  });
+
+  if (!question.hintAvailable) {
+    return <TheoryBasisBox content={question.theoryBasis} className="mt-3" />;
+  }
+
+  const limit = attempt.hintLimit ?? null;
+  const left = limit === null ? null : Math.max(0, limit - (attempt.hintsUsed ?? 0));
+  return (
+    <div className="mt-3">
+      <Button variant="warning" disabled={open.isPending || left === 0} onClick={() => open.mutate()}>
+        <i className="bi bi-lightbulb me-1" aria-hidden="true" />
+        {t("result.openHint")}
+      </Button>
+      {left !== null && <span className="small text-secondary ms-2">{t("result.hintsLeft", { left, limit })}</span>}
+      {open.error && <div className="small text-danger mt-1">{describeError(open.error)}</div>}
+    </div>
   );
 }
 

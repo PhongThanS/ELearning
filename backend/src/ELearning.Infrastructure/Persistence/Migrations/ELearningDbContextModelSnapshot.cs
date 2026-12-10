@@ -163,6 +163,9 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ExamQuestionId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("HintOpenedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("OptionOrder")
                         .HasMaxLength(200)
                         .IsUnicode(false)
@@ -912,13 +915,13 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid?>("CategoryId")
-                        .HasColumnType("uuid");
+                    b.PrimitiveCollection<Guid[]>("CategoryIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
 
-                    b.Property<string>("Difficulty")
-                        .HasMaxLength(40)
-                        .IsUnicode(false)
-                        .HasColumnType("character varying(40)");
+                    b.PrimitiveCollection<string[]>("Difficulties")
+                        .IsRequired()
+                        .HasColumnType("text[]");
 
                     b.Property<int>("DrawCount")
                         .HasColumnType("integer");
@@ -945,15 +948,13 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("PK_ExamPoolRules");
 
-                    b.HasIndex("CategoryId");
-
                     b.HasIndex("ExamVersionId", "RuleOrder")
                         .IsUnique()
                         .HasDatabaseName("UQ_ExamPoolRules_Order");
 
                     b.ToTable("ExamPoolRules", null, t =>
                         {
-                            t.HasCheckConstraint("CK_ExamPoolRules_Difficulty", "\"Difficulty\" IN ('LEVEL1','LEVEL2','LEVEL3','LEVEL4','LEVEL5','LEVEL6','LEVEL7','LEVEL8','LEVEL9','LEVEL10')");
+                            t.HasCheckConstraint("CK_ExamPoolRules_Difficulties", "\"Difficulties\" <@ ARRAY['LEVEL1','LEVEL2','LEVEL3','LEVEL4','LEVEL5','LEVEL6','LEVEL7','LEVEL8','LEVEL9','LEVEL10']::text[]");
 
                             t.HasCheckConstraint("CK_ExamPoolRules_DrawCount", "\"DrawCount\" BETWEEN 1 AND 500");
 
@@ -1193,6 +1194,12 @@ namespace ELearning.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("ExamId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("HintsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("MaxHints")
+                        .HasColumnType("integer");
 
                     b.Property<decimal?>("MaxScore")
                         .HasPrecision(10, 2)
@@ -2967,12 +2974,6 @@ namespace ELearning.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("ELearning.Domain.Exams.ExamPoolRule", b =>
                 {
-                    b.HasOne("ELearning.Domain.Questions.QuestionCategory", null)
-                        .WithMany()
-                        .HasForeignKey("CategoryId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("FK_ExamPoolRules_Category");
-
                     b.HasOne("ELearning.Domain.Exams.ExamVersion", null)
                         .WithMany("PoolRules")
                         .HasForeignKey("ExamVersionId")

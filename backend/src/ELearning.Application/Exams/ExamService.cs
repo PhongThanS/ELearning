@@ -160,7 +160,8 @@ internal sealed class ExamService(
         }
 
         var settings = new VersionSettings(
-            request.DurationMinutes, request.PassPercentage, request.ScoreVisibility, request.ReviewPolicy, request.ShuffleQuestions, request.ShuffleOptions);
+            request.DurationMinutes, request.PassPercentage, request.ScoreVisibility, request.ReviewPolicy, request.ShuffleQuestions, request.ShuffleOptions,
+            request.HintsEnabled, request.MaxHints);
         var exam = Exam.Create(code, request.ToDetails(), settings, currentUser.RequiredUserId, Now);
         db.Exams.Add(exam);
         audit.Write(AuditActions.ExamCreated, nameof(Exam), exam.Id, newValue: new { exam.Code, exam.Name });
@@ -702,10 +703,12 @@ internal sealed class ExamService(
             .Where(q => versionIds.Contains(q.ExamVersionId) && q.PoolRuleId == null && q.SourceQuestionId != null)
             .Join(db.Questions, eq => eq.SourceQuestionId, q => q.Id, (eq, q) => q.CategoryId)
             .CountAsync(c => c == null || !family.Contains(c.Value), ct);
-        var rules = await db.ExamVersions.AsNoTracking()
+        var ruleCategories = await db.ExamVersions.AsNoTracking()
             .Where(v => versionIds.Contains(v.Id))
             .SelectMany(v => v.PoolRules)
-            .CountAsync(r => r.CategoryId == null || !family.Contains(r.CategoryId.Value), ct);
+            .Select(r => r.CategoryIds)
+            .ToListAsync(ct);
+        var rules = ruleCategories.Count(ids => ids.Length == 0 || !ids.All(family.Contains));
         if (outside == 0 && rules == 0)
         {
             return null;

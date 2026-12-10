@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using ELearning.Application.Exams;
 using ELearning.Domain.Enums;
 using ELearning.Shared.Paging;
@@ -87,7 +88,10 @@ public sealed record StudentExamDetailDto(
 public sealed record AttemptAnswerStateDto(
     IReadOnlyList<string> SelectedOptions, string? AnswerText, bool IsMarkedForReview, long ClientSeq);
 
-/// <summary>Câu hỏi trong lượt thi: KHÔNG có đáp án đúng / giải thích (docs/05-api.md mục 6.7).</summary>
+/// <summary>
+/// Câu hỏi trong lượt thi: KHÔNG có đáp án đúng / giải thích (docs/05-api.md mục 6.7).
+/// <c>TheoryBasis</c> chỉ có khi học viên đã mở gợi ý của câu đó (đề luyện, D-63).
+/// </summary>
 public sealed record AttemptQuestionDto(
     Guid Id,
     int Order,
@@ -98,7 +102,10 @@ public sealed record AttemptQuestionDto(
     decimal Score,
     IReadOnlyList<PlayerOptionDto> Options,
     AttemptAnswerStateDto Answer,
-    int? ExpectedLength = null);
+    int? ExpectedLength = null,
+    // Không ghi khóa khi chưa mở: JSON của bài đang làm không có trường nội dung gợi ý
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TheoryBasis = null,
+    bool HintAvailable = false);
 
 public sealed record AttemptDto(
     Guid AttemptId,
@@ -112,7 +119,9 @@ public sealed record AttemptDto(
     DateTime ServerTime,
     IReadOnlyList<AttemptQuestionDto> Questions,
     IReadOnlyDictionary<string, string>? Media = null,
-    ExamKind Kind = ExamKind.Graded);
+    ExamKind Kind = ExamKind.Graded,
+    int? HintLimit = null,
+    int HintsUsed = 0);
 
 public sealed record SaveAnswerItem(
     Guid QuestionId,
@@ -154,6 +163,9 @@ public sealed record ReviewQuestionDto(
     string? Explanation,
     string? ManualComment = null,
     string? TheoryBasis = null);
+
+/// <summary>Gợi ý vừa mở (D-62, D-63).</summary>
+public sealed record HintDto(string TheoryBasis, int HintsUsed, int? HintLimit, IReadOnlyDictionary<string, string> Media);
 
 /// <summary>Kết quả cho học viên, đã áp chính sách hiển thị (D-09, docs/05-api.md mục 6.7).</summary>
 public sealed record StudentResultDto(

@@ -127,6 +127,66 @@ public class AttemptDomainTests
             .ReviewAvailableAt.Should().BeNull();
     }
 
+    [Fact]
+    public void Shuffle_keeps_every_question_inside_its_own_part()
+    {
+        var exam = Exam.Create(
+            "EX",
+            new ExamDetails("Đề", null, null, null, null, 1, AccessMode.Public, RetakeScoringPolicy.Highest),
+            new VersionSettings(60, null, ScoreVisibility.Immediate, ReviewPolicy.Never, ShuffleQuestions: true),
+            Admin,
+            Now.AddDays(-1)).WithId();
+        var version = exam.Versions.Single();
+        typeof(ExamVersion).GetProperty(nameof(ExamVersion.ExamId))!.SetValue(version, exam.Id);
+        QuestionType[] types =
+        [
+            QuestionType.SingleChoice, QuestionType.SingleChoice, QuestionType.MultipleChoice, QuestionType.SingleChoice,
+            QuestionType.TrueFalse, QuestionType.TrueFalse, QuestionType.TrueFalse,
+            QuestionType.FillIn, QuestionType.FillIn, QuestionType.FillIn,
+        ];
+        for (var i = 0; i < types.Length; i++)
+        {
+            version.AddQuestion(QuestionOfType(types[i], i), null, Now)!.WithId();
+        }
+
+        version.Publish(Admin, Now);
+        var original = version.Questions.OrderBy(q => q.QuestionOrder).ToList();
+        var partOf = original.ToDictionary(
+            q => q.Id,
+            q => q.QuestionType == QuestionType.MultipleChoice ? QuestionType.SingleChoice : q.QuestionType);
+        var shuffledSomething = false;
+
+        for (var seed = 0; seed < 20; seed++)
+        {
+            var attempt = ExamAttempt.Start(exam, version, Guid.NewGuid(), 1, Now, null, null, new Random(seed));
+            var drawn = attempt.Questions.OrderBy(q => q.QuestionOrder).Select(q => q.ExamQuestionId).ToList();
+
+            drawn.Should().BeEquivalentTo(original.Select(q => q.Id));
+            drawn.Select(id => partOf[id]).Should().Equal(original.Select(q => partOf[q.Id]));
+            shuffledSomething |= !drawn.SequenceEqual(original.Select(q => q.Id));
+        }
+
+        shuffledSomething.Should().BeTrue();
+    }
+
+    private static Question QuestionOfType(QuestionType type, int index)
+    {
+        var fillIn = type == QuestionType.FillIn;
+        OptionData[] options = type switch
+        {
+            QuestionType.FillIn => [],
+            QuestionType.TrueFalse => [new("A", "A", true), new("B", "B", false), new("C", "C", false), new("D", "D", true)],
+            QuestionType.MultipleChoice => [new("A", "A", true), new("B", "B", true), new("C", "C", false)],
+            _ => [new("A", "A", false), new("B", "B", true)],
+        };
+        return Question.Create(
+            $"Q{index}",
+            new QuestionData(null, $"Câu {index}", ContentFormat.Plain, type, fillIn ? AnswerDataType.Number : null,
+                fillIn ? 4 : null, fillIn ? 0 : null, false, false, null, 1m, options, []),
+            Admin,
+            Now).WithId();
+    }
+
     private static ExamAttempt NewAttempt(int duration, DateTime? endAt = null)
     {
         var exam = Exam.Create(
