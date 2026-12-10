@@ -382,7 +382,7 @@ Response: số lượt đã chấm lại, và số học viên có điểm hoặ
   "reviewAvailable": false, "reviewAvailableAt": "2026-09-30T10:00:00.000Z", "questions": null }
 ```
 - Khi `scoreVisible = false`: các trường điểm là `null`.
-- Khi `reviewAvailable = true`: `questions` gồm, cho từng câu, câu trả lời đã chọn, đáp án đúng, `isCorrect`, `score`, `explanation`, `theoryBasis` (D-48).
+- Khi `reviewAvailable = true`: `questions` gồm, cho từng câu, câu trả lời đã chọn, đáp án đúng, `isCorrect`, `score`, `explanation`, `theoryBasis` (D-48; luôn `null` với đề tính điểm, D-58).
 
 ### 6.8 Admin: lượt thi, kết quả, báo cáo
 | Method | Route | Quyền |

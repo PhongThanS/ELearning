@@ -13,9 +13,10 @@ public class TheoryBasisTests(ApiFactory factory)
     private const string Theory = "Định lý Py-ta-go: $a^2 + b^2 = c^2$.";
 
     [Theory]
-    [InlineData("AFTER_SUBMIT", true)]
-    [InlineData("NEVER", false)]
-    public async Task Student_sees_theory_only_when_review_is_allowed(string reviewPolicy, bool visible)
+    [InlineData("PRACTICE", "AFTER_SUBMIT", true)]
+    [InlineData("PRACTICE", "NEVER", false)]
+    [InlineData("GRADED", "AFTER_SUBMIT", false)]
+    public async Task Student_sees_theory_only_in_practice_exams_when_review_is_allowed(string kind, string reviewPolicy, bool visible)
     {
         var kit = await AttemptTestKit.CreateAsync(factory);
         var admin = kit.Admin;
@@ -36,6 +37,7 @@ public class TheoryBasisTests(ApiFactory factory)
             name = "Đề có cơ sở lý thuyết",
             maxAttempts = 1,
             accessMode = "PUBLIC",
+            kind,
             durationMinutes = 30,
             reviewPolicy,
             scoreVisibility = "IMMEDIATE",
@@ -63,6 +65,12 @@ public class TheoryBasisTests(ApiFactory factory)
         else
         {
             resultJson.Should().NotContain("Py-ta-go");
+        }
+
+        // Đề tính điểm vẫn cho xem lại bài như thường, chỉ không có gợi ý (D-58)
+        if (kind == "GRADED")
+        {
+            JsonElement.Parse(resultJson).GetProperty("data").GetProperty("reviewAvailable").GetBoolean().Should().BeTrue();
         }
     }
 

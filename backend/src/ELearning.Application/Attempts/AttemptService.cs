@@ -427,7 +427,7 @@ internal sealed class AttemptService(
         IReadOnlyList<ReviewQuestionDto>? review = null;
         if (visibility.ReviewAvailable && result is not null && !pending)
         {
-            review = await BuildReviewAsync(attempt, ct);
+            review = await BuildReviewAsync(attempt, exam.IsPractice, ct);
         }
 
         return new StudentResultDto(
@@ -772,7 +772,7 @@ internal sealed class AttemptService(
             : (Error.Business(ErrorCodes.InvalidOption, "Lựa chọn không thuộc câu hỏi.") with { Field = $"{field}.selectedOptions" }, null, null);
     }
 
-    private async Task<IReadOnlyList<ReviewQuestionDto>> BuildReviewAsync(ExamAttempt attempt, CancellationToken ct)
+    private async Task<IReadOnlyList<ReviewQuestionDto>> BuildReviewAsync(ExamAttempt attempt, bool includeTheory, CancellationToken ct)
     {
         var snapshot = await db.ExamQuestions.AsNoTracking()
             .Include(q => q.Options).Include(q => q.AcceptedAnswers)
@@ -802,7 +802,8 @@ internal sealed class AttemptService(
                 eq.IsVoided,
                 eq.Explanation,
                 q.Answer.ManualComment,
-                eq.TheoryBasis);
+                // Gợi ý / cơ sở lý thuyết chỉ dành cho đề luyện; đề tính điểm không trả về, kể cả khi được xem lại (D-58)
+                includeTheory ? eq.TheoryBasis : null);
         }).ToList();
     }
 }

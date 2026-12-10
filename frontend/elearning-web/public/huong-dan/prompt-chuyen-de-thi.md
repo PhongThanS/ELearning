@@ -391,7 +391,8 @@ b) Theo quy tắc trung điểm, $\overrightarrow{CA} + \overrightarrow{CB} = 2\
 
 ### B5b. Cơ sở lý thuyết (`@theory`)
 
-Phần mềm hiện `@theory` trong một khung nổi bật riêng, tách khỏi lời giải, khi học sinh xem lại bài.
+Phần mềm hiện `@theory` trong một khung nổi bật riêng, tách khỏi lời giải, khi học sinh xem lại bài **của đề luyện**.
+Đề thi tính điểm không hiện khung này, nên vẫn chép `@theory` như bình thường (câu hỏi còn dùng lại cho đề luyện).
 
 **1. Đề / lời giải có sẵn** — đoạn có tiêu đề như "Cơ sở lý thuyết", "Kiến thức vận dụng", "Kiến thức cần nhớ",
 "Lý thuyết áp dụng", "Phương pháp giải", "Phương pháp", "Gợi ý" (khung định hướng cách làm, tách riêng khỏi lời giải):

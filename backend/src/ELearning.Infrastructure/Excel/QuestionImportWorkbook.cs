@@ -75,7 +75,7 @@ internal sealed class QuestionImportWorkbook : IQuestionImportWorkbook
             [QuestionImportColumns.CaseSensitive, "Có / Không (mặc định Không)."],
             [QuestionImportColumns.IgnoreAccent, "Có / Không (mặc định Không). Có: \"ha noi\" được tính đúng với \"Hà Nội\"."],
             [QuestionImportColumns.Explanation, "Không bắt buộc. Hiển thị khi học viên xem lại bài (nếu chính sách cho phép)."],
-            [QuestionImportColumns.TheoryBasis, "Không bắt buộc (nên ghi cho câu khó). Lý thuyết áp dụng để giải câu hỏi; hiển thị nổi bật khi xem lại bài."],
+            [QuestionImportColumns.TheoryBasis, "Không bắt buộc (nên ghi cho câu khó). Lý thuyết áp dụng để giải câu hỏi; chỉ hiện khi học sinh xem lại bài của đề luyện."],
             [QuestionImportColumns.Difficulty, "Không bắt buộc: số từ 1 đến 10 (Mức 1 … Mức 10; MĐ1 … MĐ10 cũng được). Dùng để lập ma trận / pool ngẫu nhiên."],
             [QuestionImportColumns.Tags, "Không bắt buộc: tối đa 10 tag, cách nhau bởi dấu phẩy. Không phân biệt hoa thường."],
             ["", ""],

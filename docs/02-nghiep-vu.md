@@ -32,7 +32,7 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
 
 ### 1.2 Nội dung câu hỏi (D-17)
 
-- **Cơ sở lý thuyết (`TheoryBasis`, D-48):** lý thuyết / định lý / công thức áp dụng cho câu, không bắt buộc, cùng định dạng và giới hạn độ dài với `Explanation`, dùng được ảnh (mục 1.4). Hiển thị theo cùng chính sách với `Explanation` (mục `ReviewPolicy`), trong khung nổi bật.
+- **Cơ sở lý thuyết (`TheoryBasis`, D-48):** lý thuyết / định lý / công thức áp dụng cho câu, không bắt buộc, cùng định dạng và giới hạn độ dài với `Explanation`, dùng được ảnh (mục 1.4). Học viên **chỉ thấy ở đề luyện** (`PRACTICE`, D-58), theo cùng chính sách với `Explanation` (mục `ReviewPolicy`), trong khung nổi bật; đề tính điểm (`GRADED`) không trả về kể cả khi được xem lại. Màn hình quản trị luôn thấy.
 
 - `ContentFormat`: `PLAIN` hoặc `MARKDOWN`.
 - Markdown được hỗ trợ: đoạn văn, xuống dòng, **đậm**, *nghiêng*, `inline code`, code block có ngôn ngữ, danh sách, bảng.

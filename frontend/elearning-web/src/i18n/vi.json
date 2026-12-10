@@ -527,7 +527,7 @@
     "statementFalse": "Sai",
     "explanation": "Giải thích (hiển thị khi xem lại bài)",
     "theoryBasis": "Cơ sở lý thuyết (không bắt buộc, nên ghi cho câu khó)",
-    "theoryBasisHint": "Lý thuyết, định lý, công thức được áp dụng. Học viên thấy trong khung nổi bật khi được xem lại bài.",
+    "theoryBasisHint": "Lý thuyết, định lý, công thức được áp dụng. Học viên chỉ thấy khi xem lại bài của đề luyện; đề tính điểm không hiện.",
     "noAnswer": "(Chưa có đáp án)",
     "noContent": "_(Chưa có nội dung)_"
   },
