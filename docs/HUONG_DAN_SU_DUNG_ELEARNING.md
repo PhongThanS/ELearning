@@ -210,6 +210,21 @@ Trình soạn thảo câu hỏi hỗ trợ các tính năng cao cấp:
 3. Nhấn nút **Nhập từ Excel** -> Chọn file vừa điền -> Bấm **Kiểm tra trước** (Dry Run).
 4. Hệ thống sẽ quét toàn bộ dữ liệu. Nếu có dòng nào thiếu thông tin hoặc sai mã chuyên đề, hệ thống sẽ báo chính xác số dòng lỗi để bạn sửa. Khi kết quả báo *Hợp lệ 100%*, nhấn **Thực hiện nhập** để hoàn tất.
 
+#### 4. Nhập đề thi từ file Word / PDF nhờ AI (Nhập đề từ file)
+Dùng khi đã có sẵn đề Word, PDF hoặc ảnh chụp, có công thức và hình vẽ. Vào Ngân hàng câu hỏi → **Nhập đề từ file**.
+
+1. **Tải prompt:** bấm **Tải prompt & hướng dẫn chi tiết** (phần A cho giáo viên, phần B cho AI).
+2. **Chuẩn bị đề cho AI:** đề Word thì bấm **Chuyển đề Word cho AI** để được file `…-cho-AI.md`; **không gửi thẳng file `.docx`** cho AI. Đề PDF / ảnh thì gửi thẳng.
+3. **Gửi AI** (Claude, ChatGPT, Gemini…) file prompt và file đề, nhắn *"Làm đúng theo PHẦN B"*. Lưu kết quả thành file `.md`.
+4. **Chọn kiểu nhập:** *Import chuyên đề* (cả file một chuyên đề) hoặc *Import đề thi* (mỗi câu một chuyên đề, câu không chọn vào *Chưa phân loại*).
+5. **Chọn file `.md`**, rồi chọn **file Word gốc** để tự lấy hình, hoặc **file PDF** để khoanh cắt hình.
+6. **Đối chiếu bản xem trước với đề gốc** (công thức, phương án, đáp án, bảng), sửa câu sai bằng nút ✏️.
+7. Bấm **Import**: chỉ nhập câu hỏi, hoặc tạo luôn đề thi nháp.
+
+> **Đề có bảng** (biến thiên, xét dấu, số liệu, tần số…): bảng được nhập dưới dạng ảnh. Nếu bảng trong file Word được gõ bằng Table, hãy lưu thêm đề thành PDF và khoanh cắt bảng ở bước 5.
+
+Chi tiết từng bước và bảng lỗi thường gặp nằm trong phần A của file prompt.
+
 ---
 
 ### 3.5. Xây Dựng, Xuất Bản & Quản Trị Đề Thi (`/admin/exams`)

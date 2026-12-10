@@ -43,6 +43,15 @@ Muốn thử trước: bấm **"Tải đề mẫu"** ở trang Nhập đề, gi�
 
 **Giữ lại file Word gốc**: ở bước nhập, chọn nó để SClass tự lấy hình vẽ cho từng câu.
 
+**Đề có bảng** (bảng biến thiên, bảng xét dấu, bảng số liệu, bảng tần số…): mọi bảng được nhập vào dưới dạng **ảnh**.
+
+- Bảng **đã là ảnh** trong file Word: SClass tự lấy như mọi hình khác, không phải làm gì thêm.
+- Bảng **gõ bằng Table của Word** (hoặc vẽ bằng Shape): SClass **không** tự cắt thành ảnh được. Lưu thêm đề thành
+  **PDF** (*File → Save As → PDF*) để cắt bảng ở bước nhập (mục A6).
+- Đề gốc là PDF / ảnh chụp: cắt bảng từ chính file đó.
+
+Bảng các ý a), b), c), d) của câu Đúng/Sai, bảng xếp phương án A–D và bảng đáp án **không** cần cắt ảnh.
+
 ### A3. Gửi cho AI
 
 **Cách 1 — đính kèm file (khuyên dùng, AI nào cũng làm được):**
@@ -94,15 +103,30 @@ một khối code mới. Chép **nối tiếp** các khối vào cùng một fil
 ### A6. Nhập vào SClass
 
 1. *Ngân hàng câu hỏi → Nhập đề từ file*.
-2. **Bước 1:** chọn file `.md`. **Bước 2:** chọn **file Word gốc** (tự lấy hình theo tên `hinh-p1-c3.png`…) hoặc
-   chọn ảnh tự cắt có tên trùng tên ghi trong file `.md`.
-   Đề **PDF** (kể cả PDF scan): ở bước 2 chọn file PDF, chọn từng hình trong danh sách rồi kéo chuột khoanh quanh hình
-   trên trang; SClass tự đặt tên đúng theo file `.md`.
-3. Xem trước: đề hiển thị đúng như học sinh thấy. **Bắt buộc đối chiếu với đề gốc**: ít nhất câu đầu, câu cuối và
+2. Chọn kiểu nhập ở ô **"Bạn muốn nhập gì?"**:
+   - **Import chuyên đề:** cả file thuộc một chuyên đề, bắt buộc chọn chuyên đề.
+   - **Import đề thi** (giữa kỳ, cuối kỳ… nhiều chuyên đề): chọn chuyên đề ở từng câu khi xem trước, hoặc "Đặt chuyên
+     đề cho tất cả câu"; câu không chọn vào mục *Chưa phân loại*.
+3. **Bước 1:** chọn file `.md`.
+4. **Bước 2:** lấy hình.
+   - Có **file Word gốc:** chọn nó, SClass tự lấy hình theo tên `hinh-p1-c3.png`…
+   - Có **file PDF:** chọn file PDF, chọn từng hình / bảng trong danh sách rồi kéo chuột khoanh quanh nó trên trang;
+     SClass tự đặt tên đúng theo file `.md`.
+   - **Đề Word có bảng gõ bằng Table:** chọn file Word trước (lấy hình), sau đó chọn thêm file PDF của cùng đề và
+     **chỉ cắt những bảng còn thiếu**.
+   - Không có Word / PDF: tự cắt ảnh (PNG, JPEG, GIF, WebP, mỗi ảnh tối đa 2 MB), đặt tên trùng tên ghi trong `.md`.
+   - Dòng ảnh còn thiếu mà hình đúng đang nằm trong số ảnh chưa dùng: bấm vào hình đó để gán.
+5. Xem trước: đề hiển thị đúng như học sinh thấy. **Bắt buộc đối chiếu với đề gốc**: ít nhất câu đầu, câu cuối và
    2–3 câu giữa mỗi phần, so **từng công thức, từng phương án** (đáp án khớp chưa đủ: AI bịa công thức vẫn giữ đúng
-   đáp án). Thấy câu khác đề → đừng sửa tay từng câu, làm lại từ bước A2 bằng file **`…-cho-AI.md`** (hoặc PDF). Đặt độ khó (Mức 1–10) từng
-   câu hoặc cả đề nếu cần.
-4. Bấm **Import**: chọn chuyên đề và cách nhập (chỉ câu hỏi, hoặc tạo cả đề thi).
+   đáp án).
+   - Khi đã chọn file Word gốc, SClass tự đối chiếu công thức: nhãn **"Công thức khớp file Word"**, hoặc câu bị viền đỏ
+     kèm "Đề gốc trong file Word" để bạn sửa theo.
+   - Đối chiếu cả **bảng**: câu nói "cho bảng sau" mà không thấy bảng là AI đã bỏ sót (SClass không báo lỗi này).
+   - Một hai chỗ sai: bấm ✏️ sửa rồi **Lưu và kiểm tra lại**. Sai nhiều câu: làm lại từ bước A2 bằng file
+     **`…-cho-AI.md`** (hoặc PDF).
+   - Đặt độ khó (Mức 1–10) từng câu hoặc cả đề nếu cần. Đã sửa thì có thể bấm **"Tải file .md đã sửa"** để giữ lại
+     (ảnh đã cắt không nằm trong file này).
+6. Bấm **Import** rồi xác nhận: chỉ nhập câu hỏi, hoặc tạo luôn đề thi nháp (kiểm tra lại rồi mới *Publish*).
 
 ### A7. Lỗi thường gặp và cách sửa
 
@@ -119,6 +143,9 @@ và câu đó, nhắn "sửa câu này theo đúng định dạng elearning-exam
 | … còn chỗ AI không đọc được (`[?]`) | Chữ / công thức mờ, hoặc MathType trong `.docx` | Điền đúng theo đề gốc; nhiều chỗ thì gửi lại AI bản PDF |
 | Đề nói tới hình vẽ nhưng không có dòng ảnh | AI quên dòng `![…](hinh-…png)` | Thêm dòng ảnh vào câu, tên theo mục B7 |
 | Thiếu ảnh — chọn thêm ở bước 2 | Chưa chọn file Word gốc / ảnh | Chọn file Word gốc ở bước 2, hoặc ảnh đúng tên |
+| Đã chọn file Word mà vẫn thiếu ảnh của bảng | Bảng gõ bằng Table không phải là ảnh | Lưu đề thành PDF, chọn thêm ở bước 2 rồi khoanh cắt bảng |
+| *(không báo lỗi)* Ảnh hiện ra không đúng bảng / hình | AI đặt trùng tên ảnh bảng với ảnh có sẵn | Đổi tên dòng ảnh của bảng thành số đuôi còn trống (`-2`, `-3`) rồi cắt ảnh từ PDF |
+| *(không báo lỗi)* Câu nói "bảng sau" nhưng không có bảng | AI bỏ bảng chữ mà quên dòng ảnh | Thêm `![Bảng](hinh-p<phần>-c<câu>.png)` vào câu rồi cắt ảnh từ PDF |
 | Chưa có đáp án (`@answer`) | Đề không có đáp án, AI ghi `?` | Điền đáp án đúng |
 | Đáp án "…" không phải một lựa chọn có trong câu | Ghi sai chữ cái / thừa chữ | Sửa thành chữ cái có trong `@option`, ví dụ `@answer: B` |
 | Thiếu đáp án cho ý … | Câu Đúng/Sai thiếu ý | Ghi đủ: `@answer: a=Đ, b=S, c=Đ, d=S` |
@@ -136,6 +163,7 @@ lề, chữ "Câu 1." hoặc nhãn `[MĐ2]` còn sót đầu nội dung (nhãn �
 
 - Gửi PDF rõ nét thay vì ảnh chụp nghiêng; đề có MathType luôn gửi PDF.
 - Nói thêm thông tin AI không tự biết: "thời gian 45 phút", "mã danh mục TOAN10", "đề không có đáp án, để `?`".
+- AI còn gõ lại bảng thành chữ: nhắn "**Đọc lại mục B7: mọi bảng biểu phải thay bằng dòng ảnh**".
 - Nhận file xong, nhắn: "**Tự kiểm tra lại theo mục B8 và sửa nếu sai**" — AI thường tự phát hiện vài lỗi.
 
 ---
@@ -157,7 +185,7 @@ quy tắc cố định, nên phải theo **chính xác** định dạng.
 
 ### B1. Cách làm (làm lần lượt, không bỏ bước)
 
-1. **Đọc hết đề trước khi viết.** Xác định: tiêu đề, thời gian, các PHẦN, **số câu mỗi phần**, câu nào có hình, đáp
+1. **Đọc hết đề trước khi viết.** Xác định: tiêu đề, thời gian, các PHẦN, **số câu mỗi phần**, câu nào có hình/bảng biểu/đồ thị/bảng biến thiên, đáp
    án nằm ở đâu (dưới từng câu, bảng đáp án cuối đề, file đáp án riêng, hay không có).
 2. **Kiểm tra đọc được công thức** (mục B2), **trước khi viết bất cứ gì**. Không đọc được → dừng như mục B2 hướng
    dẫn, không tạo file.
@@ -169,12 +197,11 @@ quy tắc cố định, nên phải theo **chính xác** định dạng.
 
 - **File do SClass chuyển từ Word** (dòng đầu `<!-- SClass: đề chuyển từ file Word …`, tên thường là `…-cho-AI.md`):
   đây là cách tốt nhất. Chữ giữ đúng thứ tự trong đề; **công thức đã là LaTeX** trong `$…$` / `$$…$$` — **chép
-  nguyên**, không viết lại; số câu ("Câu 13:") và nhãn Word tự đánh đã được in ra; bảng là các dòng `| … | … |` (bảng
-  Đúng/Sai: cột ý a), b)…; dòng "a) Đúng | b) Sai…" là đáp án); mỗi hình là một dòng `![hình](hinh-p2-c14.png)` **đã
+  nguyên**, không viết lại; số câu ("Câu 13:") và nhãn Word tự đánh đã được in ra; bảng Đúng/Sai là các dòng `| … | … |` (cột ý a), b)…; dòng "a) Đúng | b) Sai…" là đáp án — tách thành `@statement` và `@answer` như mục B5c; mọi bảng biểu khác (bảng số liệu, bảng tần số, bảng biến thiên, bảng xét dấu…) nếu xuất hiện dạng `| … | … |` thì **bỏ bảng chữ và thay bằng dòng ảnh** theo mục B7; mỗi hình là một dòng `![hình](hinh-p2-c14.png)` **đã
   đặt đúng tên và đúng chỗ** — giữ nguyên tên, chỉ đổi phần mô tả trong `[...]`, và đặt vào `@content` hay
   `@explanation` theo vị trí (sau "Lời giải" / "Chọn C" là hình lời giải). `[?]` là công thức SClass không đọc được:
   giữ nguyên `[?]`. Bỏ dòng chú thích `<!-- … -->` đầu file.
-- **PDF, ảnh chụp:** đọc như người đọc đề: chữ, công thức, bảng, vị trí hình.
+- **PDF, ảnh chụp:** đọc như người đọc đề: chữ, công thức, vị trí hình/bảng biểu/đồ thị.
 - **`.docx`:** đọc được chữ và công thức *Equation* của Word. Công thức **MathType** (đối tượng "Equation.DSMT…",
   thường chỉ hiện như ảnh hoặc ô trống) thì bạn **không đọc được nội dung**. Nếu thấy chỗ trống / ảnh nhỏ nằm giữa câu
   ở chỗ lẽ ra là công thức, hoặc câu chữ bị thiếu số liệu, thì **đừng đoán**.
@@ -228,7 +255,7 @@ chọn`. Ngay sau `@part` (trước câu đầu tiên của phần) có thể kh
 |---|---|---|
 | `@type:` | Có (hoặc mặc định của phần) | Một trong: `SINGLE_CHOICE`, `MULTIPLE_CHOICE`, `TRUE_FALSE`, `NUMBER`, `TEXT`, `ESSAY` |
 | `@score:` | Có (hoặc mặc định của phần) | Điểm của câu, số > 0, dấu chấm thập phân: `0.25`, `0.5`, `1` |
-| `@difficulty:` | Không | Mức độ, **ghi số**: `1` (nhận biết), `2` (thông hiểu), `3` (vận dụng), `4` (vận dụng cao) |
+| `@difficulty:` | Không | Mức độ, **ghi số** `1`–`10`: `1` (nhận biết), `2` (thông hiểu), `3` (vận dụng), `4` (vận dụng cao), `5`–`10` (nâng cao, khi đề có ghi) |
 | `@tags:` | Không | Từ khóa, cách nhau dấu phẩy, viết thường không dấu: `ham-so, tiem-can` |
 | `@content:` | **Có** | Nội dung câu hỏi (nhiều dòng). **Không** ghi lại chữ "Câu 1." |
 | `@option A:` … | Với `SINGLE_CHOICE`, `MULTIPLE_CHOICE` | Mỗi lựa chọn một trường, liên tục `A`, `B`, `C`, `D`… (tối đa J). **Không** ghi lại "A." trong nội dung |
@@ -286,7 +313,7 @@ dấu `*`); (4) kết luận trong lời giải. Không có cả bốn → `@ans
 
 **b) Lời giải ngay dưới từng câu** (dòng "Lời giải" / "Hướng dẫn giải" / "Giải" sau các phương án):
 - Dòng "Chọn C" / "Chọn đáp án C" / "Đáp án C" → `@answer: C`, **không** chép dòng đó vào lời giải.
-- Toàn bộ phần còn lại của lời giải (kể cả hình vẽ, bảng) → `@explanation`. **Không** chép chữ "Lời giải".
+- Toàn bộ phần còn lại của lời giải (kể cả hình vẽ, bảng biểu/đồ thị dạng dòng ảnh) → `@explanation`. **Không** chép chữ "Lời giải".
 - Đoạn cơ sở lý thuyết trong lời giải → `@theory`, không gộp vào `@explanation` (mục B5b).
 - Lời giải là của **câu ngay phía trên**; câu tiếp theo bắt đầu ở dòng "Câu …" kế tiếp.
 
@@ -367,7 +394,7 @@ b) Theo quy tắc trung điểm, $\overrightarrow{CA} + \overrightarrow{CB} = 2\
 Phần mềm hiện `@theory` trong một khung nổi bật riêng, tách khỏi lời giải, khi học sinh xem lại bài.
 
 **1. Đề / lời giải có sẵn** — đoạn có tiêu đề như "Cơ sở lý thuyết", "Kiến thức vận dụng", "Kiến thức cần nhớ",
-"Lý thuyết áp dụng", "Phương pháp giải", "Phương pháp":
+"Lý thuyết áp dụng", "Phương pháp giải", "Phương pháp", "Gợi ý" (khung định hướng cách làm, tách riêng khỏi lời giải):
 - Chép nguyên đoạn đó vào `@theory` của **đúng câu**, **không** chép dòng tiêu đề, **không** chép lặp vào
   `@explanation`. Các bước tính toán cho riêng câu đó vẫn nằm ở `@explanation`.
 - Đoạn lý thuyết ghi chung ở đầu một phần / một nhóm câu: chép vào từng câu mà đề nói rõ là áp dụng; không rõ áp dụng
@@ -423,41 +450,36 @@ bằng $+\infty$ hoặc $-\infty$.
 - **Không** dùng ký tự Unicode thay công thức (√, ², ≤, →, ∞…) ở nơi là công thức; đơn vị, chữ thường trong câu để
   ngoài `$` như văn bản bình thường.
 - **Không** dùng lệnh cần gói riêng hoặc tự định nghĩa (`\newcommand`, `\usepackage`, `\tikz`, `\label`, `\tag`).
-- Trong **bảng Markdown**, ký tự `|` bên trong công thức viết là `\vert` (ví dụ `$\vert x \vert$`) để không vỡ bảng.
 
-### B7. Hình vẽ, bảng, định dạng chữ
+### B7. Hình vẽ, đồ thị, bảng biểu, bảng biến thiên và định dạng chữ
 
-- **Hình vẽ / đồ thị / bảng biến thiên dạng hình:** **mỗi** hình trong đề có một dòng ảnh, đặt đúng vị trí trong nội
-  dung: `![<mô tả ngắn>](<tên-file>.png)`. Phần mềm tự lấy hình từ file Word gốc theo **đúng tên**, nên đặt tên chính
-  xác theo quy ước:
+- **QUY TẮC BẮT BUỘC VỀ ẢNH:** **Tất cả** hình vẽ, đồ thị, bảng biến thiên, bảng xét dấu và **mọi loại bảng biểu** (bảng số liệu, bảng tần số, bảng thống kê, bảng giá trị, bảng thông tin…) trong đề và lời giải **đều phải chuyển thành file ảnh**, **tuyệt đối không** gõ lại thành bảng Markdown (`| … | … |`), `\begin{array}`, `\begin{tabular}` hay văn bản thuần **Không** áp dụng cho các bảng chỉ dùng để trình bày:
+  - bảng các ý `a, b, c, d` của câu Đúng/Sai → `@statement` (mục B5c);
+  - bảng xếp phương án `A, B, C, D` nhiều cột → `@option` (mục B5f);
+  - bảng đáp án ("BẢNG ĐÁP ÁN", "a) Đúng | b) Sai…") → chỉ dùng để lấy `@answer`, không tạo ảnh;
+  - bảng dàn trang (khung tiêu đề Sở / trường, chữ đặt cạnh hình) → chép chữ như bình thường hoặc bỏ phần hành chính.
+- **Cách đặt dòng ảnh và tên file:** **mỗi** hình / đồ thị / bảng biểu / bảng biến thiên có một dòng ảnh, đặt đúng vị trí trong nội dung: `![<mô tả ngắn>](<tên-file>.png)`. Phần mềm tự lấy hình từ file Word gốc hoặc cho phép khoanh vùng từ PDF theo **đúng tên**, nên đặt tên chính xác theo quy ước:
   - `hinh-p<số phần>-c<số câu>.png`: số phần theo thứ tự "PHẦN I, II, III" (I → 1, II → 2…; đề không chia phần thì
     `p1`); số câu **đúng như in trong đề** ("Câu 3" → `c3`; phần II in "Câu 14" → `hinh-p2-c14`, dù đó là
-    `@question: 2` của phần). Ví dụ `![Đồ thị hàm số y = f(x)](hinh-p1-c3.png)`.
-  - Một câu nhiều hình: hình đầu `hinh-p1-c4.png`, các hình sau `hinh-p1-c4-2.png`, `hinh-p1-c4-3.png` theo thứ tự.
-  - **Hình trong lời giải** ngay dưới câu đếm **tiếp** theo câu đó, theo thứ tự xuất hiện: câu 20 có một hình trong đề
-    và một hình trong lời giải → `hinh-p3-c20.png` (trong `@content`) và `hinh-p3-c20-2.png` (trong `@explanation`).
-    Câu chỉ có hình trong lời giải → hình đó là `hinh-p1-c1.png`, đặt trong `@explanation`.
-  - **Hình thuộc câu nào:** hình nằm giữa dòng "Câu 4" và dòng "Câu 5" là hình của **câu 4** (kể cả khi nó nằm sát
-    ngay trên "Câu 5" hay ở đầu trang mới). Không gán hình cho câu ngay sau nó; không thêm hình cho câu không có hình.
-  - **Hình nằm sau chữ "Lời giải" / "Hướng dẫn" / "Chọn C"** là hình lời giải → đặt trong `@explanation`, **không**
-    đưa lên `@content` (học sinh sẽ thấy hình lời giải ngay khi làm bài). Chỉ hình nằm trong phần đề (trước các phương
+    `@question: 2` của phần). Ví dụ `![Đồ thị hàm số y = f(x)](hinh-p1-c3.png)`, `![Bảng biến thiên](hinh-p1-c5.png)`, `![Bảng số liệu thống kê](hinh-p1-c8.png)`.
+  - Một câu có nhiều hình / bảng biểu / đồ thị: đối tượng đầu `hinh-p1-c4.png`, các đối tượng sau `hinh-p1-c4-2.png`, `hinh-p1-c4-3.png` theo thứ tự xuất hiện.
+  - **Đầu vào đã đặt sẵn tên hình** (file `…-cho-AI.md`): thứ tự trên **không** áp dụng cho tên đã có. Bảng bạn thay
+    bằng dòng ảnh phải nhận **tên chưa dùng** của câu đó, **kể cả khi bảng đứng trước hình**: câu đã có
+    `hinh-p1-c4.png` thì bảng là `hinh-p1-c4-2.png`. **Không** đổi tên hình có sẵn, không dùng một tên cho hai đối tượng.
+  - **Hình / bảng biểu / đồ thị trong lời giải** ngay dưới câu đếm **tiếp** theo câu đó, theo thứ tự xuất hiện: câu 20 có một bảng số liệu trong đề
+    và một bảng biến thiên trong lời giải → `hinh-p3-c20.png` (trong `@content`) và `hinh-p3-c20-2.png` (trong `@explanation`).
+    Câu chỉ có hình / bảng trong lời giải → đối tượng đó là `hinh-p1-c1.png`, đặt trong `@explanation`.
+  - **Xử lý khi đầu vào đã có sẵn dòng ảnh hoặc bảng dạng chữ:**
+    - Nếu file đầu vào (`…-cho-AI.md`, Word, PDF, ảnh) đã có sẵn dòng ảnh `![…](hinh-….png)`: **giữ nguyên tên file ảnh** đã có, cập nhật mô tả ngắn trong `[...]` cho rõ ràng (ví dụ `![Bảng tần số ghép nhóm](hinh-p1-c6.png)`), đặt đúng vị trí trong `@content` hoặc `@explanation`.
+    - Nếu file đầu vào (`…-cho-AI.md` hoặc văn bản trích xuất) đã chuyển bảng biểu / bảng biến thiên / bảng xét dấu thành các dòng bảng Markdown `| … | … |` hoặc chữ rời rạc: **xóa bỏ toàn bộ bảng chữ đó**, thay thế bằng **một** dòng ảnh `![<mô tả bảng>](hinh-p<phần>-c<câu>.png)` đúng vị trí, và ghi chú rõ trong mục **"Ghi chú"** để người dùng chọn hoặc cắt ảnh bảng từ file gốc ở bước 2. Chỉ giữ lại câu dẫn văn bản trước/sau bảng (ví dụ: `"Cho mẫu số liệu ghép nhóm được cho ở bảng dưới đây:"`).
+  - **Hình / bảng thuộc câu nào:** đối tượng nằm giữa dòng "Câu 4" và dòng "Câu 5" là của **câu 4** (kể cả khi nó nằm sát
+    ngay trên "Câu 5" hay ở đầu trang mới). Không gán cho câu ngay sau nó; không thêm ảnh cho câu không có hình/bảng.
+  - **Hình / bảng nằm sau chữ "Lời giải" / "Hướng dẫn" / "Chọn C"** là của lời giải → đặt trong `@explanation`, **không**
+    đưa lên `@content` (học sinh sẽ thấy nội dung lời giải ngay khi làm bài). Chỉ đối tượng nằm trong phần đề (trước các phương
     án) mới đặt trong `@content`.
-  - Hình nằm trước câu đầu tiên của một phần (dùng chung cho nhiều câu): `hinh-p<số phần>-chung.png`.
-  - Hình nằm trong phương án / ý thì đặt dòng ảnh trong `@option` / `@statement` tương ứng, vẫn đánh tên theo câu.
-  - Liệt kê mọi tên ảnh trong "Ghi chú" kèm mô tả. Câu nói "như hình vẽ", "hình bên"… mà không có dòng ảnh sẽ bị
-    phần mềm từ chối.
-- **Bảng dạng chữ** (bảng số liệu, bảng tần số): bảng Markdown (`| a | b |` và dòng `|---|---|`).
-- **Bảng biến thiên / bảng xét dấu: LẤY NGUYÊN ẢNH, không gõ lại.** Đây là bảng có dòng `x`, `f'(x)` (hoặc `y'`),
-  `f(x)` (hoặc `y`) với mũi tên ↗ ↘, dấu `+` `−`, `0`, `||`, `+∞`, `−∞`. **Tuyệt đối không** chép nội dung bảng thành
-  bảng Markdown `| x | … |`, `egin{array}` hay chữ: sẽ mất mũi tên, vị trí giá trị, dấu và hiển thị sai.
-  - Bảng nằm trong đề dưới dạng **ảnh** (file Word có ảnh, PDF, ảnh chụp, hoặc dòng `![hình](hinh-….png)` trong file
-    `…-cho-AI.md`): **giữ nguyên dòng ảnh** `![Bảng biến thiên](hinh-p<phần>-c<câu>.png)` đúng chỗ bảng nằm, giữ đúng
-    tên file đã có (nếu chưa có tên thì đặt theo quy ước trên), nằm trong `@content` hay `@explanation` tùy vị trí.
-    Không đọc nội dung ảnh để viết lại.
-  - Nếu file đầu vào đã có sẵn các dòng `| x | … |` của bảng biến thiên (bảng bị chuyển thành chữ): **bỏ cả bảng đó**,
-    thay bằng **một** dòng ảnh như trên và ghi tên ảnh trong "Ghi chú" để người dùng chọn hoặc cắt ảnh gốc ở bước 2.
-  - Chỉ chép chữ phần mô tả quanh bảng ("Cho hàm số … có bảng biến thiên như sau:"), giữ nguyên.
-  Bảng **số liệu, tần số, thống kê** thì vẫn dùng bảng Markdown như trên.
+  - Hình / bảng biểu nằm trước câu đầu tiên của một phần (dùng chung cho nhiều câu): đặt tên `hinh-p<số phần>-chung.png` (hoặc `-2.png` nếu nhiều hơn một) và chép dòng ảnh vào `@content` của từng câu dùng chung dữ kiện đó.
+  - Hình / bảng nằm trong phương án / ý thì đặt dòng ảnh trong `@option` / `@statement` tương ứng, vẫn đánh tên theo câu.
+  - Liệt kê **toàn bộ** tên file ảnh (bao gồm hình vẽ, đồ thị, bảng biến thiên, bảng biểu) trong **"Ghi chú"** kèm mô tả để giáo viên đối chiếu khi nhập. Câu nói "như hình vẽ", "hình bên", "có đồ thị như…" mà không có dòng ảnh sẽ bị phần mềm từ chối. Với "bảng sau", "bảng biến thiên như dưới"… phần mềm **không phát hiện được** thiếu ảnh, nên phải tự kiểm tra kỹ.
 - Có thể dùng **in đậm** `**...**`, *in nghiêng* `*...*`, danh sách `- ...`, khối mã ```` ``` ```` (đề tin học).
   **Không** dùng thẻ HTML (`<br>`, `<sup>`, `<u>`…): phần mềm không hiển thị.
 - Đoạn văn mới: để **một dòng trống** giữa hai đoạn (xuống dòng đơn sẽ bị nối thành một đoạn).
@@ -473,12 +495,12 @@ bằng $+\infty$ hoặc $-\infty$.
 - [ ] Đáp án khớp nguồn đáp án của đề theo đúng phần và đúng số câu; đáp án `NUMBER` chỉ là số; không có đáp án tự giải.
 - [ ] Mọi công thức nằm trong `$...$` / `$$...$$`, đóng mở đủ cặp trên cùng dòng; không còn `\(`, `\[`.
 - [ ] Mọi công thức, số liệu đọc từ đề, không có cái nào tự đặt ra; chỗ không đọc được ghi `[?]`.
-- [ ] Không còn bảng Markdown nào là bảng biến thiên / bảng xét dấu (dòng `x`, `f'(x)`, `f(x)`): đã thay bằng dòng ảnh gốc (không gõ lại nội dung bảng).
-- [ ] Mỗi dòng ảnh đúng câu chứa hình (hình giữa "Câu 4" và "Câu 5" là của câu 4); hình lời giải nằm trong
+- [ ] **Tuyệt đối không còn bất kỳ bảng Markdown (`| … | … |`) hay bảng dạng chữ nào** trong nội dung câu hỏi và lời giải: tất cả bảng biểu, đồ thị, bảng biến thiên, bảng xét dấu đều đã được chuyển thành dòng ảnh `![...](hinh-....png)`.
+- [ ] Mỗi dòng ảnh đúng câu chứa hình/bảng/đồ thị (đối tượng giữa "Câu 4" và "Câu 5" là của câu 4); ảnh thuộc lời giải nằm trong
       `@explanation`, không nằm trong `@content`.
 - [ ] Đọc lại từng câu: nội dung và **từng phương án A–D** đều chép được từ đề, **không** cái nào suy ra từ lời giải
       / đáp án. Không có hai phương án giống hệt nhau (đề thật hầu như không có — nếu có, kiểm tra lại đề).
-- [ ] Số dòng ảnh `![...](hinh-...)` bằng số hình của đề (cả hình trong lời giải); tên đúng phần, đúng số câu in
+- [ ] Số dòng ảnh `![...](hinh-...)` bằng tổng số hình vẽ, đồ thị, bảng biến thiên và bảng biểu của đề (cả trong lời giải); tên đúng phần, đúng số câu in
       trong đề, đúng thứ tự.
 - [ ] Không còn "Câu 1.", "A.", "a)", "Lời giải", "Chọn C", nhãn `[MĐ1]` trong nội dung / lời giải; không còn tiêu đề
       hành chính.
@@ -503,6 +525,7 @@ bằng $+\infty$ hoặc $-\infty$.
 | `@difficulty: Thông hiểu` | `@difficulty: 2` | Ghi số 1–10 |
 | `@question: 13` (câu đầu phần II) | `@question: 1` | Đánh số lại từ 1 trong mỗi phần |
 | `![](hinh-p2-c1.png)` (câu in "Câu 13") | `![Hình câu 13](hinh-p2-c13.png)` | Tên ảnh theo **số in trong đề** |
+| Kẻ bảng Markdown `\| Lớp \| Tần số \|` hoặc gõ lại bảng biến thiên | `![Bảng tần số ghép nhóm](hinh-p1-c5.png)` | **Mọi** bảng biểu, đồ thị, bảng biến thiên đều chuyển thành file ảnh |
 | Lời giải chép cả "Lời giải" và "Chọn C." | Chỉ nội dung giải; "Chọn C" → `@answer: C` | |
 | Dòng chữ giữa hai câu (tiêu đề phần, "HẾT") | `@part: …` hoặc bỏ đi | Không có chữ ngoài trường |
 | `<br>`, `<u>…</u>`, `<sup>2</sup>` | Dòng trống, `**…**`, `$x^{2}$` | Không dùng HTML |
@@ -528,7 +551,7 @@ bằng $+\infty$ hoặc $-\infty$.
 @question: 1
 @difficulty: <1-10>
 @content:
-<nội dung câu hỏi, công thức trong $…$>
+<nội dung câu hỏi, công thức trong $…$, hình/đồ thị/bảng biểu dùng ![...](hinh-....png)>
 @option A: <…>
 @option B: <…>
 @option C: <…>
@@ -548,7 +571,7 @@ bằng $+\infty$ hoặc $-\infty$.
    `Đầu vào: <tên file đề đúng như được gửi, kèm đuôi, ví dụ de-thi.pdf>. Công thức: đọc trực tiếp từ đề, không tự suy ra.`
    Loại file xét theo **đuôi tên file được gửi**: file tên `….docx` là `.docx`, kể cả khi hệ thống của bạn đã tự trích
    xuất / chuyển nó sang chữ hay PDF để bạn đọc — khi đó **không** được ghi "PDF" (và đề có MathType thì phải dừng như
-   mục B2). Nếu không ghi được câu này một cách trung thực thì bạn chưa được tạo file — xem mục B2. Sau đó liệt kê: (a) các tên ảnh và hình tương ứng ở câu nào;
+   mục B2). Nếu không ghi được câu này một cách trung thực thì bạn chưa được tạo file — xem mục B2. Sau đó liệt kê: (a) **toàn bộ tên file ảnh** (hình vẽ, đồ thị, bảng biến thiên, bảng biểu) và đối tượng tương ứng ở câu nào (ghi chú rõ nếu bảng được chuyển từ dạng bảng chữ sang dòng ảnh để người dùng cắt ảnh gốc ở bước 2);
    (b) chỗ nào trong đề bị mờ / không chắc chắn, đã ghi `[?]`; (c) câu nào không tìm thấy đáp án (`@answer: ?`);
    (d) điểm đã tự chia nếu đề không ghi điểm; (e) câu có `@theory` do bạn soạn theo yêu cầu.
 3. **Đề dài:** nếu không đủ chỗ, dừng ở **ranh giới giữa hai câu** (không cắt ngang câu) và viết dòng
