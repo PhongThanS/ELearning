@@ -430,6 +430,7 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 ### 5.4 Phòng luyện (D-49)
 
 - Trang "Phòng luyện" của học viên chia thành các **mục** do quản trị quản lý (có sẵn: Toán 10, Toán 11, Toán 12, HSA, Đề thi THPT Quốc gia). Tối đa 30 mục, mỗi mục tối đa 500 đề; tên mục không trùng nhau (không phân biệt hoa thường). Mỗi mục gốc có thể có **mục con** (D-52), ví dụ Toán 10 gồm Đề GK1, Đề CK1, Đề GK2, Đề CK2, Chuyên đề; học viên chọn mục con qua các nút tag dưới tiêu đề mục gốc.
+- Trang Phòng luyện chỉ xem trước **3 đề** mỗi mục; mục có nhiều hơn thì có nút **Xem thêm** mở trang riêng của mục đó (`/student/exams/sections/{sectionId}`), **9 đề mỗi trang**, tìm kiếm trong mục; trang và từ khóa nằm trên URL.
 - Chỉ đề **đã được thêm vào mục** mới hiện ở Phòng luyện, theo thứ tự quản trị sắp. Một đề được nằm ở nhiều mục. Chuyên đề của đề (D-30) không còn quyết định đề hiện ở đâu.
 - Mục **không cấp quyền**: danh sách trong mục = đề trong mục ∩ đề học viên được thấy (mục 5; đề còn `DRAFT` không bao giờ hiện). Số đề ghi trên mỗi mục chỉ đếm đề học viên đó thấy được. Muốn học viên làm đề `ASSIGNED` thì vẫn phải gán đề.
 - Chỉ thêm được đề đã publish (`PUBLISHED` hoặc `CLOSED`), cả `GRADED` lẫn `PRACTICE`. Thêm theo lô là "tất cả hoặc không" (tối đa 100 đề mỗi lần); đề đã có trong mục được bỏ qua.
