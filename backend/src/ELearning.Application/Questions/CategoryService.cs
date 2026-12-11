@@ -246,16 +246,19 @@ internal sealed class CategoryService(
             .ToListAsync(ct);
 
         var examCount = await db.Exams.CountAsync(e => e.CategoryId == id, ct);
-        if ((questions.Count > 0 || examCount > 0) && !force)
+        var videoCount = await db.VideoLessons.CountAsync(v => v.CategoryId == id, ct);
+        if ((questions.Count > 0 || examCount > 0 || videoCount > 0) && !force)
         {
-            var exams = examCount > 0 ? $" và {examCount} đề thi (đề sẽ chuyển thành không có chuyên đề)" : string.Empty;
+            var exams = examCount > 0 ? $", {examCount} đề thi (đề sẽ chuyển thành không có chuyên đề)" : string.Empty;
+            var videos = videoCount > 0 ? $", {videoCount} video (video sẽ chuyển thành không có chuyên đề)" : string.Empty;
             return Error.Conflict(
                 "CATEGORY_HAS_QUESTIONS",
-                $"Chuyên đề '{category.Name}' đang có {questions.Count} câu hỏi trực thuộc{exams}. Vui lòng xác nhận xóa để xóa chuyên đề và các câu hỏi trực thuộc.");
+                $"Chuyên đề '{category.Name}' đang có {questions.Count} câu hỏi trực thuộc{exams}{videos}. Vui lòng xác nhận xóa để xóa chuyên đề và các câu hỏi trực thuộc.");
         }
 
-        // Đề thi giữ nguyên, chỉ bỏ chuyên đề (D-30)
+        // Đề thi và video giữ nguyên, chỉ bỏ chuyên đề (D-30)
         await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"Exams\" SET \"CategoryId\" = NULL WHERE \"CategoryId\" = {id}", ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"VideoLessons\" SET \"CategoryId\" = NULL WHERE \"CategoryId\" = {id}", ct);
 
         if (questions.Count > 0)
         {

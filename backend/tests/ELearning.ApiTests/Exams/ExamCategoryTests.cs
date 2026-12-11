@@ -202,6 +202,31 @@ public class ExamCategoryTests(ApiFactory factory)
             .Should().Equal(first.Id);
     }
 
+    [Fact]
+    public async Task Deleting_category_with_videos_keeps_videos_without_category()
+    {
+        var admin = await AdminAsync();
+        var category = await CreateCategoryAsync(admin);
+        var (created, createdBody) = await admin.PostJsonAsync<System.Text.Json.JsonElement>("/api/videos", new
+        {
+            title = $"Bài {Guid.NewGuid():N}",
+            videoUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            categoryId = category.Id,
+        });
+        created.StatusCode.Should().Be(HttpStatusCode.Created, string.Join(",", createdBody.Errors.Select(e => e.Code)));
+        var videoId = createdBody.Data.GetProperty("id").GetGuid();
+
+        var (blocked, blockedBody) = await admin.SendJsonAsync<object>(HttpMethod.Delete, $"/api/question-categories/{category.Id}");
+        var (deleted, deletedBody) = await admin.SendJsonAsync<object>(HttpMethod.Delete, $"/api/question-categories/{category.Id}?force=true");
+        var (video, videoBody) = await admin.GetJsonAsync<System.Text.Json.JsonElement>($"/api/videos/{videoId}");
+
+        blocked.StatusCode.Should().Be(HttpStatusCode.Conflict, "chuyên đề đang có video thì phải xác nhận trước khi xóa");
+        blockedBody.Errors.Should().Contain(e => e.Code == "CATEGORY_HAS_QUESTIONS");
+        deleted.StatusCode.Should().Be(HttpStatusCode.NoContent, string.Join(",", deletedBody.Errors.Select(e => e.Code)));
+        video.StatusCode.Should().Be(HttpStatusCode.OK);
+        videoBody.Data.GetProperty("categoryId").ValueKind.Should().Be(System.Text.Json.JsonValueKind.Null);
+    }
+
     private static async Task<(HttpResponseMessage, Envelope<ExamCategoryDetail>)> UpdateAsync(HttpClient admin, Guid examId, Guid? categoryId)
     {
         var (_, current) = await admin.GetJsonAsync<ExamCategoryDetail>($"/api/exams/{examId}");

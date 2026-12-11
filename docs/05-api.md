@@ -81,7 +81,7 @@ Lỗi nghiệp vụ (422):
 | `CONCURRENCY_CONFLICT` | 409 | Dữ liệu đã bị người khác sửa |
 | `DUPLICATE_CODE` | 409 | Trùng `Code` (hoặc bất kỳ unique index nào: PostgreSQL SQLSTATE `23505`) |
 | `QUESTION_IN_USE` | 409 | Xóa câu hỏi đang nằm trong version đề; gọi lại với `?force=true` để xóa (D-36) |
-| `CATEGORY_HAS_QUESTIONS` | 409 | Xóa chuyên đề còn câu hỏi / đề; gọi lại với `?force=true` (D-36) |
+| `CATEGORY_HAS_QUESTIONS` | 409 | Xóa chuyên đề còn câu hỏi / đề / video; gọi lại với `?force=true` (D-36) |
 | `CATEGORY_HAS_CHILDREN` | 409 / 400 | Xóa chuyên đề còn chuyên đề con (409); thêm / sửa / import câu vào chuyên đề có con (400) (D-32) |
 | `CLASSROOM_IN_USE` | 409 | Xóa lớp còn gán cho đề, video hoặc đã có buổi điểm danh |
 | `PRACTICE_SECTION_NOT_FOUND` / `PRACTICE_SECTION_EXAM_NOT_FOUND` | 404 | Mục Phòng luyện không tồn tại / đề không còn trong mục (D-49) |
@@ -198,7 +198,7 @@ Refresh token **không nằm trong body**; nó được set qua `Set-Cookie` (xe
 | GET | `/api/question-categories` (có `isActive`, `parentId`, `rootOnly`, phân trang; DTO có `parentId`, `parentName`, `childCount`, `totalQuestionCount` — D-32) | `Category.View` |
 | GET/POST/PUT | `/api/question-categories[/{id}]` (POST/PUT nhận `parentId`; PUT bỏ trống `parentId` = chuyển thành chuyên đề gốc; lỗi `PARENT_INVALID`) | `Category.View` / `Category.Manage` |
 | PATCH | `/api/question-categories/{id}/status` | `Category.Manage` |
-| DELETE | `/api/question-categories/{id}?force=` → 204. Còn chuyên đề con → 409 `CATEGORY_HAS_CHILDREN`; còn câu hỏi / đề mà không có `force=true` → 409 `CATEGORY_HAS_QUESTIONS`; `force=true` xóa cả câu hỏi trực thuộc (`02` mục 10, D-36) | `Category.Manage` |
+| DELETE | `/api/question-categories/{id}?force=` → 204. Còn chuyên đề con → 409 `CATEGORY_HAS_CHILDREN`; còn câu hỏi / đề / video mà không có `force=true` → 409 `CATEGORY_HAS_QUESTIONS`; `force=true` xóa cả câu hỏi trực thuộc, đề và video chỉ mất chuyên đề (`02` mục 10, D-36) | `Category.Manage` |
 | GET | `/api/questions` (lọc `categoryId`, `uncategorized=true` (câu chưa có chuyên đề), `questionType`, `keyword`, `isActive`, `difficulty`, `tag` (so khớp tag đã chuẩn hóa chữ thường); sort `code`, `createdAt`, `updatedAt`) | `Question.View` |
 | GET | `/api/questions/tags` → `string[]`: các tag đang gắn trên câu hỏi, không trùng, xếp A→Z, tối đa 500 (dùng cho ô lọc tag ở danh sách câu hỏi) | `Question.View` |
 | GET | `/api/questions/{id}` | `Question.View` |

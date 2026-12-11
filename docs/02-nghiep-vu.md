@@ -615,7 +615,7 @@ Mọi thao tác đều yêu cầu lý do và ghi audit.
   - Snapshot trong đề **giữ nguyên nội dung và đáp án**, chỉ mất liên kết về câu gốc (`ExamQuestions.SourceQuestionId = NULL`). Chấm điểm và xem lại bài không đổi (D-01).
 - **Chuyên đề:** xóa cứng được qua `DELETE /api/question-categories/{id}` (quyền `Category.Manage`):
   - Còn chuyên đề con → 409 `CATEGORY_HAS_CHILDREN` (không có `force`; phải xóa hoặc chuyển chuyên đề con trước).
-  - Còn câu hỏi hoặc đề thuộc chuyên đề → 409 `CATEGORY_HAS_QUESTIONS`; gọi lại với `?force=true` thì **xóa luôn mọi câu hỏi trực thuộc** (theo quy tắc xóa câu hỏi ở trên), còn đề thi và quy tắc ngẫu nhiên chỉ mất chuyên đề (D-30).
+  - Còn câu hỏi, đề hoặc video thuộc chuyên đề → 409 `CATEGORY_HAS_QUESTIONS`; gọi lại với `?force=true` thì **xóa luôn mọi câu hỏi trực thuộc** (theo quy tắc xóa câu hỏi ở trên), còn đề thi, video và quy tắc ngẫu nhiên chỉ mất chuyên đề (D-30).
 - **Nhóm người dùng:** xóa cứng được qua `DELETE /api/groups/{id}`, xóa kèm thành viên và các dòng gán đề của nhóm. Học viên chỉ thấy đề nhờ nhóm này sẽ không còn thấy đề; lượt thi đã có giữ nguyên.
 - **Lớp học, video bài giảng:** xem mục 5.1 và `04a` mục 3.2.
 - Mọi thao tác xóa đều ghi audit kèm mã và tên của thứ bị xóa (`QUESTION_DELETED`, `CATEGORY_DELETED`, `GROUP_DELETED`, `CLASSROOM_DELETED`, `EXAM_DELETED`).
