@@ -3,7 +3,7 @@ import { Alert, Badge, Button, Card, Col, Form, InputGroup, Modal, Row, Tab, Tab
 import { Link, useNavigate, useParams } from "react-router";
 import { BackLink, useBackState } from "../../components/common/BackLink";
 import { useTranslation } from "react-i18next";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { categoriesApi, questionsApi } from "../../services/api";
 import { toApiError } from "../../services/apiClient";
 import { ErrorAlert, Loading } from "../../components/common/Feedback";
@@ -66,9 +66,9 @@ export function CategoriesPage() {
     queryKey: ["categories", list.params, searching],
     queryFn: () => categoriesApi.list(searching ? list.params : { ...list.params, rootOnly: true }),
   });
-  // Toàn bộ chuyên đề (cả đang tắt) để gắn chuyên đề con dưới cha và chọn chuyên đề cha
-  const all = useQuery({ queryKey: ["categories", "all-tree"], queryFn: () => categoriesApi.listAll({ sortBy: "name" }) });
   const [editing, setEditing] = useState<CategoryEdit | null>(null);
+  // Toàn bộ chuyên đề (cả đang tắt) chỉ để form tạo / sửa chọn chuyên đề cha và gợi ý mã: chỉ tải khi mở form
+  const all = useQuery({ queryKey: ["categories", "all-tree"], queryFn: () => categoriesApi.listAll({ sortBy: "name" }), enabled: editing !== null });
   const [deleting, setDeleting] = useState<Category | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   // Chuyên đề cha mặc định thu gọn; bấm mũi tên để mở / thu các chuyên đề con
@@ -82,16 +82,24 @@ export function CategoriesPage() {
     });
 
   const roots = useMemo(() => (all.data?.items ?? []).filter((c) => c.parentId === null), [all.data]);
-  const rows = useMemo(() => {
+  // Chuyên đề con chỉ tải khi mở cha (mỗi cha một request nhỏ), không phụ thuộc tổng số chuyên đề
+  const openRootIds = (query.data?.items ?? []).filter((r) => expanded.has(r.id) && r.childCount > 0).map((r) => r.id);
+  const childQueries = useQueries({
+    queries: openRootIds.map((id) => ({
+      queryKey: ["categories", "children", id],
+      queryFn: () => categoriesApi.listAll({ parentId: id, sortBy: "name" }),
+    })),
+  });
+  const childrenByParent = new Map(openRootIds.map((id, i) => [id, childQueries[i]?.data?.items ?? []]));
+  const rows = (() => {
     if (!query.data) return undefined;
     if (searching) return query.data;
-    const children = (all.data?.items ?? []).filter((c) => c.parentId !== null);
     const items = query.data.items.flatMap((root) => [
       root,
-      ...(expanded.has(root.id) ? children.filter((c) => c.parentId === root.id).sort((a, b) => a.name.localeCompare(b.name, "vi")) : []),
+      ...(expanded.has(root.id) ? [...(childrenByParent.get(root.id) ?? [])].sort((a, b) => a.name.localeCompare(b.name, "vi")) : []),
     ]);
     return { ...query.data, items };
-  }, [query.data, all.data, searching, expanded]);
+  })();
 
   useEffect(() => {
     setSelectedIds(new Set());
