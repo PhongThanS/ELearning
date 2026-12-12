@@ -335,9 +335,15 @@ internal sealed class ExamVersionService(
         }
 
         version.EnsureDraft();
-        if (request.Tag is { Length: > Question.MaxTagLength })
+        var tags = Question.NormalizeTags(request.AllTags);
+        if (tags.Exists(t => t.Length > Question.MaxTagLength))
         {
-            return Error.Validation("TAG_TOO_LONG", $"Tag tối đa {Question.MaxTagLength} ký tự.", "tag");
+            return Error.Validation("TAG_TOO_LONG", $"Tag tối đa {Question.MaxTagLength} ký tự.", "tags");
+        }
+
+        if (tags.Count > Question.MaxTags)
+        {
+            return Error.Validation("TAGS_TOO_MANY", $"Mỗi quy tắc tối đa {Question.MaxTags} tag.", "tags");
         }
 
         // Đề có chuyên đề (D-30): quy tắc không chọn chuyên đề thì lấy chuyên đề của đề; chọn chuyên đề khác là lỗi
@@ -350,7 +356,7 @@ internal sealed class ExamVersionService(
         }
 
         IReadOnlyList<Guid> categoryIdsOfRule = requested.Count == 0 && examCategory is { } ownCategory ? [ownCategory] : requested;
-        var criteria = new PoolRuleCriteria(categoryIdsOfRule, request.Difficulties ?? [], request.Tag, request.QuestionType);
+        var criteria = new PoolRuleCriteria(categoryIdsOfRule, request.Difficulties ?? [], tags, request.QuestionType);
         var candidates = await LoadPoolCandidatesAsync(version, criteria, excludeRuleId: null, ct);
         if (candidates.IsFailure)
         {
@@ -652,7 +658,7 @@ internal sealed class ExamVersionService(
 
                 foreach (var item in LevelCounts(topic).Select(x => (x.Difficulty, x.Count)))
                 {
-                    var criteria = new PoolRuleCriteria(topic.CategoryId is { } topicCategory ? [topicCategory] : [], [item.Difficulty], request.Tag, request.QuestionType);
+                    var criteria = new PoolRuleCriteria(topic.CategoryId is { } topicCategory ? [topicCategory] : [], [item.Difficulty], string.IsNullOrWhiteSpace(request.Tag) ? [] : [request.Tag], request.QuestionType);
                     var candidates = await LoadPoolCandidatesAsync(version, criteria, excludeRuleId: null, ct);
                     if (candidates.IsFailure)
                     {
@@ -746,10 +752,10 @@ internal sealed class ExamVersionService(
             query = query.Where(q => q.QuestionType == type);
         }
 
-        if (!string.IsNullOrWhiteSpace(criteria.Tag))
+        if (criteria.Tags.Count > 0)
         {
-            var tag = Question.NormalizeTag(criteria.Tag);
-            query = query.Where(q => q.Tags.Any(t => t.Tag == tag));
+            var tags = Question.NormalizeTags(criteria.Tags);
+            query = query.Where(q => q.Tags.Any(t => tags.Contains(t.Tag)));
         }
 
         var count = await query.CountAsync(ct);
@@ -968,7 +974,7 @@ internal sealed class ExamVersionService(
                 r.CategoryIds,
                 r.CategoryIds.Where(categoryNames.ContainsKey).Select(cid => categoryNames[cid]).ToList(),
                 r.Difficulties,
-                r.Tag,
+                r.Tags,
                 r.QuestionType,
                 r.DrawCount,
                 r.ScorePerQuestion,

@@ -175,7 +175,7 @@ public sealed class AttendanceRecord : Entity
 
     public HomeworkStatus? HomeworkStatus { get; private set; }
 
-    /// <summary>Điểm BTVN thang 10, bước 0,5.</summary>
+    /// <summary>Điểm BTVN thang 10, tối đa 2 chữ số thập phân.</summary>
     public decimal? HomeworkScore { get; private set; }
 
     public string? Note { get; private set; }
@@ -190,13 +190,13 @@ public sealed class AttendanceRecord : Entity
     public static bool IsValidLevel(int level) => level is >= 1 and <= AttendanceSession.LevelCount;
 
     /// <summary>Điểm hợp lệ: 0–10, bội số của 0,5.</summary>
-    public static bool IsValidScore(decimal score) => score is >= 0 and <= MaxScore && score * 2 == decimal.Truncate(score * 2);
+    public static bool IsValidScore(decimal score) => score is >= 0 and <= MaxScore && decimal.Round(score, 2) == score;
 
     internal void Apply(AttendanceEntry entry, Guid updatedBy, DateTime now)
     {
         if (entry.HomeworkScore is { } score && !IsValidScore(score))
         {
-            throw new DomainException(DomainErrorCodes.InvalidAttendance, "Điểm BTVN từ 0 đến 10, bước 0,5.");
+            throw new DomainException(DomainErrorCodes.InvalidAttendance, "Điểm BTVN từ 0 đến 10, tối đa 2 chữ số thập phân.");
         }
 
         if (entry.Level is { } level && !IsValidLevel(level))

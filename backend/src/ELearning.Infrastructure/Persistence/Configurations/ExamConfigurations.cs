@@ -124,10 +124,10 @@ internal sealed class ExamPoolRuleConfiguration : IEntityTypeConfiguration<ExamP
         builder.ConfigureEntity("ExamPoolRules");
         // Id do domain sinh sẵn (câu ứng viên cần tham chiếu ngay): không để EF coi entity mới là entity đã tồn tại
         builder.Property(r => r.Id).ValueGeneratedNever();
-        builder.Property(r => r.Tag).HasMaxLength(Question.MaxTagLength);
         builder.HasIndex(r => new { r.ExamVersionId, r.RuleOrder }).IsUnique().HasDatabaseName("UQ_ExamPoolRules_Order");
         // Mảng uuid[] / text[] (D-61): không có FK; xóa chuyên đề thì CategoryService gỡ khỏi mảng
         builder.PrimitiveCollection(r => r.CategoryIds);
+        builder.PrimitiveCollection(r => r.Tags);
         builder.PrimitiveCollection(r => r.Difficulties).ElementType(e => e.HasConversion<SnakeCaseEnumConverter<QuestionDifficulty>>());
 
         builder.ToTable(t =>

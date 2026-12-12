@@ -311,8 +311,8 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<decimal?>("HomeworkScore")
-                        .HasPrecision(4, 1)
-                        .HasColumnType("numeric(4,1)");
+                        .HasPrecision(4, 2)
+                        .HasColumnType("numeric(4,2)");
 
                     b.Property<string>("HomeworkStatus")
                         .HasMaxLength(40)
@@ -941,9 +941,9 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
-                    b.Property<string>("Tag")
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
+                    b.PrimitiveCollection<string[]>("Tags")
+                        .IsRequired()
+                        .HasColumnType("text[]");
 
                     b.HasKey("Id")
                         .HasName("PK_ExamPoolRules");

@@ -203,6 +203,54 @@ public class ExamCategoryTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Pool_rule_with_tags_draws_questions_carrying_any_selected_tag()
+    {
+        var admin = await AdminAsync();
+        var category = await CreateCategoryAsync(admin);
+        var first = $"pool-{Guid.NewGuid():N}"[..20];
+        var second = $"pool-{Guid.NewGuid():N}"[..20];
+        await CreateQuestionAsync(admin, category.Id, "LEVEL1", [first, "khac"]);
+        await CreateQuestionAsync(admin, category.Id, "LEVEL2", [first.ToUpperInvariant()]);
+        await CreateQuestionAsync(admin, category.Id, "LEVEL1", [second]);
+        await CreateQuestionAsync(admin, category.Id, "LEVEL1", ["khac"]);
+        await CreateQuestionAsync(admin, category.Id, "LEVEL1");
+        var exam = await CreateExamAsync(admin, null);
+        var versionUrl = $"/api/exams/{exam.Id}/versions/{exam.DraftVersionId}";
+
+        var (added, body) = await admin.PostJsonAsync<System.Text.Json.JsonElement>($"{versionUrl}/pool-rules", new
+        {
+            categoryIds = new[] { category.Id },
+            tags = new[] { $"  {first.ToUpperInvariant()} ", second, first },
+            drawCount = 2,
+            scorePerQuestion = 1,
+        });
+        var otherExam = await CreateExamAsync(admin, null);
+        var (legacy, legacyBody) = await admin.PostJsonAsync<System.Text.Json.JsonElement>($"/api/exams/{otherExam.Id}/versions/{otherExam.DraftVersionId}/pool-rules", new
+        {
+            categoryIds = new[] { category.Id },
+            tag = second,
+            drawCount = 1,
+            scorePerQuestion = 1,
+        });
+        var (tooMany, tooManyBody) = await admin.PostJsonAsync<object>($"{versionUrl}/pool-rules", new
+        {
+            tags = Enumerable.Range(1, 11).Select(i => $"t{i}").ToArray(),
+            drawCount = 1,
+            scorePerQuestion = 1,
+        });
+
+        added.StatusCode.Should().Be(HttpStatusCode.OK, string.Join(",", body.Errors.Select(e => e.Code)));
+        var rule = body.Data.GetProperty("poolRules")[0];
+        rule.GetProperty("tags").EnumerateArray().Select(t => t.GetString()).Should()
+            .BeEquivalentTo([first, second], "tag được chuẩn hóa như tag câu hỏi và bỏ trùng");
+        rule.GetProperty("candidateCount").GetInt32().Should().Be(3, "câu mang một trong hai tag");
+        legacy.StatusCode.Should().Be(HttpStatusCode.OK, "trường tag cũ vẫn được nhận");
+        legacyBody.Data.GetProperty("poolRules")[0].GetProperty("candidateCount").GetInt32().Should().Be(1);
+        tooMany.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        tooManyBody.Errors.Should().Contain(e => e.Code == "TAGS_TOO_MANY");
+    }
+
+    [Fact]
     public async Task Deleting_category_with_videos_keeps_videos_without_category()
     {
         var admin = await AdminAsync();
@@ -262,7 +310,7 @@ public class ExamCategoryTests(ApiFactory factory)
         return body.Data!;
     }
 
-    private static async Task<QuestionDetail> CreateQuestionAsync(HttpClient admin, Guid? categoryId, string? difficulty = null)
+    private static async Task<QuestionDetail> CreateQuestionAsync(HttpClient admin, Guid? categoryId, string? difficulty = null, string[]? tags = null)
     {
         var (response, body) = await admin.PostJsonAsync<QuestionDetail>("/api/questions", new
         {
@@ -272,6 +320,7 @@ public class ExamCategoryTests(ApiFactory factory)
             correctAnswerNumber = 2,
             categoryId,
             difficulty,
+            tags,
         });
         response.StatusCode.Should().Be(HttpStatusCode.Created);
         return body.Data!;

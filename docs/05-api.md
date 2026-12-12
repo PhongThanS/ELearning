@@ -265,7 +265,7 @@ Ví dụ tạo câu hỏi:
 | POST | `/api/exams/{id}/versions/{versionId}/publish` | `Exam.Publish` |
 | GET | `/api/exams/{id}/assignments` | `Exam.View` |
 | PUT | `/api/exams/{id}/assignments` `{ groupIds, userIds, classroomIds }` (thay toàn bộ danh sách) | `Exam.Assign` |
-| POST | `/api/exams/{id}/versions/{versionId}/pool-rules` `{ categoryIds?, difficulties?, tag?, questionType?, drawCount, scorePerQuestion }` (D-61) → `VersionDetail` (có `poolRules[]`). Lỗi: `POOL_TOO_LARGE` | `Exam.Update` |
+| POST | `/api/exams/{id}/versions/{versionId}/pool-rules` `{ categoryIds?, difficulties?, tags?, questionType?, drawCount, scorePerQuestion }` (D-61) → `VersionDetail` (có `poolRules[]`, mỗi quy tắc có `tags[]`). `tags`: câu mang một trong các tag, tối đa 10; trường cũ `tag` (một tag) vẫn nhận và gộp vào `tags`. Lỗi: `POOL_TOO_LARGE`, `TAGS_TOO_MANY`, `TAG_TOO_LONG` | `Exam.Update` |
 | POST | `/api/exams/{id}/versions/{versionId}/pool-rules/{ruleId}/refresh` (snapshot lại câu ứng viên) | `Exam.Update` |
 | DELETE | `/api/exams/{id}/versions/{versionId}/pool-rules/{ruleId}` | `Exam.Update` |
 | GET | `/api/exams/{id}/versions/{versionId}/matrix-stats` (số câu đang có trong ngân hàng theo từng mức độ, theo bộ lọc chuyên đề / tag / loại câu — để nhập ma trận) | `Exam.View` |

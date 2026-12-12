@@ -166,10 +166,10 @@ const WIDTH = 1100;
 const MARGIN = 24;
 const COLS = [
   { key: "order", title: "STT", width: 64, align: "center" as const },
-  { key: "fullName", title: "HỌ VÀ TÊN", width: 330, align: "left" as const },
+  { key: "fullName", title: "HỌ VÀ TÊN", width: 230, align: "left" as const },
   { key: "attendance", title: "ĐIỂM DANH", width: 150, align: "center" as const },
   { key: "score", title: "ĐIỂM BTVN", width: 120, align: "center" as const },
-  { key: "comment", title: "NHẬN XÉT", width: WIDTH - 2 * MARGIN - 64 - 330 - 150 - 120, align: "left" as const },
+  { key: "comment", title: "NHẬN XÉT", width: WIDTH - 2 * MARGIN - 64 - 230 - 150 - 120, align: "left" as const },
 ];
 const LINE = 22;
 const CELL_PAD_X = 10;

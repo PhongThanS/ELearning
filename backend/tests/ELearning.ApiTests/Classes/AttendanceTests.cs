@@ -202,8 +202,13 @@ public class AttendanceTests(ApiFactory factory)
 
         var (badScore, badScoreBody) = await teacher.SendJsonAsync<object>(HttpMethod.Put, url, new
         {
-            records = new[] { new { studentId = member, homeworkScore = 7.3m } },
+            records = new[] { new { studentId = member, homeworkScore = 7.355m } },
         });
+        var (twoDecimals, _) = await teacher.SendJsonAsync<object>(HttpMethod.Put, url, new
+        {
+            records = new[] { new { studentId = member, homeworkScore = 8.75m } },
+        });
+        var (_, savedTwoDecimals) = await teacher.GetJsonAsync<AttendanceSessionView>(url);
         var (tooHigh, _) = await teacher.SendJsonAsync<object>(HttpMethod.Put, url, new
         {
             records = new[] { new { studentId = member, homeworkScore = 10.5m } },
@@ -220,6 +225,8 @@ public class AttendanceTests(ApiFactory factory)
 
         badScore.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         badScoreBody.Errors.Should().Contain(e => e.Code == "SCORE_INVALID");
+        twoDecimals.StatusCode.Should().Be(HttpStatusCode.OK, "điểm BTVN nhận 2 chữ số thập phân");
+        savedTwoDecimals.Data!.Students.Single(st => st.StudentId == member).HomeworkScore.Should().Be(8.75m);
         tooHigh.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         notMember.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         notMemberBody.Errors.Single().Field.Should().Be("records");

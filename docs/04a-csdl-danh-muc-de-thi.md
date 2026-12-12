@@ -409,7 +409,7 @@ CREATE TABLE ExamPoolRules (                       -- pool ngẫu nhiên (02-ngh
     RuleOrder        INT              NOT NULL,
     CategoryIds      UUID[]           NOT NULL,   -- D-61: rỗng = mọi chuyên đề (không FK)
     Difficulties     TEXT[]           NOT NULL,   -- D-61: LEVEL1..LEVEL10, rỗng = mọi mức
-    Tag              NVARCHAR(50)     NULL,
+    Tags             TEXT[]           NOT NULL,   -- tag đã chuẩn hóa, ≤ 10 tag; câu mang một trong các tag; rỗng = không lọc (migration PoolRuleMultipleTags chuyển cột Tag cũ sang)
     QuestionType     VARCHAR(40)      NULL,
     DrawCount        INT              NOT NULL CHECK (DrawCount BETWEEN 1 AND 500),
     ScorePerQuestion DECIMAL(10,2)    NOT NULL CHECK (ScorePerQuestion > 0),

@@ -796,7 +796,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                           size="sm"
                           inputMode="decimal"
                           className={`text-center fw-semibold border-${scoreVariant(r.homeworkScore)}`}
-                          style={{ width: 56 }}
+                          style={{ width: 64 }}
                           data-score-input={s.studentId}
                           aria-label={`Điểm BTVN ${s.fullName}`}
                           placeholder="—"
@@ -1025,7 +1025,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
               </span>
             </li>
             <li className="d-flex justify-content-between">
-              Điểm nhận cả dấu phẩy, tự làm tròn bước 0,5 <kbd>7,5</kbd>
+              Điểm nhận cả dấu phẩy, tối đa 2 chữ số thập phân <kbd>7,25</kbd>
             </li>
             <li className="d-flex justify-content-between">
               Lọc nhanh theo trạng thái <span className="text-secondary">bấm vào thẻ thống kê</span>

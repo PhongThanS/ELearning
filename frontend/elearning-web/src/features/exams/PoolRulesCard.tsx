@@ -1,17 +1,18 @@
 import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Badge, Button, Card, Col, Form, Row, Table } from "react-bootstrap";
 import { useTranslation } from "react-i18next";
-import { examsApi } from "../../services/api";
+import { examsApi, questionsApi } from "../../services/api";
 import { useActiveCategories } from "../../hooks/useCategories";
 import { formatNumber } from "../../utils/format";
-import { Features } from "../../constants/features";
 import type { SearchableOption } from "../../components/common/SearchableSelect";
+import { MAX_TAGS, normalizeTag } from "../questions/TagPicker";
 import { MultiSelect } from "../../components/common/MultiSelect";
 import type { PoolRuleInput, QuestionDifficulty, QuestionType, VersionDetail } from "../../types/api";
 
 const DIFFICULTIES: QuestionDifficulty[] = ["LEVEL1", "LEVEL2", "LEVEL3", "LEVEL4", "LEVEL5", "LEVEL6", "LEVEL7", "LEVEL8", "LEVEL9", "LEVEL10"];
 const TYPES: QuestionType[] = ["SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", "FILL_IN"];
-const emptyRule = (): PoolRuleInput => ({ categoryIds: [], difficulties: [], tag: null, questionType: null, drawCount: 5, scorePerQuestion: 1 });
+const emptyRule = (): PoolRuleInput => ({ categoryIds: [], difficulties: [], tags: [], questionType: null, drawCount: 5, scorePerQuestion: 1 });
 
 /**
  * Pool ngẫu nhiên (docs/02-nghiep-vu.md mục 4.8): mỗi lượt thi bốc drawCount câu trong các câu ứng viên của quy tắc.
@@ -35,6 +36,12 @@ export function PoolRulesCard({
   const categories = useActiveCategories();
   const [rule, setRule] = useState<PoolRuleInput>(emptyRule);
   const rules = version.poolRules;
+  // Tag đang gắn trên câu hỏi trong ngân hàng (cùng nguồn với ô lọc tag ở danh sách câu hỏi)
+  const usedTags = useQuery({ queryKey: ["question-tags"], queryFn: () => questionsApi.tags(), staleTime: 60_000, enabled: canEdit });
+  const tagOptions = useMemo<SearchableOption[]>(
+    () => [...new Set((usedTags.data ?? []).map(normalizeTag))].sort((a, b) => a.localeCompare(b, "vi")).map((tag) => ({ value: tag, label: tag })),
+    [usedTags.data],
+  );
 
   const categoryOptions = useMemo<SearchableOption[]>(() => {
     return (categories.data?.items ?? []).map((c) => ({
@@ -52,7 +59,7 @@ export function PoolRulesCard({
     [
       r.categoryNames.length > 0 && `Chuyên đề ${r.categoryNames.join(" hoặc ")}`,
       r.difficulties.length > 0 && r.difficulties.map((d) => t(`enums.difficulty.${d}`)).join(" hoặc "),
-      r.tag && `tag “${r.tag}”`,
+      r.tags.length > 0 && `tag ${r.tags.map((tag) => `“${tag}”`).join(" hoặc ")}`,
       r.questionType && t(`enums.questionType.${r.questionType}`),
     ].filter(Boolean).join(" · ") || "Toàn bộ ngân hàng";
 
@@ -110,7 +117,7 @@ export function PoolRulesCard({
           <Form
             onSubmit={(e) => {
               e.preventDefault();
-              change.mutate(() => examsApi.addPoolRule(examId, version.id, { ...rule, tag: rule.tag?.trim() || null }));
+              change.mutate(() => examsApi.addPoolRule(examId, version.id, rule));
               setRule(emptyRule());
             }}
           >
@@ -146,12 +153,17 @@ export function PoolRulesCard({
                   ))}
                 </Form.Select>
               </Col>
-              {Features.tagFilter && (
-                <Col md={4}>
-                  <Form.Label htmlFor="pool-tag" className="small mb-0">Tag</Form.Label>
-                  <Form.Control id="pool-tag" size="sm" value={rule.tag ?? ""} placeholder="(không lọc)" onChange={(e) => setRule({ ...rule, tag: e.target.value })} />
-                </Col>
-              )}
+              <Col md={4}>
+                <Form.Label htmlFor="pool-tag" className="small mb-0">Tag</Form.Label>
+                <MultiSelect
+                  id="pool-tag"
+                  value={rule.tags}
+                  onChange={(tags) => setRule({ ...rule, tags: tags.slice(0, MAX_TAGS) })}
+                  options={tagOptions}
+                  placeholder={usedTags.isLoading ? "Đang tải tag..." : "Mọi tag"}
+                  searchPlaceholder="Tìm tag..."
+                />
+              </Col>
               <Col md={3}>
                 <Form.Label htmlFor="pool-draw" className="small mb-0">Số câu bốc</Form.Label>
                 <Form.Control id="pool-draw" size="sm" type="number" min={1} max={500} required value={rule.drawCount}

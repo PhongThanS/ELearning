@@ -15,10 +15,12 @@ public class AttendanceDomainTests
     [InlineData("0", true)]
     [InlineData("7.5", true)]
     [InlineData("10", true)]
-    [InlineData("7.3", false)]
+    [InlineData("7.3", true)]
+    [InlineData("8.75", true)]
+    [InlineData("8.755", false)]
     [InlineData("-0.5", false)]
     [InlineData("10.5", false)]
-    public void Homework_score_is_0_to_10_in_half_steps(string score, bool valid) =>
+    public void Homework_score_is_0_to_10_with_at_most_two_decimals(string score, bool valid) =>
         AttendanceRecord.IsValidScore(decimal.Parse(score, System.Globalization.CultureInfo.InvariantCulture)).Should().Be(valid);
 
     [Fact]

@@ -28,8 +28,10 @@ describe("attendanceLogic — điểm danh", () => {
     expect(matchesFilter(entry({}), "UNMARKED")).toBe(true);
   });
 
-  it("điểm làm tròn bước 0,5, kẹp 0–10, nhận dấu phẩy", () => {
-    expect(parseScore("7,3")).toBe(7.5);
+  it("điểm làm tròn 2 chữ số thập phân, kẹp 0–10, nhận dấu phẩy", () => {
+    expect(parseScore("7,3")).toBe(7.3);
+    expect(parseScore("8,75")).toBe(8.75);
+    expect(parseScore("6.456")).toBe(6.46);
     expect(parseScore("12")).toBe(10);
     expect(parseScore(" ")).toBeNull();
     expect(scoreVariant(8)).toBe("success");

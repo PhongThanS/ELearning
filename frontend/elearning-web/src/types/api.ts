@@ -430,7 +430,8 @@ export interface PoolRule {
   categoryIds: string[];
   categoryNames: string[];
   difficulties: QuestionDifficulty[];
-  tag: string | null;
+  /** Câu mang một trong các tag; rỗng = không lọc theo tag. */
+  tags: string[];
   questionType: QuestionType | null;
   drawCount: number;
   scorePerQuestion: number;
@@ -438,10 +439,10 @@ export interface PoolRule {
 }
 
 export interface PoolRuleInput {
-  /** Rỗng = mọi chuyên đề / mọi mức. */
+  /** Rỗng = mọi chuyên đề / mọi mức / mọi tag. */
   categoryIds: string[];
   difficulties: QuestionDifficulty[];
-  tag: string | null;
+  tags: string[];
   questionType: QuestionType | null;
   drawCount: number;
   scorePerQuestion: number;

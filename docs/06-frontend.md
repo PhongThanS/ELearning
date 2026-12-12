@@ -270,7 +270,7 @@ type ExamPlayerState = {
 - **Lưu tự động:** mỗi thay đổi đánh dấu học sinh "chờ lưu", gom lại gửi sau 0,8 giây (một request `PUT` cho nhiều thay đổi); đổi lớp / ngày hoặc xuất Excel thì gửi ngay; lỗi thì giữ lại để gửi lần sau và hiện "Thử lại". Đang chờ lưu mà đóng tab → trình duyệt hỏi lại.
 - Dữ liệu buổi không tải lại ngầm (`staleTime: Infinity`, không refetch khi focus) để không ghi đè thao tác đang làm.
 - Thẻ thống kê (sĩ số / có mặt / muộn / có phép / không phép) bấm để lọc; thêm lọc "chưa điểm danh", "BTVN cần lưu ý" (thiếu, không làm hoặc điểm < 5); sắp xếp theo STT hoặc điểm.
-- Điểm: nút − / +, gõ được dấu phẩy, tự làm tròn bước 0,5; `Enter` / `↓` / `↑` sang dòng khác; phím `/` tìm học sinh. Nhập điểm khi chưa chọn mức BTVN thì gợi ý mức (≥ 8,5 Xuất sắc, ≥ 5 Đạt, còn lại Làm thiếu).
+- Điểm: nút − / + (bước 0,5), gõ được dấu phẩy, tối đa 2 chữ số thập phân (gõ thừa thì làm tròn); `Enter` / `↓` / `↑` sang dòng khác; phím `/` tìm học sinh. Nhập điểm khi chưa chọn mức BTVN thì gợi ý mức (≥ 8,5 Xuất sắc, ≥ 5 Đạt, còn lại Làm thiếu).
 - Học sinh chưa chọn trạng thái điểm danh thì **để trống** ở nơi chỉ hiển thị trạng thái (lịch sử, báo cáo, tin tổng kết, file Excel). Ô chọn và bộ lọc trên màn điểm danh vẫn có mục "Chưa điểm danh".
 - "Tất cả có mặt" / "100% Đạt BTVN" chỉ áp cho học sinh chưa điểm danh / chưa chấm, không ghi đè lựa chọn đã có.
 - Nhận xét nhanh (chip) theo trạng thái và học lực; không thêm câu đã có.

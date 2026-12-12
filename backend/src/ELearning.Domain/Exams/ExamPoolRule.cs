@@ -5,7 +5,7 @@ namespace ELearning.Domain.Exams;
 
 /// <summary>Tiêu chí chọn câu ứng viên từ ngân hàng; tiêu chí để trống thì không lọc theo tiêu chí đó.</summary>
 public sealed record PoolRuleCriteria(
-    IReadOnlyList<Guid> CategoryIds, IReadOnlyList<QuestionDifficulty> Difficulties, string? Tag, QuestionType? QuestionType);
+    IReadOnlyList<Guid> CategoryIds, IReadOnlyList<QuestionDifficulty> Difficulties, IReadOnlyList<string> Tags, QuestionType? QuestionType);
 
 /// <summary>
 /// Quy tắc pool ngẫu nhiên của một version (docs/02-nghiep-vu.md mục 4.8): mỗi lượt thi bốc ngẫu nhiên
@@ -28,7 +28,12 @@ public sealed class ExamPoolRule : Entity
         RuleOrder = ruleOrder;
         CategoryIds = [.. criteria.CategoryIds.Distinct()];
         Difficulties = [.. criteria.Difficulties.Distinct().Order()];
-        Tag = string.IsNullOrWhiteSpace(criteria.Tag) ? null : Questions.Question.NormalizeTag(criteria.Tag);
+        Tags = [.. Questions.Question.NormalizeTags(criteria.Tags).Order(StringComparer.Ordinal)];
+        if (Tags.Length > Questions.Question.MaxTags || Array.Exists(Tags, t => t.Length > Questions.Question.MaxTagLength))
+        {
+            throw new DomainException(DomainErrorCodes.InvalidExam, $"Tối đa {Questions.Question.MaxTags} tag, mỗi tag tối đa {Questions.Question.MaxTagLength} ký tự.");
+        }
+
         QuestionType = criteria.QuestionType;
 
         if (drawCount is < 1 or > ExamVersion.MaxQuestions)
@@ -55,7 +60,8 @@ public sealed class ExamPoolRule : Entity
     /// <summary>Mức độ được lấy (D-61); rỗng = mọi mức.</summary>
     public QuestionDifficulty[] Difficulties { get; private set; } = [];
 
-    public string? Tag { get; private set; }
+    /// <summary>Tag được lấy (câu mang một trong các tag); rỗng = không lọc theo tag.</summary>
+    public string[] Tags { get; private set; } = [];
 
     public QuestionType? QuestionType { get; private set; }
 
@@ -63,7 +69,7 @@ public sealed class ExamPoolRule : Entity
 
     public decimal ScorePerQuestion { get; private set; }
 
-    public PoolRuleCriteria Criteria => new(CategoryIds, Difficulties, Tag, QuestionType);
+    public PoolRuleCriteria Criteria => new(CategoryIds, Difficulties, Tags, QuestionType);
 
     internal ExamPoolRule CopyTo(Guid versionId) => new(versionId, RuleOrder, Criteria, DrawCount, ScorePerQuestion);
 }

@@ -41,7 +41,7 @@ internal sealed class AttendanceRecordConfiguration : IEntityTypeConfiguration<A
     public void Configure(EntityTypeBuilder<AttendanceRecord> builder)
     {
         builder.ConfigureEntity("AttendanceRecords");
-        builder.Property(r => r.HomeworkScore).HasPrecision(4, 1);
+        builder.Property(r => r.HomeworkScore).HasPrecision(4, 2);
         builder.Property(r => r.Note).HasMaxLength(AttendanceRecord.MaxNoteLength);
         builder.ToTable(t => t.HasCheckConstraint("CK_AttendanceRecords_Level", "\"Level\" IS NULL OR \"Level\" BETWEEN 1 AND 5"));
 

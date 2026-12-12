@@ -106,20 +106,27 @@ public sealed record PoolRuleDto(
     IReadOnlyList<Guid> CategoryIds,
     IReadOnlyList<string> CategoryNames,
     IReadOnlyList<QuestionDifficulty> Difficulties,
-    string? Tag,
+    IReadOnlyList<string> Tags,
     QuestionType? QuestionType,
     int DrawCount,
     decimal ScorePerQuestion,
     int CandidateCount);
 
-/// <summary>Bốc <paramref name="DrawCount"/> câu trong các câu thuộc một trong các chuyên đề và một trong các mức đã chọn.</summary>
+/// <summary>
+/// Bốc <paramref name="DrawCount"/> câu trong các câu thuộc một trong các chuyên đề, một trong các mức và mang một trong các tag đã chọn.
+/// <paramref name="Tag"/> là trường cũ (một tag), vẫn nhận và gộp vào <paramref name="Tags"/>.
+/// </summary>
 public sealed record AddPoolRuleRequest(
     IReadOnlyList<Guid>? CategoryIds,
     IReadOnlyList<QuestionDifficulty>? Difficulties,
-    string? Tag,
+    IReadOnlyList<string>? Tags,
     QuestionType? QuestionType,
     int DrawCount,
-    decimal ScorePerQuestion);
+    decimal ScorePerQuestion,
+    string? Tag = null)
+{
+    public IReadOnlyList<string> AllTags => [.. (Tags ?? []).Append(Tag ?? string.Empty).Where(t => !string.IsNullOrWhiteSpace(t))];
+}
 
 public enum MatrixDrawMode
 {

@@ -99,7 +99,7 @@ export function homeworkSummary(entries: AttendanceEntry[]): HomeworkSummary {
   };
 }
 
-/** Điểm BTVN 0–10, bước 0,5. Chuỗi rỗng → null; nhận cả dấu phẩy thập phân. */
+/** Điểm BTVN 0–10, tối đa 2 chữ số thập phân. Chuỗi rỗng → null; nhận cả dấu phẩy thập phân. */
 export function parseScore(text: string): number | null {
   const trimmed = text.trim().replace(",", ".");
   if (trimmed === "") {
@@ -109,11 +109,13 @@ export function parseScore(text: string): number | null {
   if (!Number.isFinite(value)) {
     return null;
   }
-  return Math.min(10, Math.max(0, Math.round(value * 2) / 2));
+  return Math.min(10, Math.max(0, roundScore(value)));
 }
 
+const roundScore = (value: number) => Math.round(value * 100) / 100;
+
 export function stepScore(current: number | null, delta: number): number {
-  return Math.min(10, Math.max(0, (current ?? (delta > 0 ? 0 : 10)) + (current === null ? 0 : delta)));
+  return Math.min(10, Math.max(0, roundScore((current ?? (delta > 0 ? 0 : 10)) + (current === null ? 0 : delta))));
 }
 
 /** Dải màu điểm: ≥ 8 xanh lá, 6,5–7,9 xanh dương, 5–6,4 vàng, < 5 đỏ. */

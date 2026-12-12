@@ -154,7 +154,7 @@ internal sealed class SaveAttendanceRequestValidator : AbstractValidator<SaveAtt
             record.RuleFor(x => x.Status).IsInEnum().WithErrorCode("STATUS_INVALID").WithMessage("Trạng thái điểm danh không hợp lệ.");
             record.RuleFor(x => x.HomeworkStatus).IsInEnum().WithErrorCode("HOMEWORK_STATUS_INVALID").WithMessage("Mức BTVN không hợp lệ.");
             record.RuleFor(x => x.HomeworkScore).Must(s => s is null || AttendanceRecord.IsValidScore(s.Value))
-                .WithErrorCode("SCORE_INVALID").WithMessage("Điểm BTVN từ 0 đến 10, bước 0,5.");
+                .WithErrorCode("SCORE_INVALID").WithMessage("Điểm BTVN từ 0 đến 10, tối đa 2 chữ số thập phân.");
             record.RuleFor(x => x.Note).MaximumLength(AttendanceRecord.MaxNoteLength)
                 .WithErrorCode("NOTE_TOO_LONG").WithMessage($"Nhận xét tối đa {AttendanceRecord.MaxNoteLength} ký tự.");
         });
