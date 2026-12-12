@@ -211,6 +211,17 @@ export const rolesApi = {
 
 export const categoriesApi = {
   list: (q: Query) => http.get<Paged<Category>>("/question-categories", q),
+  /** Tải đủ mọi trang (backend giới hạn pageSize ≤ 100); dùng khi cần toàn bộ chuyên đề. */
+  listAll: async (q: Query = {}): Promise<Paged<Category>> => {
+    const first = await http.get<Paged<Category>>("/question-categories", { ...q, page: 1, pageSize: 100 });
+    const items = [...first.items];
+    for (let page = 2; items.length < first.totalCount && page <= 100; page++) {
+      const next = await http.get<Paged<Category>>("/question-categories", { ...q, page, pageSize: 100 });
+      if (next.items.length === 0) break;
+      items.push(...next.items);
+    }
+    return { ...first, items, page: 1, pageSize: items.length };
+  },
   create: (body: { code: string; name: string; parentId?: string | null }) => http.post<Category>("/question-categories", body),
   /** Luôn gửi parentId: bỏ trống (null) nghĩa là chuyên đề gốc. */
   update: (id: string, body: { name: string; isActive: boolean; rowVersion: string; parentId: string | null }) =>

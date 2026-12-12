@@ -27,7 +27,7 @@ import { useAuth } from "../auth/useAuth";
 import type { Category, ContentFormat, MediaUpload, MediaUrlMap, QuestionDetail, QuestionDifficulty, QuestionInput, QuestionListItem, QuestionType } from "../../types/api";
 import "./categoryTree.css";
 import { nextChildCode, validateCategory } from "./categoryForm";
-import { categoryLabel, orderCategories } from "../../utils/categoryTree";
+import { orderCategories } from "../../utils/categoryTree";
 
 /** Giá trị riêng của ô lọc danh mục: câu chưa có chuyên đề (mục "Chưa phân loại", D-53). */
 const UNCATEGORIZED = "__uncategorized__";
@@ -67,7 +67,7 @@ export function CategoriesPage() {
     queryFn: () => categoriesApi.list(searching ? list.params : { ...list.params, rootOnly: true }),
   });
   // Toàn bộ chuyên đề (cả đang tắt) để gắn chuyên đề con dưới cha và chọn chuyên đề cha
-  const all = useQuery({ queryKey: ["categories", "all-tree"], queryFn: () => categoriesApi.list({ pageSize: 100, sortBy: "name" }) });
+  const all = useQuery({ queryKey: ["categories", "all-tree"], queryFn: () => categoriesApi.listAll({ sortBy: "name" }) });
   const [editing, setEditing] = useState<CategoryEdit | null>(null);
   const [deleting, setDeleting] = useState<Category | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -538,6 +538,17 @@ export function QuestionsPage() {
   const canUpdate = hasPermission(Permissions.QuestionUpdate);
   // Chọn nhanh chuyên đề: chỉ chuyên đề con hoặc chuyên đề không có con (D-32)
   const leafCategories = useMemo(() => orderCategories(categories.data?.items ?? []).filter((c) => !c.childCount), [categories.data]);
+  // Gom liên tiếp theo chuyên đề cha (orderCategories đã xếp con ngay dưới cha)
+  const leafGroups = useMemo(() => {
+    const groups: { parentName: string | null; items: typeof leafCategories }[] = [];
+    for (const c of leafCategories) {
+      const parentName = c.parentId && c.parentName ? c.parentName : null;
+      const last = groups[groups.length - 1];
+      if (parentName !== null && last?.parentName === parentName) last.items.push(c);
+      else groups.push({ parentName, items: [c] });
+    }
+    return groups;
+  }, [leafCategories]);
   const classify = useMutation({
     mutationFn: ({ q, categoryId, difficulty, tags }: { q: QuestionListItem; categoryId: string | null; difficulty: QuestionDifficulty | null; tags?: string[] }) =>
       questionsApi.setClassification(q.id, { categoryId, difficulty, tags }),
@@ -642,9 +653,20 @@ export function QuestionsPage() {
             <option value="">— Chưa phân loại —</option>
             {/* Câu đang ở chuyên đề đã tắt / có con: vẫn hiện để không mất giá trị đang chọn */}
             {q.categoryId && !leafCategories.some((c) => c.id === q.categoryId) && <option value={q.categoryId}>{q.categoryName}</option>}
-            {leafCategories.map((c) => (
-              <option key={c.id} value={c.id}>{categoryLabel(c)}</option>
-            ))}
+            {/* Chuyên đề con gom theo cha (optgroup); tên trong hook đã có dạng "Cha › Con" nên bỏ phần cha khỏi nhãn */}
+            {leafGroups.map((g) =>
+              g.parentName ? (
+                <optgroup key={g.parentName} label={g.parentName}>
+                  {g.items.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name.slice(g.parentName!.length + 3)}</option>
+                  ))}
+                </optgroup>
+              ) : (
+                g.items.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))
+              ),
+            )}
           </Form.Select>
         ) : (
           q.categoryName ?? "—"

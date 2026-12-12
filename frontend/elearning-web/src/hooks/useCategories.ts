@@ -9,7 +9,7 @@ import { categoryLabel, orderCategories } from "../utils/categoryTree";
 export function useActiveCategories() {
   return useQuery({
     queryKey: ["categories", "active-all"],
-    queryFn: () => categoriesApi.list({ pageSize: 10000, isActive: true, sortBy: "name" }),
+    queryFn: () => categoriesApi.listAll({ isActive: true, sortBy: "name" }),
     select: (data) => ({ ...data, items: orderCategories(data.items).map((c) => ({ ...c, name: categoryLabel(c) })) }),
     staleTime: 5 * 60 * 1000, // Tối ưu truy vấn: Lưu cache 5 phút, không gọi API trùng lặp khi mở các dropdown
     gcTime: 10 * 60 * 1000,
