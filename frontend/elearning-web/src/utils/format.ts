@@ -105,6 +105,15 @@ export function formatDateOnly(value: string | null | undefined): string {
   return `${d}/${m}/${y}`;
 }
 
+const weekdayFormatter = new Intl.DateTimeFormat("vi-VN", { timeZone: BUSINESS_TIME_ZONE, weekday: "long" });
+const dayFormatter = new Intl.DateTimeFormat("vi-VN", { timeZone: BUSINESS_TIME_ZONE, day: "2-digit", month: "2-digit", year: "numeric" });
+
+/** Thứ và ngày của một thời điểm theo giờ Việt Nam: { weekday: "Thứ Hai", day: "14/12/2026" }. */
+export function formatWeekdayDate(value: string): { weekday: string; day: string } {
+  const date = new Date(value);
+  return { weekday: weekdayFormatter.format(date), day: dayFormatter.format(date) };
+}
+
 /** Khoảng ngày học của lớp. */
 export function formatDateRange(start: string | null | undefined, end: string | null | undefined): string {
   return start || end ? `${formatDateOnly(start)} – ${formatDateOnly(end)}` : "—";

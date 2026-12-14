@@ -3,18 +3,25 @@ import { Badge, Button, Card } from "react-bootstrap";
 import type { VideoLesson } from "../../types/api";
 import { DrivePdfButton } from "./HomeworkButton";
 import { LessonClassBadges } from "./LessonClassBadges";
+import { formatWeekdayDate } from "../../utils/format";
 
 /** Số bài mỗi trang của danh sách video (quản trị và học viên). */
 export const VIDEO_PAGE_SIZE = 20;
 
-/** Ngày tạo bài theo giờ máy người xem, dạng dd/MM/yyyy. */
-function formatDay(value: string): string {
-  return new Date(value).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
+/** Ngày tạo bài, ghi đủ thứ (giờ Việt Nam). */
+function LessonDate({ value }: { value: string }) {
+  const { weekday, day } = formatWeekdayDate(value);
+  return (
+    <>
+      <div className="fw-semibold">{weekday}</div>
+      <div>{day}</div>
+    </>
+  );
 }
 
 /**
- * Danh sách video bài giảng dạng bảng: STT, ngày, tên bài, xem video, tài liệu PDF, bài tập về nhà, ghi chú, cột thao tác.
- * Dùng chung cho trang quản trị và trang học viên; cột cuối do trang truyền vào.
+ * Danh sách video bài giảng dạng bảng: STT, thứ ngày, tên bài, xem video, tài liệu PDF, bài tập về nhà, đề luyện, ghi chú, cột thao tác.
+ * Dùng chung cho trang quản trị và trang học viên; nội dung cột "Đề luyện" và cột thao tác do trang truyền vào.
  */
 export function VideoListTable({
   videos,
@@ -32,11 +39,12 @@ export function VideoListTable({
   pageSize: number;
   totalCount: number;
   onWatch: (v: VideoLesson) => void;
-  actionsHeader: string;
-  renderActions: (v: VideoLesson) => ReactNode;
+  /** Cột thao tác cuối bảng (trang quản trị): bỏ trống thì không hiện cột. */
+  actionsHeader?: string;
+  renderActions?: (v: VideoLesson) => ReactNode;
   /** Quản trị: đánh dấu và làm mờ bài đang ẩn. */
   showHidden?: boolean;
-  /** Cột "Đề luyện" (trang quản trị): bỏ trống thì không hiện cột. */
+  /** Cột "Đề luyện", đứng trước cột ghi chú: bỏ trống thì không hiện cột. */
   renderPractice?: (v: VideoLesson) => ReactNode;
 }) {
   const offset = (page - 1) * pageSize;
@@ -58,14 +66,16 @@ export function VideoListTable({
               <th className="text-center">Link BTVN</th>
               {renderPractice && <th className="text-center">Đề luyện</th>}
               <th>Ghi chú</th>
-              <th className="text-end">{actionsHeader}</th>
+              {renderActions && <th className="text-end">{actionsHeader}</th>}
             </tr>
           </thead>
           <tbody>
             {videos.map((v, i) => (
               <tr key={v.id} className={showHidden && !v.isActive ? "video-row-hidden" : undefined}>
                 <td className="text-center text-secondary">{offset + i + 1}</td>
-                <td className="text-nowrap">{formatDay(v.createdAt)}</td>
+                <td className="text-nowrap">
+                  <LessonDate value={v.createdAt} />
+                </td>
                 <td className="video-title-cell">
                   <button
                     type="button"
@@ -122,7 +132,7 @@ export function VideoListTable({
                     {v.description || "—"}
                   </span>
                 </td>
-                <td className="text-end text-nowrap">{renderActions(v)}</td>
+                {renderActions && <td className="text-end text-nowrap">{renderActions(v)}</td>}
               </tr>
             ))}
           </tbody>

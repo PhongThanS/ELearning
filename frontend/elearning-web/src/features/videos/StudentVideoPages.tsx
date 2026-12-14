@@ -162,8 +162,7 @@ export function StudentVideoPages() {
           pageSize={VIDEO_PAGE_SIZE}
           totalCount={videosData?.totalCount ?? videos.length}
           onWatch={watch}
-          actionsHeader="Luyện đề"
-          renderActions={(v) =>
+          renderPractice={(v) =>
             v.practiceExamId ? <PracticeButton video={v} variant="outline-warning" className="video-link-btn" /> : <span className="text-secondary">—</span>
           }
         />
