@@ -20,6 +20,7 @@ import {
   type YearMonth,
 } from "./payrollShared";
 import { Avatar, MonthPicker, StatCard } from "./PayrollWidgets";
+import { StaffNotes } from "./StaffNotes";
 import { TimetablePanel } from "./TimetablePage";
 import { Permissions } from "../../constants/permissions";
 import { useAuth } from "../auth/useAuth";
@@ -163,6 +164,10 @@ export function PayrollPage() {
           <span className="pr-cell-demo is-leave">x</span> Nghỉ phép
         </div>
       </div>
+
+      {tab !== "timetable" && tab !== "rates" && month.data && (
+        <StaffNotes month={month.data} teachers={month.data.teachers.filter((t) => matches(t, search))} />
+      )}
 
       {tab === "timetable" ? (
         <TimetablePanel />
