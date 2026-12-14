@@ -19,6 +19,7 @@ import { Features } from "../../constants/features";
 import { NameCell } from "../../components/common/TableCells";
 import { useAuth } from "../auth/useAuth";
 import { BulkDeleteExamsModal } from "./BulkDeleteExamsModal";
+import { ClassReviewPolicies } from "./ClassReviewPolicies";
 import type { AccessMode, ExamDetail, ExamKind, ExamListItem, RetakeScoringPolicy, ReviewPolicy, ScoreVisibility } from "../../types/api";
 
 export function ExamsPage() {
@@ -923,9 +924,7 @@ export function ExamDetailPage() {
           />
         </Col>
         <Col xl={5}>
-          {exam.status !== "DRAFT" && (
-            <ReviewPolicyCard exam={exam} onUpdated={(saved) => onChanged(saved)} />
-          )}
+          <ReviewPolicyCard exam={exam} onUpdated={(saved) => onChanged(saved)} />
           <VersionsCard
             exam={exam}
             busy={action.isPending}
@@ -995,6 +994,9 @@ export function ExamDetailPage() {
 function ReviewPolicyCard({ exam, onUpdated }: { exam: ExamDetail; onUpdated: (exam: ExamDetail) => void }) {
   const toast = useToast();
   const { hasPermission } = useAuth();
+  // Đề nháp chưa có chính sách đã publish: chỉ hiện phần đặt riêng theo lớp (nếu đã gán lớp)
+  const published = exam.status !== "DRAFT";
+  const assignments = useQuery({ queryKey: ["assignments", exam.id], queryFn: () => examsApi.assignments(exam.id) });
   const currentPolicy = exam.publishedReviewPolicy ?? "NEVER";
   const isOpen = currentPolicy === "AFTER_SUBMIT";
 
@@ -1011,9 +1013,14 @@ function ReviewPolicyCard({ exam, onUpdated }: { exam: ExamDetail; onUpdated: (e
     onError: (e) => toast.error(e),
   });
 
+  if (!published && !assignments.data?.classrooms.length) {
+    return null;
+  }
+
   return (
     <Card className="mb-3 border-2 shadow-sm">
       <Card.Body>
+        {published && (<>
         <div className="d-flex justify-content-between align-items-center mb-2">
           <h2 className="h6 mb-0 d-flex align-items-center gap-2">
             <i className={`bi ${isOpen ? "bi-unlock-fill text-success" : "bi-lock-fill text-secondary"}`} />
@@ -1055,6 +1062,8 @@ function ReviewPolicyCard({ exam, onUpdated }: { exam: ExamDetail; onUpdated: (e
             )}
           </div>
         )}
+        </>)}
+        <ClassReviewPolicies exam={exam} />
       </Card.Body>
     </Card>
   );

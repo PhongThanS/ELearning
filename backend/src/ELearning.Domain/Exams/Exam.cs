@@ -202,6 +202,16 @@ public sealed class Exam : Entity, IHasRowVersion
         return removed + added > 0;
     }
 
+    /// <summary>
+    /// Đặt chính sách xem lại riêng cho một lớp được gán (D-65); null = theo đề. Trả về false nếu lớp chưa được gán đề.
+    /// </summary>
+    public bool SetClassroomReviewPolicy(Guid classroomId, ReviewPolicy? policy)
+    {
+        var assignment = _assignments.Find(a => a.ClassroomId == classroomId);
+        assignment?.SetReviewPolicy(policy);
+        return assignment is not null;
+    }
+
     private void ApplyDetails(ExamDetails details)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(details.Name);
@@ -252,9 +262,14 @@ public sealed class ExamAssignment : Entity
     /// <summary>Gán cho lớp học (D-28): mọi học viên đang thuộc lớp (lớp đang hoạt động) thấy đề.</summary>
     public Guid? ClassroomId { get; private set; }
 
+    /// <summary>Chính sách xem lại bài và đáp án riêng cho lớp (D-65); null = theo ReviewPolicy của version. Chỉ dòng gán lớp.</summary>
+    public ReviewPolicy? ReviewPolicy { get; private set; }
+
     public Guid CreatedBy { get; private set; }
 
     public DateTime CreatedAt { get; private set; }
+
+    internal void SetReviewPolicy(ReviewPolicy? policy) => ReviewPolicy = policy;
 
     internal static ExamAssignment ForClassroom(Guid examId, Guid classroomId, Guid by, DateTime now) =>
         new() { ExamId = examId, ClassroomId = classroomId, CreatedBy = by, CreatedAt = now };

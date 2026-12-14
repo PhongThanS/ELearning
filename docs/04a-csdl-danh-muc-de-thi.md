@@ -446,6 +446,9 @@ CREATE TABLE ExamAssignments (                     -- D-10
     CreatedBy UNIQUEIDENTIFIER NOT NULL CONSTRAINT FK_ExamAssignments_CreatedBy REFERENCES Users(Id),
     CreatedAt DATETIME2(3)     NOT NULL CONSTRAINT DF_ExamAssignments_CreatedAt DEFAULT SYSUTCDATETIME(),
     ClassroomId UNIQUEIDENTIFIER NULL CONSTRAINT FK_ExamAssignments_Classroom REFERENCES Classrooms(Id),   -- D-28
+    ReviewPolicy VARCHAR(40)   NULL,      -- D-65: chính sách xem lại riêng của lớp; NULL = theo ExamVersions.ReviewPolicy (migration ClassroomReviewPolicy)
+    CONSTRAINT CK_ExamAssignments_ReviewPolicy CHECK (ReviewPolicy IN ('NEVER','AFTER_SUBMIT','AFTER_EXAM_END','AFTER_LAST_ATTEMPT')),
+    CONSTRAINT CK_ExamAssignments_ReviewPolicyClassroom CHECK (ReviewPolicy IS NULL OR ClassroomId IS NOT NULL),
     -- đúng một trong GroupId / UserId / ClassroomId khác NULL
     CONSTRAINT CK_ExamAssignments_Target CHECK (
         (CASE WHEN GroupId IS NULL THEN 0 ELSE 1 END) + (CASE WHEN UserId IS NULL THEN 0 ELSE 1 END)

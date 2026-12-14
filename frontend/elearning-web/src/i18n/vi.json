@@ -352,6 +352,16 @@
     "practiceCreating": "Đang tạo đề luyện...",
     "hintsLeft": "Còn {{left}}/{{limit}} lượt gợi ý"
   },
+  "classReview": {
+    "title": "Xem đáp án theo từng lớp",
+    "hint": "Lớp đặt riêng thay cho chính sách của đề. Học viên thuộc nhiều lớp chỉ cần một lớp mở là xem được; học viên ngoài các lớp này theo chính sách của đề. Muốn xem lại bài thì đề còn phải cho xem điểm.",
+    "select": "Xem đáp án của lớp {{code}}",
+    "inherit": "Theo đề",
+    "inheritNamed": "Theo đề ({{policy}})",
+    "retakeWarning": "Đề cho làm nhiều lượt: học viên lớp này xem được đáp án rồi làm lại.",
+    "noEndWarning": "Đề chưa có thời điểm kết thúc nên lớp này sẽ không được mở.",
+    "saved": "Đã lưu quyền xem đáp án của lớp {{code}}."
+  },
   "zalo": {
     "open": "Gửi Zalo tự động",
     "title": "Gửi tin Zalo cho phụ huynh",

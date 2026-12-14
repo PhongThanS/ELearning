@@ -312,6 +312,8 @@ export const examsApi = {
   reopen: (id: string) => http.post<ExamDetail>(`/exams/${id}/reopen`),
   setReviewPolicy: (id: string, reviewPolicy: ReviewPolicy) => http.patch<ExamDetail>(`/exams/${id}/review-policy`, { reviewPolicy }),
   assignments: (id: string) => http.get<Assignments>(`/exams/${id}/assignments`),
+  setClassroomReviewPolicy: (id: string, classroomId: string, reviewPolicy: ReviewPolicy | null) =>
+    http.patch<Assignments>(`/exams/${id}/classrooms/${classroomId}/review-policy`, { reviewPolicy }),
   /** accessMode (tùy chọn): đổi luôn chế độ người được thi trong cùng lần lưu. */
   setAssignments: (id: string, next: { groupIds: string[]; userIds: string[]; classroomIds: string[]; accessMode?: AccessMode }) =>
     http.put<Assignments>(`/exams/${id}/assignments`, next),

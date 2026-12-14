@@ -80,6 +80,13 @@ public sealed class ExamsController(IExamService exams, IExamVersionService vers
     public async Task<ActionResult> SetReviewPolicy(Guid id, SetReviewPolicyRequest request, CancellationToken ct) =>
         ToResponse(await exams.SetReviewPolicyAsync(id, request, ct));
 
+    [HttpPatch("{id:guid}/classrooms/{classroomId:guid}/review-policy")]
+    [HasPermission(Permissions.ExamUpdate)]
+    [ProducesResponseType<ApiResponse<AssignmentsDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> SetClassroomReviewPolicy(
+        Guid id, Guid classroomId, SetClassroomReviewPolicyRequest request, CancellationToken ct) =>
+        ToResponse(await exams.SetClassroomReviewPolicyAsync(id, classroomId, request, ct));
+
     [HttpGet("{id:guid}/assignments")]
     [HasPermission(Permissions.ExamView)]
     [ProducesResponseType<ApiResponse<AssignmentsDto>>(StatusCodes.Status200OK)]

@@ -264,7 +264,8 @@ public sealed record AssignedGroupDto(Guid Id, string Code, string Name, int Mem
 
 public sealed record AssignedUserDto(Guid Id, string UserName, string FullName);
 
-public sealed record AssignedClassroomDto(Guid Id, string Code, string Name, string? SchoolYear, int StudentCount);
+public sealed record AssignedClassroomDto(
+    Guid Id, string Code, string Name, string? SchoolYear, int StudentCount, ReviewPolicy? ReviewPolicy = null);
 
 public sealed record AssignmentsDto(
     AccessMode AccessMode, IReadOnlyList<AssignedGroupDto> Groups, IReadOnlyList<AssignedUserDto> Users, IReadOnlyList<AssignedClassroomDto> Classrooms);
@@ -331,6 +332,9 @@ public sealed record CreateExamRequest : ExamDetailsInput
 }
 
 public sealed record SetReviewPolicyRequest(ReviewPolicy ReviewPolicy);
+
+/// <summary>Chính sách xem lại riêng của một lớp được gán đề (D-65); null = theo đề.</summary>
+public sealed record SetClassroomReviewPolicyRequest(ReviewPolicy? ReviewPolicy);
 
 public sealed record UpdateExamRequest : ExamDetailsInput
 {

@@ -592,7 +592,8 @@ export interface Assignments {
   accessMode: AccessMode;
   groups: { id: string; code: string; name: string; memberCount: number }[];
   users: { id: string; userName: string; fullName: string }[];
-  classrooms: { id: string; code: string; name: string; schoolYear: string | null; studentCount: number }[];
+  /** reviewPolicy: chính sách xem lại riêng của lớp (D-65); null = theo đề. */
+  classrooms: { id: string; code: string; name: string; schoolYear: string | null; studentCount: number; reviewPolicy: ReviewPolicy | null }[];
 }
 
 // ----- Học viên -----

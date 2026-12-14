@@ -38,6 +38,9 @@ public interface IExamService
 
     Task<Result<ExamDetailDto>> SetReviewPolicyAsync(Guid id, SetReviewPolicyRequest request, CancellationToken ct);
 
+    Task<Result<AssignmentsDto>> SetClassroomReviewPolicyAsync(
+        Guid id, Guid classroomId, SetClassroomReviewPolicyRequest request, CancellationToken ct);
+
     Task<Result<AssignmentsDto>> GetAssignmentsAsync(Guid id, CancellationToken ct);
 
     Task<Result<AssignmentsDto>> SetAssignmentsAsync(Guid id, SetAssignmentsRequest request, CancellationToken ct);
@@ -516,6 +519,40 @@ internal sealed class ExamService(
         return await ToDetailAsync(exam, ct);
     }
 
+    public async Task<Result<AssignmentsDto>> SetClassroomReviewPolicyAsync(
+        Guid id, Guid classroomId, SetClassroomReviewPolicyRequest request, CancellationToken ct)
+    {
+        if (request.ReviewPolicy is { } policy && !Enum.IsDefined(policy))
+        {
+            return Error.Validation(ErrorCodes.ValidationFailed, "Chính sách xem lại không hợp lệ.", "reviewPolicy");
+        }
+
+        var exam = await db.Exams.Include(e => e.Assignments).SingleOrDefaultAsync(e => e.Id == id, ct);
+        if (exam is null)
+        {
+            return ExamNotFound;
+        }
+
+        var old = exam.Assignments.FirstOrDefault(a => a.ClassroomId == classroomId)?.ReviewPolicy;
+        if (!exam.SetClassroomReviewPolicy(classroomId, request.ReviewPolicy))
+        {
+            return Error.NotFound(ErrorCodes.ClassroomNotFound, "Lớp chưa được gán đề này.");
+        }
+
+        if (old != request.ReviewPolicy)
+        {
+            audit.Write(
+                AuditActions.ExamUpdated,
+                nameof(Exam),
+                exam.Id,
+                new { ClassroomId = classroomId, ReviewPolicy = old?.ToString() },
+                new { ClassroomId = classroomId, ReviewPolicy = request.ReviewPolicy?.ToString() });
+            await db.SaveChangesAsync(ct);
+        }
+
+        return await ToAssignmentsAsync(exam, ct);
+    }
+
     public async Task<Result<AssignmentsDto>> GetAssignmentsAsync(Guid id, CancellationToken ct)
     {
         var exam = await db.Exams.AsNoTracking().Include(e => e.Assignments).SingleOrDefaultAsync(e => e.Id == id, ct);
@@ -744,6 +781,8 @@ internal sealed class ExamService(
         var classroomIds = exam.Assignments.Where(a => a.ClassroomId != null).Select(a => a.ClassroomId!.Value).ToList();
         var classrooms = await db.Classrooms.AsNoTracking().Where(c => classroomIds.Contains(c.Id)).OrderBy(c => c.Code)
             .Select(c => new AssignedClassroomDto(c.Id, c.Code, c.Name, c.SchoolYear, c.Students.Count)).ToListAsync(ct);
+        var policies = exam.Assignments.Where(a => a.ClassroomId != null).ToDictionary(a => a.ClassroomId!.Value, a => a.ReviewPolicy);
+        classrooms = classrooms.ConvertAll(c => c with { ReviewPolicy = policies[c.Id] });
         return new AssignmentsDto(exam.AccessMode, groups, users, classrooms);
     }
 

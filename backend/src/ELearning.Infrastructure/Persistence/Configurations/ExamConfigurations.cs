@@ -188,9 +188,15 @@ internal sealed class ExamAssignmentConfiguration : IEntityTypeConfiguration<Exa
         builder.HasIndex(a => a.ClassroomId).HasFilter("\"ClassroomId\" IS NOT NULL").HasDatabaseName("IX_ExamAssignments_ClassroomId");
 
         // Mỗi dòng gán đúng một đích: nhóm, người hoặc lớp (D-28)
-        builder.ToTable(t => t.HasCheckConstraint(
-            "CK_ExamAssignments_Target",
-            "(CASE WHEN \"GroupId\" IS NULL THEN 0 ELSE 1 END + CASE WHEN \"UserId\" IS NULL THEN 0 ELSE 1 END + CASE WHEN \"ClassroomId\" IS NULL THEN 0 ELSE 1 END) = 1"));
+        builder.ToTable(t =>
+        {
+            t.HasCheckConstraint(
+                "CK_ExamAssignments_Target",
+                "(CASE WHEN \"GroupId\" IS NULL THEN 0 ELSE 1 END + CASE WHEN \"UserId\" IS NULL THEN 0 ELSE 1 END + CASE WHEN \"ClassroomId\" IS NULL THEN 0 ELSE 1 END) = 1");
+            // D-65: chính sách xem lại riêng chỉ đặt được cho dòng gán lớp
+            t.HasEnumCheck<ReviewPolicy>("CK_ExamAssignments_ReviewPolicy", "ReviewPolicy");
+            t.HasCheckConstraint("CK_ExamAssignments_ReviewPolicyClassroom", "\"ReviewPolicy\" IS NULL OR \"ClassroomId\" IS NOT NULL");
+        });
     }
 }
 

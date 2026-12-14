@@ -266,8 +266,9 @@ Ví dụ tạo câu hỏi:
 | GET | `/api/exams/{id}/versions/{versionId}/preview` (hiển thị đúng như học viên thấy) | `Exam.View` |
 | POST | `/api/exams/{id}/versions/{versionId}/validate` (kiểm tra thử, không publish) | `Exam.Update` |
 | POST | `/api/exams/{id}/versions/{versionId}/publish` | `Exam.Publish` |
-| GET | `/api/exams/{id}/assignments` | `Exam.View` |
-| PUT | `/api/exams/{id}/assignments` `{ groupIds, userIds, classroomIds }` (thay toàn bộ danh sách) | `Exam.Assign` |
+| GET | `/api/exams/{id}/assignments` (mỗi lớp trong `classrooms[]` có `reviewPolicy`, null = theo đề) | `Exam.View` |
+| PUT | `/api/exams/{id}/assignments` `{ groupIds, userIds, classroomIds }` (thay toàn bộ danh sách; lớp vẫn còn trong danh sách giữ `reviewPolicy` riêng) | `Exam.Assign` |
+| PATCH | `/api/exams/{id}/classrooms/{classroomId}/review-policy` `{ reviewPolicy }` → như `GET assignments`. Chính sách xem lại bài và đáp án riêng cho lớp (D-65); `null` = theo đề. Lớp chưa được gán đề → 404 `CLASSROOM_NOT_FOUND` | `Exam.Update` |
 | POST | `/api/exams/{id}/versions/{versionId}/pool-rules` `{ categoryIds?, difficulties?, tags?, questionType?, drawCount, scorePerQuestion }` (D-61) → `VersionDetail` (có `poolRules[]`, mỗi quy tắc có `tags[]`). `tags`: câu mang một trong các tag, tối đa 10; trường cũ `tag` (một tag) vẫn nhận và gộp vào `tags`. Lỗi: `POOL_TOO_LARGE`, `TAGS_TOO_MANY`, `TAG_TOO_LONG` | `Exam.Update` |
 | POST | `/api/exams/{id}/versions/{versionId}/pool-rules/{ruleId}/refresh` (snapshot lại câu ứng viên) | `Exam.Update` |
 | DELETE | `/api/exams/{id}/versions/{versionId}/pool-rules/{ruleId}` | `Exam.Update` |

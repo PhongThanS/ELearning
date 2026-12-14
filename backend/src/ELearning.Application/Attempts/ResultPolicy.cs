@@ -11,6 +11,25 @@ public sealed record ResultVisibility(bool ScoreVisible, bool ReviewAvailable, D
 /// </summary>
 public static class ResultPolicy
 {
+    /// <summary>
+    /// Học viên thuộc nhiều lớp được gán đề (D-65): chỉ cần một chính sách cho xem lại là được xem.
+    /// <paramref name="reviewPolicies"/> không được rỗng.
+    /// </summary>
+    public static ResultVisibility EvaluateAny(
+        AttemptStatus status,
+        ScoreVisibility scoreVisibility,
+        IReadOnlyCollection<ReviewPolicy> reviewPolicies,
+        DateTime? examEndAt,
+        int usedAttempts,
+        int allowedAttempts,
+        DateTime now)
+    {
+        var all = reviewPolicies
+            .Select(p => Evaluate(status, scoreVisibility, p, examEndAt, usedAttempts, allowedAttempts, now))
+            .ToList();
+        return all.Find(v => v.ReviewAvailable) ?? all.Find(v => v.ReviewAvailableAt is not null) ?? all[0];
+    }
+
     public static ResultVisibility Evaluate(
         AttemptStatus status,
         ScoreVisibility scoreVisibility,

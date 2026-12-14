@@ -879,6 +879,11 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("GroupId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ReviewPolicy")
+                        .HasMaxLength(40)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(40)");
+
                     b.Property<Guid?>("UserId")
                         .HasColumnType("uuid");
 
@@ -916,6 +921,10 @@ namespace ELearning.Infrastructure.Persistence.Migrations
 
                     b.ToTable("ExamAssignments", null, t =>
                         {
+                            t.HasCheckConstraint("CK_ExamAssignments_ReviewPolicy", "\"ReviewPolicy\" IN ('NEVER','AFTER_SUBMIT','AFTER_EXAM_END','AFTER_LAST_ATTEMPT')");
+
+                            t.HasCheckConstraint("CK_ExamAssignments_ReviewPolicyClassroom", "\"ReviewPolicy\" IS NULL OR \"ClassroomId\" IS NOT NULL");
+
                             t.HasCheckConstraint("CK_ExamAssignments_Target", "(CASE WHEN \"GroupId\" IS NULL THEN 0 ELSE 1 END + CASE WHEN \"UserId\" IS NULL THEN 0 ELSE 1 END + CASE WHEN \"ClassroomId\" IS NULL THEN 0 ELSE 1 END) = 1");
                         });
                 });

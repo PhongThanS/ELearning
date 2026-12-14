@@ -421,8 +421,9 @@ internal sealed class AttemptService(
         var version = await db.ExamVersions.AsNoTracking().SingleAsync(v => v.Id == attempt.ExamVersionId, ct);
         var result = await db.ExamResults.AsNoTracking().SingleOrDefaultAsync(r => r.AttemptId == attemptId, ct);
         var state = (await LoadUserExamStatesAsync(userId, [exam.Id], ct))[exam.Id];
-        var visibility = ResultPolicy.Evaluate(
-            attempt.Status, version.ScoreVisibility, version.ReviewPolicy, exam.EndAt, state.Used, state.Allowed, Now);
+        var reviewPolicies = await ReviewPoliciesAsync(userId, exam.Id, version.ReviewPolicy, ct);
+        var visibility = ResultPolicy.EvaluateAny(
+            attempt.Status, version.ScoreVisibility, reviewPolicies, exam.EndAt, state.Used, state.Allowed, Now);
         // Còn câu tự luận chờ chấm tay: chưa công bố điểm và chưa cho xem lại (điểm đang là tạm tính)
         var pending = result is { PendingManualCount: > 0 };
         var show = visibility.ScoreVisible && result is not null && !pending;
@@ -458,6 +459,21 @@ internal sealed class AttemptService(
             review is null
                 ? MediaLinks.EmptyMap
                 : mediaLinks.For(review.SelectMany(q => (IEnumerable<string?>)[q.Content, q.Explanation, q.TheoryBasis, .. q.Options.Select(o => o.Content)])));
+    }
+
+    /// <summary>
+    /// Chính sách xem lại áp dụng cho học viên (D-65): theo các lớp được gán đề mà học viên đang thuộc (lớp đang hoạt
+    /// động, lớp không đặt riêng thì theo đề). Không thuộc lớp nào được gán thì theo đề.
+    /// </summary>
+    private async Task<List<ReviewPolicy>> ReviewPoliciesAsync(Guid userId, Guid examId, ReviewPolicy examPolicy, CancellationToken ct)
+    {
+        var classPolicies = await db.ExamAssignments.AsNoTracking()
+            .Where(a => a.ExamId == examId && a.ClassroomId != null
+                && db.ClassroomStudents.Any(s => s.ClassroomId == a.ClassroomId && s.UserId == userId)
+                && db.Classrooms.Any(c => c.Id == a.ClassroomId && c.IsActive))
+            .Select(a => a.ReviewPolicy)
+            .ToListAsync(ct);
+        return classPolicies.Count == 0 ? [examPolicy] : classPolicies.ConvertAll(p => p ?? examPolicy);
     }
 
     /// <summary>Gợi ý chỉ dành cho đề luyện (D-58) và khi version bật gợi ý (D-62).</summary>

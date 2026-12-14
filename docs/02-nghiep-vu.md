@@ -572,6 +572,11 @@ Trong một transaction:
 **Quy tắc:**
 - Xem lại bài luôn kèm điểm. Nếu `ReviewPolicy` cho phép nhưng `ScoreVisibility` chưa cho phép, thì phải chờ cả hai.
 - **Mở xem lại sau khi thi (D-37):** `PATCH /api/exams/{id}/review-policy` đổi `ReviewPolicy` cho mọi version của đề, kể cả version đã publish (quyền `Exam.Update`, audit `EXAM_UPDATED`). Thao tác này không chạy lại các kiểm tra chéo lúc publish (ví dụ `AFTER_SUBMIT` với nhiều lượt), nên người đổi tự chịu trách nhiệm về thời điểm mở.
+- **Mở đáp án riêng cho từng lớp (D-65):** mỗi lớp được gán đề có thể đặt `ReviewPolicy` riêng, hoặc để "Theo đề". Đổi được cả khi đề đã publish (quyền `Exam.Update`, audit `EXAM_UPDATED`); cũng không chạy lại các kiểm tra chéo lúc publish. `PATCH` chính sách chung (D-37) không ghi đè thiết lập riêng của lớp. Bỏ gán lớp rồi gán lại thì về "Theo đề".
+  - Học viên đang thuộc (lớp đang hoạt động) một hay nhiều lớp được gán: xét chính sách của từng lớp đó (lớp "Theo đề" dùng chính sách của đề); **chỉ cần một chính sách cho xem lại là được xem**. Lớp được xét cả khi học viên còn được gán trực tiếp / theo nhóm.
+  - Không thuộc lớp nào được gán: theo chính sách của đề. Lưu ý: rút học viên khỏi lớp đang đóng, hoặc tắt lớp đó, thì học viên theo chính sách của đề (nếu đề mở thì xem được đáp án bài đã làm).
+  - `ScoreVisibility` không đặt riêng theo lớp; đề ẩn điểm thì không lớp nào xem lại được.
+  - Quyền xét tại lúc xem (không chốt vào lượt thi), dùng chung cho đề luyện từ câu làm sai (mục 5.5).
 - Trong khi lượt thi còn `IN_PROGRESS`, **không bao giờ** trả về: `IsCorrect`, đáp án chấp nhận, `CorrectAnswerNumber`, `NumericTolerance`, `Explanation`, `TheoryBasis`, điểm từng câu.
 - Admin luôn thấy đầy đủ.
 
