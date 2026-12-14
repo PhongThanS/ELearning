@@ -16,12 +16,15 @@ public sealed class VideoLesson : Entity, IHasRowVersion
     public const int MaxUrlLength = 1000;
     public const int MaxDescriptionLength = 4000;
     public const int MaxClassrooms = 200;
+    public const int MaxPracticeExams = 20;
 
     private static readonly Regex YoutubeRegex = new(
         @"(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.*[&?]v=|shorts\/|live\/))([\w-]{11})",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private readonly List<VideoLessonClassroom> _classrooms = [];
+
+    private readonly List<VideoLessonPracticeExam> _practiceExams = [];
 
     private VideoLesson()
     {
@@ -77,10 +80,10 @@ public sealed class VideoLesson : Entity, IHasRowVersion
     public QuestionCategory? Category { get; private set; }
 
     /// <summary>
-    /// Đề luyện đi kèm bài giảng (D-38): học viên bấm "Luyện đề" ở video thì được tự thêm vào đề này.
-    /// Chỉ nhận đề loại PRACTICE (kiểm tra ở VideoService); null = video không có đề luyện.
+    /// Các đề luyện đi kèm bài giảng (D-38, D-66): học viên bấm "Luyện đề" ở video, chọn đề rồi được tự thêm vào đề đó.
+    /// Chỉ nhận đề loại PRACTICE (kiểm tra ở VideoService); rỗng = video không có đề luyện.
     /// </summary>
-    public Guid? PracticeExamId { get; private set; }
+    public IReadOnlyCollection<VideoLessonPracticeExam> PracticeExams => _practiceExams;
 
     /// <summary>Bài tập về nhà (D-39): link PDF trên Google Drive / Docs, học viên bấm "Bài tập về nhà" để mở.</summary>
     public string? HomeworkUrl { get; private set; }
@@ -104,7 +107,24 @@ public sealed class VideoLesson : Entity, IHasRowVersion
 
     public byte[] RowVersion { get; private set; } = [];
 
-    public void SetPracticeExam(Guid? examId) => PracticeExamId = examId;
+    /// <summary>Thay toàn bộ danh sách đề luyện, giữ thứ tự truyền vào (bỏ trùng).</summary>
+    public void SetPracticeExams(IEnumerable<Guid> examIds)
+    {
+        var target = examIds.Distinct().ToList();
+        _practiceExams.RemoveAll(p => !target.Contains(p.ExamId));
+        for (var order = 0; order < target.Count; order++)
+        {
+            var existing = _practiceExams.Find(p => p.ExamId == target[order]);
+            if (existing is null)
+            {
+                _practiceExams.Add(new VideoLessonPracticeExam(Id, target[order], order));
+            }
+            else
+            {
+                existing.MoveTo(order);
+            }
+        }
+    }
 
     public void SetHomework(string? homeworkUrl) =>
         HomeworkUrl = string.IsNullOrWhiteSpace(homeworkUrl) ? null : homeworkUrl.Trim();

@@ -163,7 +163,7 @@ export function StudentVideoPages() {
           totalCount={videosData?.totalCount ?? videos.length}
           onWatch={watch}
           renderPractice={(v) =>
-            v.practiceExamId ? <PracticeButton video={v} variant="outline-warning" className="video-link-btn" /> : <span className="text-secondary">—</span>
+            v.practiceExams?.length ? <PracticeButton video={v} variant="outline-warning" className="video-link-btn" /> : <span className="text-secondary">—</span>
           }
         />
       )}

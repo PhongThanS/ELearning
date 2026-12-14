@@ -35,9 +35,11 @@ internal sealed class VideoLessonConfiguration : IEntityTypeConfiguration<VideoL
 
         builder.HasIndex(v => v.CategoryId).HasDatabaseName("IX_VideoLessons_CategoryId");
 
-        builder.HasOne<ELearning.Domain.Exams.Exam>().WithMany().HasForeignKey(v => v.PracticeExamId)
-            .HasConstraintName("FK_VideoLessons_PracticeExam").OnDelete(DeleteBehavior.Restrict);
-        builder.HasIndex(v => v.PracticeExamId).HasDatabaseName("IX_VideoLessons_PracticeExamId");
+        builder.HasMany(v => v.PracticeExams)
+            .WithOne()
+            .HasForeignKey(p => p.VideoLessonId)
+            .HasConstraintName("FK_VideoLessonPracticeExams_VideoLesson")
+            .OnDelete(DeleteBehavior.ClientCascade);
     }
 }
 
@@ -50,5 +52,18 @@ internal sealed class VideoLessonClassroomConfiguration : IEntityTypeConfigurati
         builder.HasOne<Classroom>().WithMany().HasForeignKey(c => c.ClassroomId).HasConstraintName("FK_VideoLessonClassrooms_Classroom");
         // Lọc video theo lớp, kiểm tra lớp còn được gán video trước khi xóa lớp
         builder.HasIndex(c => c.ClassroomId).HasDatabaseName("IX_VideoLessonClassrooms_Classroom");
+    }
+}
+
+internal sealed class VideoLessonPracticeExamConfiguration : IEntityTypeConfiguration<VideoLessonPracticeExam>
+{
+    public void Configure(EntityTypeBuilder<VideoLessonPracticeExam> builder)
+    {
+        builder.ToTable("VideoLessonPracticeExams");
+        builder.HasKey(p => new { p.VideoLessonId, p.ExamId }).HasName("PK_VideoLessonPracticeExams");
+        builder.HasOne<ELearning.Domain.Exams.Exam>().WithMany().HasForeignKey(p => p.ExamId)
+            .HasConstraintName("FK_VideoLessonPracticeExams_Exam").OnDelete(DeleteBehavior.Restrict);
+        // Xóa đề thì gỡ liên kết theo ExamId
+        builder.HasIndex(p => p.ExamId).HasDatabaseName("IX_VideoLessonPracticeExams_Exam");
     }
 }

@@ -95,18 +95,19 @@ function WatchHeader({ video, student = false, pane, onPane }: {
           {pane === "homework" ? (attachment ? "Xem tài liệu" : "Ẩn bài tập") : "Bài tập về nhà"}
         </button>
       )}
-      {!student && video.practiceExamId && (
+      {!student && video.practiceExams?.map((exam) => (
         <a
-          href={`/admin/exams/${video.practiceExamId}`}
+          key={exam.id}
+          href={`/admin/exams/${exam.id}`}
           target="_blank"
           rel="noreferrer"
           className="btn btn-sm btn-warning fw-semibold d-inline-flex align-items-center gap-1 text-nowrap"
-          title={`Xem đề luyện: ${video.practiceExamName ?? ""}`}
+          title={`Xem đề luyện: ${exam.name}`}
         >
           <i className="bi bi-pencil-square" aria-hidden="true"></i>
-          <span>Xem đề luyện</span>
+          <span>{video.practiceExams?.length === 1 ? "Xem đề luyện" : exam.code}</span>
         </a>
-      )}
+      ))}
     </header>
   );
 }

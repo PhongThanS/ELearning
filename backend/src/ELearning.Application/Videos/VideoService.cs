@@ -99,7 +99,8 @@ internal sealed class VideoService(
             return Error.Validation("CLASSROOM_NOT_FOUND", "Có lớp học không tồn tại.", "classroomIds");
         }
 
-        if (await ValidatePracticeExamAsync(request.PracticeExamId, ct) is { } practiceError)
+        var practiceExamIds = (request.PracticeExamIds ?? []).Distinct().ToList();
+        if (await ValidatePracticeExamsAsync(practiceExamIds, ct) is { } practiceError)
         {
             return practiceError;
         }
@@ -115,13 +116,13 @@ internal sealed class VideoService(
             request.DisplayOrder,
             currentUser.RequiredUserId,
             Now);
-        video.SetPracticeExam(request.PracticeExamId);
+        video.SetPracticeExams(practiceExamIds);
         video.SetHomework(request.HomeworkUrl);
 
         db.VideoLessons.Add(video);
         audit.Write(
             "Video.Created", nameof(VideoLesson), video.Id,
-            newValue: new { video.Title, video.VideoUrl, video.DocumentUrl, ClassroomIds = classroomIds, video.PracticeExamId, video.HomeworkUrl });
+            newValue: new { video.Title, video.VideoUrl, video.DocumentUrl, ClassroomIds = classroomIds, PracticeExamIds = practiceExamIds, video.HomeworkUrl });
         await db.SaveChangesAsync(ct);
 
         return await GetAsync(video.Id, ct);
@@ -135,7 +136,8 @@ internal sealed class VideoService(
             return Result<VideoLessonDto>.Failure(errors);
         }
 
-        var video = await db.VideoLessons.Include(v => v.Classrooms).SingleOrDefaultAsync(v => v.Id == id, ct);
+        var video = await db.VideoLessons.Include(v => v.Classrooms).Include(v => v.PracticeExams)
+            .SingleOrDefaultAsync(v => v.Id == id, ct);
         if (video is null)
         {
             return VideoNotFound;
@@ -157,7 +159,10 @@ internal sealed class VideoService(
             return Error.Validation("CLASSROOM_NOT_FOUND", "Có lớp học không tồn tại.", "classroomIds");
         }
 
-        if (request.PracticeExamId != video.PracticeExamId && await ValidatePracticeExamAsync(request.PracticeExamId, ct) is { } practiceError)
+        // Chỉ kiểm tra đề mới thêm; đề đã gắn từ trước được giữ
+        var practiceExamIds = (request.PracticeExamIds ?? []).Distinct().ToList();
+        var newExamIds = practiceExamIds.Where(examId => video.PracticeExams.All(p => p.ExamId != examId)).ToList();
+        if (await ValidatePracticeExamsAsync(newExamIds, ct) is { } practiceError)
         {
             return practiceError;
         }
@@ -175,11 +180,11 @@ internal sealed class VideoService(
             currentUser.RequiredUserId,
             Now);
 
-        video.SetPracticeExam(request.PracticeExamId);
+        video.SetPracticeExams(practiceExamIds);
         video.SetHomework(request.HomeworkUrl);
         audit.Write(
             "Video.Updated", nameof(VideoLesson), video.Id,
-            newValue: new { video.Title, video.VideoUrl, video.DocumentUrl, ClassroomIds = classroomIds, video.PracticeExamId, video.HomeworkUrl });
+            newValue: new { video.Title, video.VideoUrl, video.DocumentUrl, ClassroomIds = classroomIds, PracticeExamIds = practiceExamIds, video.HomeworkUrl });
         await db.SaveChangesAsync(ct);
 
         return await GetAsync(video.Id, ct);
@@ -201,8 +206,9 @@ internal sealed class VideoService(
 
     public async Task<Result> DeleteAsync(Guid id, CancellationToken ct)
     {
-        // Nạp các dòng lớp để EF xóa kèm (ClientCascade)
-        var video = await db.VideoLessons.Include(v => v.Classrooms).SingleOrDefaultAsync(v => v.Id == id, ct);
+        // Nạp các dòng lớp và đề luyện để EF xóa kèm (ClientCascade)
+        var video = await db.VideoLessons.Include(v => v.Classrooms).Include(v => v.PracticeExams)
+            .SingleOrDefaultAsync(v => v.Id == id, ct);
         if (video is null)
         {
             return VideoNotFound;
@@ -273,10 +279,11 @@ internal sealed class VideoService(
     private async Task<bool> ClassroomsMissingAsync(List<Guid> classroomIds, CancellationToken ct) =>
         classroomIds.Count > 0 && await db.Classrooms.CountAsync(c => classroomIds.Contains(c.Id), ct) != classroomIds.Count;
 
-    /// <summary>Đề luyện của video phải tồn tại và là đề loại PRACTICE (D-38); null = bỏ đề luyện.</summary>
-    private async Task<Error?> ValidatePracticeExamAsync(Guid? examId, CancellationToken ct) =>
-        examId is { } id && !await db.Exams.AnyAsync(e => e.Id == id && e.Kind == ExamKind.Practice && e.OwnerUserId == null, ct)
-            ? Error.Validation("PRACTICE_EXAM_INVALID", "Đề luyện không tồn tại hoặc không phải đề loại \"Đề luyện\".", "practiceExamId")
+    /// <summary>Đề luyện của video phải tồn tại và là đề loại PRACTICE (D-38).</summary>
+    private async Task<Error?> ValidatePracticeExamsAsync(List<Guid> examIds, CancellationToken ct) =>
+        examIds.Count > 0
+        && await db.Exams.CountAsync(e => examIds.Contains(e.Id) && e.Kind == ExamKind.Practice && e.OwnerUserId == null, ct) != examIds.Count
+            ? Error.Validation("PRACTICE_EXAM_INVALID", "Đề luyện không tồn tại hoặc không phải đề loại \"Đề luyện\".", "practiceExamIds")
             : null;
 
     /// <summary>Video → DTO kèm tên chuyên đề và danh sách lớp được xem (sắp theo mã lớp).</summary>
@@ -304,8 +311,9 @@ internal sealed class VideoService(
             v.CreatedAt,
             v.UpdatedAt,
             v.RowVersion.ToBase64(),
-            v.PracticeExamId,
-            db.Exams.Where(e => e.Id == v.PracticeExamId).Select(e => e.Code).FirstOrDefault(),
-            db.Exams.Where(e => e.Id == v.PracticeExamId).Select(e => e.Name).FirstOrDefault(),
+            (from link in v.PracticeExams
+             join ex in db.Exams on link.ExamId equals ex.Id
+             orderby link.SortOrder
+             select new VideoPracticeExamDto(ex.Id, ex.Code, ex.Name)).ToList(),
             v.HomeworkUrl);
 }

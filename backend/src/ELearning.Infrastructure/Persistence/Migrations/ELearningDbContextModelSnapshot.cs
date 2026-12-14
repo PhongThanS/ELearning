@@ -2506,9 +2506,6 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
-                    b.Property<Guid?>("PracticeExamId")
-                        .HasColumnType("uuid");
-
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -2547,9 +2544,6 @@ namespace ELearning.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CreatedBy");
 
-                    b.HasIndex("PracticeExamId")
-                        .HasDatabaseName("IX_VideoLessons_PracticeExamId");
-
                     b.HasIndex("UpdatedBy");
 
                     b.ToTable("VideoLessons", (string)null);
@@ -2570,6 +2564,26 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("IX_VideoLessonClassrooms_Classroom");
 
                     b.ToTable("VideoLessonClassrooms", (string)null);
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Videos.VideoLessonPracticeExam", b =>
+                {
+                    b.Property<Guid>("VideoLessonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ExamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.HasKey("VideoLessonId", "ExamId")
+                        .HasName("PK_VideoLessonPracticeExams");
+
+                    b.HasIndex("ExamId")
+                        .HasDatabaseName("IX_VideoLessonPracticeExams_Exam");
+
+                    b.ToTable("VideoLessonPracticeExams", (string)null);
                 });
 
             modelBuilder.Entity("ELearning.Domain.Zalo.ZaloBroadcast", b =>
@@ -3483,12 +3497,6 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("FK_VideoLessons_CreatedBy");
 
-                    b.HasOne("ELearning.Domain.Exams.Exam", null)
-                        .WithMany()
-                        .HasForeignKey("PracticeExamId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("FK_VideoLessons_PracticeExam");
-
                     b.HasOne("ELearning.Domain.Identity.User", null)
                         .WithMany()
                         .HasForeignKey("UpdatedBy")
@@ -3513,6 +3521,23 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.ClientCascade)
                         .IsRequired()
                         .HasConstraintName("FK_VideoLessonClassrooms_VideoLesson");
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Videos.VideoLessonPracticeExam", b =>
+                {
+                    b.HasOne("ELearning.Domain.Exams.Exam", null)
+                        .WithMany()
+                        .HasForeignKey("ExamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_VideoLessonPracticeExams_Exam");
+
+                    b.HasOne("ELearning.Domain.Videos.VideoLesson", null)
+                        .WithMany("PracticeExams")
+                        .HasForeignKey("VideoLessonId")
+                        .OnDelete(DeleteBehavior.ClientCascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_VideoLessonPracticeExams_VideoLesson");
                 });
 
             modelBuilder.Entity("ELearning.Domain.Zalo.ZaloBroadcast", b =>
@@ -3633,6 +3658,8 @@ namespace ELearning.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("ELearning.Domain.Videos.VideoLesson", b =>
                 {
                     b.Navigation("Classrooms");
+
+                    b.Navigation("PracticeExams");
                 });
 
             modelBuilder.Entity("ELearning.Domain.Zalo.ZaloBroadcast", b =>

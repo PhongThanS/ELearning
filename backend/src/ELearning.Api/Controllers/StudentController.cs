@@ -157,8 +157,8 @@ public sealed class StudentController(
     [HttpPost("videos/{id:guid}/practice")]
     [EnableRateLimiting(RateLimitPolicies.AttemptAction)]
     [ProducesResponseType<ApiResponse<VideoPracticeDto>>(StatusCodes.Status200OK)]
-    public async Task<ActionResult> StartVideoPractice(Guid id, StartVideoPracticeRequest? request, CancellationToken ct) =>
-        ToResponse(await videoPractice.StartAsync(id, request ?? new StartVideoPracticeRequest(), ct));
+    public async Task<ActionResult> StartVideoPractice(Guid id, StartVideoPracticeRequest request, CancellationToken ct) =>
+        ToResponse(await videoPractice.StartAsync(id, request, ct));
 
     [HttpGet("videos/{id:guid}")]
     [ProducesResponseType<ApiResponse<VideoLessonDto>>(StatusCodes.Status200OK)]

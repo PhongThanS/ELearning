@@ -74,6 +74,8 @@ public interface IAppDbContext
 
     DbSet<ELearning.Domain.Videos.VideoLessonClassroom> VideoLessonClassrooms { get; }
 
+    DbSet<ELearning.Domain.Videos.VideoLessonPracticeExam> VideoLessonPracticeExams { get; }
+
     DbSet<ELearning.Domain.Settings.SystemSetting> SystemSettings { get; }
 
     DbSet<ELearning.Domain.Attendance.AttendanceSession> AttendanceSessions { get; }

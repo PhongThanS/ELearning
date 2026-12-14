@@ -43,7 +43,7 @@ public sealed record VideoImportRowResult(
     string? VideoUrl,
     string? CategoryName,
     IReadOnlyList<string> Classes,
-    string? PracticeExamName,
+    IReadOnlyList<string> PracticeExamNames,
     IReadOnlyList<QuestionImportIssue> Issues);
 
 /// <summary>Tất cả hoặc không: một dòng lỗi thì không tạo video nào (<see cref="Imported"/> = false).</summary>

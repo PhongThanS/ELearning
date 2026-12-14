@@ -315,7 +315,7 @@ internal sealed class ExamService(
                 """, ct);
             db.ExamUserOverrides.RemoveRange(await db.ExamUserOverrides.Where(o => o.ExamId == id).ToListAsync(ct));
             // Video đang dùng đề này làm đề luyện (D-38): chỉ bỏ liên kết, giữ video
-            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"VideoLessons\" SET \"PracticeExamId\" = NULL WHERE \"PracticeExamId\" = {id}", ct);
+            await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM \"VideoLessonPracticeExams\" WHERE \"ExamId\" = {id}", ct);
             // Phòng luyện (D-49): chỉ bỏ đề khỏi các mục, giữ mục
             await db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM "PracticeSectionExams" WHERE "ExamId" = {id}""", ct);
             db.Exams.Remove(exam);

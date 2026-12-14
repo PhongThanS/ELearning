@@ -9,13 +9,13 @@ using ELearning.ApiTests.Classes;
 namespace ELearning.ApiTests.Videos;
 
 public sealed record VideoImportRowView(
-    int RowNumber, string? Title, string? VideoUrl, string? CategoryName, List<string> Classes, string? PracticeExamName,
+    int RowNumber, string? Title, string? VideoUrl, string? CategoryName, List<string> Classes, List<string> PracticeExamNames,
     List<UserImportIssueView> Issues);
 
 public sealed record VideoImportView(bool DryRun, bool Imported, int TotalRows, int ValidRows, int ImportedCount, List<VideoImportRowView> Rows);
 
 public sealed record ImportedVideoView(
-    Guid Id, string Title, string VideoUrl, string? DocumentUrl, string? HomeworkUrl, Guid? PracticeExamId, List<RefItem> Classrooms);
+    Guid Id, string Title, string VideoUrl, string? DocumentUrl, string? HomeworkUrl, List<VideoExamView> PracticeExams, List<RefItem> Classrooms);
 
 /// <summary>Thêm video bài giảng từ Excel (D-44): tất cả hoặc không.</summary>
 [Collection(ApiCollection.Name)]
@@ -48,9 +48,10 @@ public class VideoImportTests(ApiFactory factory)
         var (_, classroom) = await kit.Admin.PostJsonAsync<ClassItem>(
             "/api/classes", new { code = ApiClientExtensions.UniqueName("VI-"), name = "Lớp video import" });
         var exam = await kit.CreatePublishedExamAsync(kind: "PRACTICE");
+        var exam2 = await kit.CreatePublishedExamAsync(kind: "PRACTICE");
         var title = ApiClientExtensions.UniqueName("Bài import ");
         var file = Xlsx(
-            ["https://www.youtube.com/watch?v=dQw4w9WgXcQ", title, Pdf, Pdf, "", classroom.Data!.Code.ToLowerInvariant(), exam.Code],
+            ["https://www.youtube.com/watch?v=dQw4w9WgXcQ", title, Pdf, Pdf, "", classroom.Data!.Code.ToLowerInvariant(), $"{exam.Code}, {exam2.Code}"],
             ["https://drive.google.com/file/d/1ZyXwVuTsRqPoNmLkJiHgFe/view", title + " 2", "", "", "", "", ""]);
 
         var (check, checkBody) = await ImportAsync(kit.Admin, file, dryRun: true);
@@ -65,7 +66,7 @@ public class VideoImportTests(ApiFactory factory)
         var first = list.Data!.Items.Single(v => v.Title == title);
         first.HomeworkUrl.Should().Be(Pdf);
         first.DocumentUrl.Should().Be(Pdf);
-        first.PracticeExamId.Should().Be(exam.Id);
+        first.PracticeExams.Select(e => e.Id).Should().Equal(exam.Id, exam2.Id);
         first.Classrooms.Should().ContainSingle(c => c.Id == classroom.Data.Id);
         list.Data.Items.Should().Contain(v => v.Title == title + " 2");
     }

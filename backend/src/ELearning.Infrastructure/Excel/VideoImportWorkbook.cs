@@ -48,7 +48,7 @@ internal sealed class VideoImportWorkbook : IVideoImportWorkbook
             [VideoImportColumns.HomeworkUrl, "Không bắt buộc. File PDF bài tập về nhà (học sinh bấm nút \"Bài tập về nhà\"): link Google Drive / Google Docs."],
             [VideoImportColumns.Category, "Không bắt buộc. Ghi mã chuyên đề (xem sheet ChuyenDe)."],
             [VideoImportColumns.Classes, "Không bắt buộc. Ghi mã lớp (xem sheet Lop), nhiều lớp cách nhau bởi dấu phẩy. Để trống = bài chung, mọi học sinh xem được."],
-            [VideoImportColumns.PracticeExam, "Không bắt buộc. Mã đề loại \"Đề luyện\" (xem sheet DeLuyen): học sinh có nút \"Luyện đề\" ở video."],
+            [VideoImportColumns.PracticeExam, $"Không bắt buộc. Mã đề loại \"Đề luyện\" (xem sheet DeLuyen), nhiều đề cách nhau bởi dấu phẩy (tối đa {Domain.Videos.VideoLesson.MaxPracticeExams}): học sinh có nút \"Luyện đề\" ở video."],
             ["", ""],
             ["Lưu ý", $"Dòng 1 là tiêu đề, mỗi dòng bên dưới là một video. Tối đa {VideoImportColumns.MaxRows} video mỗi lần. Có dòng lỗi thì không video nào được tạo; sửa theo báo lỗi rồi import lại."],
         ];

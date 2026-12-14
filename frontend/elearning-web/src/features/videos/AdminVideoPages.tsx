@@ -1,5 +1,6 @@
 import { useEffect, useState, useId, useMemo } from "react";
 import { VideoImportDialog } from "./VideoImportDialog";
+import { PracticeExamPicker } from "./PracticeExamPicker";
 import { useToast } from "../../components/common/toast";
 import {
   Button,
@@ -279,16 +280,21 @@ export function AdminVideoPages() {
           showHidden
           actionsHeader="Thao tác"
           renderPractice={(v) =>
-            v.practiceExamId ? (
+            v.practiceExams?.length ? (
               // Quản trị mở trang đề luyện (xem trước, sửa) — không tạo lượt thi
-              <Link
-                to={`/admin/exams/${v.practiceExamId}`}
-                className="btn btn-sm btn-outline-warning video-link-btn"
-                title={`Đề luyện: ${v.practiceExamName ?? ""}`}
-              >
-                <i className="bi bi-pencil-square me-1" aria-hidden="true" />
-                {v.practiceExamCode ?? "Đề luyện"}
-              </Link>
+              <div className="d-flex flex-column align-items-center gap-1">
+                {v.practiceExams.map((exam) => (
+                  <Link
+                    key={exam.id}
+                    to={`/admin/exams/${exam.id}`}
+                    className="btn btn-sm btn-outline-warning video-link-btn"
+                    title={`Đề luyện: ${exam.name}`}
+                  >
+                    <i className="bi bi-pencil-square me-1" aria-hidden="true" />
+                    {exam.code}
+                  </Link>
+                ))}
+              </div>
             ) : (
               <span className="text-secondary">—</span>
             )
@@ -400,15 +406,14 @@ function VideoEditModal({
   const [description, setDescription] = useState(video?.description ?? "");
   const [categoryId, setCategoryId] = useState(video?.categoryId ?? "");
   const [classroomIds, setClassroomIds] = useState<string[]>(video?.classrooms.map((c) => c.id) ?? []);
-  // Đề luyện đi kèm (D-38): chỉ chọn đề loại "Đề luyện"
-  const [practiceExamId, setPracticeExamId] = useState(video?.practiceExamId ?? "");
+  // Đề luyện đi kèm (D-38, D-66): chỉ chọn đề loại "Đề luyện", chọn được nhiều đề một lúc
+  const [practiceExamIds, setPracticeExamIds] = useState<string[]>(video?.practiceExams?.map((e) => e.id) ?? []);
   const practiceExamsQuery = useQuery({
     queryKey: ["exams", "practice-options"],
     queryFn: () => examsApi.list({ kind: "PRACTICE", pageSize: 100, sortBy: "name" }),
     staleTime: 60_000,
   });
-  const practiceExams = practiceExamsQuery.data?.items ?? [];
-  const practiceExamId_ = useId();
+  const practiceExamsFieldId = useId();
   const [errorMsg, setErrorMsg] = useState("");
 
   const ytId = extractYoutubeId(videoUrl);
@@ -449,7 +454,7 @@ function VideoEditModal({
           description: description.trim() || null,
           categoryId: categoryId || null,
           classroomIds,
-          practiceExamId: practiceExamId || null,
+          practiceExamIds,
           homeworkUrl: homeworkUrl.trim() || null,
           // Form không còn ô thời lượng / thứ tự: giữ nguyên giá trị đã lưu của video
           durationMinutes: video.durationMinutes ?? null,
@@ -466,7 +471,7 @@ function VideoEditModal({
           description: description.trim() || null,
           categoryId: categoryId || null,
           classroomIds,
-          practiceExamId: practiceExamId || null,
+          practiceExamIds,
           homeworkUrl: homeworkUrl.trim() || null,
         };
         return videosApi.create(input);
@@ -716,27 +721,19 @@ function VideoEditModal({
             </Col>
             <Col md={12}>
               <Form.Group>
-                <Form.Label htmlFor={practiceExamId_} className="fw-semibold">
+                <Form.Label htmlFor={practiceExamsFieldId} className="fw-semibold">
                   <i className="bi bi-pencil-square me-1" aria-hidden="true" />
-                  Đề luyện đi kèm (không bắt buộc)
+                  Đề luyện đi kèm (không bắt buộc, chọn được nhiều đề)
                 </Form.Label>
-                <SearchableSelect
-                  id={practiceExamId_}
-                  value={practiceExamId}
-                  onChange={(val) => setPracticeExamId(val)}
-                  options={practiceExams.map((e) => ({
-                    value: e.id,
-                    label: e.name,
-                    code: e.code,
-                    sublabel: e.status === "PUBLISHED" ? "Đang mở" : e.status === "DRAFT" ? "Nháp — chưa mở" : "Đã đóng",
-                  }))}
-                  placeholder="-- Không có đề luyện --"
-                  searchPlaceholder="Tìm đề luyện theo mã hoặc tên..."
-                  loading={practiceExamsQuery.isLoading}
-                  clearable={true}
+                <PracticeExamPicker
+                  id={practiceExamsFieldId}
+                  value={practiceExamIds}
+                  onChange={setPracticeExamIds}
+                  exams={practiceExamsQuery.data?.items ?? []}
+                  attached={video?.practiceExams ?? []}
                 />
                 <Form.Text className="text-secondary">
-                  Học viên xem video sẽ có nút <strong>Luyện đề</strong>: bấm vào thì đề này tự thêm vào danh sách bài tập của học viên.
+                  Học viên xem video sẽ có nút <strong>Luyện đề</strong>: bấm vào (có nhiều đề thì chọn đề) là đề tự thêm vào danh sách bài tập của học viên.
                   Chỉ chọn được đề loại "Đề luyện"; đề phải đang mở thì học viên mới làm được.
                 </Form.Text>
               </Form.Group>

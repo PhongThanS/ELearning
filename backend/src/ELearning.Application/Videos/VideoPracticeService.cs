@@ -44,16 +44,18 @@ internal sealed class VideoPracticeService(
         var video = await db.VideoLessons.AsNoTracking()
             .Where(v => v.Id == videoId && v.IsActive
                 && (!v.Classrooms.Any() || v.Classrooms.Any(c => myClassroomIds.Contains(c.ClassroomId))))
-            .Select(v => new { v.Id, v.PracticeExamId })
+            .Select(v => new { v.Id, HasExam = v.PracticeExams.Any(p => p.ExamId == request.ExamId) })
             .SingleOrDefaultAsync(ct);
         if (video is null)
         {
             return VideoNotFound;
         }
 
-        if (video.PracticeExamId is not { } examId)
+        // Chỉ nhận đề đang gắn với video này (không cho tự gán mình vào đề khác)
+        var examId = request.ExamId;
+        if (!video.HasExam)
         {
-            return Error.NotFound("PRACTICE_EXAM_NOT_SET", "Video này chưa có đề luyện.");
+            return Error.NotFound("PRACTICE_EXAM_NOT_SET", "Video này không có đề luyện đó.");
         }
 
         var exam = await db.Exams.Include(e => e.Assignments).SingleOrDefaultAsync(e => e.Id == examId, ct);

@@ -280,7 +280,6 @@ CREATE TABLE VideoLessons (
     ThumbnailUrl    NVARCHAR(1000) NULL,
     Description     NVARCHAR(4000) NULL,
     CategoryId      UNIQUEIDENTIFIER NULL CONSTRAINT FK_VideoLessons_Category REFERENCES QuestionCategories(Id),
-    PracticeExamId  UNIQUEIDENTIFIER NULL CONSTRAINT FK_VideoLessons_PracticeExam REFERENCES Exams(Id), -- D-38: đề luyện (Kind = PRACTICE), index IX_VideoLessons_PracticeExamId
     HomeworkUrl     NVARCHAR(1000) NULL, -- D-39: bài tập về nhà (PDF Google Drive / Docs)
     DurationMinutes INT            NULL,
     DisplayOrder    INT            NOT NULL,
@@ -292,6 +291,15 @@ CREATE TABLE VideoLessons (
     RowVersion      ROWVERSION     NOT NULL
 );
 CREATE INDEX IX_VideoLessons_CategoryId ON VideoLessons(CategoryId);
+
+-- Đề luyện gắn với video (D-38, D-66; migration VideoMultiplePracticeExams). Chỉ đề Kind = PRACTICE, tối đa 20 mỗi video.
+CREATE TABLE VideoLessonPracticeExams (
+    VideoLessonId UNIQUEIDENTIFIER NOT NULL CONSTRAINT FK_VideoLessonPracticeExams_VideoLesson REFERENCES VideoLessons(Id),
+    ExamId        UNIQUEIDENTIFIER NOT NULL CONSTRAINT FK_VideoLessonPracticeExams_Exam REFERENCES Exams(Id),
+    SortOrder     INT NOT NULL,
+    CONSTRAINT PK_VideoLessonPracticeExams PRIMARY KEY (VideoLessonId, ExamId)
+);
+CREATE INDEX IX_VideoLessonPracticeExams_Exam ON VideoLessonPracticeExams(ExamId); -- xóa đề thì gỡ liên kết
 
 -- Lớp được xem bài giảng (nhiều-nhiều). Video không có dòng nào = bài chung (mọi học viên xem được).
 CREATE TABLE VideoLessonClassrooms (

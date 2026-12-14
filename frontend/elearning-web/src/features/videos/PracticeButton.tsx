@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Spinner } from "react-bootstrap";
+import { Button, ListGroup, Modal, Spinner } from "react-bootstrap";
 import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { videosApi } from "../../services/api";
@@ -9,6 +9,7 @@ import type { VideoLesson, VideoPractice } from "../../types/api";
 
 /**
  * Nút "Luyện đề" của học viên ở video có đề luyện (D-38). Bấm: đề tự thêm vào danh sách bài tập rồi mở trang đề.
+ * Video có nhiều đề (D-66) thì học viên chọn đề trước.
  * Đã làm đề này rồi thì hỏi có làm lại không; đồng ý thì kết quả cũ bị hủy (ẩn khỏi học viên) và làm lượt mới.
  */
 export function PracticeButton({ video, size = "sm", variant = "warning", className }: {
@@ -22,15 +23,19 @@ export function PracticeButton({ video, size = "sm", variant = "warning", classN
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<VideoPractice | null>(null);
+  const [choosing, setChoosing] = useState(false);
 
-  if (!video.practiceExamId) {
+  const exams = video.practiceExams ?? [];
+  const first = exams[0];
+  if (!first) {
     return null;
   }
 
-  const start = async (restart: boolean) => {
+  const start = async (examId: string, restart: boolean) => {
     setBusy(true);
     try {
-      const result = await videosApi.startPractice(video.id, restart);
+      const result = await videosApi.startPractice(video.id, examId, restart);
+      setChoosing(false);
       if (!result.ready && result.alreadyAttempted) {
         setAsk(result);
         return;
@@ -54,16 +59,33 @@ export function PracticeButton({ video, size = "sm", variant = "warning", classN
         variant={variant}
         className={className}
         disabled={busy}
-        title={video.practiceExamName ? `Luyện đề: ${video.practiceExamName}` : "Luyện đề"}
+        title={exams.length === 1 ? `Luyện đề: ${first.name}` : `Chọn một trong ${exams.length} đề luyện`}
         onClick={(e) => {
           // Thẻ video bấm cả thẻ để xem bài: nút này không mở video
           e.stopPropagation();
-          void start(false);
+          if (exams.length === 1) {
+            void start(first.id, false);
+          } else {
+            setChoosing(true);
+          }
         }}
       >
         {busy ? <Spinner size="sm" className="me-1" /> : <i className="bi bi-pencil-square me-1" aria-hidden="true" />}
-        Luyện đề
+        Luyện đề{exams.length > 1 && ` (${exams.length})`}
       </Button>
+      <Modal show={choosing} onHide={() => setChoosing(false)} centered>
+        <Modal.Header closeButton>
+          <Modal.Title as="h2" className="h5">Chọn đề luyện</Modal.Title>
+        </Modal.Header>
+        <ListGroup variant="flush">
+          {exams.map((exam) => (
+            <ListGroup.Item key={exam.id} action disabled={busy} onClick={() => void start(exam.id, false)}>
+              <i className="bi bi-pencil-square me-2 text-warning" aria-hidden="true" />
+              {exam.name}
+            </ListGroup.Item>
+          ))}
+        </ListGroup>
+      </Modal>
       <ConfirmDialog
         show={ask !== null}
         title="Làm lại đề luyện?"
@@ -77,7 +99,7 @@ export function PracticeButton({ video, size = "sm", variant = "warning", classN
         variant="warning"
         busy={busy}
         onCancel={() => setAsk(null)}
-        onConfirm={() => void start(true)}
+        onConfirm={() => ask && void start(ask.examId, true)}
       />
     </>
   );

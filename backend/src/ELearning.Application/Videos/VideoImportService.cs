@@ -38,6 +38,7 @@ internal sealed class VideoImportService(
         ["videoUrl"] = VideoImportColumns.VideoUrl,
         ["documentUrl"] = VideoImportColumns.DocumentUrl,
         ["homeworkUrl"] = VideoImportColumns.HomeworkUrl,
+        ["practiceExamIds"] = VideoImportColumns.PracticeExam,
         ["classroomIds"] = VideoImportColumns.Classes,
     };
 
@@ -80,7 +81,7 @@ internal sealed class VideoImportService(
                 row.CategoryId,
                 row.ClassIds,
                 DocumentUrl: row.DocumentUrl,
-                PracticeExamId: row.PracticeExamId,
+                PracticeExamIds: row.PracticeExamIds,
                 HomeworkUrl: row.HomeworkUrl);
             foreach (var error in await validator.ValidateToErrorsAsync(row.Request, ct))
             {
@@ -109,7 +110,7 @@ internal sealed class VideoImportService(
             var video = new VideoLesson(
                 request.Title.Trim(), request.VideoUrl.Trim(), request.DocumentUrl, request.Description, request.CategoryId,
                 row.ClassIds, null, 0, createdBy, now);
-            video.SetPracticeExam(request.PracticeExamId);
+            video.SetPracticeExams(request.PracticeExamIds ?? []);
             video.SetHomework(request.HomeworkUrl);
             db.VideoLessons.Add(video);
             created.Add(video);
@@ -150,8 +151,8 @@ internal sealed class VideoImportService(
             DocumentUrl = Get(VideoImportColumns.DocumentUrl),
             HomeworkUrl = Get(VideoImportColumns.HomeworkUrl),
             CategoryCode = Get(VideoImportColumns.Category),
-            PracticeExamCode = Get(VideoImportColumns.PracticeExam),
         };
+        row.PracticeExamCodes.AddRange(Split(Get(VideoImportColumns.PracticeExam)).Distinct(StringComparer.OrdinalIgnoreCase));
         row.ClassCodes.AddRange(Split(Get(VideoImportColumns.Classes)).Distinct(StringComparer.OrdinalIgnoreCase));
         return row;
     }
@@ -161,7 +162,7 @@ internal sealed class VideoImportService(
     {
         var categoryCodes = rows.Where(r => r.CategoryCode is not null).Select(r => r.CategoryCode!.ToLowerInvariant()).Distinct().ToList();
         var classCodes = rows.SelectMany(r => r.ClassCodes).Select(c => c.ToLowerInvariant()).Distinct().ToList();
-        var examCodes = rows.Where(r => r.PracticeExamCode is not null).Select(r => r.PracticeExamCode!.ToLowerInvariant()).Distinct().ToList();
+        var examCodes = rows.SelectMany(r => r.PracticeExamCodes).Select(c => c.ToLowerInvariant()).Distinct().ToList();
 #pragma warning disable CA1304, CA1311
         var categories = categoryCodes.Count == 0 ? [] : await db.QuestionCategories.AsNoTracking()
             .Where(c => categoryCodes.Contains(c.Code.ToLower()))
@@ -207,7 +208,7 @@ internal sealed class VideoImportService(
                 }
             }
 
-            if (row.PracticeExamCode is { } examCode)
+            foreach (var examCode in row.PracticeExamCodes)
             {
                 if (!examByCode.TryGetValue(examCode, out var exam))
                 {
@@ -221,8 +222,8 @@ internal sealed class VideoImportService(
                 }
                 else
                 {
-                    row.PracticeExamId = exam.Id;
-                    row.PracticeExamName = exam.Name;
+                    row.PracticeExamIds.Add(exam.Id);
+                    row.PracticeExamNames.Add(exam.Name);
                 }
             }
         }
@@ -283,11 +284,11 @@ internal sealed class VideoImportService(
 
         public List<string> ClassNames { get; } = [];
 
-        public string? PracticeExamCode { get; init; }
+        public List<string> PracticeExamCodes { get; } = [];
 
-        public Guid? PracticeExamId { get; set; }
+        public List<Guid> PracticeExamIds { get; } = [];
 
-        public string? PracticeExamName { get; set; }
+        public List<string> PracticeExamNames { get; } = [];
 
         public CreateVideoRequest? Request { get; set; }
 
@@ -300,7 +301,7 @@ internal sealed class VideoImportService(
                 VideoUrl.Length > 0 ? VideoUrl : null,
                 CategoryName,
                 ClassNames,
-                PracticeExamName,
+                PracticeExamNames,
                 Issues);
     }
 }

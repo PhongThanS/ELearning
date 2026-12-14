@@ -1050,7 +1050,7 @@ export interface VideoImportRow {
   videoUrl: string | null;
   categoryName: string | null;
   classes: string[];
-  practiceExamName: string | null;
+  practiceExamNames: string[];
   issues: QuestionImportIssue[];
 }
 
@@ -1150,12 +1150,16 @@ export interface VideoLesson {
   createdAt: string;
   updatedAt?: string | null;
   rowVersion: string;
-  /** Đề luyện đi kèm (D-38): học viên bấm "Luyện đề" để làm. */
-  practiceExamId?: string | null;
-  practiceExamCode?: string | null;
-  practiceExamName?: string | null;
+  /** Các đề luyện đi kèm (D-38, D-66), theo thứ tự đã gắn: học viên bấm "Luyện đề" để làm. */
+  practiceExams?: VideoPracticeExam[];
   /** Bài tập về nhà (D-39): link PDF Google Drive / Docs. */
   homeworkUrl?: string | null;
+}
+
+export interface VideoPracticeExam {
+  id: string;
+  code: string;
+  name: string;
 }
 
 /** Kết quả bấm "Luyện đề" ở video. Ready = false và AlreadyAttempted = true: hỏi học viên có làm lại không. */
@@ -1190,7 +1194,7 @@ export interface CreateVideoInput {
   classroomIds?: string[];
   durationMinutes?: number | null;
   displayOrder?: number;
-  practiceExamId?: string | null;
+  practiceExamIds?: string[];
   homeworkUrl?: string | null;
 }
 
@@ -1205,8 +1209,8 @@ export interface UpdateVideoInput {
   displayOrder: number;
   isActive: boolean;
   rowVersion: string;
-  /** Luôn gửi: null = bỏ đề luyện. */
-  practiceExamId: string | null;
+  /** Luôn gửi: rỗng = bỏ hết đề luyện. */
+  practiceExamIds: string[];
   /** Luôn gửi: null = bỏ bài tập về nhà. */
   homeworkUrl: string | null;
 }

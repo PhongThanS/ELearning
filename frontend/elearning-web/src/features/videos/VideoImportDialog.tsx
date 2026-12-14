@@ -148,7 +148,7 @@ export function VideoImportDialog({ show, onHide }: { show: boolean; onHide: () 
                           <>
                             <div>{r.classes.join(", ") || "Bài chung"}</div>
                             {r.categoryName && <div className="text-secondary">Chuyên đề: {r.categoryName}</div>}
-                            {r.practiceExamName && <div className="text-secondary">Đề luyện: {r.practiceExamName}</div>}
+                            {r.practiceExamNames.length > 0 && <div className="text-secondary">Đề luyện: {r.practiceExamNames.join(", ")}</div>}
                           </>
                         )}
                       </td>

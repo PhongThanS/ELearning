@@ -88,6 +88,8 @@ public sealed class ELearningDbContext(DbContextOptions<ELearningDbContext> opti
 
     public DbSet<VideoLessonClassroom> VideoLessonClassrooms => Set<VideoLessonClassroom>();
 
+    public DbSet<VideoLessonPracticeExam> VideoLessonPracticeExams => Set<VideoLessonPracticeExam>();
+
     public DbSet<ELearning.Domain.Settings.SystemSetting> SystemSettings => Set<ELearning.Domain.Settings.SystemSetting>();
 
     public DbSet<AttendanceSession> AttendanceSessions => Set<AttendanceSession>();

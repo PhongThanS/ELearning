@@ -21,10 +21,11 @@ public sealed record VideoLessonDto(
     DateTime CreatedAt,
     DateTime? UpdatedAt,
     string RowVersion,
-    Guid? PracticeExamId = null,
-    string? PracticeExamCode = null,
-    string? PracticeExamName = null,
+    IReadOnlyList<VideoPracticeExamDto>? PracticeExams = null,
     string? HomeworkUrl = null);
+
+/// <summary>Đề luyện gắn với video (D-66).</summary>
+public sealed record VideoPracticeExamDto(Guid Id, string Code, string Name);
 
 /// <summary>Lớp được xem bài giảng.</summary>
 public sealed record VideoClassroomDto(Guid Id, string Code, string Name);
@@ -39,7 +40,7 @@ public sealed record CreateVideoRequest(
     int? DurationMinutes = null,
     int DisplayOrder = 0,
     string? DocumentUrl = null,
-    Guid? PracticeExamId = null,
+    IReadOnlyList<Guid>? PracticeExamIds = null,
     string? HomeworkUrl = null);
 
 public sealed record UpdateVideoRequest(
@@ -53,11 +54,11 @@ public sealed record UpdateVideoRequest(
     bool IsActive,
     string RowVersion,
     string? DocumentUrl = null,
-    Guid? PracticeExamId = null,
+    IReadOnlyList<Guid>? PracticeExamIds = null,
     string? HomeworkUrl = null);
 
-/// <summary>Học viên bấm "Luyện đề" ở video. Restart = true: làm lại (hủy các lượt cũ của chính mình).</summary>
-public sealed record StartVideoPracticeRequest(bool Restart = false);
+/// <summary>Học viên bấm "Luyện đề" ở video, chọn đề <c>ExamId</c>. Restart = true: làm lại (hủy các lượt cũ của chính mình).</summary>
+public sealed record StartVideoPracticeRequest(Guid ExamId, bool Restart = false);
 
 /// <summary>
 /// Kết quả bấm "Luyện đề": <c>Ready</c> = đã sẵn sàng mở đề; <c>AlreadyAttempted</c> &amp;&amp; !Ready = học viên đã làm đề này,
@@ -90,6 +91,8 @@ public sealed class CreateVideoRequestValidator : AbstractValidator<CreateVideoR
         RuleFor(r => r.Description).MaximumLength(4000).WithMessage("Mô tả không vượt quá 4000 ký tự.");
         RuleFor(r => r.ClassroomIds).Must(ids => ids!.Count <= VideoLesson.MaxClassrooms).When(r => r.ClassroomIds is not null)
             .WithMessage($"Mỗi bài giảng gắn tối đa {VideoLesson.MaxClassrooms} lớp.");
+        RuleFor(r => r.PracticeExamIds).Must(ids => ids!.Count <= VideoLesson.MaxPracticeExams).When(r => r.PracticeExamIds is not null)
+            .WithErrorCode("TOO_MANY_PRACTICE_EXAMS").WithMessage($"Mỗi bài giảng gắn tối đa {VideoLesson.MaxPracticeExams} đề luyện.");
         RuleFor(r => r.DurationMinutes).GreaterThanOrEqualTo(0).When(r => r.DurationMinutes.HasValue)
             .WithMessage("Thời lượng video phải lớn hơn hoặc bằng 0.");
     }
@@ -112,6 +115,8 @@ public sealed class UpdateVideoRequestValidator : AbstractValidator<UpdateVideoR
         RuleFor(r => r.Description).MaximumLength(4000).WithMessage("Mô tả không vượt quá 4000 ký tự.");
         RuleFor(r => r.ClassroomIds).Must(ids => ids!.Count <= VideoLesson.MaxClassrooms).When(r => r.ClassroomIds is not null)
             .WithMessage($"Mỗi bài giảng gắn tối đa {VideoLesson.MaxClassrooms} lớp.");
+        RuleFor(r => r.PracticeExamIds).Must(ids => ids!.Count <= VideoLesson.MaxPracticeExams).When(r => r.PracticeExamIds is not null)
+            .WithErrorCode("TOO_MANY_PRACTICE_EXAMS").WithMessage($"Mỗi bài giảng gắn tối đa {VideoLesson.MaxPracticeExams} đề luyện.");
         RuleFor(r => r.DurationMinutes).GreaterThanOrEqualTo(0).When(r => r.DurationMinutes.HasValue)
             .WithMessage("Thời lượng video phải lớn hơn hoặc bằng 0.");
         RuleFor(r => r.RowVersion).NotEmpty().WithMessage("Thiếu rowVersion.");
