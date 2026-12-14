@@ -105,6 +105,9 @@ Lỗi nghiệp vụ (422):
 | `INVALID_STATE_TRANSITION` | 422 | Chuyển trạng thái không hợp lệ |
 | `RESULT_NOT_AVAILABLE` | 422 | Chưa đến lúc được xem điểm / xem lại bài |
 | `HINT_LIMIT_REACHED` | 422 | Đã mở đủ số câu gợi ý cho phép của lượt thi (D-62) |
+| `PRACTICE_NOT_AVAILABLE` | 422 | Bài chưa được xem lại, hoặc câu không làm sai (D-64) |
+| `PRACTICE_TOPIC_UNKNOWN` | 422 | Câu sai không có tag lẫn chuyên đề (D-64) |
+| `PRACTICE_NO_QUESTIONS` | 422 | Ngân hàng không còn câu cùng dạng dùng được (D-64) |
 | `USERNAME_TAKEN` / `EMAIL_TAKEN` | 409 | Tên đăng nhập / email đã được dùng |
 | `SYSTEM_ROLE_IMMUTABLE` | 409 | Sửa quyền của vai trò ADMIN hoặc vô hiệu hóa vai trò hệ thống |
 | `QUESTION_CATEGORY_MISMATCH` | 422 | Đề có chuyên đề: thêm câu / quy tắc ngẫu nhiên / ma trận của chuyên đề khác (D-30) |
@@ -332,6 +335,7 @@ Response: số lượt đã chấm lại, và số học viên có điểm hoặ
 | POST | `/api/student/attempts/{attemptId}/submit` | Student (chủ sở hữu) |
 | GET | `/api/student/attempts/{attemptId}/result` | Student (chủ sở hữu) |
 | POST | `/api/student/attempts/{attemptId}/questions/{questionId}/hint` (D-63; đề luyện, chỉ khi đang làm bài; đã nộp → 409 `ATTEMPT_NOT_IN_PROGRESS`) → `{ theoryBasis, hintsUsed, hintLimit, media }`. Lỗi: `HINT_LIMIT_REACHED` | Student (chủ sở hữu) |
+| POST | `/api/student/attempts/{attemptId}/questions/{questionId}/practice` (D-64; tạo đề luyện 5 câu cùng dạng với câu sai, chỉ khi bài đang được xem lại) → `{ examId, name, questionCount, reused }`, không chứa câu hỏi hay đáp án; làm đề bằng `exams/{examId}/start`. Lỗi: `PRACTICE_NOT_AVAILABLE`, `PRACTICE_TOPIC_UNKNOWN`, `PRACTICE_NO_QUESTIONS` | Student (chủ sở hữu) |
 | GET | `/api/student/history` (phân trang) | Student |
 
 **Danh sách đề của học viên** — mỗi phần tử:

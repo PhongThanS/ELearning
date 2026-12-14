@@ -787,6 +787,9 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
+                    b.Property<Guid?>("OwnerUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("RetakeScoringPolicy")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -797,6 +800,9 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .IsConcurrencyToken()
                         .IsRequired()
                         .HasColumnType("bytea");
+
+                    b.Property<Guid?>("SourceExamQuestionId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTime?>("StartAt")
                         .HasColumnType("timestamp with time zone");
@@ -831,6 +837,10 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex("Status"), new[] { "StartAt", "EndAt", "AccessMode" });
 
                     b.HasIndex("UpdatedBy");
+
+                    b.HasIndex("OwnerUserId", "SourceExamQuestionId")
+                        .HasDatabaseName("IX_Exams_Owner")
+                        .HasFilter("\"OwnerUserId\" IS NOT NULL");
 
                     b.ToTable("Exams", null, t =>
                         {
@@ -2929,6 +2939,12 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_Exams_CreatedBy");
+
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_Exams_OwnerUserId");
 
                     b.HasOne("ELearning.Domain.Identity.User", null)
                         .WithMany()

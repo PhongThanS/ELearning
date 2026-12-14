@@ -130,7 +130,7 @@ internal sealed class VideoImportService(
             .Select(c => new { c.Code, c.Name }).ToListAsync(ct);
         var categories = await db.QuestionCategories.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.Code).Take(2000)
             .Select(c => new { c.Code, c.Name }).ToListAsync(ct);
-        var exams = await db.Exams.AsNoTracking().Where(e => e.Kind == ExamKind.Practice).OrderBy(e => e.Code).Take(2000)
+        var exams = await db.Exams.AsNoTracking().Where(e => e.Kind == ExamKind.Practice && e.OwnerUserId == null).OrderBy(e => e.Code).Take(2000)
             .Select(e => new { e.Code, e.Name }).ToListAsync(ct);
         return workbook.CreateTemplate(
             classes.Select(c => (c.Code, c.Name)).ToList(),

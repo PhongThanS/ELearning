@@ -74,7 +74,8 @@ internal sealed class AttemptService(
 
     public async Task<PagedResult<StudentExamListItemDto>> ListExamsAsync(Guid userId, StudentExamListQuery query, CancellationToken ct)
     {
-        var exams = AccessibleExams(userId);
+        // Đề luyện cá nhân (D-64) không nằm trong danh sách đề; học viên vào lại từ lịch sử thi
+        var exams = AccessibleExams(userId).Where(e => e.OwnerUserId == null);
         if (!string.IsNullOrWhiteSpace(query.Keyword))
         {
             var kw = Like.Contains(query.Keyword);
@@ -567,7 +568,7 @@ internal sealed class AttemptService(
             join a in db.ExamAttempts on r.AttemptId equals a.Id
             join e in db.Exams on r.ExamId equals e.Id
             join v in db.ExamVersions on a.ExamVersionId equals v.Id
-            where r.UserId == userId && r.PendingManualCount == 0 && a.Status != AttemptStatus.Cancelled
+            where r.UserId == userId && r.PendingManualCount == 0 && a.Status != AttemptStatus.Cancelled && e.OwnerUserId == null
             select new
             {
                 r.ExamId,
@@ -625,7 +626,7 @@ internal sealed class AttemptService(
 
     /// <summary>
     /// Đề học viên được thấy: đã publish / đã đóng, và PUBLIC hoặc được gán (trực tiếp / qua nhóm đang hoạt động (D-10) /
-    /// qua lớp học đang hoạt động mà học viên thuộc về (D-28)).
+    /// qua lớp học đang hoạt động mà học viên thuộc về (D-28)). Đề luyện cá nhân (D-64) chỉ chủ đề thấy.
     /// </summary>
     private IQueryable<Exam> AccessibleExams(Guid userId)
     {
@@ -637,8 +638,9 @@ internal sealed class AttemptService(
             .Select(s => (Guid?)s.ClassroomId);
         return db.Exams.AsNoTracking().Where(e =>
             e.Status != ExamStatus.Draft
-            && (e.AccessMode == AccessMode.Public
-                || e.Assignments.Any(a => a.UserId == userId || groupIds.Contains(a.GroupId) || classroomIds.Contains(a.ClassroomId))));
+            && (e.OwnerUserId == userId
+                || (e.OwnerUserId == null && (e.AccessMode == AccessMode.Public
+                    || e.Assignments.Any(a => a.UserId == userId || groupIds.Contains(a.GroupId) || classroomIds.Contains(a.ClassroomId))))));
     }
 
     private sealed record UserExamState(

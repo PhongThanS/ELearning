@@ -58,6 +58,7 @@ public static class DependencyInjection
         services.AddScoped<IGradingService, GradingService>();
         services.AddScoped<IAttemptFinalizer, AttemptFinalizer>();
         services.AddScoped<IAttemptService, AttemptService>();
+        services.AddScoped<IPersonalPracticeService, PersonalPracticeService>();
         services.AddScoped<AttemptExpirationService>();
         services.AddScoped<IAttemptExpirationService>(sp => sp.GetRequiredService<AttemptExpirationService>());
         services.AddScoped<IExamAttemptCloser>(sp => sp.GetRequiredService<AttemptExpirationService>());

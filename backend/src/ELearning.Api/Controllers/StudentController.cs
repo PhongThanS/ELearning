@@ -25,6 +25,7 @@ public sealed class StudentController(
     ICategoryService categories,
     IVideoService videos,
     IVideoPracticeService videoPractice,
+    IPersonalPracticeService personalPractice,
     IAttendanceService attendance,
     IQuestionReportService questionReports,
     ICurrentUser currentUser) : ApiControllerBase
@@ -112,6 +113,13 @@ public sealed class StudentController(
     [ProducesResponseType<ApiResponse<HintDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> OpenHint(Guid attemptId, Guid questionId, CancellationToken ct) =>
         ToResponse(await attempts.OpenHintAsync(UserId, attemptId, questionId, ct));
+
+    /// <summary>Tạo đề luyện 5 câu cùng dạng với một câu làm sai khi đang xem lại bài (D-64).</summary>
+    [HttpPost("attempts/{attemptId:guid}/questions/{questionId:guid}/practice")]
+    [EnableRateLimiting(RateLimitPolicies.AttemptAction)]
+    [ProducesResponseType<ApiResponse<PersonalPracticeDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> CreatePractice(Guid attemptId, Guid questionId, CancellationToken ct) =>
+        ToResponse(await personalPractice.CreateAsync(UserId, attemptId, questionId, ct));
 
     /// <summary>Các câu học sinh đã báo lỗi trong lượt thi này (D-46).</summary>
     [HttpGet("attempts/{attemptId:guid}/question-reports")]

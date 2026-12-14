@@ -228,7 +228,7 @@ internal sealed class PracticeRoomService(
             return SectionNotFound;
         }
 
-        var exams = db.Exams.AsNoTracking().Where(e => e.Status != ExamStatus.Draft);
+        var exams = db.Exams.AsNoTracking().Where(e => e.Status != ExamStatus.Draft && e.OwnerUserId == null);
         if (!string.IsNullOrWhiteSpace(query.Keyword))
         {
             var kw = Like.Contains(query.Keyword);
@@ -281,7 +281,7 @@ internal sealed class PracticeRoomService(
         }
 
         var examIds = request.ExamIds.Distinct().ToList();
-        var allowed = await db.Exams.CountAsync(e => examIds.Contains(e.Id) && e.Status != ExamStatus.Draft, ct);
+        var allowed = await db.Exams.CountAsync(e => examIds.Contains(e.Id) && e.Status != ExamStatus.Draft && e.OwnerUserId == null, ct);
         if (allowed != examIds.Count)
         {
             // Cả lô hoặc không: client đang giữ danh sách cũ, hoặc đề còn là nháp

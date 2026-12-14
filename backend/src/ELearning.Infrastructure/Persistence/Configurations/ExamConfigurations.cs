@@ -24,6 +24,9 @@ internal sealed class ExamConfiguration : IEntityTypeConfiguration<Exam>
 
         builder.HasUserReference(e => e.CreatedBy, "FK_Exams_CreatedBy");
         builder.HasUserReference(e => e.UpdatedBy, "FK_Exams_UpdatedBy");
+        builder.HasUserReference(e => e.OwnerUserId, "FK_Exams_OwnerUserId");
+        builder.HasIndex(e => new { e.OwnerUserId, e.SourceExamQuestionId })
+            .HasFilter("\"OwnerUserId\" IS NOT NULL").HasDatabaseName("IX_Exams_Owner");
 
         builder.HasOne<QuestionCategory>().WithMany().HasForeignKey(e => e.CategoryId).HasConstraintName("FK_Exams_Category");
         builder.HasIndex(e => e.CategoryId).HasDatabaseName("IX_Exams_CategoryId");

@@ -65,6 +65,9 @@ public static class ErrorCodes
     public const string InvalidStateTransition = "INVALID_STATE_TRANSITION";
     public const string ResultNotAvailable = "RESULT_NOT_AVAILABLE";
     public const string HintLimitReached = "HINT_LIMIT_REACHED";
+    public const string PracticeNotAvailable = "PRACTICE_NOT_AVAILABLE";
+    public const string PracticeTopicUnknown = "PRACTICE_TOPIC_UNKNOWN";
+    public const string PracticeNoQuestions = "PRACTICE_NO_QUESTIONS";
     public const string InvalidCurrentPassword = "INVALID_CURRENT_PASSWORD";
     public const string CannotModifySelf = "CANNOT_MODIFY_SELF";
     public const string UserAnonymized = "USER_ANONYMIZED";

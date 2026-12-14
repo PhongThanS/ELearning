@@ -25,8 +25,8 @@ internal sealed class ReportQuery(ELearningDbContext db) : IReportQuery
                 (SELECT COUNT(*)::int FROM "Users" WHERE "AnonymizedAt" IS NULL) AS TotalUsers,
                 (SELECT COUNT(DISTINCT ur."UserId")::int FROM "UserRoles" ur JOIN "Roles" r ON r."Id" = ur."RoleId"
                     JOIN "Users" u ON u."Id" = ur."UserId" WHERE r."Code" = 'STUDENT' AND u."IsActive" = TRUE) AS TotalStudents,
-                (SELECT COUNT(*)::int FROM "Exams") AS TotalExams,
-                (SELECT COUNT(*)::int FROM "Exams" WHERE "Status" = 'PUBLISHED'
+                (SELECT COUNT(*)::int FROM "Exams" WHERE "OwnerUserId" IS NULL) AS TotalExams,
+                (SELECT COUNT(*)::int FROM "Exams" WHERE "OwnerUserId" IS NULL AND "Status" = 'PUBLISHED'
                     AND ("StartAt" IS NULL OR "StartAt" <= @now) AND ("EndAt" IS NULL OR "EndAt" > @now)) AS OpenExams,
                 (SELECT COUNT(*)::int FROM "ExamAttempts" WHERE "StartedAt" >= @start AND "StartedAt" < @end) AS AttemptsToday,
                 (SELECT COUNT(*)::int FROM "ExamAttempts" WHERE "Status" = 'IN_PROGRESS') AS InProgressAttempts,
@@ -45,7 +45,7 @@ internal sealed class ReportQuery(ELearningDbContext db) : IReportQuery
             SELECT e."Id" AS ExamId, e."Code", e."Name", e."StartAt", e."EndAt",
                 (SELECT COUNT(*)::int FROM "ExamAttempts" a WHERE a."ExamId" = e."Id" AND a."Status" = 'IN_PROGRESS') AS InProgressAttempts
             FROM "Exams" e
-            WHERE e."Status" = 'PUBLISHED' AND (e."EndAt" IS NULL OR e."EndAt" > @now)
+            WHERE e."OwnerUserId" IS NULL AND e."Status" = 'PUBLISHED' AND (e."EndAt" IS NULL OR e."EndAt" > @now)
             ORDER BY CASE WHEN e."StartAt" IS NULL THEN 1 ELSE 0 END, e."StartAt", e."Name"
             LIMIT 10
             """,

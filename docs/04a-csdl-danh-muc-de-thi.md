@@ -340,6 +340,10 @@ CREATE TABLE Exams (
     CONSTRAINT CK_Exams_Window CHECK (StartAt IS NULL OR EndAt IS NULL OR StartAt < EndAt)
 );
 CREATE INDEX IX_Exams_Status ON Exams(Status) INCLUDE (StartAt, EndAt, AccessMode);
+-- D-64: đề luyện cá nhân sinh từ câu làm sai (migration PersonalPracticeExams)
+ALTER TABLE Exams ADD OwnerUserId          UNIQUEIDENTIFIER NULL CONSTRAINT FK_Exams_OwnerUserId REFERENCES Users(Id);
+ALTER TABLE Exams ADD SourceExamQuestionId UNIQUEIDENTIFIER NULL; -- câu snapshot đã làm sai; cố ý không có FK để đề gốc vẫn xóa được
+CREATE INDEX IX_Exams_Owner ON Exams(OwnerUserId, SourceExamQuestionId) WHERE OwnerUserId IS NOT NULL;
 
 CREATE TABLE ExamVersions (
     Id               UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_ExamVersions PRIMARY KEY DEFAULT NEWSEQUENTIALID(),

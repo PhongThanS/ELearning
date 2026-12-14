@@ -348,6 +348,8 @@
     "wrong": "Câu chưa đúng",
     "jumpTo": "Đi tới câu",
     "openHint": "Xem gợi ý",
+    "practiceSimilar": "Luyện 5 câu cùng dạng",
+    "practiceCreating": "Đang tạo đề luyện...",
     "hintsLeft": "Còn {{left}}/{{limit}} lượt gợi ý"
   },
   "zalo": {

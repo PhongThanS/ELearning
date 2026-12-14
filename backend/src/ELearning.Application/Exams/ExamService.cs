@@ -75,7 +75,8 @@ internal sealed class ExamService(
 
     public async Task<PagedResult<ExamListItemDto>> ListAsync(ExamListQuery query, CancellationToken ct)
     {
-        var exams = db.Exams.AsNoTracking();
+        // Đề luyện cá nhân do hệ thống sinh (D-64) không thuộc danh sách quản trị
+        var exams = db.Exams.AsNoTracking().Where(e => e.OwnerUserId == null);
         if (query.Status is { } status)
         {
             exams = exams.Where(e => e.Status == status);

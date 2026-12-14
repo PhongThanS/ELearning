@@ -460,6 +460,16 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - Bỏ đề khỏi mục, ẩn hay xóa mục **không** ảnh hưởng lượt đang làm, kết quả, quyền dự thi, lịch mở / đóng, cách chấm. Đề ngoài mọi mục vẫn vào được từ trang đề của lớp, lịch sử thi, "Luyện đề" ở video (D-38) và đường dẫn trực tiếp.
 - Mọi thay đổi ghi audit (`PRACTICE_SECTION_*`).
 
+### 5.5 Đề luyện từ câu làm sai (D-64)
+
+Học viên đang xem lại bài (chính sách mục 7 cho phép, không còn câu chờ chấm) bấm **Luyện 5 câu cùng dạng** ở một câu sai (câu bỏ trống cũng là sai; câu đã hủy không có nút).
+
+1. **Dạng toán**: tag hiện tại của câu gốc trong ngân hàng (khớp một tag là đủ). Câu không có tag thì lấy đúng chuyên đề của câu. Không có cả hai, hoặc câu gốc đã bị xóa khỏi ngân hàng → `PRACTICE_TOPIC_UNKNOWN`.
+2. **Nguồn câu**: câu đang bật trong ngân hàng, không lấy tự luận; bỏ mọi câu đã có trong lượt thi nguồn và mọi câu đang nằm trong version chưa lưu trữ của đề `GRADED` ở trạng thái nháp, hoặc đang mở mà chưa qua `EndAt`. Đề tính điểm không đặt `EndAt` giữ câu của nó ngoài đề luyện cho tới khi được đóng.
+3. **Bốc câu**: tối đa 5 câu, sắp từ dễ đến khó. Có hơn 5 mức độ: lấy các mức cách đều (gồm mức dễ nhất và khó nhất); ít hơn: xoay vòng từng mức; thiếu thì bù câu chưa gắn mức. Không có câu nào → `PRACTICE_NO_QUESTIONS`.
+4. **Đề sinh ra**: `PRACTICE` cá nhân (`OwnerUserId`), mỗi câu 2 điểm, không tính giờ, làm lại không giới hạn, xem đáp án ngay sau khi nộp. Snapshot và publish như đề thường (D-01), chấm bằng cùng bộ chấm.
+5. Bấm lại cùng câu sai khi đề trước chưa nộp lần nào → mở lại đề đó, không sinh đề mới.
+
 ## 6. Lượt thi
 
 ### 6.1 Trạng thái

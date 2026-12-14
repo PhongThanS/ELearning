@@ -99,8 +99,9 @@ internal sealed class LockedUserCleanupService(
         await db.Database.SqlQuery<bool>($"""
             SELECT (
                 EXISTS (SELECT 1 FROM "Classrooms" WHERE "CreatedBy" = {u})
-                OR EXISTS (SELECT 1 FROM "Exams" WHERE "CreatedBy" = {u})
-                OR EXISTS (SELECT 1 FROM "ExamVersions" WHERE "CreatedBy" = {u})
+                OR EXISTS (SELECT 1 FROM "Exams" WHERE "CreatedBy" = {u} AND "OwnerUserId" IS NULL)
+                OR EXISTS (SELECT 1 FROM "ExamVersions" v JOIN "Exams" e ON e."Id" = v."ExamId"
+                    WHERE v."CreatedBy" = {u} AND e."OwnerUserId" IS NULL)
                 OR EXISTS (SELECT 1 FROM "Questions" WHERE "CreatedBy" = {u})
                 OR EXISTS (SELECT 1 FROM "QuestionCategories" WHERE "CreatedBy" = {u})
                 OR EXISTS (SELECT 1 FROM "MediaFiles" WHERE "CreatedBy" = {u})
@@ -179,6 +180,29 @@ internal sealed class LockedUserCleanupService(
         await sql.ExecuteSqlAsync($"""UPDATE "PracticeSectionExams" SET "AddedBy" = NULL WHERE "AddedBy" = {u}""", ct);
 
         await sql.ExecuteSqlAsync($"""DELETE FROM "ExamAttempts" WHERE "UserId" = {u}""", ct);
+        // Đề luyện cá nhân (D-64): dữ liệu của chính tài khoản, xóa cùng snapshot
+        await sql.ExecuteSqlAsync($"""
+            DELETE FROM "AnswerKeyCorrections" WHERE "ExamQuestionId" IN (
+                SELECT q."Id" FROM "ExamQuestions" q JOIN "ExamVersions" v ON v."Id" = q."ExamVersionId"
+                JOIN "Exams" e ON e."Id" = v."ExamId" WHERE e."OwnerUserId" = {u})
+            """, ct);
+        await sql.ExecuteSqlAsync($"""
+            DELETE FROM "ExamQuestionOptions" WHERE "ExamQuestionId" IN (
+                SELECT q."Id" FROM "ExamQuestions" q JOIN "ExamVersions" v ON v."Id" = q."ExamVersionId"
+                JOIN "Exams" e ON e."Id" = v."ExamId" WHERE e."OwnerUserId" = {u})
+            """, ct);
+        await sql.ExecuteSqlAsync($"""
+            DELETE FROM "ExamQuestionAcceptedAnswers" WHERE "ExamQuestionId" IN (
+                SELECT q."Id" FROM "ExamQuestions" q JOIN "ExamVersions" v ON v."Id" = q."ExamVersionId"
+                JOIN "Exams" e ON e."Id" = v."ExamId" WHERE e."OwnerUserId" = {u})
+            """, ct);
+        await sql.ExecuteSqlAsync($"""
+            DELETE FROM "ExamQuestions" WHERE "ExamVersionId" IN (
+                SELECT v."Id" FROM "ExamVersions" v JOIN "Exams" e ON e."Id" = v."ExamId" WHERE e."OwnerUserId" = {u})
+            """, ct);
+        await sql.ExecuteSqlAsync($"""DELETE FROM "ExamVersions" WHERE "ExamId" IN (SELECT "Id" FROM "Exams" WHERE "OwnerUserId" = {u})""", ct);
+        await sql.ExecuteSqlAsync($"""DELETE FROM "Exams" WHERE "OwnerUserId" = {u}""", ct);
+
         await sql.ExecuteSqlAsync($"""DELETE FROM "AttendanceRecords" WHERE "StudentId" = {u}""", ct);
         await sql.ExecuteSqlAsync($"""DELETE FROM "MonthlyHomeworkScores" WHERE "StudentId" = {u}""", ct);
         await sql.ExecuteSqlAsync($"""DELETE FROM "ZaloMessages" WHERE "StudentId" = {u}""", ct);

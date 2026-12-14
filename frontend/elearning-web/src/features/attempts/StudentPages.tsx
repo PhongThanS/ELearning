@@ -903,6 +903,8 @@ export function ResultPage() {
                     <MarkdownView content={q.explanation} />
                   </div>
                 )}
+
+                {!q.isCorrect && !q.isVoided && <PracticeSimilarButton attemptId={attemptId} questionId={q.id} />}
               </Card.Body>
             </Card>
           ))}
@@ -920,6 +922,29 @@ export function ResultPage() {
         />
       )}
     </>
+  );
+}
+
+/** Tạo đề luyện 5 câu cùng dạng với câu làm sai rồi vào làm ngay (D-64). */
+function PracticeSimilarButton({ attemptId, questionId }: { attemptId: string; questionId: string }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const practice = useMutation({
+    mutationFn: async () => {
+      const exam = await studentApi.createPractice(attemptId, questionId);
+      return studentApi.start(exam.examId);
+    },
+    onSuccess: (attempt) => navigate(`/student/attempts/${attempt.attemptId}`),
+  });
+
+  return (
+    <div className="mt-3">
+      <Button size="sm" variant="outline-primary" disabled={practice.isPending} onClick={() => practice.mutate()}>
+        <i className="bi bi-bullseye me-1" aria-hidden="true" />
+        {t(practice.isPending ? "result.practiceCreating" : "result.practiceSimilar")}
+      </Button>
+      {practice.error && <div className="small text-danger mt-1">{describeError(practice.error)}</div>}
+    </div>
   );
 }
 

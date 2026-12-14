@@ -275,7 +275,7 @@ internal sealed class VideoService(
 
     /// <summary>Đề luyện của video phải tồn tại và là đề loại PRACTICE (D-38); null = bỏ đề luyện.</summary>
     private async Task<Error?> ValidatePracticeExamAsync(Guid? examId, CancellationToken ct) =>
-        examId is { } id && !await db.Exams.AnyAsync(e => e.Id == id && e.Kind == ExamKind.Practice, ct)
+        examId is { } id && !await db.Exams.AnyAsync(e => e.Id == id && e.Kind == ExamKind.Practice && e.OwnerUserId == null, ct)
             ? Error.Validation("PRACTICE_EXAM_INVALID", "Đề luyện không tồn tại hoặc không phải đề loại \"Đề luyện\".", "practiceExamId")
             : null;
 

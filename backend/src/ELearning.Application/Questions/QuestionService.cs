@@ -324,11 +324,14 @@ internal sealed class QuestionService(
 
         if (usedInExamVersions.Count > 0)
         {
-            if (!force)
+            // Đề luyện cá nhân (D-64) không chặn xóa: snapshot của nó vẫn giữ nguyên nội dung
+            var blocking = !force && await db.ExamVersions.AnyAsync(
+                ev => usedInExamVersions.Contains(ev.Id) && db.Exams.Any(e => e.Id == ev.ExamId && e.OwnerUserId == null), ct);
+            if (blocking)
             {
                 var examNames = await db.ExamVersions
                     .Where(ev => usedInExamVersions.Contains(ev.Id))
-                    .Join(db.Exams, ev => ev.ExamId, e => e.Id, (ev, e) => e.Name)
+                    .Join(db.Exams.Where(e => e.OwnerUserId == null), ev => ev.ExamId, e => e.Id, (ev, e) => e.Name)
                     .Distinct()
                     .Take(3)
                     .ToListAsync(ct);

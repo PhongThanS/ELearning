@@ -774,6 +774,14 @@ export interface ReviewQuestion {
   manualComment: string | null;
 }
 
+/** Đề luyện cá nhân tạo từ một câu làm sai (D-64). */
+export interface PersonalPractice {
+  examId: string;
+  name: string;
+  questionCount: number;
+  reused: boolean;
+}
+
 export interface OpenedHint {
   theoryBasis: string;
   hintsUsed: number;
