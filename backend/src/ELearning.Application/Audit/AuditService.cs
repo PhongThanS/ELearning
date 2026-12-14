@@ -89,6 +89,11 @@ public static class AuditActions
     public const string QuestionReportResolved = "QUESTION_REPORT_RESOLVED";
     public const string QuestionReportReopened = "QUESTION_REPORT_REOPENED";
     public const string TimesheetMonthCleared = "TIMESHEET_MONTH_CLEARED";
+    public const string PayrollPasswordSet = "PAYROLL_PASSWORD_SET";
+    public const string PayrollPasswordChanged = "PAYROLL_PASSWORD_CHANGED";
+    public const string PayrollPasswordReset = "PAYROLL_PASSWORD_RESET";
+    public const string PayrollUnlocked = "PAYROLL_UNLOCKED";
+    public const string PayrollUnlockFailed = "PAYROLL_UNLOCK_FAILED";
     public const string PayRateUpdated = "PAY_RATE_UPDATED";
     public const string TimetableChanged = "TIMETABLE_CHANGED";
     public const string RoleCreated = "ROLE_CREATED";

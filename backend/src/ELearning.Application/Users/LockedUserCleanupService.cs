@@ -111,6 +111,7 @@ internal sealed class LockedUserCleanupService(
                 OR EXISTS (SELECT 1 FROM "ZaloBroadcasts" WHERE "CreatedBy" = {u})
                 OR EXISTS (SELECT 1 FROM "TimesheetEntries" WHERE "TeacherId" = {u} OR "UpdatedBy" = {u})
                 OR EXISTS (SELECT 1 FROM "TimesheetMonths" WHERE "TeacherId" = {u} OR "UpdatedBy" = {u})
+                OR EXISTS (SELECT 1 FROM "PayrollPasswords" WHERE "UserId" = {u})
                 OR EXISTS (SELECT 1 FROM "TeacherPayRates" WHERE "TeacherId" = {u} OR "UpdatedBy" = {u})
                 OR EXISTS (SELECT 1 FROM "TimetableSlots" WHERE {u} IN ("TeacherId", "Assistant1Id", "Assistant2Id", "CreatedBy", "UpdatedBy"))
                 OR EXISTS (SELECT 1 FROM "AnswerKeyCorrections" WHERE "CorrectedBy" = {u})

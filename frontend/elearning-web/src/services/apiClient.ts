@@ -1,6 +1,7 @@
 import axios, { AxiosError, type AxiosRequestConfig, type InternalAxiosRequestConfig } from "axios";
 import type { ApiEnvelope, ApiErrorItem, AuthResponse } from "../types/api";
 import { errorMessage } from "../i18n";
+import { payrollLock } from "./payrollLock";
 
 /**
  * Một instance Axios duy nhất (docs/03-kien-truc.md mục 7):
@@ -71,6 +72,10 @@ apiClient.interceptors.request.use((config) => {
   if (accessToken) {
     config.headers.set("Authorization", `Bearer ${accessToken}`);
   }
+  const unlock = payrollLock.token();
+  if (unlock && config.url?.startsWith("/payroll")) {
+    config.headers.set("X-Payroll-Unlock", unlock);
+  }
   return config;
 });
 
@@ -90,7 +95,11 @@ apiClient.interceptors.response.use(
       }
       onSessionExpired?.();
     }
-    return Promise.reject(toApiError(error));
+    const apiError = toApiError(error);
+    if (apiError.code === "PAYROLL_LOCKED") {
+      payrollLock.set(null); // hết phiên mở khóa: quay về màn nhập mật khẩu cấp 2
+    }
+    return Promise.reject(apiError);
   },
 );
 

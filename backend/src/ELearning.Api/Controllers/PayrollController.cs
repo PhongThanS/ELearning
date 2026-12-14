@@ -11,25 +11,71 @@ namespace ELearning.Api.Controllers;
 
 /// <summary>
 /// Chấm công và bảng lương giáo viên theo tháng (D-57, docs/05-api.md mục 6.8d). Quản trị cần <c>Payroll.Manage</c>;
-/// giáo viên / trợ giảng chỉ xem phiếu lương của mình qua <c>/me</c>.
+/// và phiên mở khóa bằng mật khẩu cấp 2 (D-67); giáo viên / trợ giảng chỉ xem phiếu lương của mình qua <c>/me</c>.
 /// </summary>
 [Route("api/payroll")]
-public sealed class PayrollController(IPayrollService payroll, ICurrentUser currentUser) : ApiControllerBase
+public sealed class PayrollController(IPayrollService payroll, IPayrollLockService locks, ICurrentUser currentUser) : ApiControllerBase
 {
+    /// <summary>Đã đặt mật khẩu cấp 2 chưa (D-67).</summary>
+    [HttpGet("lock")]
+    [HasPermission(Permissions.PayrollManage)]
+    [ProducesResponseType<ApiResponse<PayrollLockStatusDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> LockStatus(CancellationToken ct) =>
+        Ok(ApiResponse.Ok(await locks.GetStatusAsync(ct), TraceId));
+
+    [HttpPost("lock/setup")]
+    [HasPermission(Permissions.PayrollManage)]
+    [ProducesResponseType<ApiResponse<PayrollUnlockDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> SetupLock(SetupPayrollPasswordRequest request, CancellationToken ct) =>
+        ToResponse(await locks.SetupAsync(request, ct));
+
+    [HttpPost("lock/unlock")]
+    [HasPermission(Permissions.PayrollManage)]
+    [ProducesResponseType<ApiResponse<PayrollUnlockDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> Unlock(UnlockPayrollRequest request, CancellationToken ct) =>
+        ToResponse(await locks.UnlockAsync(request, ct));
+
+    [HttpPut("lock/password")]
+    [HasPermission(Permissions.PayrollManage)]
+    [ProducesResponseType<ApiResponse<PayrollUnlockDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> ChangeLockPassword(ChangePayrollPasswordRequest request, CancellationToken ct) =>
+        ToResponse(await locks.ChangeAsync(request, ct));
+
+    /// <summary>Các quản trị khác đã đặt mật khẩu cấp 2 (để đặt lại cho người quên).</summary>
+    [HttpGet("lock/users")]
+    [HasPermission(Permissions.PayrollManage)]
+    [RequirePayrollUnlock]
+    [ProducesResponseType<ApiResponse<IReadOnlyList<PayrollLockUserDto>>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> LockUsers(CancellationToken ct) =>
+        Ok(ApiResponse.Ok(await locks.ListOtherUsersAsync(ct), TraceId));
+
+    [HttpDelete("lock/users/{userId:guid}")]
+    [HasPermission(Permissions.PayrollManage)]
+    [RequirePayrollUnlock]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<ActionResult> ResetLock(Guid userId, CancellationToken ct)
+    {
+        var result = await locks.ResetAsync(userId, ct);
+        return result.IsSuccess ? NoContent() : Failure(result);
+    }
+
     [HttpGet("months/{year:int}/{month:int}")]
     [HasPermission(Permissions.PayrollManage)]
+    [RequirePayrollUnlock]
     [ProducesResponseType<ApiResponse<TimesheetMonthDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> GetMonth(int year, int month, CancellationToken ct) =>
         ToResponse(await payroll.GetMonthAsync(year, month, ct));
 
     [HttpPut("months/{year:int}/{month:int}/cells")]
     [HasPermission(Permissions.PayrollManage)]
+    [RequirePayrollUnlock]
     [ProducesResponseType<ApiResponse<SaveTimesheetCellsResult>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> SaveCells(int year, int month, SaveTimesheetCellsRequest request, CancellationToken ct) =>
         ToResponse(await payroll.SaveCellsAsync(year, month, request, ct));
 
     [HttpPut("months/{year:int}/{month:int}/teachers/{teacherId:guid}")]
     [HasPermission(Permissions.PayrollManage)]
+    [RequirePayrollUnlock]
     [ProducesResponseType<ApiResponse<TimesheetAdjustmentDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> UpdateAdjustment(
         int year, int month, Guid teacherId, UpdateTimesheetAdjustmentRequest request, CancellationToken ct) =>
@@ -38,18 +84,21 @@ public sealed class PayrollController(IPayrollService payroll, ICurrentUser curr
     /// <summary>Xóa toàn bộ chấm công, dạy thay, thưởng của tháng (giữ đơn giá).</summary>
     [HttpDelete("months/{year:int}/{month:int}")]
     [HasPermission(Permissions.PayrollManage)]
+    [RequirePayrollUnlock]
     [ProducesResponseType<ApiResponse<int>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> ClearMonth(int year, int month, CancellationToken ct) =>
         ToResponse(await payroll.ClearMonthAsync(year, month, ct));
 
     [HttpGet("months/{year:int}/{month:int}/summary")]
     [HasPermission(Permissions.PayrollManage)]
+    [RequirePayrollUnlock]
     [ProducesResponseType<ApiResponse<PayrollSummaryDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> Summary(int year, int month, CancellationToken ct) =>
         ToResponse(await payroll.GetSummaryAsync(year, month, ct));
 
     [HttpGet("months/{year:int}/{month:int}/export")]
     [HasPermission(Permissions.PayrollManage)]
+    [RequirePayrollUnlock]
     public async Task<ActionResult> Export(int year, int month, CancellationToken ct)
     {
         var result = await payroll.ExportAsync(year, month, ct);
@@ -60,12 +109,14 @@ public sealed class PayrollController(IPayrollService payroll, ICurrentUser curr
 
     [HttpPut("rates/{teacherId:guid}")]
     [HasPermission(Permissions.PayrollManage)]
+    [RequirePayrollUnlock]
     [ProducesResponseType<ApiResponse<PayrollTeacherDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> UpdateRate(Guid teacherId, UpdatePayRateRequest request, CancellationToken ct) =>
         ToResponse(await payroll.UpdateRateAsync(teacherId, request, ct));
 
     [HttpPut("defaults")]
     [HasPermission(Permissions.PayrollManage)]
+    [RequirePayrollUnlock]
     [ProducesResponseType<ApiResponse<PayrollDefaultsDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> UpdateDefaults(UpdatePayrollDefaultsRequest request, CancellationToken ct) =>
         ToResponse(await payroll.UpdateDefaultsAsync(request, ct));

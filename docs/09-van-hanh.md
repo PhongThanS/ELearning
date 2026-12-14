@@ -271,6 +271,14 @@ Bí mật đặt bằng biến môi trường, không commit: `Zalo__AppId`, `Za
 - **Không tự thử lại** tin lỗi (tránh phụ huynh nhận trùng khi Zalo đã nhận mà phản hồi bị mất). Tin `SENDING` quá 5 phút → `FAILED` / `INTERRUPTED`. Theo dõi: log `Zalo` (không có số điện thoại đầy đủ), truy vấn `SELECT "ErrorCode", count(*) FROM "ZaloMessages" WHERE "Status" = 'FAILED' GROUP BY 1`.
 - **Phần chưa thử với Zalo thật** (code viết theo tài liệu công khai của Zalo, chưa chạy với OA thật): endpoint đổi token `https://oauth.zaloapp.com/v4/oa/access_token`, endpoint gửi `https://business.openapi.zalo.me/message/template`, mã lỗi token `-124`. Lần đầu bật phải gửi thử bằng `Zalo__Mode=development` tới số quản trị, đối chiếu với tài liệu ZNS hiện hành và các mã lỗi `ZNS_<mã>` ở trang "Đã gửi".
 
+## 7c. Quên mật khẩu cấp 2 của trang lương (D-67)
+
+Quản trị khác mở khóa trang Chấm công & lương rồi vào **Mật khẩu cấp 2** → **Đặt lại**. Nếu chỉ có một quản trị, xóa dòng trong CSDL; người đó sẽ được hỏi đặt lại ở lần mở trang tiếp theo:
+
+```bash
+docker compose exec -T postgres psql -U postgres -d elearning_db -c "DELETE FROM \"PayrollPasswords\" WHERE \"UserId\" = (SELECT \"Id\" FROM \"Users\" WHERE \"UserName\" = '<tên đăng nhập>');"
+```
+
 ## 8. CI/CD
 
 GitHub Actions, 4 workflow trong `.github/workflows/`, chạy theo đường dẫn file thay đổi (push lên `main` và mọi PR):

@@ -1832,6 +1832,38 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ELearning.Domain.Payroll.PayrollPassword", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AccessFailedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("LockoutEnd")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("Stamp")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId")
+                        .HasName("PK_PayrollPasswords");
+
+                    b.ToTable("PayrollPasswords", (string)null);
+                });
+
             modelBuilder.Entity("ELearning.Domain.Payroll.TeacherPayRate", b =>
                 {
                     b.Property<Guid>("TeacherId")
@@ -3280,6 +3312,16 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_MediaFiles_CreatedBy");
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Payroll.PayrollPassword", b =>
+                {
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithOne()
+                        .HasForeignKey("ELearning.Domain.Payroll.PayrollPassword", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_PayrollPasswords_User");
                 });
 
             modelBuilder.Entity("ELearning.Domain.Payroll.TeacherPayRate", b =>

@@ -19,6 +19,14 @@
 - **Khóa tài khoản:** sai 5 lần liên tiếp thì khóa 15 phút (`AccessFailedCount`, `LockoutEnd`). Đăng nhập thành công thì reset bộ đếm.
 - Admin đặt lại mật khẩu: sinh mật khẩu tạm ngẫu nhiên, bật `MustChangePassword`, đổi `SecurityStamp`, thu hồi mọi refresh token.
 
+### 2.1 Mật khẩu cấp 2 của trang Chấm công & lương (D-67)
+
+- Mỗi quản trị một mật khẩu riêng, băm như mật khẩu đăng nhập, khác mật khẩu đăng nhập. Đặt lần đầu phải nhập lại mật khẩu đăng nhập.
+- Backend kiểm tra ở mọi endpoint lương của quản trị; token mở khóa là JWT audience riêng `payroll-unlock` (không thay được access token), gắn user + `Stamp` của mật khẩu, sống 30 phút.
+- Sai `Auth:LockoutMaxFailedAttempts` lần thì khóa `Auth:LockoutMinutes` phút; lượt thử được đếm bằng một câu UPDATE nguyên tử.
+- Đặt / đổi / đặt lại / mở khóa / nhập sai đều ghi audit (`PAYROLL_*`), không ghi mật khẩu.
+- **Giới hạn đã biết:** audit log của thao tác đổi đơn giá vẫn chứa số tiền (ai có quyền xem audit thì thấy); quản trị chưa đặt mật khẩu cấp 2 thì người biết mật khẩu đăng nhập của họ đặt được.
+
 ## 3. Token (D-15)
 
 ### 3.1 Access token

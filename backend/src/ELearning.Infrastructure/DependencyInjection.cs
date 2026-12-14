@@ -80,6 +80,7 @@ public static class DependencyInjection
 
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<ITokenService, TokenService>();
+        services.AddSingleton<IPayrollUnlockTokenService, PayrollUnlockTokenService>();
         services.AddScoped<IUserAccessService, UserAccessService>();
         services.AddScoped<IRegistrationSettingService, ELearning.Infrastructure.Services.RegistrationSettingService>();
 

@@ -12,18 +12,14 @@ internal sealed class PasswordHasher : IPasswordHasher
 
     public string Hash(User user, string password) => _inner.HashPassword(user, password);
 
-    public PasswordCheck Verify(User user, string password)
-    {
-        if (string.IsNullOrEmpty(user.PasswordHash))
-        {
-            return PasswordCheck.Failed;
-        }
+    public PasswordCheck Verify(User user, string password) =>
+        string.IsNullOrEmpty(user.PasswordHash) ? PasswordCheck.Failed : VerifyHash(user, user.PasswordHash, password);
 
-        return _inner.VerifyHashedPassword(user, user.PasswordHash, password) switch
+    public PasswordCheck VerifyHash(User user, string hash, string password) =>
+        _inner.VerifyHashedPassword(user, hash, password) switch
         {
             AspNetResult.Success => PasswordCheck.Success,
             AspNetResult.SuccessRehashNeeded => PasswordCheck.SuccessRehashNeeded,
             _ => PasswordCheck.Failed,
         };
-    }
 }

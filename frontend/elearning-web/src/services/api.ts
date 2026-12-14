@@ -4,6 +4,8 @@ import type {
   AccessMode,
   MyPayslip,
   PayrollDefaults,
+  PayrollLockUser,
+  PayrollUnlock,
   PayrollSummary,
   PayrollTeacher,
   StaffMember,
@@ -518,6 +520,18 @@ export const questionReportsApi = {
   get: (examQuestionId: string) => http.get<ReportedQuestionDetail>(`/question-reports/${examQuestionId}`),
   resolve: (examQuestionId: string, body: { status: QuestionReportStatus; note?: string }) =>
     http.post<{ changed: number }>(`/question-reports/${examQuestionId}/resolve`, body),
+};
+
+/** Mật khẩu cấp 2 của trang Chấm công & lương (D-67). */
+export const payrollLockApi = {
+  status: () => http.get<{ hasPassword: boolean }>("/payroll/lock"),
+  setup: (loginPassword: string, newPassword: string) =>
+    http.post<PayrollUnlock>("/payroll/lock/setup", { loginPassword, newPassword }),
+  unlock: (password: string) => http.post<PayrollUnlock>("/payroll/lock/unlock", { password }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    http.put<PayrollUnlock>("/payroll/lock/password", { currentPassword, newPassword }),
+  users: () => http.get<PayrollLockUser[]>("/payroll/lock/users"),
+  reset: (userId: string) => http.delete<void>(`/payroll/lock/users/${userId}`),
 };
 
 /** Chấm công và bảng lương giáo viên (D-57). */

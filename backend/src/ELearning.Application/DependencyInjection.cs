@@ -51,6 +51,7 @@ public static class DependencyInjection
         services.AddScoped<ELearning.Application.Zalo.IZaloBroadcastService, ELearning.Application.Zalo.ZaloBroadcastService>();
         services.AddScoped<ELearning.Application.Questions.IQuestionReportService, ELearning.Application.Questions.QuestionReportService>();
         services.AddScoped<ELearning.Application.Payroll.IPayrollService, ELearning.Application.Payroll.PayrollService>();
+        services.AddScoped<ELearning.Application.Payroll.IPayrollLockService, ELearning.Application.Payroll.PayrollLockService>();
         services.AddScoped<ELearning.Application.Payroll.ITimetableService, ELearning.Application.Payroll.TimetableService>();
         services.AddScoped<ELearning.Application.Zalo.IZaloDispatchService, ELearning.Application.Zalo.ZaloDispatchService>();
 

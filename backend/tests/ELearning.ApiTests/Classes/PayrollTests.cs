@@ -41,7 +41,7 @@ public class PayrollTests(ApiFactory factory)
     [Fact]
     public async Task Timesheet_cells_are_normalized_and_payslip_follows_the_template_formula()
     {
-        var kit = await AttemptTestKit.CreateAsync(factory);
+        var kit = await CreateUnlockedKitAsync();
         var (teacher, teacherId) = await CreateStaffAsync(kit, Role.TeacherCode);
         var (_, assistantId) = await CreateStaffAsync(kit, Role.TeachingAssistantCode);
         var (student, _, _) = await kit.CreateStudentAsync();
@@ -121,7 +121,7 @@ public class PayrollTests(ApiFactory factory)
     [Fact]
     public async Task Teaching_assistant_edits_only_own_timesheet_row_and_note()
     {
-        var kit = await AttemptTestKit.CreateAsync(factory);
+        var kit = await CreateUnlockedKitAsync();
         var (assistant, assistantId) = await CreateStaffAsync(kit, Role.TeachingAssistantCode);
         var (teacher, teacherId) = await CreateStaffAsync(kit, Role.TeacherCode);
         var me = $"/api/payroll/me/{_year}/5";
@@ -167,7 +167,7 @@ public class PayrollTests(ApiFactory factory)
     [Fact]
     public async Task Timetable_blocks_room_and_staff_clashes_and_staff_see_their_own_slots()
     {
-        var kit = await AttemptTestKit.CreateAsync(factory);
+        var kit = await CreateUnlockedKitAsync();
         var (teacher, teacherId) = await CreateStaffAsync(kit, Role.TeacherCode);
         var (_, otherId) = await CreateStaffAsync(kit, Role.TeacherCode);
         var (_, assistantId) = await CreateStaffAsync(kit, Role.TeachingAssistantCode);
@@ -274,6 +274,14 @@ public class PayrollTests(ApiFactory factory)
         (await kit.Admin.SendJsonAsync<int>(HttpMethod.Delete, $"/api/timetable/slots?week={w}&level=THPT")).Item1.StatusCode.Should().Be(HttpStatusCode.OK);
         var (_, cleared) = await kit.Admin.GetJsonAsync<TimetableView>($"/api/timetable?week={w}");
         cleared.Data!.Slots.Should().NotContain(s => s.Id == again.Data!.Id || s.Level == "THPT");
+    }
+
+    /// <summary>Quản trị của bộ test đã mở khóa trang lương bằng mật khẩu cấp 2 (D-67).</summary>
+    private async Task<AttemptTestKit> CreateUnlockedKitAsync()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        await PayrollLockTests.UnlockAsync(kit.Admin, ApiFactory.AdminPassword);
+        return kit;
     }
 
     private async Task<(HttpClient Client, Guid UserId)> CreateStaffAsync(AttemptTestKit kit, string roleCode)

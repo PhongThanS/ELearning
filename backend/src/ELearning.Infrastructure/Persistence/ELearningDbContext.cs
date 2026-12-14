@@ -84,6 +84,8 @@ public sealed class ELearningDbContext(DbContextOptions<ELearningDbContext> opti
 
     public DbSet<MediaFile> MediaFiles => Set<MediaFile>();
 
+    public DbSet<ELearning.Domain.Payroll.PayrollPassword> PayrollPasswords => Set<ELearning.Domain.Payroll.PayrollPassword>();
+
     public DbSet<VideoLesson> VideoLessons => Set<VideoLesson>();
 
     public DbSet<VideoLessonClassroom> VideoLessonClassrooms => Set<VideoLessonClassroom>();

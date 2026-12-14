@@ -491,6 +491,11 @@ Người xử lý (quyền `QuestionReport.Manage`):
 
 | Method | Route | Quyền / ghi chú |
 |---|---|---|
+| GET | `/api/payroll/lock` | `Payroll.Manage` → `{ hasPassword }` (D-67) |
+| POST | `/api/payroll/lock/setup` `{ loginPassword, newPassword }` | `Payroll.Manage` → `{ token, expiresAt }`. Lỗi: `INVALID_CURRENT_PASSWORD`, `PAYROLL_PASSWORD_ALREADY_SET` (422), `PAYROLL_PASSWORD_SAME_AS_LOGIN` (400) |
+| POST | `/api/payroll/lock/unlock` `{ password }` | `Payroll.Manage` → `{ token, expiresAt }`. 422 `PAYROLL_PASSWORD_INCORRECT` / `PAYROLL_PASSWORD_LOCKED_OUT` / `PAYROLL_PASSWORD_NOT_SET` |
+| PUT | `/api/payroll/lock/password` `{ currentPassword, newPassword }` | `Payroll.Manage` → token mới; token cũ hết hiệu lực |
+| GET / DELETE | `/api/payroll/lock/users`, `/api/payroll/lock/users/{userId}` | `Payroll.Manage` + đã mở khóa: quản trị khác đã đặt mật khẩu cấp 2 / đặt lại cho người quên (không tự đặt lại được → 404) |
 | GET | `/api/payroll/months/{year}/{month}` | `Payroll.Manage` → `{ year, month, days, teachers: [{ id, userName, fullName, roles, isActive, mainRate, tcRate, title, note, hasCustomRate }], cells: [{ teacherId, date, sheet, value }], adjustments: [{ teacherId, substituteShifts, bonus, note }], defaults }` |
 | PUT | `/api/payroll/months/{year}/{month}/cells` `{ cells: [{ teacherId, date, sheet, value }] }` (≤ 2000; `value` trống = xóa ô) | `Payroll.Manage` → `{ saved, cells }` (đã chuẩn hóa). 400 `VALUE_INVALID` / `DATE_OUT_OF_PERIOD` / `TEACHER_INVALID` / `SHEET_INVALID` |
 | PUT | `/api/payroll/months/{year}/{month}/teachers/{teacherId}` `{ substituteShifts, bonus, note }` | `Payroll.Manage` |
@@ -509,6 +514,8 @@ Người xử lý (quyền `QuestionReport.Manage`):
 | DELETE | `/api/timetable/slots?week=…&level=THCS` | `Timetable.Manage`; xóa hết lớp đã xếp của khối trong tuần (không truyền `level` = mọi khối), trả số lớp đã xóa |
 | POST | `/api/timetable/copy-week` `{ fromWeek, toWeek, level }` | `Timetable.Manage`; chép lịch khối từ tuần này sang tuần kia, thay lịch khối đó ở tuần đích, trả số lớp đã chép. 400 `WEEK_INVALID` / `WEEK_SAME` / `WEEK_EMPTY`; 409 `COPY_CONFLICT` |
 | GET | `/api/timetable/me` | `?week=`; đăng nhập: các ca mình đứng lớp / trợ giảng |
+
+Mọi endpoint `Payroll.Manage` ở bảng trên (trừ `/lock`, `/lock/setup`, `/lock/unlock`, `/lock/password`) đòi header `X-Payroll-Unlock: <token>`; thiếu, hết hạn (30 phút) hoặc mật khẩu đã đổi → 403 `PAYROLL_LOCKED` (D-67). `/me` không cần.
 
 `Payslip = { teacherId, userName, fullName, title, thcsShifts, thptShifts, substituteShifts, tcShifts, leaveDays, mainRate, tcRate, thcsAmount, thptAmount, tcAmount, bonus, total, note }`.
 

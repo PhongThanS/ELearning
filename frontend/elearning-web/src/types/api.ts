@@ -1591,6 +1591,19 @@ export interface PayrollTeacher {
   baseSalary: number;
 }
 
+/** Phiên mở khóa trang lương (D-67). */
+export interface PayrollUnlock {
+  token: string;
+  expiresAt: string;
+}
+
+/** Quản trị khác đã đặt mật khẩu cấp 2. */
+export interface PayrollLockUser {
+  userId: string;
+  userName: string;
+  fullName: string;
+}
+
 export interface PayrollDefaults {
   mainRate: number;
   tcRate: number;

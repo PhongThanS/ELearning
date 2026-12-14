@@ -121,7 +121,7 @@ export const routes: RouteObject[] = [
           { path: "attempts/:attemptId", element: guard(Permissions.AttemptView, page(results, "AttemptAdminPage")) },
           { path: "question-reports", element: guard(Permissions.QuestionReportManage, page(questionReports, "QuestionReportsPage")) },
           { path: "practice-room", element: guard(Permissions.PracticeRoomManage, page(practiceRoom, "PracticeRoomAdminPage")) },
-          { path: "payroll", element: guard(Permissions.PayrollManage, page(payroll, "PayrollPage")) },
+          { path: "payroll", element: guard(Permissions.PayrollManage, page(payroll, "PayrollRoute")) },
           { path: "timetable", element: guard(Permissions.TimetableManage, page(timetable, "TimetablePage")) },
           // Giáo viên / trợ giảng xem lịch dạy và phiếu lương của mình; backend kiểm tra vai trò
           { path: "my-teaching", element: page(myTeaching, "MyTeachingPage") },

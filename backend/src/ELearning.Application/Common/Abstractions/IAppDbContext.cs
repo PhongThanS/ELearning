@@ -94,6 +94,8 @@ public interface IAppDbContext
 
     DbSet<ELearning.Domain.Payroll.TeacherPayRate> TeacherPayRates { get; }
 
+    DbSet<ELearning.Domain.Payroll.PayrollPassword> PayrollPasswords { get; }
+
     DbSet<ELearning.Domain.Payroll.TimesheetEntry> TimesheetEntries { get; }
 
     DbSet<ELearning.Domain.Payroll.TimesheetMonth> TimesheetMonths { get; }

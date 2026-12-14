@@ -69,6 +69,13 @@ public static class ErrorCodes
     public const string PracticeTopicUnknown = "PRACTICE_TOPIC_UNKNOWN";
     public const string PracticeNoQuestions = "PRACTICE_NO_QUESTIONS";
     public const string InvalidCurrentPassword = "INVALID_CURRENT_PASSWORD";
+
+    // Mật khẩu cấp 2 của trang lương (D-67)
+    public const string PayrollLocked = "PAYROLL_LOCKED";
+    public const string PayrollPasswordIncorrect = "PAYROLL_PASSWORD_INCORRECT";
+    public const string PayrollPasswordLockedOut = "PAYROLL_PASSWORD_LOCKED_OUT";
+    public const string PayrollPasswordAlreadySet = "PAYROLL_PASSWORD_ALREADY_SET";
+    public const string PayrollPasswordNotSet = "PAYROLL_PASSWORD_NOT_SET";
     public const string CannotModifySelf = "CANNOT_MODIFY_SELF";
     public const string UserAnonymized = "USER_ANONYMIZED";
     public const string SystemRoleImmutable = "SYSTEM_ROLE_IMMUTABLE";
