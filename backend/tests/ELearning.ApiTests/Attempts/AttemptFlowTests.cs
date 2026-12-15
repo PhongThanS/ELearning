@@ -385,6 +385,26 @@ public class AttemptFlowTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task New_exam_scores_the_latest_attempt_by_default()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+
+        var (_, created) = await kit.Admin.PostJsonAsync<ExamDetail>("/api/exams", new
+        {
+            code = ApiClientExtensions.UniqueName("AT-"),
+            name = "Đề mặc định",
+            maxAttempts = 2,
+            durationMinutes = 30,
+            passPercentage = 60,
+        });
+        var (_, exam) = await kit.Admin.GetJsonAsync<RetakeView>($"/api/exams/{created.Data!.Id}");
+
+        exam.Data!.RetakeScoringPolicy.Should().Be("LATEST");
+    }
+
+    private sealed record RetakeView(string RetakeScoringPolicy);
+
+    [Fact]
     public async Task Events_history_and_official_score()
     {
         var kit = await AttemptTestKit.CreateAsync(factory);
@@ -407,7 +427,7 @@ public class AttemptFlowTests(ApiFactory factory)
         eventsBody.Data!.Accepted.Should().Be(2);
         history.Data!.TotalCount.Should().Be(2);
         var item = list.Data!.Items.Single(e => e.ExamId == exam.Id);
-        item.OfficialScore.Should().Be(6m, "RetakeScoringPolicy mặc định HIGHEST");
+        item.OfficialScore.Should().Be(6m, "đề đang lấy điểm cao nhất");
         item.UsedAttempts.Should().Be(2);
         item.Availability.Should().Be("NO_ATTEMPTS_LEFT");
     }

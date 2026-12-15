@@ -429,7 +429,7 @@ export function MarkdownImportPage() {
             endAt: null,
             maxAttempts: 1,
             accessMode: "ASSIGNED",
-            retakeScoringPolicy: "HIGHEST",
+            retakeScoringPolicy: "LATEST",
             durationMinutes: exam.durationMinutes ?? 60,
             passPercentage: 50,
             scoreVisibility: "IMMEDIATE",

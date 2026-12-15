@@ -291,7 +291,7 @@ public record ExamDetailsInput
 
     public AccessMode AccessMode { get; init; } = AccessMode.Assigned;
 
-    public RetakeScoringPolicy RetakeScoringPolicy { get; init; } = RetakeScoringPolicy.Highest;
+    public RetakeScoringPolicy RetakeScoringPolicy { get; init; } = RetakeScoringPolicy.Latest;
 
     /// <summary>Chuyên đề của đề (D-30); null = không gắn chuyên đề.</summary>
     public Guid? CategoryId { get; init; }

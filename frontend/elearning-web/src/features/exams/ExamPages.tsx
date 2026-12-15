@@ -354,7 +354,7 @@ function ExamFields({
         <Form.Group controlId="exam-retake">
           <Form.Label>Điểm khi thi nhiều lượt</Form.Label>
           <Form.Select value={form.retakeScoringPolicy} onChange={(e) => set({ retakeScoringPolicy: e.target.value as RetakeScoringPolicy })}>
-            {(["HIGHEST", "LATEST"] as const).map((m) => (
+            {(["LATEST", "HIGHEST"] as const).map((m) => (
               <option key={m} value={m}>{t(`enums.retakeScoringPolicy.${m}`)}</option>
             ))}
           </Form.Select>
@@ -499,7 +499,7 @@ function CreateExamModal({ show, onHide }: { show: boolean; onHide: () => void }
     endAt: "",
     maxAttempts: 1,
     accessMode: "ASSIGNED",
-    retakeScoringPolicy: "HIGHEST",
+    retakeScoringPolicy: "LATEST",
     categoryId: "",
     kind: "GRADED",
   });

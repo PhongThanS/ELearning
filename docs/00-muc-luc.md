@@ -79,7 +79,7 @@ Chi tiết và lý do nằm ở file được ghi trong ngoặc.
 | D-05 | `ExpiredAt = min(StartedAt + Duration, EndAt)`; ân hạn 30 giây; job quét mỗi 60 giây để tự nộp (`02`) |
 | D-06 | Đóng đề chỉ chặn lượt mới; lượt đang làm được làm tiếp, trừ khi admin chọn `forceSubmit` (`02`) |
 | D-07 | `MaxAttempts` từ 1 đến 50, không có "không giới hạn". Tính mọi lượt trừ `CANCELLED`. Mỗi người chỉ có 1 lượt `IN_PROGRESS` / đề; gọi start lần nữa thì trả lượt cũ (`02`) |
-| D-08 | Điểm chính thức khi thi nhiều lượt: `HIGHEST` (mặc định) hoặc `LATEST`, bị khóa khi đề đã có lượt thi (`02`) |
+| D-08 | Điểm chính thức khi thi nhiều lượt: `LATEST` (mặc định cho đề tạo mới, từ 15/12/2026; trước đó là `HIGHEST`) hoặc `HIGHEST`, bị khóa khi đề đã có lượt thi (`02`) |
 | D-09 | `ScoreVisibility` và `ReviewPolicy` thay cho hai cờ bool (`02`) |
 | D-10 | `AccessMode = PUBLIC / ASSIGNED`, có nhóm người dùng; tự đăng ký bật/tắt bằng cấu hình (`02`, `07`) |
 | D-11 | Chấm lại có kiểm soát: sửa đáp án hoặc hủy câu → chấm lại, có audit và lịch sử điểm (`02`) |

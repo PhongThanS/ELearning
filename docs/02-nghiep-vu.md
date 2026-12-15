@@ -590,7 +590,7 @@ Trong một transaction:
 
 ### 7.1 Điểm chính thức khi thi nhiều lượt (D-08)
 
-- `Exam.RetakeScoringPolicy` nhận `HIGHEST` (mặc định) hoặc `LATEST`. Không sửa được sau khi đề đã có lượt thi đầu tiên.
+- `Exam.RetakeScoringPolicy` nhận `LATEST` (mặc định khi tạo đề, D-08) hoặc `HIGHEST`. Không sửa được sau khi đề đã có lượt thi đầu tiên.
 - Điểm chính thức của một học viên được tính khi truy vấn từ `ExamResults` (bỏ qua lượt `CANCELLED`), không lưu thành cột riêng.
 
 ## 8. Chấm lại và hủy câu (D-11)

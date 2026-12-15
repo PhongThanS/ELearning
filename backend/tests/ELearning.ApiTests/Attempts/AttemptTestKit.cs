@@ -134,6 +134,8 @@ internal sealed class AttemptTestKit(ApiFactory factory, HttpClient admin)
             scoreVisibility,
             endAt,
             kind,
+            // Các test điểm chính thức dùng đồng hồ giả nên cố định theo điểm cao nhất
+            retakeScoringPolicy = "HIGHEST",
         });
         createResponse.StatusCode.Should().Be(HttpStatusCode.Created);
         var versionUrl = $"/api/exams/{exam.Data!.Id}/versions/{exam.Data.DraftVersionId}";
