@@ -309,6 +309,7 @@
     "startConfirm": "Thời gian bắt đầu tính ngay khi bạn bấm bắt đầu. Tiếp tục?",
     "myAttempts": "Các lượt thi của bạn",
     "viewResult": "Xem kết quả",
+    "practiceWrong": "Tạo đề luyện câu sai",
     "noExams": "Hiện chưa có đề thi nào dành cho bạn.",
     "greeting": "Xin chào 👋",
     "readyCount_one": "Bạn có {{count}} đề có thể làm ngay.",

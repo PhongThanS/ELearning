@@ -470,6 +470,14 @@ Học viên đang xem lại bài (chính sách mục 7 cho phép, không còn c�
 4. **Đề sinh ra**: `PRACTICE` cá nhân (`OwnerUserId`), mỗi câu 2 điểm, không tính giờ, làm lại không giới hạn, xem đáp án ngay sau khi nộp. Snapshot và publish như đề thường (D-01), chấm bằng cùng bộ chấm.
 5. Bấm lại cùng câu sai khi đề trước chưa nộp lần nào → mở lại đề đó, không sinh đề mới.
 
+### 5.6 Đề luyện gộp mọi câu sai (D-68)
+
+Ở **Lịch sử thi**, lượt đã nộp và được xem điểm mà chưa đạt tối đa có nút **Tạo đề luyện câu sai**. Máy chủ kiểm tra như mục 5.5 (bài phải đang được xem lại, nếu không → `PRACTICE_NOT_AVAILABLE`).
+
+1. Với từng câu sai theo thứ tự trong bài, bốc tối đa 5 câu như mục 5.5 (bước 1–3), bỏ cả các câu đã bốc cho câu sai trước đó.
+2. Câu sai chưa phân dạng hoặc không còn câu cùng dạng thì bỏ qua. Không bốc được câu nào → `PRACTICE_NO_QUESTIONS`. Đủ 500 câu thì dừng.
+3. Đề sinh ra giống bước 4 của mục 5.5, tên "Luyện câu sai: <tên đề>". Bấm lại khi đề trước chưa nộp lần nào → mở lại đề đó.
+
 ## 6. Lượt thi
 
 ### 6.1 Trạng thái

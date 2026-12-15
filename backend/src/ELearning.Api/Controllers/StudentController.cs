@@ -121,6 +121,13 @@ public sealed class StudentController(
     public async Task<ActionResult> CreatePractice(Guid attemptId, Guid questionId, CancellationToken ct) =>
         ToResponse(await personalPractice.CreateAsync(UserId, attemptId, questionId, ct));
 
+    /// <summary>Tạo một đề luyện gồm 5 câu tương tự cho mỗi câu làm sai của lượt thi (D-68).</summary>
+    [HttpPost("attempts/{attemptId:guid}/practice")]
+    [EnableRateLimiting(RateLimitPolicies.AttemptAction)]
+    [ProducesResponseType<ApiResponse<PersonalPracticeDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> CreateAttemptPractice(Guid attemptId, CancellationToken ct) =>
+        ToResponse(await personalPractice.CreateForAttemptAsync(UserId, attemptId, ct));
+
     /// <summary>Các câu học sinh đã báo lỗi trong lượt thi này (D-46).</summary>
     [HttpGet("attempts/{attemptId:guid}/question-reports")]
     [ProducesResponseType<ApiResponse<IReadOnlyList<MyQuestionReportDto>>>(StatusCodes.Status200OK)]

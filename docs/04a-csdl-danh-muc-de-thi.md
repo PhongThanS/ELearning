@@ -352,6 +352,8 @@ CREATE INDEX IX_Exams_Status ON Exams(Status) INCLUDE (StartAt, EndAt, AccessMod
 ALTER TABLE Exams ADD OwnerUserId          UNIQUEIDENTIFIER NULL CONSTRAINT FK_Exams_OwnerUserId REFERENCES Users(Id);
 ALTER TABLE Exams ADD SourceExamQuestionId UNIQUEIDENTIFIER NULL; -- câu snapshot đã làm sai; cố ý không có FK để đề gốc vẫn xóa được
 CREATE INDEX IX_Exams_Owner ON Exams(OwnerUserId, SourceExamQuestionId) WHERE OwnerUserId IS NOT NULL;
+-- D-68: lượt thi mà đề gộp "luyện câu sai" sinh ra từ đó (migration AttemptPracticeExams); cố ý không có FK
+ALTER TABLE Exams ADD SourceAttemptId UNIQUEIDENTIFIER NULL;
 
 CREATE TABLE ExamVersions (
     Id               UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_ExamVersions PRIMARY KEY DEFAULT NEWSEQUENTIALID(),

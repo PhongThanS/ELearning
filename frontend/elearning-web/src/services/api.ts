@@ -376,6 +376,7 @@ export const studentApi = {
   result: (id: string) => http.get<StudentResult>(`/student/attempts/${id}/result`),
   openHint: (id: string, questionId: string) => http.post<OpenedHint>(`/student/attempts/${id}/questions/${questionId}/hint`),
   createPractice: (id: string, questionId: string) => http.post<PersonalPractice>(`/student/attempts/${id}/questions/${questionId}/practice`),
+  createAttemptPractice: (id: string) => http.post<PersonalPractice>(`/student/attempts/${id}/practice`),
   history: (q: Query) => http.get<Paged<StudentHistoryItem>>("/student/history", q),
   questionReports: (attemptId: string) => http.get<MyQuestionReport[]>(`/student/attempts/${attemptId}/question-reports`),
   reportQuestion: (attemptId: string, body: { questionOrder: number; reason: QuestionReportReason; note?: string }) =>

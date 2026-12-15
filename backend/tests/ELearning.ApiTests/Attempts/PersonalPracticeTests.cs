@@ -77,6 +77,45 @@ public class PersonalPracticeTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Attempt_practice_has_five_questions_for_each_wrong_question()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var (student, _, _) = await kit.CreateStudentAsync();
+        var (other, _, _) = await kit.CreateStudentAsync();
+        var first = ApiClientExtensions.UniqueName("dang-a-");
+        var second = ApiClientExtensions.UniqueName("dang-b-");
+        var exam = await kit.CreatePublishedExamAsync(
+            kind: "PRACTICE", extraQuestions: [Tagged("Câu gốc", first, "LEVEL1"), Tagged("Câu gốc 2", second, "LEVEL1")]);
+        foreach (var level in new[] { 1, 2, 3, 4, 5, 6 })
+        {
+            await kit.Admin.PostJsonAsync<object>("/api/questions", Tagged($"Nhóm A mức {level}", first, $"LEVEL{level}"));
+            await kit.Admin.PostJsonAsync<object>("/api/questions", Tagged($"Nhóm B mức {level}", second, $"LEVEL{level}"));
+        }
+
+        // Nộp bài trắng: hai câu có tag đều sai; các câu khác của đề không được phân dạng nên bỏ qua
+        var (attempt, _) = await SubmitBlankAsync(student, exam.Id);
+        var url = $"/api/student/attempts/{attempt}/practice";
+
+        var (response, created) = await student.PostJsonAsync<PersonalPractice>(url);
+        var (_, again) = await student.PostJsonAsync<PersonalPractice>(url);
+        var (foreign, _) = await other.PostJsonAsync<object>(url);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK, string.Join(",", created.Errors.Select(e => e.Code)));
+        created.Data!.QuestionCount.Should().Be(10);
+        again.Data!.Should().Match<PersonalPractice>(p => p.ExamId == created.Data.ExamId && p.Reused);
+        foreign.StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        var practice = await AttemptTestKit.StartAsync(student, created.Data.ExamId);
+        var contents = practice.Questions.OrderBy(q => q.Order).Select(q => q.Content).ToList();
+        contents.Should().OnlyHaveUniqueItems();
+        foreach (var group in contents.Chunk(5))
+        {
+            var prefix = group[0].Substring(0, 6);
+            group.Should().OnlyContain(c => c.StartsWith(prefix)).And.BeInAscendingOrder(StringComparer.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task Locked_account_cleanup_removes_personal_practice_exams()
     {
         var kit = await AttemptTestKit.CreateAsync(factory);

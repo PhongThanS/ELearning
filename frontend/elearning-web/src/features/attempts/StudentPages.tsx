@@ -948,6 +948,29 @@ function PracticeSimilarButton({ attemptId, questionId }: { attemptId: string; q
   );
 }
 
+/** Tạo một đề luyện gồm 5 câu tương tự cho mỗi câu sai của lượt thi rồi vào làm ngay (D-68). */
+export function PracticeAttemptButton({ attemptId }: { attemptId: string }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const practice = useMutation({
+    mutationFn: async () => {
+      const exam = await studentApi.createAttemptPractice(attemptId);
+      return studentApi.start(exam.examId);
+    },
+    onSuccess: (attempt) => navigate(`/student/attempts/${attempt.attemptId}`),
+  });
+
+  return (
+    <div className="mt-1">
+      <Button size="sm" variant="outline-primary" disabled={practice.isPending} onClick={() => practice.mutate()}>
+        <i className="bi bi-bullseye me-1" aria-hidden="true" />
+        {t(practice.isPending ? "result.practiceCreating" : "student.practiceWrong")}
+      </Button>
+      {practice.error && <div className="small text-danger mt-1">{describeError(practice.error)}</div>}
+    </div>
+  );
+}
+
 export function HistoryPage() {
   const { t } = useTranslation();
   const [kind, setKind] = useState<ExamKind>("GRADED");
@@ -1010,6 +1033,9 @@ export function HistoryPage() {
                       ) : h.status !== "CANCELLED" ? (
                         <Link to={`/student/results/${h.attemptId}`}>{t("student.viewResult")}</Link>
                       ) : null}
+                      {(h.status === "SUBMITTED" || h.status === "AUTO_SUBMITTED") && h.scoreVisible && (h.percentage ?? 100) < 100 && (
+                        <PracticeAttemptButton attemptId={h.attemptId} />
+                      )}
                     </td>
                   </tr>
                 ))}

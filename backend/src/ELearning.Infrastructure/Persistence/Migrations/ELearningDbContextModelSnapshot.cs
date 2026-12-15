@@ -801,6 +801,9 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("bytea");
 
+                    b.Property<Guid?>("SourceAttemptId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("SourceExamQuestionId")
                         .HasColumnType("uuid");
 

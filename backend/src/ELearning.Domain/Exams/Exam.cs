@@ -52,13 +52,16 @@ public sealed class Exam : Entity, IHasRowVersion
     public bool IsPractice => Kind == ExamKind.Practice;
 
     /// <summary>
-    /// Khác null: đề luyện cá nhân do hệ thống sinh từ một câu làm sai (D-64). Chỉ học viên này thấy;
+    /// Khác null: đề luyện cá nhân do hệ thống sinh từ câu làm sai (D-64, D-68). Chỉ học viên này thấy;
     /// không hiện ở danh sách đề của quản trị và không tính vào thống kê.
     /// </summary>
     public Guid? OwnerUserId { get; private set; }
 
     /// <summary>Câu snapshot (ExamQuestions.Id) đã làm sai mà đề cá nhân được sinh ra từ đó. Không có FK.</summary>
     public Guid? SourceExamQuestionId { get; private set; }
+
+    /// <summary>Lượt thi mà đề gộp "luyện câu sai" được sinh ra từ đó (D-68). Không có FK.</summary>
+    public Guid? SourceAttemptId { get; private set; }
 
     public ExamStatus Status { get; private set; }
 
@@ -106,13 +109,15 @@ public sealed class Exam : Entity, IHasRowVersion
 
     /// <summary>Đề luyện cá nhân (D-64): DRAFT kèm version 1, chủ đề là học viên <paramref name="ownerUserId"/>.</summary>
     public static Exam CreatePersonalPractice(
-        string code, string name, VersionSettings settings, Guid ownerUserId, Guid sourceExamQuestionId, DateTime now)
+        string code, string name, VersionSettings settings, Guid ownerUserId, DateTime now,
+        Guid? sourceExamQuestionId = null, Guid? sourceAttemptId = null)
     {
         var details = new ExamDetails(
             name, null, null, null, null, 1, AccessMode.Assigned, RetakeScoringPolicy.Highest, Kind: ExamKind.Practice);
         var exam = Create(code, details, settings, ownerUserId, now);
         exam.OwnerUserId = ownerUserId;
         exam.SourceExamQuestionId = sourceExamQuestionId;
+        exam.SourceAttemptId = sourceAttemptId;
         return exam;
     }
 
