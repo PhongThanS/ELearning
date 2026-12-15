@@ -487,3 +487,10 @@ main .form-select:focus {
   .attendance-table tbody td:nth-child(2) { min-width: 224px; }
   .attendance-table tbody td > textarea.form-control { min-width: 160px; }
 }
+
+/* Viền xanh đậm đều nhau cho thẻ chọn (loại đề, chế độ tạo đề) và ô nhập trong popup, đang chọn hay không */
+.choice-card,
+.modal .form-control:not(:focus):not(.is-invalid),
+.modal .form-select:not(:focus):not(.is-invalid) {
+  border-color: #0c2b75 !important;
+}

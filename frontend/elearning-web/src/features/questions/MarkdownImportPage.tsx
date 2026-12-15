@@ -526,7 +526,7 @@ export function MarkdownImportPage() {
           <div className="fw-semibold mb-2">Bạn muốn nhập gì?</div>
           <Row className="g-2">
             <Col md={6}>
-              <label className={`border rounded-3 p-3 d-flex gap-2 h-100 ${mode === "topic" ? "border-primary bg-primary-subtle" : ""}`} role="button">
+              <label className={`choice-card border rounded-3 p-3 d-flex gap-2 h-100 ${mode === "topic" ? "bg-primary-subtle" : ""}`} role="button">
                 <Form.Check type="radio" name="import-mode" id="import-mode-topic" checked={mode === "topic"} onChange={() => setMode("topic")} />
                 <span>
                   <span className="fw-semibold d-block">Import chuyên đề</span>
@@ -535,7 +535,7 @@ export function MarkdownImportPage() {
               </label>
             </Col>
             <Col md={6}>
-              <label className={`border rounded-3 p-3 d-flex gap-2 h-100 ${mode === "exam" ? "border-primary bg-primary-subtle" : ""}`} role="button">
+              <label className={`choice-card border rounded-3 p-3 d-flex gap-2 h-100 ${mode === "exam" ? "bg-primary-subtle" : ""}`} role="button">
                 <Form.Check type="radio" name="import-mode" id="import-mode-exam" checked={mode === "exam"} onChange={() => setMode("exam")} />
                 <span>
                   <span className="fw-semibold d-block">Import đề thi</span>

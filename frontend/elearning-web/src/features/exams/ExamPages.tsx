@@ -241,7 +241,7 @@ function ExamFields({
             <label
               key={value}
               htmlFor={`exam-kind-${value}`}
-              className={`border rounded p-2 flex-grow-1 ${form.kind === value ? "border-primary bg-primary-subtle" : ""} ${kindLocked && form.kind !== value ? "opacity-50" : ""}`}
+              className={`choice-card border rounded p-2 flex-grow-1 ${form.kind === value ? "bg-primary-subtle" : ""} ${kindLocked && form.kind !== value ? "opacity-50" : ""}`}
               style={{ cursor: kindLocked ? "not-allowed" : "pointer", minWidth: 220 }}
             >
               <Form.Check

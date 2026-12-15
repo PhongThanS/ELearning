@@ -613,7 +613,7 @@ export function RandomMatrixModal({ show, onHide, examId, version, lockedCategor
           <Row className="g-3 mb-2">
             <Col md={6}>
               <Card
-                className={`h-100 border p-2 cursor-pointer ${mode === "STATIC" ? "border-primary bg-primary-subtle" : ""}`}
+                className={`choice-card h-100 border p-2 cursor-pointer ${mode === "STATIC" ? "bg-primary-subtle" : ""}`}
                 style={{ cursor: "pointer" }}
                 onClick={() => setMode("STATIC")}
               >
@@ -640,7 +640,7 @@ export function RandomMatrixModal({ show, onHide, examId, version, lockedCategor
 
             <Col md={6}>
               <Card
-                className={`h-100 border p-2 cursor-pointer ${mode === "POOL" ? "border-primary bg-primary-subtle" : ""}`}
+                className={`choice-card h-100 border p-2 cursor-pointer ${mode === "POOL" ? "bg-primary-subtle" : ""}`}
                 style={{ cursor: "pointer" }}
                 onClick={() => setMode("POOL")}
               >
