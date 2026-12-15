@@ -296,6 +296,33 @@ public class QuestionBankTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Category_list_pages_cover_every_row_when_names_repeat()
+    {
+        var admin = await AdminAsync();
+        var (_, parent) = await admin.PostJsonAsync<CategoryItem>(
+            "/api/question-categories", new { code = ApiClientExtensions.UniqueName("PAR"), name = "Cha phân trang" });
+        var created = new HashSet<Guid>();
+        for (var i = 0; i < 12; i++)
+        {
+            var (_, child) = await admin.PostJsonAsync<CategoryItem>(
+                "/api/question-categories",
+                new { code = ApiClientExtensions.UniqueName("DUP"), name = "Các khái niệm cơ bản và lý thuyết", parentId = parent.Data!.Id });
+            created.Add(child.Data!.Id);
+        }
+
+        var seen = new List<Guid>();
+        for (var page = 1; page <= 3; page++)
+        {
+            var (_, body) = await admin.GetJsonAsync<Paged<CategoryItem>>(
+                $"/api/question-categories?parentId={parent.Data!.Id}&sortBy=name&page={page}&pageSize=5");
+            seen.AddRange(body.Data!.Items.Select(c => c.Id));
+        }
+
+        seen.Should().HaveCount(12, "tên trùng nhau không được làm sót hay lặp dòng giữa các trang");
+        seen.ToHashSet().Should().BeEquivalentTo(created);
+    }
+
+    [Fact]
     public async Task List_filters_by_keyword_type_and_category()
     {
         var admin = await AdminAsync();
