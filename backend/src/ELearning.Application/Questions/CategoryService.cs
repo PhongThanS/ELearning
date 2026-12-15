@@ -120,13 +120,13 @@ internal sealed class CategoryService(
 
         categories = (query.SortBy?.ToLowerInvariant(), query.SortDescending) switch
         {
-            ("code", false) => categories.OrderBy(c => c.Code).ThenBy(c => c.Id),
-            ("code", true) => categories.OrderByDescending(c => c.Code).ThenBy(c => c.Id),
-            ("createdat", false) => categories.OrderBy(c => c.CreatedAt).ThenBy(c => c.Id),
-            ("createdat", true) => categories.OrderByDescending(c => c.CreatedAt).ThenBy(c => c.Id),
-            // Tên chuyên đề con hay trùng nhau ("Các khái niệm cơ bản…"): thêm Id để phân trang không sót / lặp dòng
-            (_, true) => categories.OrderByDescending(c => c.Name).ThenBy(c => c.Id),
-            _ => categories.OrderBy(c => c.Name).ThenBy(c => c.Id),
+            ("code", false) => categories.OrderBy(c => c.Code),
+            ("code", true) => categories.OrderByDescending(c => c.Code),
+            ("createdat", false) => categories.OrderBy(c => c.CreatedAt).ThenBy(c => c.Code),
+            ("createdat", true) => categories.OrderByDescending(c => c.CreatedAt).ThenBy(c => c.Code),
+            // Tên chuyên đề con hay trùng nhau ("Các khái niệm cơ bản…"): thêm Code (duy nhất) để phân trang không sót / lặp dòng
+            (_, true) => categories.OrderByDescending(c => c.Name).ThenBy(c => c.Code),
+            _ => categories.OrderBy(c => c.Name).ThenBy(c => c.Code),
         };
 
         var total = await categories.CountAsync(ct);
