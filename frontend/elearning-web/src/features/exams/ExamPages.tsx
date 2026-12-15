@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Alert, Badge, Button, Card, Col, Form, ListGroup, Modal, Row, Table, Tab, Tabs } from "react-bootstrap";
 import { Link, useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -19,6 +19,7 @@ import { Features } from "../../constants/features";
 import { NameCell } from "../../components/common/TableCells";
 import { useAuth } from "../auth/useAuth";
 import { BulkDeleteExamsModal } from "./BulkDeleteExamsModal";
+import { AudiencePicker, type AudienceClass } from "./AudiencePicker";
 import { ClassReviewPolicies } from "./ClassReviewPolicies";
 import type { AccessMode, ExamDetail, ExamKind, ExamListItem, RetakeScoringPolicy, ReviewPolicy, ScoreVisibility } from "../../types/api";
 
@@ -210,6 +211,7 @@ function ExamFields({
   codeEditable,
   kindLocked = false,
   onAccessModeChange,
+  accessField,
 }: {
   form: ExamForm;
   set: (p: Partial<ExamForm>) => void;
@@ -219,6 +221,8 @@ function ExamFields({
   kindLocked?: boolean;
   /** Có thì đổi "Người được thi" được lưu ngay (trang chi tiết đề), không chờ bấm Lưu. */
   onAccessModeChange?: (mode: AccessMode) => void;
+  /** Thay ô "Người được thi" mặc định (popup tạo đề chọn luôn lớp). */
+  accessField?: ReactNode;
 }) {
   const { t } = useTranslation();
   const categories = useActiveCategories();
@@ -338,17 +342,19 @@ function ExamFields({
         </Form.Group>
       </Col>
       <Col md={4}>
-        <Form.Group controlId="exam-access">
-          <Form.Label>Người được thi</Form.Label>
-          <Form.Select
-            value={form.accessMode}
-            onChange={(e) => (onAccessModeChange ? onAccessModeChange(e.target.value as AccessMode) : set({ accessMode: e.target.value as AccessMode }))}
-          >
-            {(["ASSIGNED", "PUBLIC"] as const).map((m) => (
-              <option key={m} value={m}>{t(`enums.accessMode.${m}`)}</option>
-            ))}
-          </Form.Select>
-        </Form.Group>
+        {accessField ?? (
+          <Form.Group controlId="exam-access">
+            <Form.Label>Người được thi</Form.Label>
+            <Form.Select
+              value={form.accessMode}
+              onChange={(e) => (onAccessModeChange ? onAccessModeChange(e.target.value as AccessMode) : set({ accessMode: e.target.value as AccessMode }))}
+            >
+              {(["ASSIGNED", "PUBLIC"] as const).map((m) => (
+                <option key={m} value={m}>{t(`enums.accessMode.${m}`)}</option>
+              ))}
+            </Form.Select>
+          </Form.Group>
+        )}
       </Col>
       <Col md={4}>
         <Form.Group controlId="exam-retake">
@@ -485,11 +491,14 @@ export function VersionSettingsFields({
   );
 }
 
-function CreateExamModal({ show, onHide }: { show: boolean; onHide: () => void }) {
+export function CreateExamModal({ show, onHide }: { show: boolean; onHide: () => void }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const toast = useToast();
+  const { hasPermission } = useAuth();
+  const canAssign = hasPermission(Permissions.ExamAssign);
   const [activeTab, setActiveTab] = useState<string>("info");
+  const [audience, setAudience] = useState<AudienceClass[]>([]);
   const [form, setForm] = useState<ExamForm>({
     code: "",
     name: "",
@@ -530,6 +539,14 @@ function CreateExamModal({ show, onHide }: { show: boolean; onHide: () => void }
           selectedQuestionIds,
           customScore ? Number(customScore) : null
         );
+      }
+      // Đề đã tạo xong: gán lớp lỗi thì chỉ báo, không để bấm lại rồi sinh đề trùng
+      if (canAssign && form.accessMode === "ASSIGNED" && audience.length > 0) {
+        try {
+          await examsApi.setAssignments(exam.id, { groupIds: [], userIds: [], classroomIds: audience.map((c) => c.id) });
+        } catch (e) {
+          toast.error(e);
+        }
       }
       return exam;
     },
@@ -573,6 +590,18 @@ function CreateExamModal({ show, onHide }: { show: boolean; onHide: () => void }
                 }}
                 errors={errors}
                 codeEditable
+                accessField={
+                  canAssign ? (
+                    <AudiencePicker
+                      accessMode={form.accessMode}
+                      classes={audience}
+                      onChange={(accessMode, classes) => {
+                        setForm((f) => ({ ...f, accessMode }));
+                        setAudience(classes);
+                      }}
+                    />
+                  ) : undefined
+                }
               />
               <hr />
               <VersionSettingsFields value={settings} onChange={setSettings} practice={form.kind === "PRACTICE"} />
