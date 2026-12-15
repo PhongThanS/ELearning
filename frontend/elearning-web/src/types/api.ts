@@ -1262,6 +1262,8 @@ export interface MarkdownImportQuestion {
   code: string | null;
   question: MarkdownImportQuestionInput | null;
   issues: MarkdownImportIssue[];
+  /** Mã chuyên đề ghi ở @topic: trong file (null = không ghi). */
+  topicCode?: string | null;
 }
 
 export interface DocxImage {

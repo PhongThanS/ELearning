@@ -159,6 +159,8 @@ SClass **tự sửa sẵn** các lệch nhỏ hay gặp, không báo lỗi: côn
 lề, chữ "Câu 1." hoặc nhãn `[MĐ2]` còn sót đầu nội dung (nhãn được dùng làm độ khó), "A." / "a)" chép lại trong phương
 án / ý, đáp án ghi kiểu "Chọn C", "(C)", "Đáp án: 2,1", "a) Đúng b) Sai…".
 
+**Muốn phân chuyên đề ngay khi nhập?** Gửi thêm bảng phân dạng (mỗi dòng `Câu 1 phần 1 dạng 10.TVH-01 - mức độ 2`). AI sẽ ghi `@topic:` và `@difficulty:` cho từng câu; ở bước xem trước chọn "Import đề thi" thì ô chuyên đề của từng câu đã được chọn sẵn, bạn chỉ cần kiểm tra lại.
+
 ### A8. Mẹo để AI làm đúng ngay lần đầu
 
 - Gửi PDF rõ nét thay vì ảnh chụp nghiêng; đề có MathType luôn gửi PDF.
@@ -256,6 +258,7 @@ chọn`. Ngay sau `@part` (trước câu đầu tiên của phần) có thể kh
 | `@type:` | Có (hoặc mặc định của phần) | Một trong: `SINGLE_CHOICE`, `MULTIPLE_CHOICE`, `TRUE_FALSE`, `NUMBER`, `TEXT`, `ESSAY` |
 | `@score:` | Có (hoặc mặc định của phần) | Điểm của câu, số > 0, dấu chấm thập phân: `0.25`, `0.5`, `1` |
 | `@difficulty:` | Không | Mức độ, **ghi số** `1`–`10`: `1` (nhận biết), `2` (thông hiểu), `3` (vận dụng), `4` (vận dụng cao), `5`–`10` (nâng cao, khi đề có ghi) |
+| `@topic:` | Không | **Mã chuyên đề** của câu trong SClass (ví dụ `10.TVH-01`), **chỉ ghi khi người dùng gửi bảng phân dạng** — xem mục B5c. Khi nhập đề, SClass tự chọn sẵn chuyên đề này cho câu |
 | `@tags:` | Không | Từ khóa, cách nhau dấu phẩy, viết thường không dấu: `ham-so, tiem-can` |
 | `@content:` | **Có** | Nội dung câu hỏi (nhiều dòng). **Không** ghi lại chữ "Câu 1." |
 | `@option A:` … | Với `SINGLE_CHOICE`, `MULTIPLE_CHOICE` | Mỗi lựa chọn một trường, liên tục `A`, `B`, `C`, `D`… (tối đa J). **Không** ghi lại "A." trong nội dung |
@@ -418,6 +421,33 @@ Ví dụ:
 @theory:
 **Tiệm cận đứng:** đường thẳng $x = x_0$ là tiệm cận đứng nếu ít nhất một giới hạn một bên của $y = f(x)$ tại $x_0$
 bằng $+\infty$ hoặc $-\infty$.
+```
+
+### B5c. Phân dạng (`@topic`, `@difficulty`)
+
+Chỉ làm khi người dùng gửi kèm **bảng phân dạng** (file hoặc đoạn chat), mỗi dòng cho một câu, ví dụ:
+
+```text
+Câu 1 phần 1 dạng 10.TVH-01 - mức độ 2
+Câu 3 phần 3 dạng 10.PTDT-08 - mức độ 4
+Câu 1 phần tự luận dạng 10.TVH-09 - mức độ 4
+```
+
+- Tìm đúng câu theo **số câu + phần** (phần 1, 2, 3 theo thứ tự `@part` trong file; "phần tự luận" là phần `ESSAY`). Không khớp được câu nào thì
+  nêu trong "Ghi chú", **không đoán**.
+- Ghi mã sau "dạng" **nguyên văn** vào `@topic:` của câu đó (một mã duy nhất, giữ đúng chữ hoa / chữ thường và dấu `-`, `.`), ví dụ `@topic: 10.TVH-01`.
+  **Không** tự đặt mã, **không** sửa mã, **không** đưa mã vào `@tags`.
+- Con số sau "mức độ" ghi vào `@difficulty:` của câu (chỉ số 1–10). Bảng ghi khác với nhãn `[MĐ…]` trong đề thì **ưu tiên bảng phân dạng**.
+- Dòng ghi chú "câu đang phân vân" (hai mã cho một câu): chọn mã **đầu tiên** người dùng nêu là mã chính, ghi cả hai vào "Ghi chú" để họ quyết định.
+- Câu không có trong bảng: bỏ `@topic` (SClass để "Chưa phân loại").
+- Việc này **không** được làm thay đổi `@content`, phương án, `@answer`, `@explanation`.
+
+```text
+@question: 3
+@topic: 10.MD-02
+@difficulty: 1
+@content:
+…
 ```
 
 ### B6. Công thức toán (bắt buộc dùng LaTeX, hiển thị bằng KaTeX)

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Badge, Button, Card, Col, Form, Row, Spinner, Table } from "react-bootstrap";
 import { Link, useNavigate } from "react-router";
@@ -257,6 +257,25 @@ export function MarkdownImportPage() {
   );
   const topic = categoryOptions.find((c) => c.value === topicId) ?? null;
 
+  // @topic: trong file → tự chọn sẵn chuyên đề cho từng câu (một lần cho mỗi file; sau đó người dùng đổi tự do)
+  const topicsApplied = useRef(false);
+  const topicCodeToId = useMemo(() => new Map(categoryOptions.map((o) => [(o.code ?? "").toLowerCase(), o.value])), [categoryOptions]);
+  useEffect(() => {
+    if (!result || topicsApplied.current || categoryOptions.length === 0) {
+      return;
+    }
+    topicsApplied.current = true;
+    const preset: Record<number, string> = {};
+    for (const q of result.questions) {
+      const id = q.topicCode ? topicCodeToId.get(q.topicCode.toLowerCase()) : undefined;
+      if (id) {
+        preset[q.index] = id;
+      }
+    }
+    setQuestionCategories(preset);
+  }, [result, categoryOptions, topicCodeToId]);
+  const unknownTopics = (result?.questions ?? []).filter((q) => q.topicCode && !topicCodeToId.has(q.topicCode.toLowerCase()));
+
   const media = useMemo<MediaUrlMap>(() => Object.fromEntries(images.map((i) => [i.id, i.previewUrl])), [images]);
 
   const check = async (text: string, imgs: typeof images) => {
@@ -285,6 +304,7 @@ export function MarkdownImportPage() {
     setEdited(false);
     // File mới: bỏ chuyên đề đã chọn cho từng câu của file trước
     setQuestionCategories({});
+    topicsApplied.current = false;
     await check(text, images);
   };
 
@@ -830,6 +850,14 @@ export function MarkdownImportPage() {
               </ul>
             </Alert>
           )}
+          {mode === "exam" && unknownTopics.length > 0 && (
+            <Alert variant="warning" data-testid="unknown-topics">
+              <div className="fw-semibold mb-1">{unknownTopics.length} câu ghi mã chuyên đề không có trong hệ thống (hoặc chuyên đề còn chuyên đề con)</div>
+              <div className="small">
+                {unknownTopics.map((q) => `Câu ${q.label}${q.part ? ` (${q.part.slice(0, 8)})` : ""}: ${q.topicCode}`).join("; ")}. Chọn chuyên đề thủ công ở từng câu.
+              </div>
+            </Alert>
+          )}
           {result.missingImages.length > 0 && (
             <Alert variant="warning" data-testid="missing-images">
               <div className="fw-semibold mb-1">Thiếu {result.missingImages.length} ảnh</div>
@@ -967,7 +995,7 @@ function PreviewQuestion({
         {q.code && <code className="small">{q.code}</code>}
         <span className="ms-auto" />
         {category && (
-          <div style={{ width: 260 }}>
+          <div style={{ width: 340, maxWidth: "100%" }}>
             <SearchableSelect
               size="sm"
               value={category.value}

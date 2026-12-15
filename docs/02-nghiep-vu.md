@@ -70,10 +70,11 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
     Markdown, LaTeX, bảng, ảnh không cần escape). Dòng nội dung bắt đầu bằng `@` viết `@@`.
   - Đầu file: `@format: elearning-exam/1` (bắt buộc), `@title`, `@code`, `@duration` (phút), `@category` (mã danh mục),
     `@instructions`, `@description`.
-  - `@part` mở một phần, có thể khai mặc định `@type` / `@score` / `@difficulty` / `@tags` cho các câu trong phần.
+  - `@part` mở một phần, có thể khai mặc định `@type` / `@score` / `@difficulty` / `@tags` / `@topic` cho các câu trong phần.
   - Mỗi câu: `@question`, `@type` (`SINGLE_CHOICE`, `MULTIPLE_CHOICE`, `TRUE_FALSE`, `NUMBER`, `TEXT`, `ESSAY`), `@score`,
     `@content`, `@option A..J` / `@statement a..f`, `@answer` (`B`; `A, C`; `a=Đ, b=S…`; số; `chữ | chữ`), `@tolerance`,
-    `@ignore_accent`, `@case_sensitive`, `@partial`, `@explanation`, `@theory` (cơ sở lý thuyết, D-48), `@difficulty`, `@tags`, `@code`.
+    `@ignore_accent`, `@case_sensitive`, `@partial`, `@explanation`, `@theory` (cơ sở lý thuyết, D-48), `@difficulty`, `@tags`, `@topic` (mã chuyên đề của câu, D-69), `@code`.
+  - `@topic` chỉ đọc, không kiểm tra ở backend: kết quả xem trước trả `topicCode` cho từng câu; ở kiểu **Import đề thi** giao diện tự chọn sẵn chuyên đề có mã đó (không phân biệt hoa thường, chỉ chuyên đề lá) một lần cho mỗi file, người dùng vẫn đổi được. Mã không khớp → cảnh báo, câu để "Chưa phân loại". Prompt AI (mục B5c) ghi `@topic` / `@difficulty` từ bảng phân dạng người dùng gửi.
   - `NUMBER` / `TEXT` tạo câu `FILL_IN` kiểu số / chữ. Mọi câu nhập có `ContentFormat = MARKDOWN`.
 - **Không đoán:** trường lạ, thiếu trường, lựa chọn không liên tục, đáp án không khớp lựa chọn / thiếu ý, `@answer: ?`,
   chữ nằm ngoài trường… đều là lỗi kèm **số dòng**. Rào ```markdown … ``` bao cả file (chép từ khung chat AI) được bỏ qua.

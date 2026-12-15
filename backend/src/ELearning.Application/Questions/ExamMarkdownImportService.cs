@@ -33,7 +33,8 @@ public sealed record ExamMarkdownQuestionResult(
     Guid? QuestionId,
     string? Code,
     QuestionInput? Question,
-    IReadOnlyList<MarkdownImportIssue> Issues);
+    IReadOnlyList<MarkdownImportIssue> Issues,
+    string? TopicCode = null);
 
 public sealed record ExamMarkdownImportResult(
     bool DryRun,
@@ -202,7 +203,8 @@ internal sealed class ExamMarkdownImportService(
                 created?[i].Id,
                 created?[i].Code ?? q.Input?.Code,
                 q.Input,
-                q.Issues))
+                q.Issues,
+                q.TopicCode))
             .ToList();
         var totalScore = doc.Questions.Where(q => q.Input is not null).Sum(q => q.Input!.DefaultScore);
         return new ExamMarkdownImportResult(

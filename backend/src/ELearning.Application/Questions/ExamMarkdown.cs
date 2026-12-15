@@ -29,6 +29,9 @@ public sealed class ExamMarkdownQuestion
 
     public QuestionInput? Input { get; set; }
 
+    /// <summary>Mã chuyên đề ghi ở <c>@topic:</c> (giao diện tự chọn chuyên đề tương ứng khi xem trước).</summary>
+    public string? TopicCode { get; set; }
+
     public List<MarkdownImportIssue> Issues { get; } = [];
 }
 
@@ -50,10 +53,10 @@ public static partial class ExamMarkdownParser
     public const int MaxLength = 2_000_000;
 
     private static readonly HashSet<string> HeaderKeys = ["format", "title", "code", "duration", "category", "description", "instructions"];
-    private static readonly HashSet<string> DefaultKeys = ["type", "score", "difficulty", "tags"];
+    private static readonly HashSet<string> DefaultKeys = ["type", "score", "difficulty", "tags", "topic"];
     private static readonly HashSet<string> QuestionKeys =
     [
-        "type", "score", "difficulty", "tags", "code", "content", "option", "statement", "answer",
+        "type", "score", "difficulty", "tags", "topic", "code", "content", "option", "statement", "answer",
         "tolerance", "case_sensitive", "ignore_accent", "partial", "explanation", "theory",
     ];
 
@@ -441,6 +444,8 @@ public static partial class ExamMarkdownParser
         }
 
         Directive? Field(string key) => single.TryGetValue(key, out var d) ? d : defaults.GetValueOrDefault(key);
+
+        q.TopicCode = Field("topic")?.Value.Trim() is { Length: > 0 } topicCode ? topicCode : null;
 
         var typeField = Field("type");
         if (typeField is null || typeField.Value.Length == 0)

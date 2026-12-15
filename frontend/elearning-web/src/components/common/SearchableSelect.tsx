@@ -215,15 +215,15 @@ export function SearchableSelect({
           paddingRight: "0.75rem",
         }}
       >
-        <div className="text-truncate flex-grow-1 me-2 d-flex align-items-center gap-1">
+        <div className="text-truncate flex-grow-1 me-2 d-flex align-items-center gap-1" style={{ minWidth: 0 }}>
           {selectedOption ? (
             <>
               {selectedOption.code && (
-                <span className="badge bg-light text-primary border font-monospace me-1 py-1">
+                <span className="badge bg-light text-primary border font-monospace me-1 py-1 flex-shrink-0 text-nowrap">
                   {selectedOption.code}
                 </span>
               )}
-              <span className="fw-medium text-dark">{selectedOption.label}</span>
+              <span className="fw-medium text-dark text-truncate">{selectedOption.label}</span>
               {selectedOption.sublabel && (
                 <span className="text-muted small ms-1">({selectedOption.sublabel})</span>
               )}
@@ -268,7 +268,7 @@ export function SearchableSelect({
           className="searchable-select-menu position-absolute start-0 end-0 mt-1 bg-white rounded border shadow-lg"
           style={{
             zIndex: 1060,
-            minWidth: "260px",
+            minWidth: "min(340px, 90vw)",
             animation: "fadeIn 0.15s ease",
           }}
         >
@@ -377,20 +377,20 @@ export function SearchableSelect({
                     onMouseEnter={() => !opt.disabled && setActiveIndex(itemIndex)}
                     onClick={() => !opt.disabled && handleSelect(opt.value)}
                   >
-                    <div className="d-flex align-items-center gap-2 flex-grow-1 overflow-hidden me-2">
+                    <div className="d-flex align-items-center gap-2 flex-grow-1 overflow-hidden me-2" style={{ minWidth: 0 }}>
                       {opt.code && (
                         <span
-                          className={`badge font-monospace px-1 py-0.5 border ${
+                          className={`badge font-monospace px-2 py-1 border flex-shrink-0 text-nowrap ${
                             isSelected
                               ? "bg-primary text-white border-primary"
                               : "bg-light text-dark border-secondary-subtle"
                           }`}
-                          style={{ fontSize: "0.75rem", minWidth: "48px", textAlign: "center" }}
+                          style={{ fontSize: "0.75rem", textAlign: "center" }}
                         >
                           {opt.code}
                         </span>
                       )}
-                      <span className="text-truncate">{opt.label}</span>
+                      <span className="text-truncate" title={opt.label}>{opt.label}</span>
                       {opt.sublabel && (
                         <span className="text-muted small text-truncate">
                           ({opt.sublabel})

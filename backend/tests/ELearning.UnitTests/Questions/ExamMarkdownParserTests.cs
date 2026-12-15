@@ -152,6 +152,19 @@ public class ExamMarkdownParserTests
     }
 
     [Fact]
+    public void Topic_code_is_read_per_question_and_from_part_default()
+    {
+        var doc = ExamMarkdownParser.Parse(Header + "@part: P1\n@type: NUMBER\n@score: 1\n@topic: 10.TVH-01\n\n"
+            + "@question: 1\n@content: A\n@answer: 1\n\n"
+            + "@question: 2\n@topic:  10.MD-02 \n@content: B\n@answer: 2\n\n"
+            + "@question: 3\n@topic:\n@content: C\n@answer: 3\n");
+
+        doc.FileIssues.Should().BeEmpty();
+        doc.Questions.SelectMany(q => q.Issues).Should().BeEmpty();
+        doc.Questions.Select(q => q.TopicCode).Should().Equal("10.TVH-01", "10.MD-02", null);
+    }
+
+    [Fact]
     public void Text_answers_accept_pipe_escaped_from_markdown_table()
     {
         var q = ExamMarkdownParser.Parse(Header + "@question: 1\n@type: TEXT\n@score: 1\n@content: Thủ đô?\n@answer: Hà Nội \\| Ha Noi\n")
