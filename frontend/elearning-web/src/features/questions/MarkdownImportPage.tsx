@@ -20,6 +20,7 @@ import { SearchableSelect, type SearchableOption } from "../../components/common
 import { useActiveCategories } from "../../hooks/useCategories";
 import { PdfCropDialog, type CropTarget } from "./PdfCropDialog";
 import { imageTargets, MAX_PDF_BYTES } from "./pdfCrop";
+import { NEW_EXAM_DEFAULTS } from "../exams/examDefaults";
 
 const DIFFICULTY_LABEL: Record<Difficulty, string> = Object.fromEntries(
   Array.from({ length: 10 }, (_, i) => [`LEVEL${i + 1}`, `Mức ${i + 1}`]),
@@ -447,13 +448,14 @@ export function MarkdownImportPage() {
             instructions: exam.instructions,
             startAt: null,
             endAt: null,
-            maxAttempts: 1,
-            accessMode: "ASSIGNED",
+            // Mặc định giống form Tạo đề thi (D-71); thời lượng theo @duration của file nếu có
+            maxAttempts: NEW_EXAM_DEFAULTS.maxAttempts,
+            accessMode: NEW_EXAM_DEFAULTS.accessMode,
             retakeScoringPolicy: "LATEST",
-            durationMinutes: exam.durationMinutes ?? 60,
-            passPercentage: 50,
-            scoreVisibility: "IMMEDIATE",
-            reviewPolicy: "NEVER",
+            durationMinutes: exam.durationMinutes ?? NEW_EXAM_DEFAULTS.durationMinutes,
+            passPercentage: NEW_EXAM_DEFAULTS.passPercentage,
+            scoreVisibility: NEW_EXAM_DEFAULTS.scoreVisibility,
+            reviewPolicy: NEW_EXAM_DEFAULTS.reviewPolicy,
             categoryId: imported.categoryId,
           });
           let created: Awaited<ReturnType<typeof createWithCode>> | null = null;

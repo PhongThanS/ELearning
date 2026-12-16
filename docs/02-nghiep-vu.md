@@ -137,8 +137,8 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
   (MĐ1 → 1, MĐ2 → 2, MĐ3 → 3, MĐ4 → 4; parser cũng nhận thẳng các nhãn này, NB / TH / VD / VDC, và giá trị cũ EASY / MEDIUM / HARD = 1 / 2 / 3); "Lời giải … Chọn C" dưới từng câu →
   `@answer` + `@explanation`; câu Đúng/Sai dạng bảng "Mệnh đề | Đúng | Sai" và bảng đáp án "a) Đúng b) Sai…" (parser
   nhận cả `@answer: a) Đúng b) Sai …` chép nguyên từ đề); "Trả lời: 2,1" → câu `NUMBER`.
-- **Tạo đề thi (ô tích khi Import):** sau khi nhập câu hỏi, giao diện tạo đề `ASSIGNED`, 1 lượt, thời lượng theo `@duration`
-  (mặc định 60 phút), thêm các câu theo đúng thứ tự trong file với điểm `@score`; admin kiểm tra rồi publish như thường. Mã đề lấy `@code` của file; file không có `@code` (nhập đề nhanh) hoặc mã sai định dạng thì tự đặt `DE-yyyyMMdd-HHmm`, mã đã trùng đề khác thì thêm hậu tố `-2`, `-3`… (thử tối đa 5 lần) — trước đây trường hợp này báo `CODE_REQUIRED` và chỉ nhập câu hỏi mà không tạo đề.
+- **Tạo đề thi (ô tích khi Import):** sau khi nhập câu hỏi, giao diện tạo đề theo mặc định D-71 (mọi học viên, 1 lượt, đạt 70%, hiện điểm và
+  xem đáp án ngay sau khi nộp), thời lượng theo `@duration` (không có thì 50 phút), thêm các câu theo đúng thứ tự trong file với điểm `@score`; admin kiểm tra rồi publish như thường. Mã đề lấy `@code` của file; file không có `@code` (nhập đề nhanh) hoặc mã sai định dạng thì tự đặt `DE-yyyyMMdd-HHmm`, mã đã trùng đề khác thì thêm hậu tố `-2`, `-3`… (thử tối đa 5 lần) — trước đây trường hợp này báo `CODE_REQUIRED` và chỉ nhập câu hỏi mà không tạo đề.
 - **Công thức toán:** nội dung Markdown hiển thị LaTeX trong `$...$` / `$$...$$` bằng KaTeX (mọi nơi dùng `MarkdownView`);
   LaTeX sai cú pháp hiện chữ đỏ, không làm hỏng trang. KaTeX tự sinh phần tử, vẫn không nhận HTML thô (D-17).
 - **Đề Word có công thức MathType:** AI không đọc được công thức MathType trong `.docx` (bỏ trống hoặc tự bịa) → lưu đề

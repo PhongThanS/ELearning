@@ -19,6 +19,7 @@ import { Features } from "../../constants/features";
 import { NameCell } from "../../components/common/TableCells";
 import { useAuth } from "../auth/useAuth";
 import { BulkDeleteExamsModal } from "./BulkDeleteExamsModal";
+import { NEW_EXAM_DEFAULTS } from "./examDefaults";
 import { AutosaveIndicator, useAutoSave } from "../../components/common/autosave";
 import { AudiencePicker, type AudienceClass } from "./AudiencePicker";
 import { ClassReviewPolicies } from "./ClassReviewPolicies";
@@ -372,7 +373,7 @@ function ExamFields({
 }
 
 /** Thời lượng mặc định của đề tính điểm (phút) khi tạo đề / bỏ chế độ không tính giờ. */
-const DEFAULT_GRADED_DURATION = 50;
+const DEFAULT_GRADED_DURATION = NEW_EXAM_DEFAULTS.durationMinutes;
 
 export interface VersionSettingsValue {
   durationMinutes: number;
@@ -510,17 +511,21 @@ export function CreateExamModal({ show, onHide }: { show: boolean; onHide: () =>
     instructions: "",
     startAt: "",
     endAt: "",
-    maxAttempts: 1,
-    // Mặc định khi tạo đề: mọi học viên được thi
-    accessMode: "PUBLIC",
+    // Mặc định khi tạo đề (D-71): mọi học viên, 1 lượt
+    maxAttempts: NEW_EXAM_DEFAULTS.maxAttempts,
+    accessMode: NEW_EXAM_DEFAULTS.accessMode,
     retakeScoringPolicy: "LATEST",
     categoryId: "",
     kind: "GRADED",
   });
-  // Mặc định cấu hình: đề tính điểm 50 phút, đạt từ 70%, hiện điểm và cho xem đáp án ngay sau khi nộp
-  // (xem đáp án ngay chỉ hợp lệ khi đề tính điểm có 1 lượt — đúng với mặc định 1 lượt ở trên)
+  // Mặc định cấu hình (D-71): 50 phút, đạt từ 70%, hiện điểm và cho xem đáp án ngay sau khi nộp
   const [settings, setSettings] = useState<VersionSettingsValue>({
-    durationMinutes: DEFAULT_GRADED_DURATION, passPercentage: 70, scoreVisibility: "IMMEDIATE", reviewPolicy: "AFTER_SUBMIT", shuffleQuestions: false, shuffleOptions: false,
+    durationMinutes: NEW_EXAM_DEFAULTS.durationMinutes,
+    passPercentage: NEW_EXAM_DEFAULTS.passPercentage,
+    scoreVisibility: NEW_EXAM_DEFAULTS.scoreVisibility,
+    reviewPolicy: NEW_EXAM_DEFAULTS.reviewPolicy,
+    shuffleQuestions: false,
+    shuffleOptions: false,
     hintsEnabled: true, maxHints: null,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
