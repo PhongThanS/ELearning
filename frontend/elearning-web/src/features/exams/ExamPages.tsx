@@ -20,6 +20,7 @@ import { NameCell } from "../../components/common/TableCells";
 import { useAuth } from "../auth/useAuth";
 import { BulkDeleteExamsModal } from "./BulkDeleteExamsModal";
 import { NEW_EXAM_DEFAULTS } from "./examDefaults";
+import { CopyStudentLinkButton } from "./CopyStudentLinkButton";
 import { AutosaveIndicator, useAutoSave } from "../../components/common/autosave";
 import { AudiencePicker, type AudienceClass } from "./AudiencePicker";
 import { ClassReviewPolicies } from "./ClassReviewPolicies";
@@ -119,6 +120,12 @@ export function ExamsPage() {
     },
     { key: "access", header: "Người thi", className: "text-nowrap d-none d-xxl-table-cell", render: (e) => t(`enums.accessMode.${e.accessMode}`) },
     { key: "attempts", header: "Lượt thi", className: "text-center", render: (e) => e.attemptCount },
+    {
+      key: "studentLink",
+      header: "Link",
+      className: "text-center text-nowrap",
+      render: (e) => <CopyStudentLinkButton compact examId={e.id} status={e.status} accessMode={e.accessMode} />,
+    },
   ];
 
   return (
@@ -923,6 +930,7 @@ export function ExamDetailPage() {
             {exam.status !== "DRAFT" && hasPermission(Permissions.ResultView) && (
               <Link className="btn btn-outline-primary" to={`/admin/exams/${id}/results`}>Kết quả & lượt thi</Link>
             )}
+            <CopyStudentLinkButton examId={id} status={exam.status} accessMode={exam.accessMode} />
             {exam.status === "PUBLISHED" && hasPermission(Permissions.ExamClose) && (
               <Button variant="outline-warning" onClick={() => setDialog("close")}>Đóng đề</Button>
             )}

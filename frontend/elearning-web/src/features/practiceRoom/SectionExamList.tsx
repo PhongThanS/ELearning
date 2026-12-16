@@ -9,6 +9,7 @@ import { useToast } from "../../components/common/toast";
 import type { PracticeRoomExam, PracticeSection } from "../../types/api";
 import { PracticeExamInfo } from "./PracticeExamInfo";
 import { BATCH_LIMIT, invalidatePracticeRoom, toggleSelection } from "./practiceRoomLogic";
+import { CopyStudentLinkButton } from "../exams/CopyStudentLinkButton";
 
 const PAGE_SIZE = 20;
 
@@ -168,6 +169,7 @@ export function SectionExamList({ section, onAdd }: { section: PracticeSection; 
                   />
                   <PracticeExamInfo exam={exam} />
                   <div className="practice-row-actions">
+                    <CopyStudentLinkButton compact examId={exam.examId} status={exam.status} accessMode={exam.accessMode} />
                     <Button
                       size="sm"
                       variant="outline-secondary"

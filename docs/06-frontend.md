@@ -98,6 +98,8 @@ Tổng số user / học viên, số đề / số đề đang mở, lượt thi 
 
 ### 3.3 Exam builder
 
+**Sao chép link cho học sinh** (`CopyStudentLinkButton`): ở đầu trang chi tiết đề, cột "Link" của danh sách đề và mỗi đề trong trang quản lý Phòng luyện. Chép `<origin>/student/exams/{examId}` (trang đề phía học sinh; chưa đăng nhập thì đăng nhập xong quay lại đúng trang). Đề nháp: nút khóa. Đề chỉ cho người được gán / đang đóng: vẫn chép nhưng nhắc học sinh ngoài danh sách gán / đề đóng sẽ chưa vào làm được. Quyền vào đề vẫn do backend kiểm tra như mọi lần mở đề.
+
 **Thông tin đề (trang chi tiết đề) và tab "Cấu hình" của phiên bản tự lưu** (hook dùng chung `useAutoSave` + `AutosaveIndicator` ở `components/common/autosave.tsx`), không có nút Lưu: gom thay đổi, gửi `PUT /exams/{id}` sau 0,8 giây kể từ lần gõ cuối hoặc ngay khi rời ô; đang lưu mà có thay đổi mới thì lưu tiếp; rời trang thì gửi nốt. Mỗi lần lưu dùng `rowVersion` mới nhất trả về. Góc thẻ hiện "Đang lưu… / Đã lưu lúc … / Chưa lưu được"; thiếu mã hoặc tên thì không gửi. Không có quyền `Exam.Update` thì form chỉ xem.
 
 ```text
