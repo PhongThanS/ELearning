@@ -6,14 +6,15 @@ import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import type { ReviewQuestion } from "../../types/api";
 import { formatAnswerNumber, formatNumber, optionLabel } from "../../utils/format";
 
-type Status = "is-correct" | "is-wrong" | "is-voided" | "is-pending";
+type Status = "is-correct" | "is-wrong" | "is-voided" | "is-essay";
 
-/** Trạng thái hiển thị của câu; isCorrect null = chưa chấm (tự luận chờ chấm tay). */
-export function reviewStatus(q: { isVoided: boolean; isCorrect: boolean | null }): Status {
-  return q.isVoided ? "is-voided" : q.isCorrect === null ? "is-pending" : q.isCorrect ? "is-correct" : "is-wrong";
+/** Trạng thái hiển thị của câu. Câu tự luận không tính điểm (D-70): không đúng / sai. */
+export function reviewStatus(q: { isVoided: boolean; isCorrect: boolean | null; type?: string }): Status {
+  if (q.type === "ESSAY" || (q.isCorrect === null && !q.isVoided)) return "is-essay";
+  return q.isVoided ? "is-voided" : q.isCorrect ? "is-correct" : "is-wrong";
 }
 
-/** Câu cần để xem lại; isCorrect null = chưa chấm (trang giáo viên). */
+/** Câu cần để xem lại; isCorrect / score null = không chấm (dữ liệu trang giáo viên). */
 export type ReviewItem = Omit<ReviewQuestion, "isCorrect" | "score"> & { isCorrect: boolean | null; score: number | null };
 
 /** student: "Bạn chọn"; teacher: "Học sinh chọn". */
@@ -45,17 +46,19 @@ export function ReviewQuestionView({
       <header className="review-item-head">
         <span className="review-item-no">Câu {q.order}</span>
         <span className={`review-item-status ${status}`}>
-          {status === "is-voided"
-            ? t("result.voided")
-            : status === "is-pending"
-              ? t("result.itemPending")
+          {status === "is-essay"
+            ? t("result.essayNoScore")
+            : status === "is-voided"
+              ? t("result.voided")
               : status === "is-correct"
                 ? t("result.itemCorrect")
                 : t("result.itemWrong")}
-          <span className="review-item-score">
-            {" · "}
-            {q.score === null ? "—" : formatNumber(q.score)}/{formatNumber(q.maxScore)} {t("result.points")}
-          </span>
+          {status !== "is-essay" && (
+            <span className="review-item-score">
+              {" · "}
+              {q.score === null ? "—" : formatNumber(q.score)}/{formatNumber(q.maxScore)} {t("result.points")}
+            </span>
+          )}
         </span>
         <QuestionTimeBadge timeSpentSeconds={q.timeSpentSeconds} slowThresholdSeconds={q.slowThresholdSeconds} />
         {extra}
@@ -87,7 +90,7 @@ export function ReviewQuestionView({
 
       {q.explanation && (
         <div className="review-note">
-          <div className="review-note-title">{t("result.explanation")}</div>
+          <div className="review-note-title">{t(status === "is-essay" ? "result.modelAnswer" : "result.explanation")}</div>
           <MarkdownView content={q.explanation} />
         </div>
       )}
@@ -174,7 +177,7 @@ function TextAnswerReview({ q }: { q: ReviewItem }) {
     <dl className="review-answer">
       <div>
         <dt>{t("result.studentAnswer")}</dt>
-        <dd className="text-break" style={{ whiteSpace: "pre-wrap" }}>
+        <dd className="text-break fw-normal" style={{ whiteSpace: "pre-wrap" }}>
           {q.answerText?.trim() || <span className="text-secondary fst-italic fw-normal">{t("result.blank")}</span>}
         </dd>
       </div>

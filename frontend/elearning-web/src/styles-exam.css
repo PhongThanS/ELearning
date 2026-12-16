@@ -603,16 +603,17 @@
 }
 
 .review-item-status.is-voided,
-.review-item-status.is-pending {
+.review-item-status.is-essay {
   color: var(--bs-secondary-color);
 }
 
-.review-item.is-pending {
-  border-left-color: #f59e0b;
+/* Câu tự luận không tính điểm (D-70): trung tính, viền nét đứt */
+.review-item.is-essay {
+  border-left-color: #94a3b8;
 }
 
-.review-jump-item.is-pending {
-  color: #92400e;
+.review-jump-item.is-essay {
+  color: var(--bs-secondary-color);
   border-style: dashed;
 }
 

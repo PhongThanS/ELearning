@@ -189,14 +189,13 @@ Publish không cho phép `MaxScore = 0`, nên phép chia luôn hợp lệ.
   `IsCorrect = false` (`CorrectCount` chỉ đếm câu đúng hoàn toàn).
 - Ví dụ đáp án `{A, C}`, điểm 2: `{A, C, D}` → 1 điểm; `{A}` → 1 điểm; `{A, B, D}` → 0 điểm.
 
-### 2.3 Câu tự luận và chấm tay (sau MVP, đã làm)
+### 2.3 Câu tự luận (D-70: không tính điểm, không chấm tay)
 
-- `ESSAY`: không có lựa chọn / đáp án chấp nhận; phần **Giải thích** dùng làm đáp án mẫu / hướng dẫn chấm. Bài làm tối đa 20.000 ký tự (`AttemptAnswers.AnswerText` kiểu `text`).
-- Khi nộp: câu tự luận bỏ trống → 0 điểm; có trả lời → **chờ chấm tay**, tạm tính 0 điểm. `ExamResults.PendingManualCount` = số câu chờ chấm; khác 0 thì `Passed = null`.
-- Người có quyền `Attempt.Grade` chấm từng bài: điểm từ 0 đến điểm tối đa của câu, bội số 0,25, kèm nhận xét (tối đa 2000 ký tự). Chấm trong transaction có khóa dòng lượt thi (D-21), sau đó **chấm lại cả lượt thi từ snapshot** và cập nhật `ExamResults`; ghi audit `ANSWER_MANUALLY_GRADED` (điểm cũ → mới). Chấm lại một câu đã chấm được phép (sửa điểm), cũng có audit.
-- Điểm chấm tay lưu ở `AttemptAnswers.ManualScore`, không bị mất khi chấm lại tự động (sửa đáp án câu khác, D-11). Câu tự luận **không sửa đáp án được**, chỉ **hủy câu** (mọi người được điểm tối đa).
-- Học viên: khi còn câu chờ chấm thì **chưa thấy điểm và chưa xem lại bài** (hiện "đang chấm"), kể cả khi chính sách cho xem ngay; điểm chính thức hiển thị cho học viên bỏ qua lượt còn chờ chấm. Chấm xong thì áp chính sách hiển thị như bình thường; nhận xét hiện trong phần xem lại.
-- Admin: bảng kết quả hiện điểm tạm tính kèm nhãn "Chờ chấm N"; tab "Chấm tự luận" lọc chờ chấm / đã chấm.
+- `ESSAY`: không có lựa chọn / đáp án chấp nhận; phần **Giải thích** là **đáp án mẫu**. Bài làm tối đa 20.000 ký tự (`AttemptAnswers.AnswerText` kiểu `text`).
+- **Không tính điểm (D-70):** câu tự luận được 0 trên 0 (`EssayGrader`), kể cả khi bị hủy câu; không cộng vào tổng điểm tối đa của lượt thi (`ExamResults.MaxScore`) và của version (`ExamVersion.EffectiveMaxScore` / `MaxScore` chỉ trừ câu tự luận cố định, câu bốc từ pool vẫn theo `ScorePerQuestion`). Không xếp vào câu đúng / sai và không tính vào số câu (`TotalQuestion`, VD "Số câu đúng 1/2" khi đề có 2 câu trắc nghiệm + 2 câu tự luận). Điểm của câu trong ngân hàng / snapshot vẫn giữ nguyên (`ExamQuestion.CountedScore` = 0 cho tự luận), API trả 0 cho câu tự luận khi làm bài và khi xem lại.
+- **Không chấm tay:** không còn chờ chấm (`PendingManualCount` luôn 0), điểm và đạt / chưa đạt có ngay khi nộp. API chấm tay `POST /admin/attempts/{id}/questions/{qid}/manual-grade` trả lỗi `ESSAY_NOT_GRADED`; không có tab "Chấm tự luận". `ManualScore` / `ManualComment` cũ chỉ còn là lịch sử.
+- **Xem lại bài:** theo chính sách hiển thị của đề (mục 7) như mọi câu, không bị chặn vì câu tự luận. Câu tự luận ghi "Tự luận · không tính điểm", hiện bài làm của học viên và **đáp án mẫu**; không có nút "Luyện 5 câu cùng dạng". Khi làm bài, đầu câu ghi "(tự luận, không tính điểm)".
+- **Dữ liệu cũ:** migration `EssayNotScored` đặt điểm câu tự luận về 0, tính lại `MaxScore` / `TotalScore` / `CorrectCount` / `TotalQuestion` / `Percentage` / `Passed` của các lượt có câu tự luận, xóa "chờ chấm", và tính lại `ExamVersions.MaxScore` (bỏ câu tự luận cố định); chạy lại vẫn cho cùng kết quả.
 
 ## 3. Chuẩn hóa đáp án điền (D-12)
 

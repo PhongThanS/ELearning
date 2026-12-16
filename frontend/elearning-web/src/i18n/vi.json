@@ -284,12 +284,13 @@
     "numberHint": "Nhập số, dùng dấu phẩy hoặc dấu chấm cho phần thập phân (ví dụ 3,5).",
     "numberGrid": "Các ô điền đáp án số",
     "numberCell": "Ô thứ {{index}} của đáp án",
-    "tracking": "Hệ thống ghi nhận việc rời khỏi trang thi."
+    "tracking": "Hệ thống ghi nhận việc rời khỏi trang thi.",
+    "essayNoScore": "tự luận, không tính điểm"
   },
   "student": {
     "exams": "Phòng luyện",
     "noSections": "Phòng luyện chưa có mục nào.",
-    "sectionGeneral": "Chung",
+    "sectionGeneral": "Đề chung",
     "backToPracticeRoom": "Phòng luyện",
     "sectionNotFound": "Không tìm thấy mục này.",
     "noExamsInSection": "Mục này chưa có đề nào dành cho bạn.",
@@ -324,7 +325,8 @@
     "sectionChildCount": "{{count}} mục con",
     "openSection": "Mở mục {{name}}",
     "viewExams": "Xem danh sách đề",
-    "noSearchResultAll": "Không có đề nào trong Phòng luyện khớp từ khóa."
+    "noSearchResultAll": "Không có đề nào trong Phòng luyện khớp từ khóa.",
+    "viewSubsections": "Xem các mục"
   },
   "result": {
     "title": "Kết quả bài thi",
@@ -402,9 +404,10 @@
     "statement": "Mệnh đề",
     "reviewDetail": "Chi tiết từng câu",
     "questionCount": "{{count}} câu",
-    "itemPending": "Chờ chấm",
     "studentPicked": "Học sinh chọn",
-    "markedForReview": "Học sinh đánh dấu xem lại"
+    "markedForReview": "Học sinh đánh dấu xem lại",
+    "essayNoScore": "Tự luận · không tính điểm",
+    "modelAnswer": "Đáp án mẫu"
   },
   "payrollLock": {
     "setupTitle": "Đặt mật khẩu cấp 2",

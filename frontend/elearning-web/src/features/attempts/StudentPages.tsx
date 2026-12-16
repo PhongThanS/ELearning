@@ -107,7 +107,16 @@ export function StudentExamsPage() {
 }
 
 /** Ô một mục gốc: tên, mô tả, số đề (gồm mục con), số mục con; cả ô bấm được để mở danh sách đề của mục. */
-function SectionCard({ section, subsections }: { section: StudentPracticeSection; subsections: StudentPracticeSection[] }) {
+function SectionCard({
+  section,
+  subsections,
+  to,
+}: {
+  section: StudentPracticeSection;
+  subsections: StudentPracticeSection[];
+  /** Mặc định: trang của mục. */
+  to?: string;
+}) {
   const { t } = useTranslation();
   const total = section.examCount + subsections.reduce((sum, c) => sum + c.examCount, 0);
   const children = subsections.filter((c) => c.examCount > 0).length;
@@ -135,11 +144,11 @@ function SectionCard({ section, subsections }: { section: StudentPracticeSection
           )}
         </ul>
         <Link
-          to={`/student/exams/sections/${section.id}`}
+          to={to ?? `/student/exams/sections/${section.id}`}
           className={`btn btn-sm mt-auto stretched-link ${empty ? "btn-outline-secondary" : "btn-primary"}`}
           aria-label={t("student.openSection", { name: section.name })}
         >
-          {t("student.viewExams")}
+          {t(children > 0 ? "student.viewSubsections" : "student.viewExams")}
           <i className="bi bi-arrow-right ms-1" aria-hidden="true" />
         </Link>
       </Card.Body>
@@ -171,8 +180,9 @@ function ExamGrid({ items, busy }: { items: StudentExamItem[]; busy: boolean }) 
 }
 
 /**
- * Trang riêng của một mục Phòng luyện: danh sách đề, 9 đề mỗi trang. Mục gốc có mục con thì có hàng tab
- * ("Chung" = đề đặt thẳng vào mục gốc, rồi từng mục con); tab, trang và từ khóa nằm trên URL.
+ * Trang riêng của một mục Phòng luyện.
+ * - Mục có mục con: lưới ô mục con (cùng kiểu ô ở trang Phòng luyện), thêm ô "Đề chung" nếu mục có đề đặt thẳng vào nó.
+ * - Mục không có mục con, hoặc mở "Đề chung" (?own=1): danh sách đề, 9 đề mỗi trang; trang và từ khóa nằm trên URL.
  */
 export function StudentPracticeSectionPage() {
   const { t } = useTranslation();
@@ -180,32 +190,30 @@ export function StudentPracticeSectionPage() {
   const [params, setParams] = useSearchParams();
   const keyword = params.get("q") ?? "";
   const page = Math.max(1, Math.trunc(Number(params.get("page"))) || 1);
+  const ownOnly = params.get("own") === "1";
   const sections = useQuery({ queryKey: ["student-practice-room"], queryFn: () => studentApi.practiceRoom() });
   const section = sections.data?.find((s) => s.id === sectionId);
   const parent = sections.data?.find((s) => s.id === section?.parentId);
-  const children = (sections.data ?? []).filter((s) => s.parentId === sectionId && s.examCount > 0);
-  const tabs = section
-    ? [
-        ...(section.examCount > 0 || children.length === 0 ? [{ id: section.id, name: t("student.sectionGeneral"), examCount: section.examCount }] : []),
-        ...children.map((c) => ({ id: c.id, name: c.name, examCount: c.examCount })),
-      ]
-    : [];
-  const requested = params.get("sub");
-  const activeId = tabs.some((x) => x.id === requested) ? requested! : (tabs[0]?.id ?? sectionId);
-  const query = useSectionExams(activeId, keyword, page, PRACTICE_PAGE_SIZE);
-  const items = query.data?.items ?? [];
+  const children = (sections.data ?? []).filter((s) => s.parentId === sectionId);
+  const showChildren = children.length > 0 && !ownOnly;
 
-  const go = (next: { keyword?: string; page?: number; sub?: string }) => {
+  const go = (next: { keyword?: string; page?: number }) => {
     const k = next.keyword ?? keyword;
     const p = next.page ?? page;
-    const s = next.sub ?? activeId;
-    setParams({ ...(k ? { q: k } : {}), ...(p > 1 ? { page: String(p) } : {}), ...(s !== sectionId ? { sub: s } : {}) });
+    setParams({ ...(ownOnly ? { own: "1" } : {}), ...(k ? { q: k } : {}), ...(p > 1 ? { page: String(p) } : {}) });
   };
+
+  // Quay lại: "Đề chung" → trang mục; mục con → mục cha; mục gốc → Phòng luyện
+  const back = ownOnly && children.length > 0
+    ? { to: `/student/exams/sections/${sectionId}`, label: section?.name ?? t("student.backToPracticeRoom") }
+    : parent
+      ? { to: `/student/exams/sections/${parent.id}`, label: parent.name }
+      : { to: "/student/exams", label: t("student.backToPracticeRoom") };
 
   return (
     <>
-      <Link to={parent ? `/student/exams/sections/${parent.id}` : "/student/exams"} className="small d-inline-block mb-2">
-        ← {parent?.name ?? t("student.backToPracticeRoom")}
+      <Link to={back.to} className="small d-inline-block mb-2">
+        ← {back.label}
       </Link>
       {sections.error && <ErrorAlert error={sections.error} onRetry={() => void sections.refetch()} />}
       {sections.isLoading && <Loading />}
@@ -215,49 +223,71 @@ export function StudentPracticeSectionPage() {
           <section className="page-hero mb-4">
             <div className="position-relative" style={{ zIndex: 1 }}>
               <div className="opacity-75 small">{parent?.name ?? t("nav.practiceRoom")}</div>
-              <h1 className="h3 fw-bold mb-1">{section.name}</h1>
+              <h1 className="h3 fw-bold mb-1">
+                {section.name}
+                {ownOnly && children.length > 0 && ` — ${t("student.sectionGeneral")}`}
+              </h1>
               {section.description && <p className="mb-0 opacity-75">{section.description}</p>}
             </div>
           </section>
-          <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
-            {tabs.length > 1 ? (
-              <div className="d-flex flex-wrap gap-2" role="tablist" aria-label={section.name}>
-                {tabs.map((o) => (
-                  <Button
-                    key={o.id}
-                    role="tab"
-                    aria-selected={o.id === activeId}
-                    className="section-tab"
-                    variant={o.id === activeId ? "primary" : "outline-primary"}
-                    onClick={() => go({ sub: o.id, page: 1 })}
-                  >
-                    <i className={`bi ${o.id === activeId ? "bi-folder2-open" : "bi-folder2"}`} aria-hidden="true" />
-                    {o.name}
-                    <span className="section-tab-count">{o.examCount}</span>
-                  </Button>
-                ))}
-              </div>
-            ) : (
-              <span />
-            )}
-            <div style={{ maxWidth: 360, width: "100%" }}>
-              <SearchBox value={keyword} onSearch={(next) => go({ keyword: next, page: 1 })} placeholder={t("student.searchExams")} />
-            </div>
-          </div>
-          {query.error && <ErrorAlert error={query.error} onRetry={() => void query.refetch()} />}
-          {query.isLoading && <Loading />}
-          {query.data && items.length === 0 && <Empty text={t(keyword ? "student.noSearchResult" : "student.noExamsInSection")} />}
-          <ExamGrid items={items} busy={query.isFetching} />
-          {query.data && query.data.totalPages > 1 && (
-            <div className="mt-3">
-              <Pager
-                data={query.data}
-                onPage={(next) => go({ page: next })}
-                label={t("practiceRoom.examCount", { count: query.data.totalCount })}
-              />
-            </div>
+          {showChildren ? (
+            <Row xs={1} md={2} lg={3} className="g-4 justify-content-center section-grid">
+              {section.examCount > 0 && (
+                <Col>
+                  <SectionCard
+                    section={{ ...section, name: t("student.sectionGeneral"), description: null }}
+                    subsections={[]}
+                    to={`/student/exams/sections/${section.id}?own=1`}
+                  />
+                </Col>
+              )}
+              {children.map((c) => (
+                <Col key={c.id}>
+                  <SectionCard section={c} subsections={[]} />
+                </Col>
+              ))}
+            </Row>
+          ) : (
+            <SectionExamList sectionId={sectionId} keyword={keyword} page={page} onKeyword={(k) => go({ keyword: k, page: 1 })} onPage={(p) => go({ page: p })} />
           )}
         </>
+      )}
+    </>
+  );
+}
+
+/** Danh sách đề của một mục (chỉ đề đặt thẳng vào mục đó), có tìm kiếm và phân trang. */
+function SectionExamList({
+  sectionId,
+  keyword,
+  page,
+  onKeyword,
+  onPage,
+}: {
+  sectionId: string;
+  keyword: string;
+  page: number;
+  onKeyword: (keyword: string) => void;
+  onPage: (page: number) => void;
+}) {
+  const { t } = useTranslation();
+  const query = useSectionExams(sectionId, keyword, page, PRACTICE_PAGE_SIZE);
+  const items = query.data?.items ?? [];
+  return (
+    <>
+      <div className="d-flex justify-content-end mb-3">
+        <div style={{ maxWidth: 360, width: "100%" }}>
+          <SearchBox value={keyword} onSearch={onKeyword} placeholder={t("student.searchExams")} />
+        </div>
+      </div>
+      {query.error && <ErrorAlert error={query.error} onRetry={() => void query.refetch()} />}
+      {query.isLoading && <Loading />}
+      {query.data && items.length === 0 && <Empty text={t(keyword ? "student.noSearchResult" : "student.noExamsInSection")} />}
+      <ExamGrid items={items} busy={query.isFetching} />
+      {query.data && query.data.totalPages > 1 && (
+        <div className="mt-3">
+          <Pager data={query.data} onPage={onPage} label={t("practiceRoom.examCount", { count: query.data.totalCount })} />
+        </div>
       )}
     </>
   );
@@ -656,7 +686,8 @@ export function ResultPage() {
         <AttemptFeedbackCard
           questions={r.questions.map((q) => ({
             order: q.order,
-            isCorrect: q.isCorrect,
+            // Tự luận không tính điểm (D-70): không xếp vào câu đúng / sai
+            isCorrect: q.type === "ESSAY" ? null : q.isCorrect,
             isVoided: q.isVoided,
             answered: q.selectedOptions.length > 0 || !!q.answerText?.trim(),
             timeSpentSeconds: q.timeSpentSeconds,
@@ -687,7 +718,7 @@ export function ResultPage() {
             <ReviewQuestionView
               key={q.id}
               q={q}
-              footer={!q.isCorrect && !q.isVoided ? <PracticeSimilarButton attemptId={attemptId} questionId={q.id} /> : undefined}
+              footer={!q.isCorrect && !q.isVoided && q.type !== "ESSAY" ? <PracticeSimilarButton attemptId={attemptId} questionId={q.id} /> : undefined}
               actions={
                 canReport ? (
                   <ReportQuestionButton order={q.order} report={reports.find((x) => x.questionOrder === q.order)} onReport={setReportOrder} />

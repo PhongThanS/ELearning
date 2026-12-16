@@ -19,7 +19,7 @@ Học viên  (/student/*)
 /student                      → chuyển hướng tới /student/attendance
 /student/attendance           điểm danh & BTVN theo tháng của tôi (trang mặc định, D-31)
 /student/exams                "Phòng luyện" (D-49): mỗi mục gốc là một ô (tên, mô tả, số đề gồm cả mục con, số mục con); bấm ô mở trang của mục. Ô tìm kiếm tìm đề trong toàn Phòng luyện.
-/student/exams/sections/:sectionId  trang một mục: hàng tab "Chung" + từng mục con có đề (?sub=), lưới đề 9 đề / trang (?page=), tìm kiếm (?q=)
+/student/exams/sections/:sectionId  trang một mục: có mục con thì hiện lưới ô mục con (cùng kiểu ô mục gốc) + ô "Đề chung" nếu mục có đề đặt thẳng vào (?own=1); mục không có mục con / "Đề chung" thì lưới đề 9 đề / trang (?page=), tìm kiếm (?q=)
 /student/exams/:examId        chi tiết đề, hướng dẫn, nút Bắt đầu / Tiếp tục
 /student/attempts/:attemptId  exam player (PlayerLayout, không có menu)
 /student/results/:attemptId   kết quả / xem lại bài
@@ -98,7 +98,7 @@ Tổng số user / học viên, số đề / số đề đang mở, lượt thi 
 
 ### 3.3 Exam builder
 
-**Thông tin đề (trang chi tiết đề) tự lưu**, không có nút Lưu: gom thay đổi, gửi `PUT /exams/{id}` sau 0,8 giây kể từ lần gõ cuối hoặc ngay khi rời ô; đang lưu mà có thay đổi mới thì lưu tiếp; rời trang thì gửi nốt. Mỗi lần lưu dùng `rowVersion` mới nhất trả về. Góc thẻ hiện "Đang lưu… / Đã lưu lúc … / Chưa lưu được"; thiếu mã hoặc tên thì không gửi. Không có quyền `Exam.Update` thì form chỉ xem.
+**Thông tin đề (trang chi tiết đề) và tab "Cấu hình" của phiên bản tự lưu** (hook dùng chung `useAutoSave` + `AutosaveIndicator` ở `components/common/autosave.tsx`), không có nút Lưu: gom thay đổi, gửi `PUT /exams/{id}` sau 0,8 giây kể từ lần gõ cuối hoặc ngay khi rời ô; đang lưu mà có thay đổi mới thì lưu tiếp; rời trang thì gửi nốt. Mỗi lần lưu dùng `rowVersion` mới nhất trả về. Góc thẻ hiện "Đang lưu… / Đã lưu lúc … / Chưa lưu được"; thiếu mã hoặc tên thì không gửi. Không có quyền `Exam.Update` thì form chỉ xem.
 
 ```text
 ExamBuilder

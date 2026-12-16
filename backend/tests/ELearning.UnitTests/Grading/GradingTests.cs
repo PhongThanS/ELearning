@@ -173,6 +173,36 @@ public class GradingTests
         result.MaxScore.Should().Be(question.Score);
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("Bài làm đầy đủ", false)]
+    [InlineData("Bài làm đã bị hủy câu", true)]
+    public void Essay_is_not_scored_and_never_pending(string? text, bool voided)
+    {
+        // D-70: tự luận không tính điểm, không chấm tay — có làm, bỏ trống hay bị hủy đều 0 trên 0
+        var question = new GradingQuestion(QuestionType.Essay, null, 2m, voided, new HashSet<string>(), [], null, null, false, false);
+
+        var result = _engine.Grade(question, new StudentAnswer([], text, null, ManualScore: 2m));
+
+        result.Should().Be(new GradingResult(false, 0m, 0m));
+    }
+
+    [Fact]
+    public void Attempt_score_leaves_essays_out_of_max_and_pass()
+    {
+        var essay = new GradingQuestion(QuestionType.Essay, null, 2m, false, new HashSet<string>(), [], null, null, false, false);
+        var score = AttemptScore.Calculate(
+            [(_engine.Grade(Choice(QuestionType.SingleChoice, "A"), Choices(["A"])), true), (_engine.Grade(essay, new StudentAnswer([], "Bài làm", null)), true)],
+            passPercentage: 50m);
+
+        score.MaxScore.Should().Be(1m);
+        score.TotalScore.Should().Be(1m);
+        score.Percentage.Should().Be(100m);
+        score.Passed.Should().BeTrue("không còn chờ chấm nên xét đạt ngay");
+        score.PendingManualCount.Should().Be(0);
+        score.TotalQuestion.Should().Be(1, "câu tự luận không tính vào số câu xét đúng / sai");
+    }
+
     private static StudentAnswer Choices(string[] selected) => new(selected, null, null);
 
     private static GradingQuestion Choice(QuestionType type, params string[] correct) =>

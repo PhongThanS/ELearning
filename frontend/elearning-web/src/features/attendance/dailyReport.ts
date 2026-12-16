@@ -166,14 +166,33 @@ const COLORS = {
 
 const WIDTH = 1100;
 const MARGIN = 24;
-const COLS = [
-  { key: "order", title: "STT", width: 64, align: "center" as const },
-  { key: "fullName", title: "HỌ VÀ TÊN", width: 230, align: "left" as const },
-  { key: "attendance", title: "ĐIỂM DANH", width: 140, align: "center" as const },
-  { key: "score", title: "ĐIỂM BTVN", width: 115, align: "center" as const },
-  { key: "assessment", title: "ĐIỂM KTĐG", width: 115, align: "center" as const },
-  { key: "comment", title: "NHẬN XÉT", width: WIDTH - 2 * MARGIN - 64 - 230 - 140 - 115 - 115, align: "left" as const },
+type ColumnKey = "order" | "fullName" | "attendance" | "score" | "assessment" | "comment";
+type Column = { key: ColumnKey; title: string; width: number; align: "center" | "left" };
+
+/** Cột điểm nào hiện trên báo cáo (ô tích ở cửa sổ báo cáo). */
+export interface ReportColumnOptions {
+  showHomework: boolean;
+  showAssessment: boolean;
+}
+
+export const ALL_SCORE_COLUMNS: ReportColumnOptions = { showHomework: true, showAssessment: true };
+
+const FIXED_COLS: Column[] = [
+  { key: "order", title: "STT", width: 64, align: "center" },
+  { key: "fullName", title: "HỌ VÀ TÊN", width: 230, align: "left" },
+  { key: "attendance", title: "ĐIỂM DANH", width: 140, align: "center" },
+  { key: "score", title: "ĐIỂM BTVN", width: 115, align: "center" },
+  { key: "assessment", title: "ĐIỂM KTĐG", width: 115, align: "center" },
 ];
+
+/** Các cột của ảnh báo cáo; cột nhận xét (luôn ở cuối) lấy phần còn lại, ẩn cột điểm thì nhận xét rộng ra. */
+export function reportColumns(options: ReportColumnOptions): Column[] {
+  const cols = FIXED_COLS.filter(
+    (c) => (c.key !== "score" || options.showHomework) && (c.key !== "assessment" || options.showAssessment),
+  );
+  const used = cols.reduce((sum, c) => sum + c.width, 0);
+  return [...cols, { key: "comment", title: "NHẬN XÉT", width: WIDTH - 2 * MARGIN - used, align: "left" }];
+}
 const LINE = 22;
 const CELL_PAD_X = 10;
 const CELL_PAD_Y = 9;
@@ -212,7 +231,8 @@ interface Layout {
   draw: (ctx: CanvasRenderingContext2D) => void;
 }
 
-function layoutReport(ctx: CanvasRenderingContext2D, info: DailyReportInfo, rows: DailyReportRow[]): Layout {
+function layoutReport(ctx: CanvasRenderingContext2D, info: DailyReportInfo, rows: DailyReportRow[], COLS: Column[]): Layout {
+  const colOf = (key: ColumnKey) => COLS.find((c) => c.key === key)!;
   const ops: ((c: CanvasRenderingContext2D) => void)[] = [];
   let y = MARGIN;
 
@@ -290,8 +310,8 @@ function layoutReport(ctx: CanvasRenderingContext2D, info: DailyReportInfo, rows
   const cells = mergeCommentCells(rows);
   const heights = rows.map((row) => {
     ctx.font = font(700, 15);
-    const attendanceLines = wrap(ctx, row.attendance, COLS[2]!.width - 2 * CELL_PAD_X);
-    const nameLines = wrap(ctx, reportFullName(row), COLS[1]!.width - 2 * CELL_PAD_X);
+    const attendanceLines = wrap(ctx, row.attendance, colOf("attendance").width - 2 * CELL_PAD_X);
+    const nameLines = wrap(ctx, reportFullName(row), colOf("fullName").width - 2 * CELL_PAD_X);
     return Math.max(40, Math.max(nameLines.length, attendanceLines.length, 1) * LINE + 2 * CELL_PAD_Y);
   });
   const commentLines = cells.map((cell, i) => {
@@ -322,18 +342,21 @@ function layoutReport(ctx: CanvasRenderingContext2D, info: DailyReportInfo, rows
       c.strokeStyle = COLORS.border;
       c.lineWidth = 1;
       c.font = font(700, 15);
-      const nameLines = wrap(c, reportFullName(row), COLS[1]!.width - 2 * CELL_PAD_X);
-      const attendanceLines = wrap(c, row.attendance, COLS[2]!.width - 2 * CELL_PAD_X);
-      const rowCells: { text: string[]; color?: string }[] = [
-        { text: [String(row.order)] },
-        { text: nameLines },
-        { text: attendanceLines, color: row.attendanceColor },
-        { text: [formatReportScore(row.score)] },
-        { text: [formatReportScore(row.assessmentScore ?? null)] },
-      ];
+      const nameLines = wrap(c, reportFullName(row), colOf("fullName").width - 2 * CELL_PAD_X);
+      const attendanceLines = wrap(c, row.attendance, colOf("attendance").width - 2 * CELL_PAD_X);
+      const cellOf = (key: ColumnKey): { text: string[]; color?: string } =>
+        key === "order"
+          ? { text: [String(row.order)] }
+          : key === "fullName"
+            ? { text: nameLines }
+            : key === "attendance"
+              ? { text: attendanceLines, color: row.attendanceColor }
+              : key === "score"
+                ? { text: [formatReportScore(row.score)] }
+                : { text: [formatReportScore(row.assessmentScore ?? null)] };
       let x = MARGIN;
-      rowCells.forEach((cell, i) => {
-        const col = COLS[i]!;
+      COLS.slice(0, commentCol).forEach((col) => {
+        const cell = cellOf(col.key);
         c.strokeRect(x + 0.5, top + 0.5, col.width, h);
         c.font = font(700, 15);
         c.fillStyle = cell.color ?? COLORS.value;
@@ -389,11 +412,16 @@ function layoutReport(ctx: CanvasRenderingContext2D, info: DailyReportInfo, rows
 }
 
 /** Vẽ báo cáo (cả lớp hoặc một số dòng) thành canvas độ phân giải gấp đôi cho ảnh nét. */
-export async function renderDailyReport(info: DailyReportInfo, rows: DailyReportRow[], scale = 2): Promise<HTMLCanvasElement> {
+export async function renderDailyReport(
+  info: DailyReportInfo,
+  rows: DailyReportRow[],
+  columns: ReportColumnOptions = ALL_SCORE_COLUMNS,
+  scale = 2,
+): Promise<HTMLCanvasElement> {
   await document.fonts?.ready;
   const measure = document.createElement("canvas").getContext("2d");
   if (!measure) throw new Error("Trình duyệt không hỗ trợ vẽ ảnh.");
-  const layout = layoutReport(measure, info, rows);
+  const layout = layoutReport(measure, info, rows, reportColumns(columns));
   const canvas = document.createElement("canvas");
   canvas.width = WIDTH * scale;
   canvas.height = Math.ceil(layout.height * scale);

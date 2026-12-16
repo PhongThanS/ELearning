@@ -566,4 +566,44 @@ public class AttemptFlowTests(ApiFactory factory)
     }
 
     private sealed record StaffHistoryRow(Guid AttemptId, decimal? TotalScore, int? DurationSeconds);
+
+    [Fact]
+    public async Task Essay_is_not_scored_and_does_not_block_result_or_review()
+    {
+        // D-70: câu tự luận không tính điểm, không chờ chấm; học viên xem điểm và đáp án mẫu ngay sau khi nộp
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var essay = new { content = "Trình bày lời giải.", questionType = "ESSAY", defaultScore = 2, explanation = "Đáp án mẫu: x = 60." };
+        var exam = await kit.CreatePublishedExamAsync(extraQuestions: [essay]);
+        var (student, _, _) = await kit.CreateStudentAsync();
+        var attempt = await AttemptTestKit.StartAsync(student, exam.Id);
+        var essayQuestion = attempt.Questions.Single(q => q.Type == "ESSAY");
+        var answers = attempt.Questions.Where(q => q.Type != "ESSAY").OrderBy(q => q.Order)
+            .Select((q, i) => AttemptTestKit.Merge(AttemptTestKit.CorrectAnswers[i], q.Id, 1))
+            .Append(AttemptTestKit.Merge(new { answerText = "x = 60" }, essayQuestion.Id, 1))
+            .ToList();
+        var (saved, _) = await AttemptTestKit.SaveAsync(student, attempt, answers);
+        saved.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var (_, submitted) = await student.PostJsonAsync<EssayResultView>($"/api/student/attempts/{attempt.AttemptId}/submit");
+        var (grade, _) = await kit.Admin.PostJsonAsync<object>(
+            $"/api/admin/attempts/{attempt.AttemptId}/questions/{essayQuestion.Id}/manual-grade", new { score = 2, comment = "Tốt" });
+
+        essayQuestion.Score.Should().Be(0m, "câu tự luận hiện là không tính điểm khi làm bài");
+        var result = submitted.Data!;
+        result.PendingManualGrading.Should().BeFalse();
+        result.ScoreVisible.Should().BeTrue();
+        result.TotalScore.Should().Be(6m);
+        result.MaxScore.Should().Be(6m, "tổng điểm không gồm câu tự luận");
+        result.TotalQuestion.Should().Be(5, "số câu xét đúng / sai không gồm câu tự luận");
+        var review = result.Questions!.Single(q => q.Type == "ESSAY");
+        review.MaxScore.Should().Be(0m);
+        review.AnswerText.Should().Be("x = 60");
+        review.Explanation.Should().Be("Đáp án mẫu: x = 60.");
+        grade.IsSuccessStatusCode.Should().BeFalse("không còn chấm tay câu tự luận");
+    }
+
+    private sealed record EssayReviewRow(Guid Id, string Type, decimal MaxScore, string? AnswerText, string? Explanation);
+
+    private sealed record EssayResultView(
+        bool ScoreVisible, decimal? TotalScore, decimal? MaxScore, bool PendingManualGrading, List<EssayReviewRow>? Questions, int TotalQuestion);
 }

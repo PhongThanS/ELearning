@@ -71,7 +71,7 @@ describe("Phòng luyện của học sinh", () => {
     expect(await screen.findByText("Đề số 10")).toBeInTheDocument();
   });
 
-  it("mục gốc có mục con: trang của mục có tab Chung và từng mục con", async () => {
+  it("mục có mục con: hiện ô các mục con (và ô Đề chung); vào mục con mới ra danh sách đề", async () => {
     vi.spyOn(studentApi, "practiceRoom").mockResolvedValue([
       { id: "s1", name: "Toán 10", description: null, examCount: 1, parentId: null },
       { id: "c1", name: "Đề GK1", description: null, examCount: 2, parentId: "s1" },
@@ -83,8 +83,12 @@ describe("Phòng luyện của học sinh", () => {
     });
     renderAt("/student/exams/sections/s1");
 
-    expect(await screen.findByText("Đề số 1")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("tab", { name: /Đề GK1/ }));
+    expect(await screen.findByRole("heading", { level: 2, name: "Đề GK1" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Đề chung" })).toBeInTheDocument();
+    expect(screen.queryByText("Đề số 1")).not.toBeInTheDocument();
+    expect(exams).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("link", { name: "Mở mục Đề GK1" }));
     expect(await screen.findByText("Đề số 22")).toBeInTheDocument();
     expect(exams).toHaveBeenLastCalledWith({ page: 1, pageSize: 9, sectionId: "c1", keyword: undefined });
   });

@@ -66,6 +66,9 @@ public sealed class ExamQuestion : Entity
 
     public IReadOnlyCollection<ExamQuestionAcceptedAnswer> AcceptedAnswers => _acceptedAnswers;
 
+    /// <summary>Điểm tính vào tổng điểm của đề: câu tự luận không tính điểm (D-70) nên là 0, câu khác là <see cref="Score"/>.</summary>
+    public decimal CountedScore => QuestionType == QuestionType.Essay ? 0m : Score;
+
     internal static ExamQuestion Snapshot(Guid versionId, Question source, int order, decimal score, DateTime now)
     {
         var question = new ExamQuestion { ExamVersionId = versionId, QuestionOrder = order };

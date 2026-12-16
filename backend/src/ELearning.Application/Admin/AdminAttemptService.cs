@@ -137,7 +137,7 @@ internal sealed class AdminAttemptService(
                 eq.Content,
                 eq.QuestionType,
                 eq.AnswerDataType,
-                eq.Score,
+                eq.CountedScore,
                 q.Answer.SelectedOptions.Select(o => o.OptionCode).Order(StringComparer.Ordinal).ToList(),
                 q.Answer.AnswerText,
                 q.Answer.IsAnswered,

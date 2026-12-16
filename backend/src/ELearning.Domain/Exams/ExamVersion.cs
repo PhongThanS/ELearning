@@ -85,7 +85,8 @@ public sealed class ExamVersion : Entity, IHasRowVersion
     /// <summary>Số câu mỗi lượt thi: câu cố định + số câu bốc của mọi quy tắc pool.</summary>
     public int EffectiveQuestionCount => FixedQuestions.Count() + _poolRules.Sum(r => r.DrawCount);
 
-    public decimal EffectiveMaxScore => FixedQuestions.Sum(q => q.Score) + _poolRules.Sum(r => r.DrawCount * r.ScorePerQuestion);
+    /// <summary>Tổng điểm tối đa: câu tự luận cố định không tính điểm (D-70).</summary>
+    public decimal EffectiveMaxScore => FixedQuestions.Sum(q => q.CountedScore) + _poolRules.Sum(r => r.DrawCount * r.ScorePerQuestion);
 
     public IEnumerable<ExamQuestion> PoolCandidates(Guid poolRuleId) => _questions.Where(q => q.PoolRuleId == poolRuleId);
 

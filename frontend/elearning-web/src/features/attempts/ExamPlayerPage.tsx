@@ -440,7 +440,9 @@ export function QuestionCard({
         <div className="d-flex justify-content-between align-items-center mb-2">
           <span className="fw-semibold">
             {t("player.question", { order: question.order, total })}{" "}
-            <span className="text-secondary small">({t("player.points", { score: formatNumber(question.score) })})</span>
+            <span className="text-secondary small">
+              ({question.type === "ESSAY" ? t("player.essayNoScore") : t("player.points", { score: formatNumber(question.score) })})
+            </span>
           </span>
           {!readOnly && (
             <Form.Check

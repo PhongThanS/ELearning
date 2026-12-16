@@ -423,7 +423,8 @@ export function AttemptAdminPage() {
         audience="teacher"
         questions={a.answers.map((q) => ({
           order: q.order,
-          isCorrect: q.isCorrect,
+          // Tự luận không tính điểm (D-70): không xếp vào câu đúng / sai
+          isCorrect: q.type === "ESSAY" ? null : q.isCorrect,
           isVoided: q.isVoided,
           answered: q.isAnswered,
           timeSpentSeconds: q.timeSpentSeconds,

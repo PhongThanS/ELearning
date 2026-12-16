@@ -34,5 +34,37 @@ describe("CreateExamModal", () => {
     await userEvent.click(screen.getByRole("button", { name: "Tạo đề thi" }));
 
     await waitFor(() => expect(assign).toHaveBeenCalledWith("e1", { groupIds: [], userIds: [], classroomIds: ["c1"] }));
-  });
+    // Nhiều thao tác gõ / bấm trong popup: chạy cả bộ test song song thì có thể quá 5 giây mặc định
+  }, 20_000);
+
+  it("mặc định: mọi học viên, 50 phút, đạt 70%, hiện điểm và đáp án ngay sau khi nộp", async () => {
+    vi.spyOn(categoriesApi, "listAll").mockResolvedValue(page([]) as never);
+    vi.spyOn(questionsApi, "list").mockResolvedValue(page([]) as never);
+    vi.spyOn(classesApi, "list").mockResolvedValue(page([]) as never);
+    const create = vi.spyOn(examsApi, "create").mockResolvedValue({ id: "e2", draftVersionId: "v2" } as never);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastProvider>
+          <MemoryRouter>
+            <CreateExamModal show onHide={() => {}} />
+          </MemoryRouter>
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+
+    await userEvent.type(screen.getByLabelText(/^Mã/), "DE-2");
+    await userEvent.type(screen.getByLabelText(/^Tên/), "Đề hai");
+    await userEvent.click(screen.getByRole("button", { name: "Tạo đề thi" }));
+
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create.mock.calls[0]![0]).toMatchObject({
+      kind: "GRADED",
+      accessMode: "PUBLIC",
+      maxAttempts: 1,
+      durationMinutes: 50,
+      passPercentage: 70,
+      scoreVisibility: "IMMEDIATE",
+      reviewPolicy: "AFTER_SUBMIT",
+    });
+  }, 20_000);
 });

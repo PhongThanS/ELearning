@@ -795,7 +795,7 @@ internal sealed class ExamService(
                 v.VersionNumber,
                 v.Status,
                 v.Questions.Count(q => q.PoolRuleId == null) + (v.PoolRules.Sum(r => (int?)r.DrawCount) ?? 0),
-                (v.Questions.Where(q => q.PoolRuleId == null).Sum(q => (decimal?)q.Score) ?? 0) + (v.PoolRules.Sum(r => (decimal?)(r.DrawCount * r.ScorePerQuestion)) ?? 0),
+                (v.Questions.Where(q => q.PoolRuleId == null && q.QuestionType != QuestionType.Essay).Sum(q => (decimal?)q.Score) ?? 0) + (v.PoolRules.Sum(r => (decimal?)(r.DrawCount * r.ScorePerQuestion)) ?? 0),
                 v.PublishedAt,
                 v.ArchivedAt,
                 v.CreatedAt,

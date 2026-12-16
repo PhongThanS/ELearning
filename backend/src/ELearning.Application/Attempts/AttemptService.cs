@@ -502,7 +502,8 @@ internal sealed class AttemptService(
             show ? result!.MaxScore : null,
             show ? result!.Percentage : null,
             show ? result!.CorrectCount : null,
-            attempt.QuestionCount,
+            // Không gồm câu tự luận (không tính điểm, D-70); chưa có kết quả thì theo số câu của lượt
+            result?.TotalQuestion ?? attempt.QuestionCount,
             show ? result!.Passed : null,
             review is not null,
             visibility.ReviewAvailableAt,
@@ -933,7 +934,7 @@ internal sealed class AttemptService(
                 eq.ContentFormat,
                 eq.QuestionType,
                 eq.AnswerDataType,
-                eq.Score,
+                eq.CountedScore,
                 player.Options,
                 q.Answer.SelectedOptions.Select(o => o.OptionCode).Order(StringComparer.Ordinal).ToList(),
                 q.Answer.AnswerText,

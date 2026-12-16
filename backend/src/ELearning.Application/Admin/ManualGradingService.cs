@@ -52,17 +52,10 @@ public interface IManualGradingService
 }
 
 /// <summary>
-/// Chấm tay câu tự luận (docs/02-nghiep-vu.md mục 2.3). Chấm xong một câu thì chấm lại cả lượt thi từ snapshot
-/// (D-01) để tổng điểm, số câu đúng và trạng thái đạt luôn nhất quán; điểm chấm tay nằm ở AttemptAnswer.
+/// Danh sách bài làm câu tự luận của một đề (docs/02-nghiep-vu.md mục 2.3). Từ D-70 câu tự luận không tính điểm nên
+/// không còn chấm tay: GradeAsync luôn từ chối; điểm chấm tay cũ (nếu có) chỉ còn là lịch sử.
 /// </summary>
-internal sealed class ManualGradingService(
-    IAppDbContext db,
-    IAttemptLock attemptLock,
-    IGradingService grading,
-    IAuditService audit,
-    ICurrentUser currentUser,
-    TimeProvider time,
-    MediaLinks mediaLinks) : IManualGradingService
+internal sealed class ManualGradingService(IAppDbContext db, MediaLinks mediaLinks) : IManualGradingService
 {
     public async Task<Result<PagedResult<ManualGradingItemDto>>> ListAsync(Guid examId, ManualGradingQuery query, CancellationToken ct)
     {
@@ -124,62 +117,9 @@ internal sealed class ManualGradingService(
         return new PagedResult<ManualGradingItemDto>(withMedia, query.Page, query.PageSize, total);
     }
 
-    public async Task<Result<ManualGradeResultDto>> GradeAsync(
-        Guid attemptId, Guid attemptQuestionId, ManualGradeRequest request, CancellationToken ct)
-    {
-        if (request.Comment is { Length: > 2000 })
-        {
-            return Error.Validation("COMMENT_TOO_LONG", "Nhận xét tối đa 2000 ký tự.", "comment");
-        }
-
-        return await db.InTransactionAsync<Result<ManualGradeResultDto>>(
-            async () =>
-            {
-                // Khóa lượt thi như lưu đáp án / nộp bài / chấm lại (D-21)
-                await attemptLock.LockAsync(attemptId, ct);
-                var attempt = await db.ExamAttempts
-                    .Include(a => a.Questions).ThenInclude(q => q.Answer).ThenInclude(a => a.SelectedOptions)
-                    .SingleOrDefaultAsync(a => a.Id == attemptId, ct);
-                var question = attempt?.Questions.FirstOrDefault(q => q.Id == attemptQuestionId);
-                if (attempt is null || question is null)
-                {
-                    return Error.NotFound(ErrorCodes.AttemptNotFound, "Không tìm thấy câu trả lời.");
-                }
-
-                if (!attempt.IsFinished)
-                {
-                    return Error.Business(ErrorCodes.ResultNotAvailable, "Chỉ chấm tay lượt thi đã nộp.");
-                }
-
-                var snapshot = await db.ExamQuestions.AsNoTracking().SingleAsync(q => q.Id == question.ExamQuestionId, ct);
-                if (snapshot.QuestionType != QuestionType.Essay)
-                {
-                    return Error.Business("NOT_ESSAY_QUESTION", "Chỉ chấm tay câu tự luận.");
-                }
-
-                if (!question.Answer.IsAnswered)
-                {
-                    return Error.Business("ANSWER_EMPTY", "Học viên bỏ trống câu này (0 điểm), không cần chấm.");
-                }
-
-                var result = await db.ExamResults.SingleAsync(r => r.AttemptId == attemptId, ct);
-                var old = new { question.Answer.ManualScore, question.Answer.ManualComment, result.TotalScore };
-                var now = time.GetUtcNow().UtcDateTime;
-                question.Answer.GradeManually(request.Score, snapshot.Score, request.Comment, currentUser.RequiredUserId, now);
-
-                var score = await grading.GradeAsync(attempt, ct);
-                result.ApplyManualGrading(score, now);
-                audit.Write(
-                    AuditActions.AnswerManuallyGraded,
-                    "AttemptAnswer",
-                    question.Answer.Id,
-                    old,
-                    new { question.Answer.ManualScore, question.Answer.ManualComment, result.TotalScore, AttemptId = attemptId },
-                    request.Comment);
-                await db.SaveChangesAsync(ct);
-                return Result<ManualGradeResultDto>.Success(new ManualGradeResultDto(
-                    attempt.Id, result.TotalScore, result.MaxScore, result.Percentage, result.Passed, result.PendingManualCount));
-            },
-            ct);
-    }
+    /// <summary>Câu tự luận không tính điểm và không chấm tay nữa (D-70): điểm chấm tay không còn được cộng vào bài.</summary>
+    public Task<Result<ManualGradeResultDto>> GradeAsync(
+        Guid attemptId, Guid attemptQuestionId, ManualGradeRequest request, CancellationToken ct) =>
+        Task.FromResult<Result<ManualGradeResultDto>>(
+            Error.Business("ESSAY_NOT_GRADED", "Câu tự luận không tính điểm nên không cần chấm (D-70)."));
 }

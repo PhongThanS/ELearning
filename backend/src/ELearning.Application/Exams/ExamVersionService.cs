@@ -82,7 +82,7 @@ internal sealed class ExamVersionService(
             .Select(v => new VersionSummaryDto(
                 v.Id, v.VersionNumber, v.Status,
                 v.Questions.Count(q => q.PoolRuleId == null) + (v.PoolRules.Sum(r => (int?)r.DrawCount) ?? 0),
-                (v.Questions.Where(q => q.PoolRuleId == null).Sum(q => (decimal?)q.Score) ?? 0) + (v.PoolRules.Sum(r => (decimal?)(r.DrawCount * r.ScorePerQuestion)) ?? 0),
+                (v.Questions.Where(q => q.PoolRuleId == null && q.QuestionType != QuestionType.Essay).Sum(q => (decimal?)q.Score) ?? 0) + (v.PoolRules.Sum(r => (decimal?)(r.DrawCount * r.ScorePerQuestion)) ?? 0),
                 v.PublishedAt, v.ArchivedAt, v.CreatedAt))
             .ToListAsync(ct);
         return versions;
@@ -907,7 +907,7 @@ internal sealed class ExamVersionService(
             q.ContentFormat,
             q.QuestionType,
             q.AnswerDataType,
-            q.Score,
+            q.CountedScore,
             options.Select(o => new PlayerOptionDto(o.OptionCode, o.Content)).ToList(),
             expectedLength);
     }

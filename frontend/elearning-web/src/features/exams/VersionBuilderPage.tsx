@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Badge, Button, Card, Col, Form, InputGroup, ListGroup, Modal, Row, Tab, Tabs } from "react-bootstrap";
 import { SearchableSelect, type SearchableOption } from "../../components/common/SearchableSelect";
 import { Link, useParams } from "react-router";
@@ -18,6 +18,7 @@ import { useAuth } from "../auth/useAuth";
 import { QuestionCard } from "../attempts/ExamPlayerPage";
 import { useActiveCategories } from "../../hooks/useCategories";
 import { VersionSettingsFields } from "./ExamPages";
+import { AutosaveIndicator, useAutoSave } from "../../components/common/autosave";
 import { PoolRulesCard } from "./PoolRulesCard";
 import { RandomMatrixModal } from "./RandomMatrixModal";
 import type { PublishValidation, VersionDetail, VersionQuestion } from "../../types/api";
@@ -688,6 +689,10 @@ function VoidDialog({ examId, version, question, onHide }: { examId: string; ver
   );
 }
 
+/**
+ * Cấu hình phiên bản (thời lượng, tỉ lệ đạt, hiển thị điểm / xem lại, xáo, gợi ý): tự lưu khi thay đổi, không có nút Lưu.
+ * Mỗi lần lưu dùng rowVersion mới nhất của version (thêm / bớt câu ở tab khác cũng đổi rowVersion).
+ */
 function SettingsTab({
   examId,
   version,
@@ -701,8 +706,6 @@ function SettingsTab({
   onSaved: (v: VersionDetail) => void;
   practice?: boolean;
 }) {
-  const { t } = useTranslation();
-  const toast = useToast();
   const [value, setValue] = useState({
     durationMinutes: version.durationMinutes,
     passPercentage: version.passPercentage,
@@ -713,24 +716,43 @@ function SettingsTab({
     hintsEnabled: version.hintsEnabled,
     maxHints: version.maxHints,
   });
-  const save = useMutation({
-    mutationFn: () => examsApi.updateVersion(examId, version.id, { ...value, rowVersion: version.rowVersion }),
-    onSuccess: (v) => {
-      onSaved(v);
-      toast.success(t("common.saved"));
+  const versionRef = useRef(version);
+  useEffect(() => {
+    versionRef.current = version;
+  });
+  const autosave = useAutoSave<typeof value>({
+    enabled: canEdit,
+    save: async (next) => {
+      const saved = await examsApi.updateVersion(examId, versionRef.current.id, { ...next, rowVersion: versionRef.current.rowVersion });
+      versionRef.current = saved;
+      onSaved(saved);
     },
-    onError: (e) => toast.error(e),
   });
   return (
     <Card>
       <Card.Body>
-        <VersionSettingsFields value={value} onChange={setValue} disabled={!canEdit} practice={practice} />
+        <div className="d-flex justify-content-end mb-2">
+          <AutosaveIndicator status={autosave.status} canEdit={canEdit} />
+        </div>
+        {autosave.status.kind === "error" && (
+          <Alert variant="danger" className="py-2 small">
+            {autosave.status.message}
+          </Alert>
+        )}
+        <div onBlur={() => void autosave.flush()}>
+          <VersionSettingsFields
+            value={value}
+            onChange={(next) => {
+              setValue(next);
+              autosave.schedule(next);
+            }}
+            disabled={!canEdit}
+            practice={practice}
+          />
+        </div>
         <p className="small text-secondary mt-2 mb-0">
           “Xem lại bài ngay sau khi nộp” chỉ dùng được khi đề có 1 lượt thi; “sau khi đề đóng” cần đặt thời điểm đóng.
         </p>
-        {canEdit && (
-          <Button className="mt-3" onClick={() => save.mutate()} disabled={save.isPending}>{t("common.save")}</Button>
-        )}
       </Card.Body>
     </Card>
   );

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, Badge, Button, Card, Col, Form, ListGroup, Modal, Row, Table, Tab, Tabs } from "react-bootstrap";
 import { Link, useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -19,6 +19,7 @@ import { Features } from "../../constants/features";
 import { NameCell } from "../../components/common/TableCells";
 import { useAuth } from "../auth/useAuth";
 import { BulkDeleteExamsModal } from "./BulkDeleteExamsModal";
+import { AutosaveIndicator, useAutoSave } from "../../components/common/autosave";
 import { AudiencePicker, type AudienceClass } from "./AudiencePicker";
 import { ClassReviewPolicies } from "./ClassReviewPolicies";
 import type { AccessMode, ExamDetail, ExamKind, ExamListItem, RetakeScoringPolicy, ReviewPolicy, ScoreVisibility } from "../../types/api";
@@ -370,6 +371,9 @@ function ExamFields({
   );
 }
 
+/** Thời lượng mặc định của đề tính điểm (phút) khi tạo đề / bỏ chế độ không tính giờ. */
+const DEFAULT_GRADED_DURATION = 50;
+
 export interface VersionSettingsValue {
   durationMinutes: number;
   passPercentage: number | null;
@@ -421,7 +425,7 @@ export function VersionSettingsFields({
             label="Đề không tính thời gian (Luyện tập)"
             checked={value.durationMinutes === 0}
             disabled={disabled}
-            onChange={(e) => onChange({ ...value, durationMinutes: e.target.checked ? 0 : 60 })}
+            onChange={(e) => onChange({ ...value, durationMinutes: e.target.checked ? 0 : DEFAULT_GRADED_DURATION })}
           />
             </>
           )}
@@ -507,13 +511,16 @@ export function CreateExamModal({ show, onHide }: { show: boolean; onHide: () =>
     startAt: "",
     endAt: "",
     maxAttempts: 1,
-    accessMode: "ASSIGNED",
+    // Mặc định khi tạo đề: mọi học viên được thi
+    accessMode: "PUBLIC",
     retakeScoringPolicy: "LATEST",
     categoryId: "",
     kind: "GRADED",
   });
+  // Mặc định cấu hình: đề tính điểm 50 phút, đạt từ 70%, hiện điểm và cho xem đáp án ngay sau khi nộp
+  // (xem đáp án ngay chỉ hợp lệ khi đề tính điểm có 1 lượt — đúng với mặc định 1 lượt ở trên)
   const [settings, setSettings] = useState<VersionSettingsValue>({
-    durationMinutes: 60, passPercentage: 50, scoreVisibility: "IMMEDIATE", reviewPolicy: "NEVER", shuffleQuestions: false, shuffleOptions: false,
+    durationMinutes: DEFAULT_GRADED_DURATION, passPercentage: 70, scoreVisibility: "IMMEDIATE", reviewPolicy: "AFTER_SUBMIT", shuffleQuestions: false, shuffleOptions: false,
     hintsEnabled: true, maxHints: null,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -1098,14 +1105,9 @@ function ReviewPolicyCard({ exam, onUpdated }: { exam: ExamDetail; onUpdated: (e
   );
 }
 
-/** Chờ sau lần gõ cuối rồi mới lưu; rời ô nhập (blur) thì lưu ngay. */
-const EXAM_AUTOSAVE_MS = 800;
-
-type AutosaveStatus = { kind: "idle" } | { kind: "saving" } | { kind: "saved"; at: Date } | { kind: "error"; message: string };
-
 /**
- * Thông tin đề trên trang chi tiết: tự lưu khi thay đổi (không có nút Lưu). Gom thay đổi, gửi sau 0,8 giây hoặc khi rời ô;
- * đang lưu mà có thay đổi mới thì lưu tiếp sau khi xong; rời trang thì gửi nốt. Dùng rowVersion mới nhất sau mỗi lần lưu.
+ * Thông tin đề trên trang chi tiết: tự lưu khi thay đổi (không có nút Lưu, xem useAutoSave).
+ * Dùng rowVersion mới nhất sau mỗi lần lưu; thiếu mã hoặc tên thì chưa gửi.
  */
 function ExamInfoForm({
   exam,
@@ -1135,67 +1137,33 @@ function ExamInfoForm({
     kind: exam.kind ?? "GRADED",
   }));
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [status, setStatus] = useState<AutosaveStatus>({ kind: "idle" });
-
-  const formRef = useRef(form);
   const examRef = useRef(exam);
-  const onSavedRef = useRef(onSaved);
-  const dirty = useRef(false);
-  const saving = useRef(false);
-  const again = useRef(false);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => {
-    formRef.current = form;
-  }, [form]);
   useEffect(() => {
     examRef.current = exam;
-    onSavedRef.current = onSaved;
   });
 
-  const flush = useCallback(async (): Promise<void> => {
-    window.clearTimeout(timer.current);
-    if (!canEdit || !dirty.current) return;
-    if (saving.current) {
-      again.current = true;
-      return;
-    }
-    const f = formRef.current;
-    if (!f.code.trim() || !f.name.trim()) {
-      setStatus({ kind: "error", message: "Chưa lưu: mã và tên đề không được để trống." });
-      return;
-    }
-    dirty.current = false;
-    saving.current = true;
-    setStatus({ kind: "saving" });
-    try {
-      // Người được thi được lưu riêng ngay khi chọn: gửi lại đúng giá trị đã lưu để không ghi đè
-      const current = examRef.current;
-      const saved = await examsApi.update(current.id, { ...toBody(f), accessMode: current.accessMode, rowVersion: current.rowVersion });
-      examRef.current = saved;
-      onSavedRef.current(saved);
-      setErrors({});
-      setStatus({ kind: "saved", at: new Date() });
-    } catch (e) {
-      setErrors(toApiError(e).fieldErrors());
-      setStatus({ kind: "error", message: describeError(e) });
-    } finally {
-      saving.current = false;
-      if (again.current) {
-        again.current = false;
-        void flush();
+  const autosave = useAutoSave<ExamForm>({
+    enabled: canEdit,
+    validate: (f) => (!f.code.trim() || !f.name.trim() ? "Chưa lưu: mã và tên đề không được để trống." : null),
+    save: async (f) => {
+      try {
+        // Người được thi được lưu riêng ngay khi chọn: gửi lại đúng giá trị đã lưu để không ghi đè
+        const current = examRef.current;
+        const saved = await examsApi.update(current.id, { ...toBody(f), accessMode: current.accessMode, rowVersion: current.rowVersion });
+        examRef.current = saved;
+        onSaved(saved);
+        setErrors({});
+      } catch (e) {
+        setErrors(toApiError(e).fieldErrors());
+        throw e;
       }
-    }
-  }, [canEdit]);
-
-  // Rời trang / đổi đề: gửi nốt thay đổi còn chờ
-  useEffect(() => () => void flush(), [flush]);
+    },
+  });
 
   const set = (p: Partial<ExamForm>) => {
-    setForm((prev) => ({ ...prev, ...p }));
-    if (!canEdit) return;
-    dirty.current = true;
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => void flush(), EXAM_AUTOSAVE_MS);
+    const next = { ...form, ...p };
+    setForm(next);
+    autosave.schedule(next);
   };
 
   return (
@@ -1203,19 +1171,19 @@ function ExamInfoForm({
       <Card.Body>
         <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
           <h2 className="h6 mb-0">Thông tin đề</h2>
-          <AutosaveIndicator status={status} canEdit={canEdit} />
+          <AutosaveIndicator status={autosave.status} canEdit={canEdit} />
         </div>
-        {status.kind === "error" && Object.keys(errors).length === 0 && (
+        {autosave.status.kind === "error" && Object.keys(errors).length === 0 && (
           <Alert variant="danger" className="py-2 small">
-            {status.message}
+            {autosave.status.message}
           </Alert>
         )}
         <Form
           onSubmit={(e) => {
             e.preventDefault();
-            void flush();
+            void autosave.flush();
           }}
-          onBlur={() => void flush()}
+          onBlur={() => void autosave.flush()}
         >
           <fieldset disabled={!canEdit}>
             <ExamFields
@@ -1231,38 +1199,6 @@ function ExamInfoForm({
       </Card.Body>
     </Card>
   );
-}
-
-/** Trạng thái tự lưu ở góc thẻ: đang lưu / đã lưu lúc … / lỗi. */
-function AutosaveIndicator({ status, canEdit }: { status: AutosaveStatus; canEdit: boolean }) {
-  if (!canEdit) {
-    return <span className="small text-secondary">Chỉ xem</span>;
-  }
-  switch (status.kind) {
-    case "saving":
-      return (
-        <span className="small text-secondary" role="status">
-          <i className="bi bi-arrow-repeat me-1" aria-hidden="true" />
-          Đang lưu…
-        </span>
-      );
-    case "saved":
-      return (
-        <span className="small text-secondary" role="status">
-          <i className="bi bi-check2 me-1 text-success" aria-hidden="true" />
-          Đã lưu lúc {status.at.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
-        </span>
-      );
-    case "error":
-      return (
-        <span className="small text-danger" role="status">
-          <i className="bi bi-exclamation-circle me-1" aria-hidden="true" />
-          Chưa lưu được
-        </span>
-      );
-    default:
-      return <span className="small text-secondary">Tự động lưu khi thay đổi</span>;
-  }
 }
 
 type ExamVersionRow = ExamDetail["versions"][number];

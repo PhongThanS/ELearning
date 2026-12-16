@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Button, Form, Modal, Spinner } from "react-bootstrap";
 import { useToast } from "../../components/common/toast";
 import {
+  ALL_SCORE_COLUMNS,
   canvasToBlob,
   copyImage,
   downloadImage,
@@ -16,9 +17,33 @@ import {
   type DailyReportRow,
   REPORT_ATTENDANCE_COLORS,
   reportFullName,
+  type ReportColumnOptions,
 } from "./dailyReport";
 import { statusLabel } from "./attendanceLogic";
 import type { AttendanceStatus } from "../../types/api";
+
+const COLUMNS_KEY = "daily-report-columns";
+
+/** Lựa chọn cột điểm lần trước (localStorage); không đọc được thì hiện cả hai cột. */
+function loadColumnOptions(): ReportColumnOptions {
+  try {
+    const saved = JSON.parse(localStorage.getItem(COLUMNS_KEY) ?? "null") as Partial<ReportColumnOptions> | null;
+    return {
+      showHomework: saved?.showHomework ?? ALL_SCORE_COLUMNS.showHomework,
+      showAssessment: saved?.showAssessment ?? ALL_SCORE_COLUMNS.showAssessment,
+    };
+  } catch {
+    return ALL_SCORE_COLUMNS;
+  }
+}
+
+function saveColumnOptions(options: ReportColumnOptions) {
+  try {
+    localStorage.setItem(COLUMNS_KEY, JSON.stringify(options));
+  } catch {
+    // Trình duyệt chặn lưu: chỉ không nhớ được lựa chọn
+  }
+}
 
 export interface DailyReportStudent {
   studentId: string;
@@ -62,6 +87,14 @@ export function DailyReportModal({
   const toast = useToast();
   const [sortByScore, setSortByScore] = useState(true);
   const [onlyScored, setOnlyScored] = useState(false);
+  // Cột điểm hiện trên báo cáo: nhớ theo trình duyệt (lần sau mở lại giữ lựa chọn)
+  const [columns, setColumns] = useState<ReportColumnOptions>(loadColumnOptions);
+  const setColumn = (patch: Partial<ReportColumnOptions>) =>
+    setColumns((prev) => {
+      const next = { ...prev, ...patch };
+      saveColumnOptions(next);
+      return next;
+    });
   const [busy, setBusy] = useState<string | null>(null);
 
   const rows = useMemo<DailyReportRow[]>(() => {
@@ -101,7 +134,7 @@ export function DailyReportModal({
     const id = target?.key ?? "all";
     setBusy(id);
     try {
-      const canvas = await renderDailyReport(info, target ? [target] : rows);
+      const canvas = await renderDailyReport(info, target ? [target] : rows, columns);
       const blob = await canvasToBlob(canvas);
       const who = target ? `${target.lastName} ${target.firstName}`.trim() : "cả lớp";
       if (await copyImage(blob)) {
@@ -120,7 +153,7 @@ export function DailyReportModal({
   const download = async () => {
     setBusy("download");
     try {
-      downloadImage(await canvasToBlob(await renderDailyReport(info, rows)), fileName(null));
+      downloadImage(await canvasToBlob(await renderDailyReport(info, rows, columns)), fileName(null));
     } catch (e) {
       toast.error(e);
     } finally {
@@ -143,6 +176,18 @@ export function DailyReportModal({
         <div className="d-flex flex-wrap gap-3 align-items-center mb-3">
           <Form.Check id="daily-report-sort" label="Xếp điểm cao → thấp" checked={sortByScore} onChange={(e) => setSortByScore(e.target.checked)} />
           <Form.Check id="daily-report-scored" label="Chỉ học sinh có điểm" checked={onlyScored} onChange={(e) => setOnlyScored(e.target.checked)} />
+          <Form.Check
+            id="daily-report-show-homework"
+            label="Hiển thị cột điểm BTVN"
+            checked={columns.showHomework}
+            onChange={(e) => setColumn({ showHomework: e.target.checked })}
+          />
+          <Form.Check
+            id="daily-report-show-assessment"
+            label="Hiển thị cột điểm KTĐG"
+            checked={columns.showAssessment}
+            onChange={(e) => setColumn({ showAssessment: e.target.checked })}
+          />
           <span className="small text-secondary ms-auto">Sửa trực tiếp các ô nội dung bên dưới; nội dung, BTVN, hạn nộp và chú ý được lưu vào buổi điểm danh.</span>
         </div>
 
@@ -167,8 +212,8 @@ export function DailyReportModal({
                   <th style={{ width: 56 }}>STT</th>
                   <th style={{ width: 280 }}>HỌ VÀ TÊN</th>
                   <th style={{ width: 130 }}>ĐIỂM DANH</th>
-                  <th style={{ width: 110 }}>ĐIỂM BTVN</th>
-                  <th style={{ width: 110 }}>ĐIỂM KTĐG</th>
+                  {columns.showHomework && <th style={{ width: 110 }}>ĐIỂM BTVN</th>}
+                  {columns.showAssessment && <th style={{ width: 110 }}>ĐIỂM KTĐG</th>}
                   <th>NHẬN XÉT</th>
                   <th style={{ width: 56 }} aria-label="Chụp ảnh dòng" />
                 </tr>
@@ -176,7 +221,7 @@ export function DailyReportModal({
               <tbody>
                 {rows.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="text-center text-secondary py-4">
+                    <td colSpan={5 + Number(columns.showHomework) + Number(columns.showAssessment)} className="text-center text-secondary py-4">
                       Chưa có học sinh nào được điểm danh để báo cáo.
                     </td>
                   </tr>
@@ -188,8 +233,8 @@ export function DailyReportModal({
                     <td className="text-center fw-bold" style={{ color: r.attendanceColor }}>
                       {r.attendance}
                     </td>
-                    <td className="text-center fw-bold">{formatReportScore(r.score)}</td>
-                    <td className="text-center fw-bold">{formatReportScore(r.assessmentScore ?? null)}</td>
+                    {columns.showHomework && <td className="text-center fw-bold">{formatReportScore(r.score)}</td>}
+                    {columns.showAssessment && <td className="text-center fw-bold">{formatReportScore(r.assessmentScore ?? null)}</td>}
                     {commentCells[index] && <CommentTd cell={commentCells[index]} />}
                     <td className="text-center">
                       <Button

@@ -204,22 +204,17 @@ public sealed class MultipleChoiceGrader : IQuestionGrader
     }
 }
 
-/// <summary>Tự luận: bỏ trống → 0 điểm; có trả lời → dùng điểm chấm tay, chưa chấm thì chờ chấm (tạm 0 điểm).</summary>
+/// <summary>
+/// Tự luận (D-70): không tính điểm và không chấm tay — 0 trên 0, không chờ chấm, không làm chậm việc công bố điểm / xem lại bài.
+/// Học viên tự đối chiếu bài làm với đáp án mẫu (phần giải thích) khi xem lại.
+/// </summary>
 public sealed class EssayGrader : IQuestionGrader
 {
     public QuestionType Type => QuestionType.Essay;
 
-    public GradingResult Grade(GradingQuestion question, StudentAnswer answer)
-    {
-        if (!answer.IsAnswered)
-        {
-            return GradingResult.Wrong(question.Score);
-        }
+    public GradingResult Grade(GradingQuestion question, StudentAnswer answer) => Ungraded;
 
-        return answer.ManualScore is { } manual
-            ? new GradingResult(manual >= question.Score, Math.Min(manual, question.Score), question.Score)
-            : new GradingResult(false, 0m, question.Score, NeedsManualGrading: true);
-    }
+    public static readonly GradingResult Ungraded = new(false, 0m, 0m);
 }
 
 /// <summary>Câu điền: TEXT so sánh sau chuẩn hóa với một trong các đáp án chấp nhận; NUMBER so theo sai số.</summary>
@@ -274,7 +269,10 @@ public sealed class GradingEngine
         new([new SingleChoiceGrader(), new MultipleChoiceGrader(), new TrueFalseGrader(), new FillInGrader(), new EssayGrader()]);
 
     public GradingResult Grade(GradingQuestion question, StudentAnswer answer) =>
-        question.IsVoided ? GradingResult.Correct(question.Score) : _graders[question.QuestionType].Grade(question, answer);
+        // Tự luận không tính điểm kể cả khi bị hủy (D-70)
+        question.QuestionType == QuestionType.Essay ? EssayGrader.Ungraded
+        : question.IsVoided ? GradingResult.Correct(question.Score)
+        : _graders[question.QuestionType].Grade(question, answer);
 }
 
 /// <summary>Tổng kết một lượt thi (docs/02-nghiep-vu.md mục 2). Dùng decimal, làm tròn AwayFromZero.</summary>
@@ -291,7 +289,8 @@ public sealed record AttemptScore(
         var percentage = max == 0 ? 0 : Math.Round(total / max * 100m, 2, MidpointRounding.AwayFromZero);
         var pending = questions.Count(q => q.Result.NeedsManualGrading);
         return new AttemptScore(
-            questions.Count,
+            // Số câu xét đúng / sai: không gồm câu tự luận (không tính điểm, D-70)
+            questions.Count(q => q.Result != EssayGrader.Ungraded),
             questions.Count(q => q.IsAnswered),
             questions.Count(q => q.Result.IsCorrect),
             total,

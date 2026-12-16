@@ -541,7 +541,7 @@ Index: `IX_PracticeSectionExams_Section_SortOrder` (SectionId, SortOrder), `IX_P
 
 - **Chỉ tiết kiệm ở `AttemptQuestions` (D-01).** Các bảng snapshot của version đầy đủ như spec gốc; bảng của lượt thi thì gọn lại.
 - **`CorrectAnswerText` bị thay** bằng bảng `QuestionAcceptedAnswers` / `ExamQuestionAcceptedAnswers` (D-12).
-- **`AccessMode` mặc định `ASSIGNED`** (an toàn hơn). Muốn mở cho mọi học viên thì admin phải chọn `PUBLIC` một cách chủ động.
+- **`AccessMode`:** cột / API vẫn mặc định `ASSIGNED` (gọi API không ghi rõ thì an toàn hơn), nhưng **form tạo đề trên giao diện mặc định `PUBLIC` (mọi học viên, D-71)**; chọn lớp ngay khi tạo đề thì chuyển sang `ASSIGNED`.
 - **Không có `IsDeleted`:** dùng `IsActive` và quy tắc xóa ở `02-nghiep-vu.md` mục 10 (D-16, D-36). Đề chưa từng publish, câu hỏi, chuyên đề, nhóm, lớp, video được xóa cứng; bảng con xóa bằng code.
 - **Thêm `NormalizedUserName` / `NormalizedEmail`** để tính duy nhất không phụ thuộc collation.
 - **`CreatedByIp VARCHAR(45)`** thay cho `VARCHAR(50)` (đủ cho IPv6, dư không cần thiết).
