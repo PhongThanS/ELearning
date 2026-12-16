@@ -178,6 +178,9 @@ public sealed class AttendanceRecord : Entity
     /// <summary>Điểm BTVN thang 10, tối đa 2 chữ số thập phân.</summary>
     public decimal? HomeworkScore { get; private set; }
 
+    /// <summary>Điểm KTĐG (kiểm tra đánh giá) trong buổi, thang 10, tối đa 2 chữ số thập phân; giáo viên nhập tay.</summary>
+    public decimal? AssessmentScore { get; private set; }
+
     public string? Note { get; private set; }
 
     /// <summary>Phân loại 1..5 trong buổi (null = không phân loại); dùng nhận xét chung của loại đó (D-47).</summary>
@@ -199,6 +202,11 @@ public sealed class AttendanceRecord : Entity
             throw new DomainException(DomainErrorCodes.InvalidAttendance, "Điểm BTVN từ 0 đến 10, tối đa 2 chữ số thập phân.");
         }
 
+        if (entry.AssessmentScore is { } assessment && !IsValidScore(assessment))
+        {
+            throw new DomainException(DomainErrorCodes.InvalidAttendance, "Điểm KTĐG từ 0 đến 10, tối đa 2 chữ số thập phân.");
+        }
+
         if (entry.Level is { } level && !IsValidLevel(level))
         {
             throw new DomainException(DomainErrorCodes.InvalidAttendance, $"Phân loại từ 1 đến {AttendanceSession.LevelCount}.");
@@ -208,6 +216,7 @@ public sealed class AttendanceRecord : Entity
         Level = entry.Level;
         HomeworkStatus = entry.HomeworkStatus;
         HomeworkScore = entry.HomeworkScore;
+        AssessmentScore = entry.AssessmentScore;
         Note = AttendanceSession.Clean(entry.Note, MaxNoteLength);
         UpdatedBy = updatedBy;
         UpdatedAt = now;
@@ -215,7 +224,8 @@ public sealed class AttendanceRecord : Entity
 }
 
 public sealed record AttendanceEntry(
-    AttendanceStatus? Status, HomeworkStatus? HomeworkStatus, decimal? HomeworkScore, string? Note, int? Level = null)
+    AttendanceStatus? Status, HomeworkStatus? HomeworkStatus, decimal? HomeworkScore, string? Note, int? Level = null,
+    decimal? AssessmentScore = null)
 {
     public static AttendanceEntry Empty { get; } = new(null, null, null, null);
 }

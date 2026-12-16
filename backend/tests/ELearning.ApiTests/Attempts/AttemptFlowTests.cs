@@ -517,4 +517,53 @@ public class AttemptFlowTests(ApiFactory factory)
         using var doc = System.Text.Json.JsonDocument.Parse(json);
         return Task.FromResult(doc.RootElement.GetProperty("data").GetProperty("attemptId").GetGuid());
     }
+
+    [Fact]
+    public async Task Question_times_are_capped_monotonic_and_shown_in_review()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var exam = await kit.CreatePublishedExamAsync();
+        var (student, _, _) = await kit.CreateStudentAsync();
+        var attempt = await AttemptTestKit.StartAsync(student, exam.Id);
+        var first = attempt.Questions.OrderBy(q => q.Order).First();
+        var url = $"/api/student/attempts/{attempt.AttemptId}/question-times";
+
+        var (negative, _) = await student.PostJsonAsync<RecordQuestionTimesResponse>(url, new { items = new[] { new { questionId = first.Id, seconds = -1 } } });
+        var (ok, body) = await student.PostJsonAsync<RecordQuestionTimesResponse>(url, new { items = new[] { new { questionId = first.Id, seconds = 999_999 } } });
+        await AttemptTestKit.SaveAllCorrectAsync(student, attempt);
+        await student.PostJsonAsync<ResultView>($"/api/student/attempts/{attempt.AttemptId}/submit");
+        var (_, afterSubmit) = await student.PostJsonAsync<RecordQuestionTimesResponse>(url, new { items = new[] { new { questionId = first.Id, seconds = 5 } } });
+        var (_, result) = await student.GetJsonAsync<ResultView>($"/api/student/attempts/{attempt.AttemptId}/result");
+
+        negative.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        ok.StatusCode.Should().Be(HttpStatusCode.OK);
+        body.Data!.Updated.Should().Be(1);
+        afterSubmit.Data!.Updated.Should().Be(0, "đã nộp thì bỏ qua");
+        var review = result.Data!.Questions!;
+        review.Single(q => q.Id == first.Id).TimeSpentSeconds.Should().BeInRange(0, 120, "không vượt quá thời gian đã trôi qua của lượt thi");
+        review.Where(q => q.Id != first.Id).Should().OnlyContain(q => q.TimeSpentSeconds == null, "câu chưa gửi thời gian thì chưa ghi nhận");
+        review.Single(q => q.Type == "TRUE_FALSE").SlowThresholdSeconds.Should().Be(600);
+    }
+
+    [Fact]
+    public async Task Staff_history_shows_hidden_scores_and_duration()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var exam = await kit.CreatePublishedExamAsync(scoreVisibility: "HIDDEN", reviewPolicy: "NEVER");
+        var (student, studentId, _) = await kit.CreateStudentAsync();
+        var attempt = await AttemptTestKit.StartAsync(student, exam.Id);
+        await AttemptTestKit.SaveAllCorrectAsync(student, attempt);
+        await student.PostJsonAsync<ResultView>($"/api/student/attempts/{attempt.AttemptId}/submit");
+
+        var (_, own) = await student.GetJsonAsync<Paged<StaffHistoryRow>>("/api/student/history");
+        var (response, staff) = await kit.Admin.GetJsonAsync<Paged<StaffHistoryRow>>($"/api/users/{studentId}/history");
+
+        own.Data!.Items.Single().TotalScore.Should().BeNull("học sinh vẫn theo chính sách ẩn điểm");
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var row = staff.Data!.Items.Single();
+        row.TotalScore.Should().Be(6m, "quản trị xem điểm bất kể chính sách hiển thị dành cho học sinh");
+        row.DurationSeconds.Should().NotBeNull();
+    }
+
+    private sealed record StaffHistoryRow(Guid AttemptId, decimal? TotalScore, int? DurationSeconds);
 }

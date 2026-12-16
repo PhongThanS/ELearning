@@ -124,6 +124,7 @@ internal sealed class AdminAttemptService(
             .Select(e => new AdminEventDto(e.EventType, e.ClientTime, e.ServerTime, e.IpAddress, e.Detail))
             .ToListAsync(ct);
 
+        var difficulties = await QuestionDifficulties.LoadAsync(db, snapshot.Values, ct);
         var answers = attempt.Questions.OrderBy(q => q.QuestionOrder).Select(q =>
         {
             var eq = snapshot[q.ExamQuestionId];
@@ -151,7 +152,9 @@ internal sealed class AdminAttemptService(
                 eq.IsVoided,
                 options,
                 eq.Explanation,
-                eq.TheoryBasis);
+                eq.TheoryBasis,
+                q.TimeSpentSeconds,
+                QuestionTimeLimits.SlowThresholdSeconds(eq.QuestionType, QuestionDifficulties.Of(difficulties, eq)));
         }).ToList();
 
         return new AdminAttemptDetailDto(

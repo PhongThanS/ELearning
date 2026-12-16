@@ -67,6 +67,7 @@ internal sealed class AttemptQuestionConfiguration : IEntityTypeConfiguration<At
             .HasDatabaseName("UQ_AttemptQuestions_Order");
         builder.HasIndex(q => new { q.AttemptId, q.ExamQuestionId }).IsUnique()
             .HasDatabaseName("UQ_AttemptQuestions_Question");
+        builder.ToTable(t => t.HasCheckConstraint("CK_AttemptQuestions_TimeSpent", "\"TimeSpentSeconds\" IS NULL OR \"TimeSpentSeconds\" >= 0"));
 
         builder.HasOne(q => q.Answer).WithOne().HasForeignKey<AttemptAnswer>(a => a.AttemptQuestionId)
             .HasConstraintName("FK_AttemptAnswers_Question");

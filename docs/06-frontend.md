@@ -18,7 +18,8 @@ Công khai
 Học viên  (/student/*)
 /student                      → chuyển hướng tới /student/attendance
 /student/attendance           điểm danh & BTVN theo tháng của tôi (trang mặc định, D-31)
-/student/exams                "Phòng luyện" (D-49): mọi mục do quản trị quản lý hiện lần lượt từ trên xuống, chỉ đề đã thêm vào mục Mục con (D-52) hiện thành các nút tag dưới tiêu đề mục gốc.
+/student/exams                "Phòng luyện" (D-49): mỗi mục gốc là một ô (tên, mô tả, số đề gồm cả mục con, số mục con); bấm ô mở trang của mục. Ô tìm kiếm tìm đề trong toàn Phòng luyện.
+/student/exams/sections/:sectionId  trang một mục: hàng tab "Chung" + từng mục con có đề (?sub=), lưới đề 9 đề / trang (?page=), tìm kiếm (?q=)
 /student/exams/:examId        chi tiết đề, hướng dẫn, nút Bắt đầu / Tiếp tục
 /student/attempts/:attemptId  exam player (PlayerLayout, không có menu)
 /student/results/:attemptId   kết quả / xem lại bài
@@ -96,6 +97,9 @@ Tổng số user / học viên, số đề / số đề đang mở, lượt thi 
 - Zod schema khớp với quy tắc ở `02-nghiep-vu.md` mục 1.1.
 
 ### 3.3 Exam builder
+
+**Thông tin đề (trang chi tiết đề) tự lưu**, không có nút Lưu: gom thay đổi, gửi `PUT /exams/{id}` sau 0,8 giây kể từ lần gõ cuối hoặc ngay khi rời ô; đang lưu mà có thay đổi mới thì lưu tiếp; rời trang thì gửi nốt. Mỗi lần lưu dùng `rowVersion` mới nhất trả về. Góc thẻ hiện "Đang lưu… / Đã lưu lúc … / Chưa lưu được"; thiếu mã hoặc tên thì không gửi. Không có quyền `Exam.Update` thì form chỉ xem.
+
 ```text
 ExamBuilder
 ├── Bước 1  ExamBasicInfo      tên, mã, mô tả, hướng dẫn, khung giờ, số lượt, cách tính điểm thi lại
@@ -259,6 +263,14 @@ type ExamPlayerState = {
 - Không chặn thao tác của học viên. Đây là công cụ ghi nhận, **không phải** chống gian lận tuyệt đối.
 - Hiển thị một dòng thông báo ở trang bắt đầu: "Hệ thống ghi nhận việc rời khỏi trang thi."
 
+### 4.7b Thời gian từng câu
+
+`useQuestionTimer` (playerHooks) đo ngầm thời gian câu đang mở, dừng khi tab ẩn; gửi tổng cộng dồn mỗi 15 giây, khi đổi câu, `pagehide` và trước khi nộp. Không hiển thị khi làm bài. Xem lại bài (học viên và trang chi tiết lượt thi của giáo viên) hiện `QuestionTimeBadge`: thời gian + nhãn "Làm lâu" khi vượt `slowThresholdSeconds` (02 mục 6.8).
+
+### 4.7c Nhận xét bài làm
+
+`AttemptFeedbackCard` (features/attempts) đặt trên phần xem lại từng câu ở trang kết quả học viên và trang chi tiết lượt thi; logic ở `attemptFeedback.ts` (02 mục 6.9).
+
 ### 4.8 Kết quả học viên
 - Điểm, điểm tối đa, phần trăm, số câu đúng / tổng, thời gian làm bài, thời điểm nộp, Đạt / Không đạt (nếu có cấu hình).
 - Nếu điểm bị ẩn: "Đã nộp bài. Điểm sẽ được công bố lúc …" (dùng `reviewAvailableAt` hoặc `endAt`).
@@ -271,6 +283,7 @@ type ExamPlayerState = {
 - Dữ liệu buổi không tải lại ngầm (`staleTime: Infinity`, không refetch khi focus) để không ghi đè thao tác đang làm.
 - Thẻ thống kê (sĩ số / có mặt / muộn / có phép / không phép) bấm để lọc; thêm lọc "chưa điểm danh", "BTVN cần lưu ý" (thiếu, không làm hoặc điểm < 5); sắp xếp theo STT hoặc điểm.
 - Điểm: nút − / + (bước 0,5), gõ được dấu phẩy, tối đa 2 chữ số thập phân (gõ thừa thì làm tròn); `Enter` / `↓` / `↑` sang dòng khác; phím `/` tìm học sinh. Nhập điểm khi chưa chọn mức BTVN thì gợi ý mức (≥ 8,5 Xuất sắc, ≥ 5 Đạt, còn lại Làm thiếu).
+- Cột **Điểm KTĐG** (thay cột chọn mức BTVN) nhập giống cột **Điểm BTVN**: nút − / +, gõ dấu phẩy, `Enter` / `↓` / `↑` sang dòng khác; báo cáo học tập ngày (bảng và ảnh PNG) có thêm cột ĐIỂM KTĐG.
 - Học sinh chưa chọn trạng thái điểm danh thì **để trống** ở nơi chỉ hiển thị trạng thái (lịch sử, báo cáo, tin tổng kết, file Excel). Ô chọn và bộ lọc trên màn điểm danh vẫn có mục "Chưa điểm danh".
 - "Tất cả có mặt" / "100% Đạt BTVN" chỉ áp cho học sinh chưa điểm danh / chưa chấm, không ghi đè lựa chọn đã có.
 - Nhận xét nhanh (chip) theo trạng thái và học lực; không thêm câu đã có.

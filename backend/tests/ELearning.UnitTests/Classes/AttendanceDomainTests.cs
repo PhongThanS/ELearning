@@ -47,6 +47,22 @@ public class AttendanceDomainTests
     }
 
     [Fact]
+    public void Assessment_score_is_saved_and_validated()
+    {
+        var session = NewSession();
+        var student = Guid.NewGuid();
+
+        session.Mark(student, new AttendanceEntry(AttendanceStatus.Present, null, 7m, null, AssessmentScore: 8.25m), Teacher, Now);
+        session.Records.Should().ContainSingle().Which.AssessmentScore.Should().Be(8.25m);
+
+        var invalid = () => session.Mark(student, new AttendanceEntry(null, null, null, null, AssessmentScore: 10.5m), Teacher, Now);
+        invalid.Should().Throw<DomainException>().Which.Code.Should().Be(DomainErrorCodes.InvalidAttendance);
+
+        session.Reset(Teacher, Now);
+        session.Records.Single().AssessmentScore.Should().BeNull();
+    }
+
+    [Fact]
     public void Deadline_and_parent_note_are_trimmed_and_length_limited()
     {
         var session = NewSession();

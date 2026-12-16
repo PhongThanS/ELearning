@@ -39,13 +39,20 @@ public interface IAttemptService
 
     Task<Result<RecordEventsResponse>> RecordEventsAsync(Guid userId, Guid attemptId, RecordEventsRequest request, CancellationToken ct);
 
+    Task<Result<RecordQuestionTimesResponse>> RecordQuestionTimesAsync(
+        Guid userId, Guid attemptId, RecordQuestionTimesRequest request, CancellationToken ct);
+
     Task<Result<StudentResultDto>> SubmitAsync(Guid userId, Guid attemptId, CancellationToken ct);
 
     Task<Result<StudentResultDto>> GetResultAsync(Guid userId, Guid attemptId, CancellationToken ct);
 
     Task<Result<HintDto>> OpenHintAsync(Guid userId, Guid attemptId, Guid questionId, CancellationToken ct);
 
-    Task<PagedResult<StudentHistoryItemDto>> HistoryAsync(Guid userId, StudentHistoryQuery query, CancellationToken ct);
+    /// <param name="staffView">
+    /// true: quản trị / giáo viên xem lịch sử của học sinh (trang chi tiết tài khoản): hiện điểm bất kể chính sách hiển thị
+    /// dành cho học sinh và hiện mọi lượt của đề luyện; false: học sinh tự xem.
+    /// </param>
+    Task<PagedResult<StudentHistoryItemDto>> HistoryAsync(Guid userId, StudentHistoryQuery query, CancellationToken ct, bool staffView = false);
 }
 
 /// <summary>Lượt thi của học viên (docs/02-nghiep-vu.md mục 5–7, docs/05-api.md mục 6.7).</summary>
@@ -368,6 +375,52 @@ internal sealed class AttemptService(
         return new RecordEventsResponse(accepted.Count);
     }
 
+    // ----- Thời gian làm từng câu (chỉ để xem lại, không ảnh hưởng điểm) -----
+
+    public const int MaxQuestionTimeItems = 200;
+
+    public async Task<Result<RecordQuestionTimesResponse>> RecordQuestionTimesAsync(
+        Guid userId, Guid attemptId, RecordQuestionTimesRequest request, CancellationToken ct)
+    {
+        if (request.Items is null || request.Items.Count is 0 or > MaxQuestionTimeItems)
+        {
+            return Error.Validation("ITEMS_COUNT_INVALID", $"Mỗi lần gửi từ 1 đến {MaxQuestionTimeItems} câu.", "items");
+        }
+
+        if (request.Items.Any(i => i.Seconds < 0))
+        {
+            return Error.Validation("SECONDS_INVALID", "Số giây không được âm.", "items");
+        }
+
+        var attempt = await db.ExamAttempts.AsNoTracking()
+            .Where(a => a.Id == attemptId && a.UserId == userId)
+            .Select(a => new { a.Status, a.StartedAt })
+            .SingleOrDefaultAsync(ct);
+        if (attempt is null)
+        {
+            return AttemptNotFound;
+        }
+
+        // Đã nộp: bỏ qua lặng lẽ (lần gửi cuối có thể tới sau khi nộp bài)
+        if (attempt.Status != AttemptStatus.InProgress)
+        {
+            return new RecordQuestionTimesResponse(0);
+        }
+
+        // Không tin số giây của client: mỗi câu không vượt quá thời gian đã trôi qua của lượt thi
+        var elapsed = (int)Math.Ceiling(Math.Max(0, (Now - attempt.StartedAt).TotalSeconds));
+        var seconds = request.Items.GroupBy(i => i.QuestionId).ToDictionary(g => g.Key, g => g.Max(i => i.Seconds));
+        var ids = seconds.Keys.ToList();
+        var questions = await db.AttemptQuestions.Where(q => q.AttemptId == attemptId && ids.Contains(q.Id)).ToListAsync(ct);
+        var updated = questions.Count(q => q.RecordTimeSpent(seconds[q.Id], elapsed));
+        if (updated > 0)
+        {
+            await db.SaveChangesAsync(ct);
+        }
+
+        return new RecordQuestionTimesResponse(updated);
+    }
+
     // ----- Nộp bài (idempotent) -----
 
     public async Task<Result<StudentResultDto>> SubmitAsync(Guid userId, Guid attemptId, CancellationToken ct)
@@ -529,7 +582,7 @@ internal sealed class AttemptService(
         });
     }
 
-    public async Task<PagedResult<StudentHistoryItemDto>> HistoryAsync(Guid userId, StudentHistoryQuery query, CancellationToken ct)
+    public async Task<PagedResult<StudentHistoryItemDto>> HistoryAsync(Guid userId, StudentHistoryQuery query, CancellationToken ct, bool staffView = false)
     {
         var attempts = db.ExamAttempts.AsNoTracking()
             .Where(a => a.UserId == userId && !(a.Status == AttemptStatus.Cancelled && a.CancelledBy == userId));
@@ -540,10 +593,14 @@ internal sealed class AttemptService(
 
         // Đề luyện cho làm lại không giới hạn: chỉ hiện lượt đã kết thúc gần nhất (giữ lượt đang làm nếu có)
         var all = attempts;
-        attempts = attempts.Where(a =>
-            a.Status == AttemptStatus.InProgress
-            || !db.Exams.Any(e => e.Id == a.ExamId && e.Kind == ExamKind.Practice)
-            || !all.Any(b => b.ExamId == a.ExamId && b.Status != AttemptStatus.InProgress && b.Status != AttemptStatus.Cancelled && b.AttemptNumber > a.AttemptNumber));
+        if (!staffView)
+        {
+            attempts = attempts.Where(a =>
+                a.Status == AttemptStatus.InProgress
+                || !db.Exams.Any(e => e.Id == a.ExamId && e.Kind == ExamKind.Practice)
+                || !all.Any(b => b.ExamId == a.ExamId && b.Status != AttemptStatus.InProgress && b.Status != AttemptStatus.Cancelled && b.AttemptNumber > a.AttemptNumber));
+        }
+
         var total = await attempts.CountAsync(ct);
         var rows = await attempts
             .OrderByDescending(a => a.StartedAt)
@@ -554,7 +611,7 @@ internal sealed class AttemptService(
                 Exam = db.Exams.Where(e => e.Id == a.ExamId).Select(e => new { e.Code, e.Name, e.EndAt }).Single(),
                 Version = db.ExamVersions.Where(v => v.Id == a.ExamVersionId).Select(v => new { v.ScoreVisibility, v.ReviewPolicy }).Single(),
                 Result = db.ExamResults.Where(r => r.AttemptId == a.Id)
-                    .Select(r => new { r.TotalScore, r.MaxScore, r.Percentage, r.Passed, r.PendingManualCount }).SingleOrDefault(),
+                    .Select(r => new { r.TotalScore, r.MaxScore, r.Percentage, r.Passed, r.PendingManualCount, r.DurationSeconds }).SingleOrDefault(),
             })
             .ToListAsync(ct);
 
@@ -563,14 +620,15 @@ internal sealed class AttemptService(
         {
             // Lịch sử chỉ cần biết có được xem điểm hay không; không cần số lượt còn lại.
             var pending = r.Result is { PendingManualCount: > 0 };
-            var visible = ResultPolicy.Evaluate(
-                r.Attempt.Status, r.Version.ScoreVisibility, r.Version.ReviewPolicy, r.Exam.EndAt, 0, int.MaxValue, now).ScoreVisible
+            var visible = (staffView || ResultPolicy.Evaluate(
+                r.Attempt.Status, r.Version.ScoreVisibility, r.Version.ReviewPolicy, r.Exam.EndAt, 0, int.MaxValue, now).ScoreVisible)
                 && r.Result is not null && !pending;
             return new StudentHistoryItemDto(
                 r.Attempt.Id, r.Attempt.ExamId, r.Exam.Code, r.Exam.Name, r.Attempt.AttemptNumber, r.Attempt.Status,
                 r.Attempt.StartedAt, r.Attempt.SubmittedAt, visible,
                 visible ? r.Result!.TotalScore : null, visible ? r.Result!.MaxScore : null,
-                visible ? r.Result!.Percentage : null, visible ? r.Result!.Passed : null, pending);
+                visible ? r.Result!.Percentage : null, visible ? r.Result!.Passed : null, pending,
+                r.Result?.DurationSeconds);
         }).ToList();
 
         return new PagedResult<StudentHistoryItemDto>(items, query.Page, query.PageSize, total);
@@ -765,7 +823,8 @@ internal sealed class AttemptService(
                     answer.ClientSeq),
                 player.ExpectedLength,
                 opened ? theory : null,
-                hasHint && !opened);
+                hasHint && !opened,
+                q.TimeSpentSeconds);
         }).ToList();
 
         return new AttemptDto(
@@ -861,6 +920,7 @@ internal sealed class AttemptService(
             .Include(q => q.Options).Include(q => q.AcceptedAnswers)
             .Where(q => q.ExamVersionId == attempt.ExamVersionId)
             .ToDictionaryAsync(q => q.Id, ct);
+        var difficulties = await QuestionDifficulties.LoadAsync(db, snapshot.Values, ct);
 
         return attempt.Questions.OrderBy(q => q.QuestionOrder).Select(q =>
         {
@@ -886,7 +946,9 @@ internal sealed class AttemptService(
                 eq.Explanation,
                 q.Answer.ManualComment,
                 // Xem lại sau khi nộp: hiện hết gợi ý, không tính giới hạn (D-58, D-63)
-                hintsAllowed ? eq.TheoryBasis : null);
+                hintsAllowed ? eq.TheoryBasis : null,
+                q.TimeSpentSeconds,
+                QuestionTimeLimits.SlowThresholdSeconds(eq.QuestionType, QuestionDifficulties.Of(difficulties, eq)));
         }).ToList();
     }
 }

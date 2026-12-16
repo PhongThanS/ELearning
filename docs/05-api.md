@@ -173,7 +173,7 @@ Refresh token **không nằm trong body**; nó được set qua `Set-Cookie` (xe
 | PUT | `/api/users/{id}/contact` `{ studentPhone, parentName, parentPhone }` → `UserDetailDto` (D-43): rỗng = xóa; SĐT sai → 400 `PHONE_INVALID` | `User.Update` |
 | POST | `/api/users/{id}/reset-password` → trả mật khẩu tạm, bật `MustChangePassword` | `User.ResetPassword` |
 | POST | `/api/users/{id}/anonymize` `{ reason }` | `User.Anonymize` |
-| GET | `/api/users/{id}/exams`, `/api/users/{id}/history` (đề và lịch sử thi của một học viên, cùng DTO như `/api/student/exams` và `/api/student/history`) | `User.View` |
+| GET | `/api/users/{id}/exams`, `/api/users/{id}/history` (đề và lịch sử thi của một học viên, cùng DTO như `/api/student/exams` và `/api/student/history`; riêng `history` ở đây hiện điểm bất kể `ScoreVisibility` / `ReviewPolicy`, hiện mọi lượt của đề luyện; mỗi dòng có `durationSeconds`) | `User.View` |
 | GET | `/api/users/registration-setting` → `{ allowSelfRegistration }` | `User.View` |
 | PATCH | `/api/users/registration-setting` `{ allowSelfRegistration }` (bật / tắt tự đăng ký lúc chạy, lưu ở `SystemSettings`, audit `REGISTRATION_POLICY_CHANGED`) | `User.Update` |
 | GET/POST | `/api/groups` | `Group.View` / `Group.Manage` |
@@ -333,6 +333,7 @@ Response: số lượt đã chấm lại, và số học viên có điểm hoặ
 | GET | `/api/student/attempts/{attemptId}` | Student (chủ sở hữu) |
 | PUT | `/api/student/attempts/{attemptId}/answers` | Student (chủ sở hữu) |
 | POST | `/api/student/attempts/{attemptId}/events` | Student (chủ sở hữu) |
+| POST | `/api/student/attempts/{attemptId}/question-times` | Student (chủ sở hữu). Body `{ items: [{ questionId, seconds }] }` (1–200 câu, giây ≥ 0, cộng dồn) → `{ updated }`. Lượt đã nộp → `updated = 0`. Review / chi tiết lượt thi admin trả thêm `timeSpentSeconds`, `slowThresholdSeconds` mỗi câu (02 mục 6.8) |
 | POST | `/api/student/attempts/{attemptId}/submit` | Student (chủ sở hữu) |
 | GET | `/api/student/attempts/{attemptId}/result` | Student (chủ sở hữu) |
 | POST | `/api/student/attempts/{attemptId}/questions/{questionId}/hint` (D-63; đề luyện, chỉ khi đang làm bài; đã nộp → 409 `ATTEMPT_NOT_IN_PROGRESS`) → `{ theoryBasis, hintsUsed, hintLimit, media }`. Lỗi: `HINT_LIMIT_REACHED` | Student (chủ sở hữu) |

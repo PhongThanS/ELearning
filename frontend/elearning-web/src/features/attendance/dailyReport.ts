@@ -20,6 +20,8 @@ export interface DailyReportRow {
   lastName: string;
   firstName: string;
   score: number | null;
+  /** Điểm KTĐG buổi này. */
+  assessmentScore?: number | null;
   /** Trạng thái điểm danh hiển thị (Có mặt, Đi muộn, Vắng có phép...). */
   attendance: string;
   /** Màu chữ của ô điểm danh. */
@@ -167,9 +169,10 @@ const MARGIN = 24;
 const COLS = [
   { key: "order", title: "STT", width: 64, align: "center" as const },
   { key: "fullName", title: "HỌ VÀ TÊN", width: 230, align: "left" as const },
-  { key: "attendance", title: "ĐIỂM DANH", width: 150, align: "center" as const },
-  { key: "score", title: "ĐIỂM BTVN", width: 120, align: "center" as const },
-  { key: "comment", title: "NHẬN XÉT", width: WIDTH - 2 * MARGIN - 64 - 230 - 150 - 120, align: "left" as const },
+  { key: "attendance", title: "ĐIỂM DANH", width: 140, align: "center" as const },
+  { key: "score", title: "ĐIỂM BTVN", width: 115, align: "center" as const },
+  { key: "assessment", title: "ĐIỂM KTĐG", width: 115, align: "center" as const },
+  { key: "comment", title: "NHẬN XÉT", width: WIDTH - 2 * MARGIN - 64 - 230 - 140 - 115 - 115, align: "left" as const },
 ];
 const LINE = 22;
 const CELL_PAD_X = 10;
@@ -326,6 +329,7 @@ function layoutReport(ctx: CanvasRenderingContext2D, info: DailyReportInfo, rows
         { text: nameLines },
         { text: attendanceLines, color: row.attendanceColor },
         { text: [formatReportScore(row.score)] },
+        { text: [formatReportScore(row.assessmentScore ?? null)] },
       ];
       let x = MARGIN;
       rowCells.forEach((cell, i) => {

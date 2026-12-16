@@ -22,7 +22,7 @@ import {
   type AnswerDraft,
   type PlayerState,
 } from "./playerState";
-import { useAttemptEvents, useAutosave, useCountdown, type SaveStatus } from "./playerHooks";
+import { useAttemptEvents, useAutosave, useCountdown, useQuestionTimer, type SaveStatus } from "./playerHooks";
 
 /** Khớp giới hạn server (AttemptContracts.MaxAnswerTextLength). */
 const ESSAY_MAX_LENGTH = 20_000;
@@ -78,11 +78,12 @@ function Player({ attempt }: { attempt: Attempt }) {
 
   const autosave = useAutosave(state, dispatch, finish);
   const events = useAttemptEvents(attempt.attemptId, () => setMultiTab(true));
+  const questionTimer = useQuestionTimer(attempt.attemptId, attempt.questions, current.id);
 
   const submit = useCallback(async () => {
     setSubmitting(true);
     setSubmitError(null);
-    await autosave.flush();
+    await Promise.all([autosave.flush(), questionTimer.flush()]);
     // Nộp bài là idempotent: lỗi mạng thì thử lại tối đa 3 lần
     for (let i = 0; i < 3; i++) {
       try {
@@ -97,7 +98,7 @@ function Player({ attempt }: { attempt: Attempt }) {
       }
     }
     setSubmitting(false);
-  }, [attempt.attemptId, autosave, finish]);
+  }, [attempt.attemptId, autosave, questionTimer, finish]);
 
   // Trước đây đọc attempt.durationMinutes (API không trả) nên mọi đề bị coi là không giới hạn giờ: không đếm ngược, không tự nộp
   const isUntimed = isUntimedAttempt(attempt);

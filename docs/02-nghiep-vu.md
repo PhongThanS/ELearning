@@ -375,6 +375,7 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - **Buổi học** = một lớp + một ngày (lịch Việt Nam). Mỗi lớp tối đa một buổi mỗi ngày; buổi được tạo ở lần lưu đầu tiên. Không điểm danh ngày tương lai (cho lệch 1 ngày vì múi giờ) → 400, trường `date`.
 - Mỗi buổi có **nội dung bài học** (≤ 500 ký tự) và **BTVN giao cho buổi sau** (≤ 1000).
 - Mỗi học sinh trong buổi: trạng thái `PRESENT` (có mặt) / `LATE` (đi muộn) / `ONLINE` (học trực tuyến, tính là có tham gia) / `EXCUSED` (vắng có phép) / `UNEXCUSED` (vắng không phép) hoặc chưa điểm danh (NULL); mức BTVN `EXCELLENT` / `DONE` / `PARTIAL` / `MISSING` hoặc chưa chấm; **điểm BTVN 0–10, tối đa 2 chữ số thập phân** (`decimal`); nhận xét ≤ 1000 ký tự. Sai → 400 (`SCORE_INVALID`, …).
+- **Điểm KTĐG** (kiểm tra đánh giá) của từng học sinh trong buổi: 0–10, tối đa 2 chữ số thập phân, giáo viên nhập tay (`AssessmentScore`), độc lập với điểm BTVN; hiện ở báo cáo học tập ngày. Trên bảng điểm danh, cột chọn mức BTVN được thay bằng cột nhập điểm KTĐG; mức BTVN vẫn được gợi ý tự động theo điểm BTVN khi chưa chọn.
 - **Danh sách học sinh** của buổi = thành viên hiện tại của lớp + học sinh đã rời lớp nhưng còn dữ liệu ở buổi đó (`inClass = false`). Chỉ ghi được cho hai nhóm này; học sinh khác → 400, trường `records`. Thứ tự STT theo tên gọi (từ cuối của họ tên), rồi họ tên — theo collation `vi-VN`.
 - **Lưu tự động:** client gửi nội dung buổi + các học sinh vừa đổi; server ghi đè dòng của từng học sinh (lần lưu sau thắng). Hai người lưu buổi mới cùng lúc → 409, client lưu lại. Không audit từng lần lưu (giống lưu đáp án, docs/07 mục 9); mỗi dòng có `UpdatedBy` / `UpdatedAt`.
 - **Làm mới buổi học:** đưa mọi học sinh về chưa điểm danh, xóa nội dung buổi; giữ dòng dữ liệu (không xóa cứng), audit `ATTENDANCE_SESSION_RESET` lưu giá trị cũ.
@@ -558,6 +559,28 @@ Trong một transaction:
 6. Cập nhật trạng thái, `SubmittedAt`, `SubmittedIp`.
 7. Ghi audit (`ATTEMPT_SUBMITTED` hoặc `ATTEMPT_AUTO_SUBMITTED`).
 8. Commit.
+
+### 6.8 Thời gian làm từng câu và nhắc làm lâu
+
+- Khi làm bài, trình duyệt **đo ngầm** thời gian mỗi câu hiện trên màn hình (tạm dừng khi tab bị ẩn), không hiển thị cho học viên. Tổng cộng dồn (giây) gửi qua `POST /student/attempts/{id}/question-times` mỗi 15 giây, khi đổi câu, khi rời trang và trước khi nộp; lưu ở `AttemptQuestions.TimeSpentSeconds`.
+- Server không tin số giây của client: chỉ nhận khi lượt còn `IN_PROGRESS`, chỉ tăng (gửi lại giá trị cũ không sao), mỗi câu không vượt quá thời gian đã trôi qua kể từ `StartedAt`. Chỉ để tham khảo khi xem lại, **không ảnh hưởng điểm**.
+- Xem lại bài (học viên ở trang kết quả khi chính sách cho xem lại; giáo viên / quản trị ở chi tiết lượt thi): mỗi câu hiện thời gian đã làm, và nhãn **"Làm lâu"** khi vượt ngưỡng theo loại câu và mức độ của câu gốc trong ngân hàng (`QuestionTimeLimits`):
+
+| Loại câu | Mức 1–2 | Mức 3 | Mức 4 trở lên |
+|---|---|---|---|
+| Đúng / sai | 10 phút | 10 phút | 10 phút |
+| Trả lời ngắn (FILL_IN) | không nhắc | 5 phút | 10 phút |
+| Chọn đáp án (SINGLE / MULTIPLE) | 1 phút | 5 phút | 10 phút |
+
+- Không nhắc: tự luận, câu chưa có mức độ (trừ Đúng / sai). Lượt thi làm trước khi có tính năng (`TimeSpentSeconds` NULL) không hiện thời gian.
+- **Giả định:** mức độ đọc từ câu gốc (`Questions.Difficulty` qua `SourceQuestionId`) tại lúc xem lại, vì snapshot không lưu mức độ; chỉ dùng để nhắc, không dùng chấm điểm nên không trái D-01. Đổi mức độ câu gốc sau này thì ngưỡng của bài cũ đổi theo.
+
+### 6.9 Nhận xét bài làm
+
+- Khi xem lại bài (cùng điều kiện với xem lại từng câu: chính sách cho phép, không còn câu chờ chấm tay), trang kết quả học viên và trang chi tiết lượt thi của giáo viên có thẻ **Nhận xét bài làm**, sinh tự động ở trình duyệt từ kết quả từng câu (`attemptFeedback.ts`), không lưu DB.
+- Chỉ tính câu đã chấm và không bị hủy. **Câu làm tốt**: đúng và không vượt ngưỡng thời gian (mục 6.8). **Câu làm sai**: sai, đúng một phần hoặc bỏ trống. **Câu làm quá thời gian**: vượt ngưỡng, đúng hay sai (ẩn nhóm này khi bài chưa có số liệu thời gian). Bấm số câu để tới câu đó.
+- Mức tổng quát theo tỉ lệ đúng: ≥ 85% rất tốt, ≥ 65% khá tốt, ≥ 50% trung bình, còn lại cần ôn lại; lời văn cho học viên xưng "em", cho giáo viên gọi "học sinh".
+- Gợi ý ôn tập: ưu tiên câu vừa làm lâu vừa sai, xem lời giải câu sai, luyện tốc độ khi có câu quá thời gian, nhắc câu bỏ trống.
 
 ## 7. Kết quả và chính sách hiển thị (D-09)
 

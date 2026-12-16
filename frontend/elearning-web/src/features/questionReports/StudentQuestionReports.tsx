@@ -35,7 +35,7 @@ export function QuestionReportCard({
         <div className="d-flex flex-wrap justify-content-between align-items-start gap-2">
           <div>
             <h2 className="h6 mb-1">
-              <i className="bi bi-flag me-1 text-danger" aria-hidden="true" />
+              <i className="bi bi-flag me-1 text-secondary" aria-hidden="true" />
               Báo câu hỏi lỗi
             </h2>
             <p className="small text-secondary mb-0">
@@ -43,7 +43,7 @@ export function QuestionReportCard({
               được sửa và chấm lại điểm.
             </p>
           </div>
-          <Button variant="outline-danger" size="sm" onClick={() => onReport(null)}>
+          <Button variant="outline-secondary" size="sm" onClick={() => onReport(null)}>
             <i className="bi bi-flag me-1" aria-hidden="true" />
             Báo câu hỏi lỗi
           </Button>
@@ -92,7 +92,7 @@ export function ReportQuestionButton({
   }
   return (
     <Button
-      variant={report ? "warning" : "outline-danger"}
+      variant={report ? "outline-warning" : "outline-secondary"}
       size="sm"
       className="py-0 px-2"
       onClick={() => onReport(order)}

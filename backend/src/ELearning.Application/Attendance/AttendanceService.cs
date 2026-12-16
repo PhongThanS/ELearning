@@ -37,7 +37,8 @@ public sealed record AttendanceStudentDto(
     string? Note,
     bool InClass,
     string? StudentPhone = null,
-    int? Level = null);
+    int? Level = null,
+    decimal? AssessmentScore = null);
 
 /// <summary>Buổi học của lớp trong một ngày. <c>Saved = false</c>: chưa lưu lần nào (mọi học sinh chưa điểm danh).</summary>
 public sealed record AttendanceSessionDto(
@@ -56,7 +57,8 @@ public sealed record AttendanceSessionDto(
     string? ParentNote = null);
 
 public sealed record AttendanceRecordInput(
-    Guid StudentId, AttendanceStatus? Status, HomeworkStatus? HomeworkStatus, decimal? HomeworkScore, string? Note, int? Level = null);
+    Guid StudentId, AttendanceStatus? Status, HomeworkStatus? HomeworkStatus, decimal? HomeworkScore, string? Note, int? Level = null,
+    decimal? AssessmentScore = null);
 
 /// <summary>
 /// Lưu tự động: chủ đề + BTVN luôn được ghi; <c>Records</c> chỉ cần các học sinh vừa đổi;
@@ -155,6 +157,8 @@ internal sealed class SaveAttendanceRequestValidator : AbstractValidator<SaveAtt
             record.RuleFor(x => x.HomeworkStatus).IsInEnum().WithErrorCode("HOMEWORK_STATUS_INVALID").WithMessage("Mức BTVN không hợp lệ.");
             record.RuleFor(x => x.HomeworkScore).Must(s => s is null || AttendanceRecord.IsValidScore(s.Value))
                 .WithErrorCode("SCORE_INVALID").WithMessage("Điểm BTVN từ 0 đến 10, tối đa 2 chữ số thập phân.");
+            record.RuleFor(x => x.AssessmentScore).Must(s => s is null || AttendanceRecord.IsValidScore(s.Value))
+                .WithErrorCode("SCORE_INVALID").WithMessage("Điểm KTĐG từ 0 đến 10, tối đa 2 chữ số thập phân.");
             record.RuleFor(x => x.Note).MaximumLength(AttendanceRecord.MaxNoteLength)
                 .WithErrorCode("NOTE_TOO_LONG").WithMessage($"Nhận xét tối đa {AttendanceRecord.MaxNoteLength} ký tự.");
         });
@@ -283,7 +287,7 @@ internal sealed class AttendanceService(
 
         foreach (var r in records)
         {
-            session.Mark(r.StudentId, new AttendanceEntry(r.Status, r.HomeworkStatus, r.HomeworkScore, r.Note, r.Level), userId, Now);
+            session.Mark(r.StudentId, new AttendanceEntry(r.Status, r.HomeworkStatus, r.HomeworkScore, r.Note, r.Level, r.AssessmentScore), userId, Now);
         }
 
         // Hai người lưu buổi mới cùng lúc → UQ_AttendanceSessions_Classroom_Date báo trùng → 409, client lưu lại
@@ -309,8 +313,8 @@ internal sealed class AttendanceService(
                 session.NextHomework,
                 session.HomeworkDeadline,
                 session.ParentNote,
-                Records = session.Records.Where(r => r.Status is not null || r.HomeworkStatus is not null || r.HomeworkScore is not null || r.Note is not null)
-                    .Select(r => new { r.StudentId, r.Status, r.HomeworkStatus, r.HomeworkScore, r.Note }).ToList(),
+                Records = session.Records.Where(r => r.Status is not null || r.HomeworkStatus is not null || r.HomeworkScore is not null || r.AssessmentScore is not null || r.Note is not null)
+                    .Select(r => new { r.StudentId, r.Status, r.HomeworkStatus, r.HomeworkScore, r.AssessmentScore, r.Note }).ToList(),
             };
             session.Reset(currentUser.RequiredUserId, Now);
             audit.Write(AuditActions.AttendanceSessionReset, nameof(AttendanceSession), session.Id, old, new { classroom.Code, SessionDate = date });
@@ -538,7 +542,7 @@ internal sealed class AttendanceService(
                 var r = records.GetValueOrDefault(s.Id);
                 return new AttendanceStudentDto(
                     s.Id, s.UserName, s.FullName, s.ParentName, s.ParentPhone, r?.Status, r?.HomeworkStatus, r?.HomeworkScore, r?.Note, s.InClass,
-                    s.StudentPhone, r?.Level);
+                    s.StudentPhone, r?.Level, r?.AssessmentScore);
             })
             .ToList();
 

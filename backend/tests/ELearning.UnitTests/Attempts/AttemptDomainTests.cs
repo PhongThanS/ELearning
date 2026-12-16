@@ -187,6 +187,36 @@ public class AttemptDomainTests
             Now).WithId();
     }
 
+    [Fact]
+    public void Time_spent_only_grows_and_is_capped_by_elapsed_time()
+    {
+        var question = NewAttempt(duration: 30).Questions.First();
+        question.TimeSpentSeconds.Should().BeNull("chưa ghi nhận");
+
+        question.RecordTimeSpent(40, maxSeconds: 100).Should().BeTrue();
+        question.RecordTimeSpent(25, maxSeconds: 100).Should().BeFalse("gửi lại giá trị cũ / nhỏ hơn không làm giảm");
+        question.TimeSpentSeconds.Should().Be(40);
+
+        question.RecordTimeSpent(5000, maxSeconds: 120).Should().BeTrue();
+        question.TimeSpentSeconds.Should().Be(120, "không vượt quá thời gian đã trôi qua của lượt thi");
+    }
+
+    [Theory]
+    [InlineData(QuestionType.TrueFalse, null, 600)]
+    [InlineData(QuestionType.TrueFalse, QuestionDifficulty.Level1, 600)]
+    [InlineData(QuestionType.FillIn, QuestionDifficulty.Level2, null)]
+    [InlineData(QuestionType.FillIn, QuestionDifficulty.Level3, 300)]
+    [InlineData(QuestionType.FillIn, QuestionDifficulty.Level4, 600)]
+    [InlineData(QuestionType.FillIn, QuestionDifficulty.Level7, 600)]
+    [InlineData(QuestionType.SingleChoice, QuestionDifficulty.Level1, 60)]
+    [InlineData(QuestionType.MultipleChoice, QuestionDifficulty.Level2, 60)]
+    [InlineData(QuestionType.SingleChoice, QuestionDifficulty.Level3, 300)]
+    [InlineData(QuestionType.SingleChoice, QuestionDifficulty.Level4, 600)]
+    [InlineData(QuestionType.SingleChoice, null, null)]
+    [InlineData(QuestionType.Essay, QuestionDifficulty.Level4, null)]
+    public void Slow_threshold_follows_question_type_and_level(QuestionType type, QuestionDifficulty? difficulty, int? expected) =>
+        QuestionTimeLimits.SlowThresholdSeconds(type, difficulty).Should().Be(expected);
+
     private static ExamAttempt NewAttempt(int duration, DateTime? endAt = null)
     {
         var exam = Exam.Create(

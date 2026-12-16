@@ -54,6 +54,7 @@ CREATE TABLE AttemptQuestions (                    -- D-01: chỉ tham chiếu +
     QuestionOrder  INT            NOT NULL,        -- thứ tự hiển thị trong lượt này
     OptionOrder    VARCHAR(200)   NULL,            -- ví dụ 'C,A,D,B'; NULL = theo ExamQuestionOptions.DisplayOrder
     HintOpenedAt   TIMESTAMPTZ    NULL,            -- D-63: lúc học viên mở gợi ý khi đang làm bài
+    TimeSpentSeconds INT          NULL,            -- tổng giây câu hiện trên màn hình (client đo, server chặn ≤ thời gian đã trôi qua); NULL = chưa ghi nhận (02 mục 6.8); CK_AttemptQuestions_TimeSpent >= 0
     CONSTRAINT UQ_AttemptQuestions_Order    UNIQUE (AttemptId, QuestionOrder),
     CONSTRAINT UQ_AttemptQuestions_Question UNIQUE (AttemptId, ExamQuestionId)
 );
@@ -222,6 +223,7 @@ Index: `UQ_AttendanceSessions_Classroom_Date` (ClassroomId, SessionDate) UNIQUE 
 | Status | varchar(40) NULL | `PRESENT` / `LATE` / `ONLINE` / `EXCUSED` / `UNEXCUSED`; NULL = chưa điểm danh (CHECK) |
 | HomeworkStatus | varchar(40) NULL | `EXCELLENT` / `DONE` / `PARTIAL` / `MISSING` (CHECK) |
 | HomeworkScore | decimal(4,2) NULL | 0–10 (CHECK), tối đa 2 chữ số thập phân kiểm ở domain |
+| AssessmentScore | decimal(4,2) NULL | điểm KTĐG (kiểm tra đánh giá) giáo viên nhập tay; 0–10 (`CK_AttendanceRecords_AssessmentScore`), tối đa 2 chữ số thập phân kiểm ở domain |
 | Note | varchar(5000) NULL | nhận xét riêng |
 | Level | int NULL | phân loại 1–5 trong buổi (`CK_AttendanceRecords_Level`); NULL = không phân loại (D-47) |
 | UpdatedBy / UpdatedAt | uuid FK → Users NULL / timestamptz NULL | |

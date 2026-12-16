@@ -717,6 +717,8 @@ export interface AttemptQuestion extends PlayerQuestion {
   theoryBasis?: string | null;
   /** Câu có gợi ý nhưng chưa mở. */
   hintAvailable?: boolean;
+  /** Số giây đã đo được (để tiếp tục cộng dồn khi tải lại trang); null = chưa ghi nhận. */
+  timeSpentSeconds?: number | null;
 }
 
 export interface Attempt {
@@ -773,6 +775,10 @@ export interface ReviewQuestion {
   theoryBasis: string | null;
   /** Nhận xét của người chấm (câu tự luận). */
   manualComment: string | null;
+  /** Thời gian câu này hiện trên màn hình khi làm bài (giây); null = chưa ghi nhận. */
+  timeSpentSeconds?: number | null;
+  /** Ngưỡng "làm lâu" theo loại câu và mức độ (giây); null = không nhắc. */
+  slowThresholdSeconds?: number | null;
 }
 
 /** Đề luyện cá nhân tạo từ một câu làm sai (D-64). */
@@ -831,6 +837,8 @@ export interface StudentHistoryItem {
   percentage: number | null;
   passed: boolean | null;
   pendingManualGrading: boolean;
+  /** Thời gian làm bài (giây), có khi đã nộp và chấm. */
+  durationSeconds?: number | null;
 }
 
 // ----- Admin -----
@@ -883,6 +891,10 @@ export interface AdminAnswer {
   options?: AdminOptionDto[];
   explanation?: string | null;
   theoryBasis?: string | null;
+  /** Thời gian câu này hiện trên màn hình khi làm bài (giây); null = chưa ghi nhận. */
+  timeSpentSeconds?: number | null;
+  /** Ngưỡng "làm lâu" theo loại câu và mức độ (giây); null = không nhắc. */
+  slowThresholdSeconds?: number | null;
 }
 
 export interface AdminAttemptDetail {
@@ -1340,6 +1352,8 @@ export interface AttendanceEntry {
   status: AttendanceStatus | null;
   homeworkStatus: HomeworkStatus | null;
   homeworkScore: number | null;
+  /** Điểm KTĐG (kiểm tra đánh giá) trong buổi, thang 10; giáo viên nhập tay. */
+  assessmentScore?: number | null;
   note: string | null;
   /** Phân loại 1..5 trong buổi (D-47); null = không phân loại. */
   level?: number | null;

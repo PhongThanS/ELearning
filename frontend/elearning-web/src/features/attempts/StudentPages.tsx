@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 import { Alert, Badge, Button, Card, Col, ListGroup, Nav, ProgressBar, Row, Table } from "react-bootstrap";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -8,11 +8,10 @@ import { ConfirmDialog, Empty, ErrorAlert, Loading } from "../../components/comm
 import { describeError } from "../../utils/errors";
 import { availabilityVariant } from "../../constants/ui";
 import { MarkdownView } from "../../components/common/MarkdownView";
-import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import { MediaUrls } from "../../components/common/MediaUrls";
 import { Pager, SearchBox } from "../../components/common/DataTable";
 import { InfiniteSentinel } from "../../components/common/InfiniteScroll";
-import { formatAnswerNumber, formatDateRange, formatDateTime, formatDuration, formatNumber, formatScore, optionLabel } from "../../utils/format";
+import { formatDateRange, formatDateTime, formatDuration, formatNumber, formatScore } from "../../utils/format";
 import { useAuth } from "../auth/useAuth";
 import {
   QuestionReportCard,
@@ -21,6 +20,8 @@ import {
   useMyQuestionReports,
 } from "../questionReports/StudentQuestionReports";
 import type { ExamAvailability, ExamKind, StudentExamDetail, StudentExamItem, StudentPracticeSection } from "../../types/api";
+import { ReviewQuestionView, reviewStatus } from "./ReviewQuestionView";
+import { AttemptFeedbackCard } from "./AttemptFeedbackCard";
 
 /** Màu nhấn cố định theo đề (cùng đề luôn cùng màu), xem .accent-* trong theme.scss. */
 const EXAM_ACCENTS = ["indigo", "sky", "teal", "violet", "orange", "pink", "green", "amber"];
@@ -41,7 +42,10 @@ const AVAILABILITY_ICON: Record<ExamAvailability, string> = {
   CLOSED: "bi-lock-fill",
 };
 
-/** Phòng luyện (D-49, D-52): mục gốc là tiêu đề; mục con hiện thành các nút tag để chọn ngay bên dưới. */
+/**
+ * Phòng luyện (D-49, D-52): mỗi mục gốc là một ô (giống thẻ đề); bấm ô để mở trang riêng của mục với danh sách đề.
+ * Gõ tìm kiếm thì tìm đề trong toàn Phòng luyện và hiện kết quả thay cho lưới ô.
+ */
 export function StudentExamsPage() {
   const { t } = useTranslation();
   const [keyword, setKeyword] = useState("");
@@ -50,6 +54,12 @@ export function StudentExamsPage() {
   const overview = useQuery({
     queryKey: ["student-exams", "overview"],
     queryFn: () => studentApi.exams({ page: 1, pageSize: 100, inPracticeRoom: true }),
+  });
+  const search = useQuery({
+    queryKey: ["student-exams", "practice-search", keyword],
+    queryFn: () => studentApi.exams({ page: 1, pageSize: 30, inPracticeRoom: true, keyword }),
+    enabled: keyword.trim() !== "",
+    placeholderData: keepPreviousData,
   });
   const { user } = useAuth();
   const ready = (overview.data?.items ?? []).filter((e) => e.availability === "AVAILABLE" || e.availability === "IN_PROGRESS").length;
@@ -75,72 +85,68 @@ export function StudentExamsPage() {
           </div>
         </div>
       )}
-      {roots.map((section) => (
-        <PracticeSectionGroup key={section.id} section={section} subsections={list.filter((s) => s.parentId === section.id)} keyword={keyword} />
-      ))}
+      {keyword.trim() ? (
+        <>
+          {search.error && <ErrorAlert error={search.error} onRetry={() => void search.refetch()} />}
+          {search.isLoading && <Loading />}
+          {search.data && search.data.items.length === 0 && <Empty text={t("student.noSearchResultAll")} />}
+          <ExamGrid items={search.data?.items ?? []} busy={search.isFetching} />
+        </>
+      ) : (
+        // Ô to, khoảng cách đều; hàng cuối thiếu ô thì canh giữa cho cân
+        <Row xs={1} md={2} lg={3} className="g-4 justify-content-center section-grid">
+          {roots.map((section) => (
+            <Col key={section.id}>
+              <SectionCard section={section} subsections={list.filter((s) => s.parentId === section.id)} />
+            </Col>
+          ))}
+        </Row>
+      )}
     </>
   );
 }
 
-/**
- * Một mục gốc: tiêu đề + mô tả; nếu có mục con thì hiện các nút tag bên dưới, chọn tag nào hiện đề của mục con đó.
- * "Chung" là đề đặt thẳng vào mục gốc (chỉ hiện khi có đề).
- */
-function PracticeSectionGroup({
-  section,
-  subsections,
-  keyword,
-}: {
-  section: StudentPracticeSection;
-  subsections: StudentPracticeSection[];
-  keyword: string;
-}) {
+/** Ô một mục gốc: tên, mô tả, số đề (gồm mục con), số mục con; cả ô bấm được để mở danh sách đề của mục. */
+function SectionCard({ section, subsections }: { section: StudentPracticeSection; subsections: StudentPracticeSection[] }) {
   const { t } = useTranslation();
-  // Mục con không có đề nào dành cho học viên thì không cần hiện nút
-  const tags = subsections.filter((c) => c.examCount > 0);
-  const hasOwn = section.examCount > 0;
-  const [picked, setPicked] = useState<string | null>(null);
-
-  if (tags.length === 0) {
-    return <PracticeSectionExams section={section} keyword={keyword} />;
-  }
-
-  const options = [
-    ...(hasOwn ? [{ id: section.id, name: t("student.sectionGeneral"), examCount: section.examCount }] : []),
-    ...tags.map((c) => ({ id: c.id, name: c.name, examCount: c.examCount })),
-  ];
-  const activeId = options.some((o) => o.id === picked) ? picked! : options[0]!.id;
-
+  const total = section.examCount + subsections.reduce((sum, c) => sum + c.examCount, 0);
+  const children = subsections.filter((c) => c.examCount > 0).length;
+  const empty = total === 0;
   return (
-    <section className="mb-4" aria-label={section.name}>
-      <h2 className={`h5 ${section.description ? "mb-1" : "mb-2"}`}>
-        <i className="bi bi-journal-text text-primary me-2" aria-hidden="true" />
-        {section.name}
-      </h2>
-      {section.description && <p className="small text-secondary mb-2">{section.description}</p>}
-      <div className="d-flex flex-wrap gap-3 my-3" role="tablist" aria-label={section.name}>
-        {options.map((o) => (
-          <Button
-            key={o.id}
-            role="tab"
-            aria-selected={o.id === activeId}
-            className="section-tab"
-            variant={o.id === activeId ? "primary" : "outline-primary"}
-            onClick={() => setPicked(o.id)}
-          >
-            <i className={`bi ${o.id === activeId ? "bi-folder2-open" : "bi-folder2"}`} aria-hidden="true" />
-            {o.name}
-            <span className="section-tab-count">{o.examCount}</span>
-          </Button>
-        ))}
-      </div>
-      <PracticeSectionExams key={activeId} section={activeId === section.id ? section : tags.find((c) => c.id === activeId)!} keyword={keyword} bare />
-    </section>
+    <Card className={`h-100 exam-card section-card accent-${examAccent(section.id)} ${empty ? "is-empty" : ""}`}>
+      <Card.Body className="d-flex flex-column">
+        <div className="mb-3">
+          <div>
+            <Card.Title as="h2" className="section-card-title">{section.name}</Card.Title>
+            {empty ? (
+              <Badge bg="secondary">{t("student.sectionEmpty")}</Badge>
+            ) : (
+              <Badge bg="success">{t("student.sectionExamCount", { count: total })}</Badge>
+            )}
+          </div>
+        </div>
+        <ul className="list-unstyled small text-secondary mb-3 d-grid gap-1">
+          {section.description && <li className="section-card-desc">{section.description}</li>}
+          {children > 0 && (
+            <li>
+              <i className="bi bi-diagram-2 me-2" aria-hidden="true" />
+              {t("student.sectionChildCount", { count: children })}
+            </li>
+          )}
+        </ul>
+        <Link
+          to={`/student/exams/sections/${section.id}`}
+          className={`btn btn-sm mt-auto stretched-link ${empty ? "btn-outline-secondary" : "btn-primary"}`}
+          aria-label={t("student.openSection", { name: section.name })}
+        >
+          {t("student.viewExams")}
+          <i className="bi bi-arrow-right ms-1" aria-hidden="true" />
+        </Link>
+      </Card.Body>
+    </Card>
   );
 }
 
-/** Số đề xem trước của mỗi mục ở trang Phòng luyện (một hàng 3 cột). */
-const PRACTICE_PREVIEW_SIZE = 3;
 /** Số đề mỗi trang ở trang riêng của một mục (3 cột × 3 hàng). */
 const PRACTICE_PAGE_SIZE = 9;
 
@@ -164,47 +170,10 @@ function ExamGrid({ items, busy }: { items: StudentExamItem[]; busy: boolean }) 
   );
 }
 
-/** Vài đề đầu của một mục, theo thứ tự quản trị sắp; còn nữa thì có nút "Xem thêm". bare: không vẽ tiêu đề (đã có ở mục cha). */
-function PracticeSectionExams({ section, keyword, bare = false }: { section: StudentPracticeSection; keyword: string; bare?: boolean }) {
-  const { t } = useTranslation();
-  const query = useSectionExams(section.id, keyword, 1, PRACTICE_PREVIEW_SIZE);
-  const items = query.data?.items ?? [];
-
-  return (
-    <section className={bare ? undefined : "mb-4"} aria-label={section.name}>
-      {!bare && (
-        <>
-          <h2 className={`h5 ${section.description ? "mb-1" : "mb-3"}`}>
-            <i className="bi bi-journal-text text-primary me-2" aria-hidden="true" />
-            {section.name}
-          </h2>
-          {section.description && <p className="small text-secondary mb-3">{section.description}</p>}
-        </>
-      )}
-      {query.error && <ErrorAlert error={query.error} onRetry={() => void query.refetch()} />}
-      {query.isLoading && <Loading />}
-      {/* Nhiều mục xếp chồng nhau: mục trống chỉ ghi một dòng cho gọn */}
-      {query.data && items.length === 0 && (
-        <p className="text-secondary small">{t(keyword ? "student.noSearchResult" : "student.noExamsInSection")}</p>
-      )}
-      <ExamGrid items={items} busy={query.isFetching} />
-      {query.data && query.data.totalCount > PRACTICE_PREVIEW_SIZE && (
-        <div className="text-center mt-3">
-          <Link
-            to={{ pathname: `/student/exams/sections/${section.id}`, search: keyword ? `?q=${encodeURIComponent(keyword)}` : "" }}
-            className="btn btn-sm btn-outline-primary rounded-pill px-4"
-            aria-label={t("student.seeMoreOf", { name: section.name })}
-          >
-            {t("student.seeMore")}
-            <i className="bi bi-arrow-right ms-1" aria-hidden="true" />
-          </Link>
-        </div>
-      )}
-    </section>
-  );
-}
-
-/** Trang riêng của một mục Phòng luyện: chỉ đề của mục đó, 9 đề mỗi trang. Trang và từ khóa nằm trên URL. */
+/**
+ * Trang riêng của một mục Phòng luyện: danh sách đề, 9 đề mỗi trang. Mục gốc có mục con thì có hàng tab
+ * ("Chung" = đề đặt thẳng vào mục gốc, rồi từng mục con); tab, trang và từ khóa nằm trên URL.
+ */
 export function StudentPracticeSectionPage() {
   const { t } = useTranslation();
   const { sectionId = "" } = useParams();
@@ -214,16 +183,29 @@ export function StudentPracticeSectionPage() {
   const sections = useQuery({ queryKey: ["student-practice-room"], queryFn: () => studentApi.practiceRoom() });
   const section = sections.data?.find((s) => s.id === sectionId);
   const parent = sections.data?.find((s) => s.id === section?.parentId);
-  const query = useSectionExams(sectionId, keyword, page, PRACTICE_PAGE_SIZE);
+  const children = (sections.data ?? []).filter((s) => s.parentId === sectionId && s.examCount > 0);
+  const tabs = section
+    ? [
+        ...(section.examCount > 0 || children.length === 0 ? [{ id: section.id, name: t("student.sectionGeneral"), examCount: section.examCount }] : []),
+        ...children.map((c) => ({ id: c.id, name: c.name, examCount: c.examCount })),
+      ]
+    : [];
+  const requested = params.get("sub");
+  const activeId = tabs.some((x) => x.id === requested) ? requested! : (tabs[0]?.id ?? sectionId);
+  const query = useSectionExams(activeId, keyword, page, PRACTICE_PAGE_SIZE);
   const items = query.data?.items ?? [];
 
-  const go = (nextKeyword: string, nextPage: number) =>
-    setParams({ ...(nextKeyword ? { q: nextKeyword } : {}), ...(nextPage > 1 ? { page: String(nextPage) } : {}) });
+  const go = (next: { keyword?: string; page?: number; sub?: string }) => {
+    const k = next.keyword ?? keyword;
+    const p = next.page ?? page;
+    const s = next.sub ?? activeId;
+    setParams({ ...(k ? { q: k } : {}), ...(p > 1 ? { page: String(p) } : {}), ...(s !== sectionId ? { sub: s } : {}) });
+  };
 
   return (
     <>
-      <Link to="/student/exams" className="small d-inline-block mb-2">
-        ← {t("student.backToPracticeRoom")}
+      <Link to={parent ? `/student/exams/sections/${parent.id}` : "/student/exams"} className="small d-inline-block mb-2">
+        ← {parent?.name ?? t("student.backToPracticeRoom")}
       </Link>
       {sections.error && <ErrorAlert error={sections.error} onRetry={() => void sections.refetch()} />}
       {sections.isLoading && <Loading />}
@@ -237,9 +219,29 @@ export function StudentPracticeSectionPage() {
               {section.description && <p className="mb-0 opacity-75">{section.description}</p>}
             </div>
           </section>
-          <div className="d-flex justify-content-end mb-3">
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+            {tabs.length > 1 ? (
+              <div className="d-flex flex-wrap gap-2" role="tablist" aria-label={section.name}>
+                {tabs.map((o) => (
+                  <Button
+                    key={o.id}
+                    role="tab"
+                    aria-selected={o.id === activeId}
+                    className="section-tab"
+                    variant={o.id === activeId ? "primary" : "outline-primary"}
+                    onClick={() => go({ sub: o.id, page: 1 })}
+                  >
+                    <i className={`bi ${o.id === activeId ? "bi-folder2-open" : "bi-folder2"}`} aria-hidden="true" />
+                    {o.name}
+                    <span className="section-tab-count">{o.examCount}</span>
+                  </Button>
+                ))}
+              </div>
+            ) : (
+              <span />
+            )}
             <div style={{ maxWidth: 360, width: "100%" }}>
-              <SearchBox value={keyword} onSearch={(next) => go(next, 1)} placeholder={t("student.searchExams")} />
+              <SearchBox value={keyword} onSearch={(next) => go({ keyword: next, page: 1 })} placeholder={t("student.searchExams")} />
             </div>
           </div>
           {query.error && <ErrorAlert error={query.error} onRetry={() => void query.refetch()} />}
@@ -250,7 +252,7 @@ export function StudentPracticeSectionPage() {
             <div className="mt-3">
               <Pager
                 data={query.data}
-                onPage={(next) => go(keyword, next)}
+                onPage={(next) => go({ page: next })}
                 label={t("practiceRoom.examCount", { count: query.data.totalCount })}
               />
             </div>
@@ -568,96 +570,72 @@ export function ResultPage() {
 
   return (
     <>
-      <Link to={`/student/exams/${r.examId}`} className="small">← {r.examName}</Link>
-      {/* Phần đầu: màu theo kết quả (xanh: đạt, hồng: chưa đạt, xanh dương: đề không xét đạt / chưa công bố điểm) */}
-      <section className={`result-hero mt-2 mb-3 accent-${!r.scoreVisible || r.passed == null ? "blue" : r.passed ? "green" : "pink"}`}>
-        {r.scoreVisible && (
-          <div
-            className="score-ring"
-            style={{ "--value": Math.min(100, Math.max(0, r.percentage ?? 0)) } as CSSProperties}
-            role="img"
-            aria-label={`${t("result.percentage")} ${formatNumber(r.percentage)}%`}
-          >
-            <span>{formatNumber(r.percentage)}%</span>
-          </div>
-        )}
-        <div className="min-w-0 flex-grow-1">
-          <div className="result-hero-exam text-truncate">{r.examName}</div>
-          <h1 className="result-hero-title">{t("result.title")}</h1>
-          <p className="result-hero-message">
-            {!r.scoreVisible || r.passed == null ? t("result.done") : r.passed ? t("result.congrats") : t("result.encourage")}
-          </p>
-          <div className="result-hero-meta">
-            <span>
-              <i className="bi bi-check2-square me-1" aria-hidden="true" />
-              {t(`enums.attemptStatus.${r.status}`)}
-              {r.submitReason && r.submitReason !== "STUDENT" && ` (${t(`enums.submitReason.${r.submitReason}`)})`}
-            </span>
-            <span>
-              <i className="bi bi-clock-history me-1" aria-hidden="true" />
-              {t("result.submittedAt")} {formatDateTime(r.submittedAt)}
-            </span>
-            <span>
-              <i className="bi bi-hourglass-split me-1" aria-hidden="true" />
-              {t("result.duration")}: {formatDuration(r.durationSeconds)}
-            </span>
-          </div>
-        </div>
-        {r.scoreVisible && r.passed != null && (
-          <div className="result-medal d-none d-md-flex" aria-hidden="true">
-            <i className={`bi ${r.passed ? "bi-trophy-fill" : "bi-emoji-smile"}`} />
-          </div>
-        )}
-      </section>
-      <Card className="mb-3">
+      <Link to={`/student/exams/${r.examId}`} className="small text-secondary text-decoration-none">
+        <i className="bi bi-arrow-left me-1" aria-hidden="true" />
+        {r.examName}
+      </Link>
+
+      <Card className="result-summary mt-2 mb-3">
         <Card.Body>
+          <div className="result-summary-head">
+            <div className="min-w-0">
+              <div className="result-summary-exam text-truncate">{r.examName}</div>
+              <h1 className="result-summary-title">{t("result.title")}</h1>
+              <div className="result-summary-meta">
+                <span>
+                  {t(`enums.attemptStatus.${r.status}`)}
+                  {r.submitReason && r.submitReason !== "STUDENT" && ` (${t(`enums.submitReason.${r.submitReason}`)})`}
+                </span>
+                <span>
+                  {t("result.submittedAt")} {formatDateTime(r.submittedAt)}
+                </span>
+              </div>
+            </div>
+            {r.scoreVisible && (
+              <div className="result-summary-score">
+                <div className="result-score-value">
+                  {formatScore(r.totalScore, r.maxScore)}
+                  <small> {t("result.points")}</small>
+                </div>
+                {r.passed != null && (
+                  <span className={`result-verdict ${r.passed ? "is-pass" : "is-fail"}`}>{r.passed ? t("result.passed") : t("result.failed")}</span>
+                )}
+              </div>
+            )}
+          </div>
+
           {r.scoreVisible ? (
-            <Row xs={2} md={r.passed != null ? 4 : 3} className="g-3">
-              <Col>
-                <div className="result-stat accent-indigo">
-                  <span className="stat-icon" aria-hidden="true"><i className="bi bi-star-fill" /></span>
-                  <div>
-                    <div className="stat-value">{formatScore(r.totalScore, r.maxScore)}</div>
-                    <div className="small text-secondary">{t("result.score")}</div>
-                  </div>
+            <>
+              <div
+                className="result-progress"
+                role="img"
+                aria-label={`${t("result.percentage")} ${formatNumber(r.percentage)}%`}
+              >
+                <span style={{ width: `${Math.min(100, Math.max(0, r.percentage ?? 0))}%` }} />
+              </div>
+              <dl className="result-figures">
+                <div>
+                  <dt>{t("result.percentage")}</dt>
+                  <dd>{formatNumber(r.percentage)}%</dd>
                 </div>
-              </Col>
-              <Col>
-                <div className="result-stat accent-green">
-                  <span className="stat-icon" aria-hidden="true"><i className="bi bi-check-circle-fill" /></span>
-                  <div>
-                    <div className="stat-value">
-                      {r.correctCount}/{r.totalQuestion}
-                    </div>
-                    <div className="small text-secondary">{t("result.correct")}</div>
-                  </div>
+                <div>
+                  <dt>{t("result.correct")}</dt>
+                  <dd>
+                    {r.correctCount}/{r.totalQuestion}
+                  </dd>
                 </div>
-              </Col>
-              <Col>
-                <div className="result-stat accent-pink">
-                  <span className="stat-icon" aria-hidden="true"><i className="bi bi-x-circle-fill" /></span>
-                  <div>
-                    <div className="stat-value">{r.correctCount == null ? "—" : Math.max(0, r.totalQuestion - r.correctCount)}</div>
-                    <div className="small text-secondary">{t("result.wrong")}</div>
-                  </div>
+                <div>
+                  <dt>{t("result.wrong")}</dt>
+                  <dd>{r.correctCount == null ? "—" : Math.max(0, r.totalQuestion - r.correctCount)}</dd>
                 </div>
-              </Col>
-              {r.passed != null && (
-                <Col>
-                  <div className={`result-stat accent-${r.passed ? "teal" : "orange"}`}>
-                    <span className="stat-icon" aria-hidden="true">
-                      <i className={`bi ${r.passed ? "bi-trophy-fill" : "bi-arrow-repeat"}`} />
-                    </span>
-                    <div>
-                      <div className="stat-value">{r.passed ? t("result.passed") : t("result.failed")}</div>
-                      <div className="small text-secondary">{t("result.percentage")} {formatNumber(r.percentage)}%</div>
-                    </div>
-                  </div>
-                </Col>
-              )}
-            </Row>
+                <div>
+                  <dt>{t("result.duration")}</dt>
+                  <dd>{formatDuration(r.durationSeconds)}</dd>
+                </div>
+              </dl>
+            </>
           ) : (
-            <Alert variant="info" className="mb-0">
+            <Alert variant="light" className="border mt-3 mb-0">
               {r.pendingManualGrading
                 ? t("result.pendingManual")
                 : r.reviewAvailableAt ? t("result.hiddenUntil", { time: formatDateTime(r.reviewAvailableAt) }) : t("result.hidden")}
@@ -667,246 +645,55 @@ export function ResultPage() {
             <p className="small text-secondary mt-3 mb-0">{t("result.reviewUntil", { time: formatDateTime(r.reviewAvailableAt) })}</p>
           )}
           {r.scoreVisible && !r.reviewAvailable && !r.reviewAvailableAt && (
-            <Alert variant="warning" className="mt-3 mb-0 d-flex align-items-center gap-2">
-              <i className="bi bi-shield-lock-fill fs-5 text-warning-emphasis" />
-              <div>
-                <strong>Kết quả bài thi đã được ghi nhận.</strong> Chi tiết câu hỏi và đáp án sẽ hiển thị sau khi giáo viên / quản trị viên mở quyền xem lại.
-              </div>
+            <Alert variant="light" className="border mt-3 mb-0 small">
+              <strong>Kết quả bài thi đã được ghi nhận.</strong> Chi tiết câu hỏi và đáp án sẽ hiển thị sau khi giáo viên / quản trị viên mở quyền xem lại.
             </Alert>
           )}
         </Card.Body>
       </Card>
 
+      {r.reviewAvailable && r.questions && (
+        <AttemptFeedbackCard
+          questions={r.questions.map((q) => ({
+            order: q.order,
+            isCorrect: q.isCorrect,
+            isVoided: q.isVoided,
+            answered: q.selectedOptions.length > 0 || !!q.answerText?.trim(),
+            timeSpentSeconds: q.timeSpentSeconds,
+            slowThresholdSeconds: q.slowThresholdSeconds,
+          }))}
+        />
+      )}
+
       {canReport && <QuestionReportCard reports={reports} onReport={setReportOrder} />}
 
       {r.reviewAvailable && r.questions && (
         <MediaUrls value={r.media}>
-          <div className="d-flex align-items-center justify-content-between mb-3 mt-4">
-            <h2 className="h5 mb-0 section-title">
-              <span className="section-title-icon accent-indigo" aria-hidden="true">
-                <i className="bi bi-card-checklist" />
-              </span>
-              <span>{t("result.review")} - Chi tiết câu hỏi và đáp án</span>
-            </h2>
-            <Badge bg="secondary" className="px-2 py-1">
-              {r.questions.length} câu hỏi
-            </Badge>
+          <div className="review-section-head">
+            <h2 className="h6 mb-0">{t("result.reviewDetail")}</h2>
+            <span className="small text-secondary">{t("result.questionCount", { count: r.questions.length })}</span>
           </div>
 
-          {/* Đi nhanh tới từng câu: xanh đúng, hồng sai, xám câu bị hủy */}
+          {/* Đi nhanh tới từng câu: viền xanh đúng, đỏ sai, gạch ngang câu bị hủy */}
           <nav className="review-jump mb-3" aria-label={t("result.jumpTo")}>
             {r.questions.map((q) => (
-              <a
-                key={q.id}
-                href={`#review-q-${q.order}`}
-                className={`review-jump-item ${q.isVoided ? "is-voided" : q.isCorrect ? "is-correct" : "is-wrong"}`}
-                aria-label={`${t("result.jumpTo")} ${q.order}`}
-              >
+              <a key={q.id} href={`#review-q-${q.order}`} className={`review-jump-item ${reviewStatus(q)}`} aria-label={`${t("result.jumpTo")} ${q.order}`}>
                 {q.order}
               </a>
             ))}
           </nav>
 
           {r.questions.map((q) => (
-            <Card
+            <ReviewQuestionView
               key={q.id}
-              id={`review-q-${q.order}`}
-              className={`mb-3 review-card ${q.isVoided ? "is-voided" : q.isCorrect ? "is-correct" : "is-wrong"}`}
-            >
-              <Card.Body>
-                <div className="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
-                  <div className="d-flex align-items-center gap-2">
-                    <span className="review-number">{q.order}</span>
-                    <strong className="fs-6">Câu {q.order}</strong>
-                    {q.isVoided ? (
-                      <Badge bg="secondary">{t("result.voided")}</Badge>
-                    ) : q.isCorrect ? (
-                      <Badge bg="success" className="px-2 py-1 d-inline-flex align-items-center gap-1">
-                        <i className="bi bi-check-circle-fill" /> Đúng (+{formatNumber(q.score)}/{formatNumber(q.maxScore)} đ)
-                      </Badge>
-                    ) : (
-                      <Badge bg="danger" className="px-2 py-1 d-inline-flex align-items-center gap-1">
-                        <i className="bi bi-x-circle-fill" /> Sai ({formatNumber(q.score)}/{formatNumber(q.maxScore)} đ)
-                      </Badge>
-                    )}
-                  </div>
-                  <div className="d-flex align-items-center gap-2">
-                    {canReport && (
-                      <ReportQuestionButton
-                        order={q.order}
-                        report={reports.find((x) => x.questionOrder === q.order)}
-                        onReport={setReportOrder}
-                      />
-                    )}
-                    <div className={`fs-4 ${q.isCorrect ? "text-success" : "text-danger"}`} title={q.isCorrect ? "Đúng" : "Sai"}>
-                      <i className={`bi ${q.isCorrect ? "bi-check-circle-fill" : "bi-x-circle-fill"}`} />
-                    </div>
-                  </div>
-                </div>
-
-                {q.isVoided && <Alert variant="secondary" className="py-1 small my-2">{t("result.voided")}</Alert>}
-
-                <div className="mb-3 fs-6">
-                  <MarkdownView content={q.content} format={q.contentFormat} />
-                </div>
-
-                {q.type === "TRUE_FALSE" ? (
-                  q.options.length === 1 ? (
-                    <SingleTrueFalseReview question={q} />
-                  ) : (
-                    <TrueFalseReviewTable question={q} />
-                  )
-                ) : q.type === "FILL_IN" ? (
-                  <div className="d-flex flex-column gap-3 mb-2 p-3 border rounded bg-light">
-                    {/* Dãy ô vuông bài làm của học sinh */}
-                    <div>
-                      <div className="d-flex justify-content-between align-items-center mb-1">
-                        <span className="small fw-bold text-secondary">
-                          {t("result.yourAnswer")} (các ô vuông điền):
-                        </span>
-                        <Badge bg={q.isCorrect ? "success" : "danger"} className="py-1 px-2 d-inline-flex align-items-center gap-1">
-                          <i className={`bi ${q.isCorrect ? "bi-check-circle-fill" : "bi-x-circle-fill"}`} />
-                          <span>{q.isCorrect ? "Bạn trả lời đúng" : "Bạn trả lời sai"}</span>
-                        </Badge>
-                      </div>
-                      <div className="d-flex align-items-center gap-3">
-                        <SquareGridDisplay value={q.answerText || ""} isCorrect={q.isCorrect} variant="student" />
-                        {q.answerText && (
-                          <span className="text-muted small">({q.answerText})</span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Dãy ô vuông đáp án đúng nếu trả lời sai */}
-                    {!q.isCorrect && (
-                      <div className="pt-2 border-top">
-                        <div className="small fw-bold text-success mb-1">
-                          {t("result.correctAnswer")} (chuẩn các ô vuông):
-                        </div>
-                        {(() => {
-                          const correctStr =
-                            q.answerDataType === "NUMBER"
-                              ? formatAnswerNumber(q.correctAnswerNumber)
-                              : q.acceptedAnswers[0] || "";
-                          return (
-                            <div className="d-flex align-items-center gap-3">
-                              <SquareGridDisplay value={correctStr} variant="correct" />
-                              <span className="text-success fw-bold small">({correctStr})</span>
-                            </div>
-                          );
-                        })()}
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="d-flex flex-column gap-2 mb-2">
-                    {q.options.map((o, index) => {
-                      const selected = q.selectedOptions.includes(o.code);
-                      const correct = q.correctOptions.includes(o.code);
-
-                      let containerClass = "border border-light-subtle bg-body-tertiary text-body-secondary";
-                      let iconBadge = null;
-                      let statusBadge = null;
-
-                      if (selected && correct) {
-                        // Tích đúng: icon check xanh
-                        containerClass = "border border-2 border-success bg-success-subtle text-success-emphasis fw-medium";
-                        iconBadge = (
-                          <span
-                            className="badge bg-success text-white d-inline-flex align-items-center justify-content-center me-2"
-                            style={{ width: "36px", height: "32px" }}
-                            title="Bạn chọn đúng"
-                          >
-                            <i className="bi bi-check-lg fs-5" />
-                          </span>
-                        );
-                        statusBadge = (
-                          <Badge bg="success" className="ms-auto py-1 px-2 d-inline-flex align-items-center gap-1">
-                            <i className="bi bi-check2-circle" /> Bạn chọn đúng
-                          </Badge>
-                        );
-                      } else if (selected && !correct) {
-                        // Tích sai: icon X đỏ
-                        containerClass = "border border-2 border-danger bg-danger-subtle text-danger-emphasis fw-medium";
-                        iconBadge = (
-                          <span
-                            className="badge bg-danger text-white d-inline-flex align-items-center justify-content-center me-2"
-                            style={{ width: "36px", height: "32px" }}
-                            title="Bạn chọn sai"
-                          >
-                            <i className="bi bi-x-lg fs-5" />
-                          </span>
-                        );
-                        statusBadge = (
-                          <Badge bg="danger" className="ms-auto py-1 px-2 d-inline-flex align-items-center gap-1">
-                            <i className="bi bi-x-circle" /> Bạn chọn sai
-                          </Badge>
-                        );
-                      } else if (!selected && correct) {
-                        // Đáp án đúng: icon check xanh
-                        containerClass = "border border-2 border-success bg-success-subtle text-success-emphasis fw-medium";
-                        iconBadge = (
-                          <span
-                            className="badge bg-success text-white d-inline-flex align-items-center justify-content-center me-2"
-                            style={{ width: "36px", height: "32px" }}
-                            title="Đáp án đúng"
-                          >
-                            <i className="bi bi-check-lg fs-5" />
-                          </span>
-                        );
-                        statusBadge = (
-                          <Badge bg="success" className="ms-auto py-1 px-2 d-inline-flex align-items-center gap-1">
-                            <i className="bi bi-check-lg" /> Đáp án đúng
-                          </Badge>
-                        );
-                      } else {
-                        // Phương án không chọn và không phải đáp án đúng
-                        iconBadge = (
-                          <span
-                            className="badge bg-white text-muted border me-2 d-inline-flex align-items-center justify-content-center"
-                            style={{ width: "36px", height: "32px", fontSize: "0.85rem" }}
-                          >
-                            {optionLabel(index)}
-                          </span>
-                        );
-                      }
-
-                      return (
-                        <div
-                          key={o.code}
-                          className={`p-2 px-3 rounded d-flex align-items-center justify-content-between ${containerClass}`}
-                        >
-                          <div className="d-flex align-items-center flex-grow-1 me-2">
-                            {iconBadge}
-                            {(selected || correct) && (
-                              <strong className="me-2">{optionLabel(index)}.</strong>
-                            )}
-                            <div className="flex-grow-1">
-                              <MarkdownView content={o.content} inline />
-                            </div>
-                          </div>
-                          {statusBadge}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                <TheoryBasisBox content={q.theoryBasis} />
-
-                {q.explanation && (
-                  <div className="mt-2 p-2 px-3 rounded bg-info-subtle border border-info text-info-emphasis small">
-                    <strong>
-                      <i className="bi bi-lightbulb me-1" />
-                      {t("result.explanation")}:
-                    </strong>{" "}
-                    <MarkdownView content={q.explanation} />
-                  </div>
-                )}
-
-                {!q.isCorrect && !q.isVoided && <PracticeSimilarButton attemptId={attemptId} questionId={q.id} />}
-              </Card.Body>
-            </Card>
+              q={q}
+              footer={!q.isCorrect && !q.isVoided ? <PracticeSimilarButton attemptId={attemptId} questionId={q.id} /> : undefined}
+              actions={
+                canReport ? (
+                  <ReportQuestionButton order={q.order} report={reports.find((x) => x.questionOrder === q.order)} onReport={setReportOrder} />
+                ) : undefined
+              }
+            />
           ))}
         </MediaUrls>
       )}
@@ -1048,223 +835,6 @@ export function HistoryPage() {
     </>
   );
 }
-
-/**
- * Bảng xem lại kết quả câu hỏi trắc nghiệm Đúng / Sai đa mệnh đề
- */
-function TrueFalseReviewTable({
-  question,
-}: {
-  question: {
-    options: { code: string; content: string }[];
-    answerText: string | null;
-    selectedOptions: string[];
-    correctOptions: string[];
-  };
-}) {
-  let parsedUserChoices: Record<string, boolean> = {};
-  if (question.answerText && question.answerText.trim().startsWith("{")) {
-    try {
-      parsedUserChoices = JSON.parse(question.answerText);
-    } catch {
-      // ignore
-    }
-  } else if (question.selectedOptions && question.selectedOptions.length > 0) {
-    for (const opt of question.options) {
-      parsedUserChoices[opt.code] = question.selectedOptions.includes(opt.code);
-    }
-  }
-
-  return (
-    <div className="table-responsive rounded border mb-2 overflow-hidden shadow-sm">
-      <table className="table table-bordered mb-0 align-middle">
-        <thead style={{ backgroundColor: "#064e3b", color: "#ffffff" }}>
-          <tr>
-            <th style={{ backgroundColor: "#064e3b", color: "#ffffff", padding: "10px 14px" }}>
-              Phát biểu
-            </th>
-            <th style={{ backgroundColor: "#064e3b", color: "#ffffff", width: "120px", textAlign: "center", padding: "10px" }}>
-              Bạn chọn
-            </th>
-            <th style={{ backgroundColor: "#064e3b", color: "#ffffff", width: "120px", textAlign: "center", padding: "10px" }}>
-              Đáp án
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {question.options.map((opt) => {
-            const hasAnswered = parsedUserChoices[opt.code] !== undefined;
-            const studentSaysTrue = parsedUserChoices[opt.code] === true;
-            const isCorrectTrue = question.correctOptions.includes(opt.code);
-            const isItemCorrect = hasAnswered && studentSaysTrue === isCorrectTrue;
-
-            return (
-              <tr key={opt.code} className={isItemCorrect ? "table-success-subtle" : "table-danger-subtle"}>
-                <td className="py-2 px-3">
-                  <div className="d-flex align-items-baseline gap-2">
-                    <span
-                      className="badge rounded-circle text-white fw-bold d-inline-flex align-items-center justify-content-center flex-shrink-0"
-                      style={{
-                        backgroundColor: "#064e3b",
-                        width: "24px",
-                        height: "24px",
-                        fontSize: "0.82rem",
-                      }}
-                    >
-                      {opt.code}
-                    </span>
-                    <div className="flex-grow-1">
-                      <MarkdownView content={opt.content} inline />
-                    </div>
-                  </div>
-                </td>
-                <td className="text-center">
-                  {!hasAnswered ? (
-                    <span className="text-muted small fst-italic">Chưa chọn</span>
-                  ) : studentSaysTrue ? (
-                    <Badge bg="primary" className="px-2 py-1">Đúng</Badge>
-                  ) : (
-                    <Badge bg="secondary" className="px-2 py-1">Sai</Badge>
-                  )}
-                </td>
-                <td className="text-center">
-                  {isCorrectTrue ? (
-                    <Badge bg="success" className="px-2 py-1">Đúng</Badge>
-                  ) : (
-                    <Badge bg="danger" className="px-2 py-1">Sai</Badge>
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/**
- * Hiển thị các ô vuông điền đáp án ngắn cho câu hỏi điền số (đồng bộ giao diện làm bài và kết quả)
- */
-function SquareGridDisplay({
-  value,
-  isCorrect,
-  variant,
-}: {
-  value: string;
-  isCorrect?: boolean;
-  variant: "student" | "correct";
-}) {
-  const chars = (value || "").split("");
-  if (chars.length === 0) {
-    chars.push("");
-  }
-
-  const isGreen = variant === "correct" || isCorrect;
-  const borderColor = isGreen ? "#059669" : "#dc2626";
-  const bgColor = isGreen ? "#ecfdf5" : "#fef2f2";
-  const textColor = isGreen ? "#065f46" : "#991b1b";
-
-  return (
-    <div className="d-flex gap-2">
-      {chars.map((c, i) => (
-        <div
-          key={i}
-          className="d-flex align-items-center justify-content-center fw-bold fs-4 rounded border shadow-sm"
-          style={{
-            width: "44px",
-            height: "48px",
-            backgroundColor: c ? bgColor : "#f8fafc",
-            borderColor: c ? borderColor : "#cbd5e1",
-            borderWidth: "2px",
-            color: textColor,
-          }}
-        >
-          {c || <span className="text-muted small opacity-25">_</span>}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/**
- * Xem lại câu hỏi Đúng / Sai đơn (1 mệnh đề)
- */
-function SingleTrueFalseReview({
-  question,
-}: {
-  question: {
-    options: { code: string; content: string }[];
-    answerText: string | null;
-    selectedOptions: string[];
-    correctOptions: string[];
-    isCorrect: boolean;
-  };
-}) {
-  const opt = question.options[0]!;
-  let studentChoice: boolean | null = null;
-  if (question.answerText && question.answerText.trim().startsWith("{")) {
-    try {
-      const parsed = JSON.parse(question.answerText);
-      if (parsed[opt.code] === true) studentChoice = true;
-      else if (parsed[opt.code] === false) studentChoice = false;
-    } catch {
-      // ignore
-    }
-  } else if (question.selectedOptions.includes(opt.code)) {
-    studentChoice = true;
-  } else if (question.answerText?.trim().toLowerCase() === "false" || question.answerText?.trim().toLowerCase() === "sai") {
-    studentChoice = false;
-  } else if (question.answerText?.trim().toLowerCase() === "true" || question.answerText?.trim().toLowerCase() === "đúng") {
-    studentChoice = true;
-  }
-
-  const isCorrectTrue = question.correctOptions.includes(opt.code);
-
-  return (
-    <div className="p-3 rounded border mb-2 bg-light">
-      {opt.content && (
-        <div className="mb-2 pb-2 border-bottom">
-          <strong className="text-secondary small d-block mb-1">Mệnh đề:</strong>
-          <MarkdownView content={opt.content} inline />
-        </div>
-      )}
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
-        <div className="d-flex align-items-center gap-2">
-          <span className="text-secondary small">Bạn chọn:</span>
-          {studentChoice === null ? (
-            <Badge bg="secondary">Chưa chọn</Badge>
-          ) : studentChoice ? (
-            <Badge bg="primary" className="px-2 py-1 fs-6">Đúng</Badge>
-          ) : (
-            <Badge bg="secondary" className="px-2 py-1 fs-6">Sai</Badge>
-          )}
-        </div>
-        <div className="d-flex align-items-center gap-2">
-          <span className="text-secondary small">Đáp án đúng:</span>
-          {isCorrectTrue ? (
-            <Badge bg="success" className="px-2 py-1 fs-6">Đúng</Badge>
-          ) : (
-            <Badge bg="danger" className="px-2 py-1 fs-6">Sai</Badge>
-          )}
-        </div>
-        <div>
-          {question.isCorrect ? (
-            <Badge bg="success" className="py-2 px-3 d-inline-flex align-items-center gap-1">
-              <i className="bi bi-check-circle-fill" /> Bạn trả lời đúng
-            </Badge>
-          ) : (
-            <Badge bg="danger" className="py-2 px-3 d-inline-flex align-items-center gap-1">
-              <i className="bi bi-x-circle-fill" /> Bạn trả lời sai
-            </Badge>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-
 
 /** Nhãn loại đề cho học viên (D-33). */
 function ExamKindBadge({ kind }: { kind?: string }) {

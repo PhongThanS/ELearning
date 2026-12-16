@@ -11,7 +11,7 @@ import { useToast } from "../../components/common/toast";
 import { describeError } from "../../utils/errors";
 import { ActiveBadge, DataTable, PageHeader, SearchBox, type Column } from "../../components/common/DataTable";
 import { useListQuery } from "../../hooks/useListQuery";
-import { formatDateTime } from "../../utils/format";
+import { formatDateTime, formatDuration } from "../../utils/format";
 import { Permissions } from "../../constants/permissions";
 import { Features } from "../../constants/features";
 import { NameCell } from "../../components/common/TableCells";
@@ -604,7 +604,8 @@ export function UserDetailPage() {
 
 function UserExamsSection({ userId, userLabel }: { userId: string; userLabel: string }) {
   const back = useBackState(userLabel);
-  const [filter, setFilter] = useState<"all" | "completed" | "notStarted" | "history">("all");
+  // Mặc định mở lịch sử làm bài: bấm vào học sinh là thấy ngay các bài đã làm, bấm từng bài để xem lại và thời gian từng câu
+  const [filter, setFilter] = useState<"all" | "completed" | "notStarted" | "history">("history");
 
   const examsQuery = useQuery({
     queryKey: ["user-exams", userId],
@@ -712,6 +713,7 @@ function UserExamsSection({ userId, userLabel }: { userId: string; userLabel: st
                         <th className="text-center">Lượt thi</th>
                         <th className="text-center">Điểm số</th>
                         <th className="text-center">Trạng thái</th>
+                        <th className="text-center">Thời gian làm</th>
                         <th className="text-end">Thời gian nộp</th>
                         <th className="text-center" style={{ width: 140 }}>Chi tiết</th>
                       </tr>
@@ -746,6 +748,9 @@ function UserExamsSection({ userId, userLabel }: { userId: string; userLabel: st
                               {h.passed === true ? "Đạt" : h.passed === false ? "Chưa đạt" : h.status}
                             </Badge>
                           </td>
+                          <td className="text-center small">
+                            {h.durationSeconds != null ? formatDuration(h.durationSeconds) : <span className="text-muted">—</span>}
+                          </td>
                           <td className="text-end text-muted small">
                             {h.submittedAt ? formatDateTime(h.submittedAt) : formatDateTime(h.startedAt)}
                           </td>
@@ -753,11 +758,10 @@ function UserExamsSection({ userId, userLabel }: { userId: string; userLabel: st
                             <Link
                               to={`/admin/attempts/${h.attemptId}`}
                               state={back}
-                              className="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1"
-                              title="Mở bài làm chi tiết"
+                              className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+                              title="Xem lại bài làm, đáp án và thời gian từng câu"
                             >
-                              <i className="bi bi-file-earmark-check" />
-                              <span>Xem bài</span>
+                              <span>Xem lại bài</span>
                             </Link>
                           </td>
                         </tr>

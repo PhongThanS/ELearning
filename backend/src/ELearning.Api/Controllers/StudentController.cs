@@ -96,6 +96,13 @@ public sealed class StudentController(
     public async Task<ActionResult> RecordEvents(Guid attemptId, RecordEventsRequest request, CancellationToken ct) =>
         ToResponse(await attempts.RecordEventsAsync(UserId, attemptId, request, ct));
 
+    /// <summary>Tổng thời gian (giây) từng câu hiện trên màn hình; chỉ để hiện khi xem lại bài, không ảnh hưởng điểm.</summary>
+    [HttpPost("attempts/{attemptId:guid}/question-times")]
+    [EnableRateLimiting(RateLimitPolicies.AttemptWrite)]
+    [ProducesResponseType<ApiResponse<RecordQuestionTimesResponse>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> RecordQuestionTimes(Guid attemptId, RecordQuestionTimesRequest request, CancellationToken ct) =>
+        ToResponse(await attempts.RecordQuestionTimesAsync(UserId, attemptId, request, ct));
+
     [HttpPost("attempts/{attemptId:guid}/submit")]
     [EnableRateLimiting(RateLimitPolicies.AttemptAction)]
     [ProducesResponseType<ApiResponse<StudentResultDto>>(StatusCodes.Status200OK)]

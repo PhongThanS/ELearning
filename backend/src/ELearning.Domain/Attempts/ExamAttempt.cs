@@ -267,7 +267,29 @@ public sealed class AttemptQuestion : Entity
     /// <summary>Lúc học viên mở gợi ý của câu này (D-62); null = chưa mở.</summary>
     public DateTime? HintOpenedAt { get; internal set; }
 
+    /// <summary>
+    /// Tổng số giây câu này hiện trên màn hình khi làm bài (trình duyệt đo, chỉ để tham khảo khi xem lại; không ảnh hưởng điểm).
+    /// null = chưa ghi nhận (lượt thi làm trước khi có tính năng, hoặc câu chưa từng mở).
+    /// </summary>
+    public int? TimeSpentSeconds { get; private set; }
+
     public AttemptAnswer Answer { get; private set; } = null!;
+
+    /// <summary>
+    /// Ghi tổng thời gian làm câu do client gửi (cộng dồn): chỉ tăng, không vượt quá thời gian đã trôi qua của lượt thi.
+    /// Trả về true khi giá trị thay đổi.
+    /// </summary>
+    public bool RecordTimeSpent(int seconds, int maxSeconds)
+    {
+        var value = Math.Clamp(seconds, 0, Math.Max(0, maxSeconds));
+        if (TimeSpentSeconds is { } current && value <= current)
+        {
+            return false;
+        }
+
+        TimeSpentSeconds = value;
+        return true;
+    }
 }
 
 public sealed class AttemptAnswer : Entity

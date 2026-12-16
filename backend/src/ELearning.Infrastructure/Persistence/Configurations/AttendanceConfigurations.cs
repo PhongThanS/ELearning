@@ -42,6 +42,7 @@ internal sealed class AttendanceRecordConfiguration : IEntityTypeConfiguration<A
     {
         builder.ConfigureEntity("AttendanceRecords");
         builder.Property(r => r.HomeworkScore).HasPrecision(4, 2);
+        builder.Property(r => r.AssessmentScore).HasPrecision(4, 2);
         builder.Property(r => r.Note).HasMaxLength(AttendanceRecord.MaxNoteLength);
         builder.ToTable(t => t.HasCheckConstraint("CK_AttendanceRecords_Level", "\"Level\" IS NULL OR \"Level\" BETWEEN 1 AND 5"));
 
@@ -57,6 +58,7 @@ internal sealed class AttendanceRecordConfiguration : IEntityTypeConfiguration<A
             t.HasEnumCheck<AttendanceStatus>("CK_AttendanceRecords_Status", "Status");
             t.HasEnumCheck<HomeworkStatus>("CK_AttendanceRecords_HomeworkStatus", "HomeworkStatus");
             t.HasCheckConstraint("CK_AttendanceRecords_Score", "\"HomeworkScore\" IS NULL OR (\"HomeworkScore\" >= 0 AND \"HomeworkScore\" <= 10)");
+            t.HasCheckConstraint("CK_AttendanceRecords_AssessmentScore", "\"AssessmentScore\" IS NULL OR (\"AssessmentScore\" >= 0 AND \"AssessmentScore\" <= 10)");
         });
     }
 }

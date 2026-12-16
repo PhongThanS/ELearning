@@ -27,6 +27,8 @@ export interface DailyReportStudent {
   /** Trạng thái điểm danh buổi này; null = chưa điểm danh (không đưa vào báo cáo). */
   status: AttendanceStatus | null;
   homeworkScore: number | null;
+  /** Điểm KTĐG buổi này. */
+  assessmentScore?: number | null;
   /** Nhận xét chung của nhóm học sinh thuộc về. */
   groupComment: string | null;
   /** Nhận xét riêng của học sinh. */
@@ -74,6 +76,7 @@ export function DailyReportModal({
           lastName,
           firstName,
           score: s.homeworkScore,
+          assessmentScore: s.assessmentScore ?? null,
           attendance: statusLabel(s.status),
           attendanceColor: s.status ? REPORT_ATTENDANCE_COLORS[s.status] : undefined,
           level: s.level ?? null,
@@ -165,6 +168,7 @@ export function DailyReportModal({
                   <th style={{ width: 280 }}>HỌ VÀ TÊN</th>
                   <th style={{ width: 130 }}>ĐIỂM DANH</th>
                   <th style={{ width: 110 }}>ĐIỂM BTVN</th>
+                  <th style={{ width: 110 }}>ĐIỂM KTĐG</th>
                   <th>NHẬN XÉT</th>
                   <th style={{ width: 56 }} aria-label="Chụp ảnh dòng" />
                 </tr>
@@ -172,7 +176,7 @@ export function DailyReportModal({
               <tbody>
                 {rows.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="text-center text-secondary py-4">
+                    <td colSpan={7} className="text-center text-secondary py-4">
                       Chưa có học sinh nào được điểm danh để báo cáo.
                     </td>
                   </tr>
@@ -185,6 +189,7 @@ export function DailyReportModal({
                       {r.attendance}
                     </td>
                     <td className="text-center fw-bold">{formatReportScore(r.score)}</td>
+                    <td className="text-center fw-bold">{formatReportScore(r.assessmentScore ?? null)}</td>
                     {commentCells[index] && <CommentTd cell={commentCells[index]} />}
                     <td className="text-center">
                       <Button

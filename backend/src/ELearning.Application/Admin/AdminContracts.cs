@@ -55,7 +55,9 @@ public sealed record AdminAnswerDto(
     bool IsVoided,
     IReadOnlyList<AdminOptionDto>? Options = null,
     string? Explanation = null,
-    string? TheoryBasis = null);
+    string? TheoryBasis = null,
+    int? TimeSpentSeconds = null,
+    int? SlowThresholdSeconds = null);
 
 public sealed record AdminEventDto(AttemptEventType Type, DateTime? ClientTime, DateTime ServerTime, string? IpAddress, string? Detail);
 

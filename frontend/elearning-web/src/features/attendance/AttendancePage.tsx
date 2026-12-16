@@ -24,7 +24,6 @@ import {
   buildZaloReport,
   computeStats,
   formatScoreValue,
-  homeworkOptions,
   homeworkSummary,
   matchesFilter,
   parseScore,
@@ -199,7 +198,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
     Object.fromEntries(
       s.students.map((st) => [
         st.studentId,
-        { status: st.status, homeworkStatus: st.homeworkStatus, homeworkScore: st.homeworkScore, note: st.note, level: st.level ?? null },
+        { status: st.status, homeworkStatus: st.homeworkStatus, homeworkScore: st.homeworkScore, assessmentScore: st.assessmentScore ?? null, note: st.note, level: st.level ?? null },
       ]),
     ) as Record<string, AttendanceEntry>;
 
@@ -214,6 +213,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
   });
   const [saveState, setSaveState] = useState<SaveState>(initial.updatedAt ? { kind: "saved", at: initial.updatedAt } : { kind: "idle" });
   const [scoreDrafts, setScoreDrafts] = useState<Record<string, string>>({});
+  const [assessmentDrafts, setAssessmentDrafts] = useState<Record<string, string>>({});
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<AttendanceFilter>("ALL");
   const [sort, setSort] = useState<SortMode>("order");
@@ -396,6 +396,34 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
     commitDraft(id);
     const inputs = Array.from(document.querySelectorAll<HTMLInputElement>("input[data-score-input]"));
     const index = inputs.findIndex((el) => el.dataset.scoreInput === id);
+    const target = inputs[e.key === "ArrowUp" ? index - 1 : index + 1];
+    target?.focus();
+    target?.select();
+  };
+
+  // Điểm KTĐG: nhập tay giống điểm BTVN, không gợi ý mức BTVN
+  const setAssessment = (id: string, score: number | null) => update({ [id]: { assessmentScore: score } });
+
+  const commitAssessmentDraft = (id: string) => {
+    const draft = assessmentDrafts[id];
+    if (draft === undefined) return;
+    setAssessmentDrafts((drafts) => {
+      const rest = { ...drafts };
+      delete rest[id];
+      return rest;
+    });
+    const score = parseScore(draft);
+    if (score !== (rowsRef.current[id]!.assessmentScore ?? null)) {
+      setAssessment(id, score);
+    }
+  };
+
+  const onAssessmentKey = (e: React.KeyboardEvent<HTMLInputElement>, id: string) => {
+    if (e.key !== "Enter" && e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    commitAssessmentDraft(id);
+    const inputs = Array.from(document.querySelectorAll<HTMLInputElement>("input[data-assessment-input]"));
+    const index = inputs.findIndex((el) => el.dataset.assessmentInput === id);
     const target = inputs[e.key === "ArrowUp" ? index - 1 : index + 1];
     target?.focus();
     target?.select();
@@ -703,8 +731,8 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                 </th>
                 <th style={{ width: 260, minWidth: 224 }}>Học sinh</th>
                 <th style={{ width: 175 }}>Điểm danh</th>
-                <th style={{ width: 140 }}>BTVN</th>
-                <th style={{ width: 130 }}>Điểm</th>
+                <th style={{ width: 130 }}>Điểm KTĐG</th>
+                <th style={{ width: 130 }}>Điểm BTVN</th>
                 <th className="text-center" style={{ width: 163, minWidth: 163 }}>Phân loại</th>
                 {/* Nhận xét chiếm phần còn lại của bảng */}
                 <th className="attendance-col-note" style={{ minWidth: 320 }}>Nhận xét</th>
@@ -714,6 +742,8 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
               {visible.map((s) => {
                 const r = rows[s.studentId]!;
                 const draft = scoreDrafts[s.studentId];
+                const assessmentDraft = assessmentDrafts[s.studentId];
+                const assessment = r.assessmentScore ?? null;
                 return (
                   <tr key={s.studentId}>
                     <td className="text-center text-secondary fw-semibold attendance-order">{order.get(s.studentId)}</td>
@@ -772,22 +802,31 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                         ))}
                       </Form.Select>
                     </td>
-                    <td data-label="BTVN">
-                      <Form.Select
-                        size="sm"
-                        value={r.homeworkStatus ?? ""}
-                        aria-label={`BTVN ${s.fullName}`}
-                        onChange={(e) => update({ [s.studentId]: { homeworkStatus: (e.target.value || null) as AttendanceEntry["homeworkStatus"] } })}
-                      >
-                        <option value="">— Chưa chấm —</option>
-                        {homeworkOptions.map((o) => (
-                          <option key={o.value} value={o.value}>
-                            {o.icon} {o.label}
-                          </option>
-                        ))}
-                      </Form.Select>
+                    <td data-label="Điểm KTĐG">
+                      <div className="d-flex align-items-center justify-content-center gap-1">
+                        <Button size="sm" variant="outline-secondary" aria-label="Giảm 0,5 điểm KTĐG" onClick={() => setAssessment(s.studentId, stepScore(assessment, -0.5))}>
+                          −
+                        </Button>
+                        <Form.Control
+                          size="sm"
+                          inputMode="decimal"
+                          className={`text-center fw-semibold border-${scoreVariant(assessment)}`}
+                          style={{ width: 64 }}
+                          data-assessment-input={s.studentId}
+                          aria-label={`Điểm KTĐG ${s.fullName}`}
+                          placeholder="—"
+                          value={assessmentDraft ?? formatScoreValue(assessment)}
+                          onChange={(e) => setAssessmentDrafts((d) => ({ ...d, [s.studentId]: e.target.value }))}
+                          onBlur={() => commitAssessmentDraft(s.studentId)}
+                          onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => onAssessmentKey(e, s.studentId)}
+                          onFocus={(e) => e.currentTarget.select()}
+                        />
+                        <Button size="sm" variant="outline-secondary" aria-label="Tăng 0,5 điểm KTĐG" onClick={() => setAssessment(s.studentId, stepScore(assessment, 0.5))}>
+                          +
+                        </Button>
+                      </div>
                     </td>
-                    <td data-label="Điểm">
+                    <td data-label="Điểm BTVN">
                       <div className="d-flex align-items-center justify-content-center gap-1">
                         <Button size="sm" variant="outline-secondary" aria-label="Giảm 0,5 điểm" onClick={() => setScore(s.studentId, stepScore(r.homeworkScore, -0.5))}>
                           −
@@ -942,6 +981,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
           inClass: s.inClass,
           status: rows[s.studentId]!.status,
           homeworkScore: rows[s.studentId]!.homeworkScore,
+          assessmentScore: rows[s.studentId]!.assessmentScore ?? null,
           // Đã chọn nhóm: chỉ nhận xét chung của nhóm (gộp chung một ô với cả nhóm); chưa chọn: nhận xét riêng
           groupComment: rows[s.studentId]!.level ? notes.levelComments[rows[s.studentId]!.level! - 1] || null : null,
           note: rows[s.studentId]!.level ? null : rows[s.studentId]!.note,

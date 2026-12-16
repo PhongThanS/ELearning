@@ -21,7 +21,8 @@ public sealed record SaveResponse(DateTime ServerTime, DateTime ExpiredAt, List<
 
 public sealed record ReviewQuestion(
     Guid Id, int Order, string Type, List<string> SelectedOptions, string? AnswerText, List<string> CorrectOptions,
-    List<string> AcceptedAnswers, decimal? CorrectAnswerNumber, bool IsCorrect, decimal Score, string? Explanation);
+    List<string> AcceptedAnswers, decimal? CorrectAnswerNumber, bool IsCorrect, decimal Score, string? Explanation,
+    int? TimeSpentSeconds = null, int? SlowThresholdSeconds = null);
 
 public sealed record ResultView(
     Guid AttemptId, string Status, string? SubmitReason, bool ScoreVisible, decimal? TotalScore, decimal? MaxScore,

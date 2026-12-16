@@ -372,6 +372,9 @@ export const studentApi = {
   saveAnswers: (id: string, answers: SaveAnswerItem[]) => http.put<SaveAnswersResponse>(`/student/attempts/${id}/answers`, { answers }),
   events: (id: string, events: { type: AttemptEventType; clientTime: string; detail?: string }[]) =>
     http.post<{ accepted: number }>(`/student/attempts/${id}/events`, { events }),
+  /** Tổng thời gian (giây, cộng dồn) từng câu hiện trên màn hình; chỉ để xem lại bài. */
+  questionTimes: (id: string, items: { questionId: string; seconds: number }[]) =>
+    http.post<{ updated: number }>(`/student/attempts/${id}/question-times`, { items }),
   submit: (id: string) => http.post<StudentResult>(`/student/attempts/${id}/submit`),
   result: (id: string) => http.get<StudentResult>(`/student/attempts/${id}/result`),
   openHint: (id: string, questionId: string) => http.post<OpenedHint>(`/student/attempts/${id}/questions/${questionId}/hint`),

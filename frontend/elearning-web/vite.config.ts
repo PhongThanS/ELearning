@@ -43,8 +43,29 @@ function pdfjsAssets(): Plugin {
 // Dev: proxy /api về backend để frontend và API cùng origin (cookie SameSite=Strict, không cần CORS — D-15).
 const apiTarget = process.env.VITE_API_TARGET ?? "http://localhost:5136";
 
+/**
+ * Safari trên iPhone / iPad dưới iOS 16.4 không hiểu regex lookbehind `(?<=…)` / `(?<!…)`: file JS chứa nó không tải được
+ * ("Invalid regular expression: invalid group specifier name") và trang báo lỗi. Build dừng nếu đầu ra có lookbehind.
+ * Nguồn từng gặp: remark-gfm → mdast-util-gfm-autolink-literal ≥ 2.0.1, nên package.json ghim bản 2.0.0 (overrides).
+ */
+function safariRegexGuard(): Plugin {
+  const lookbehind = /\(\?<[=!]/;
+  return {
+    name: "safari-regex-guard",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      const offenders = Object.values(bundle)
+        .filter((file) => file.type === "chunk" && lookbehind.test(file.code))
+        .map((file) => file.fileName);
+      if (offenders.length > 0) {
+        this.error(`Có regex lookbehind (Safari < 16.4 không chạy được) trong: ${offenders.join(", ")}`);
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), pdfjsAssets()],
+  plugins: [react(), pdfjsAssets(), safariRegexGuard()],
   server: {
     port: 5173,
     strictPort: true,

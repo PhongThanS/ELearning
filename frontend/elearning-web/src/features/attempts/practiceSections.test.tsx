@@ -53,14 +53,14 @@ function renderAt(path: string) {
 describe("Phòng luyện của học sinh", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("mỗi mục hiện 3 đề; Xem thêm sang trang riêng của mục, 9 đề mỗi trang", async () => {
+  it("mỗi mục là một ô; bấm ô mở trang riêng của mục, 9 đề mỗi trang", async () => {
     const exams = mockPracticeRoom();
     renderAt("/student/exams");
 
-    expect(await screen.findByText("Đề số 3")).toBeInTheDocument();
-    expect(screen.queryByText("Đề số 4")).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 2, name: "Toán 10" })).toBeInTheDocument();
+    expect(screen.queryByText("Đề số 1")).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("link", { name: "Xem thêm đề của mục Toán 10" }));
+    await userEvent.click(screen.getByRole("link", { name: "Mở mục Toán 10" }));
 
     expect(await screen.findByRole("heading", { level: 1, name: "Toán 10" })).toBeInTheDocument();
     expect(await screen.findByText("Đề số 9")).toBeInTheDocument();
@@ -69,6 +69,24 @@ describe("Phòng luyện của học sinh", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Trang sau" }));
     expect(await screen.findByText("Đề số 10")).toBeInTheDocument();
+  });
+
+  it("mục gốc có mục con: trang của mục có tab Chung và từng mục con", async () => {
+    vi.spyOn(studentApi, "practiceRoom").mockResolvedValue([
+      { id: "s1", name: "Toán 10", description: null, examCount: 1, parentId: null },
+      { id: "c1", name: "Đề GK1", description: null, examCount: 2, parentId: "s1" },
+    ]);
+    const exams = vi.spyOn(studentApi, "exams").mockImplementation(async (q) => {
+      const { sectionId } = q as { sectionId: string };
+      const items = sectionId === "c1" ? [exam(21), exam(22)] : [exam(1)];
+      return { items, page: 1, pageSize: 9, totalCount: items.length, totalPages: 1 };
+    });
+    renderAt("/student/exams/sections/s1");
+
+    expect(await screen.findByText("Đề số 1")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: /Đề GK1/ }));
+    expect(await screen.findByText("Đề số 22")).toBeInTheDocument();
+    expect(exams).toHaveBeenLastCalledWith({ page: 1, pageSize: 9, sectionId: "c1", keyword: undefined });
   });
 
   it("mục không tồn tại thì báo không tìm thấy", async () => {

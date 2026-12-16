@@ -174,6 +174,9 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.Property<int>("QuestionOrder")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("TimeSpentSeconds")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id")
                         .HasName("PK_AttemptQuestions");
 
@@ -187,7 +190,10 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("UQ_AttemptQuestions_Order");
 
-                    b.ToTable("AttemptQuestions", (string)null);
+                    b.ToTable("AttemptQuestions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AttemptQuestions_TimeSpent", "\"TimeSpentSeconds\" IS NULL OR \"TimeSpentSeconds\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("ELearning.Domain.Attempts.ExamAttempt", b =>
@@ -310,6 +316,10 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<decimal?>("AssessmentScore")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("numeric(4,2)");
+
                     b.Property<decimal?>("HomeworkScore")
                         .HasPrecision(4, 2)
                         .HasColumnType("numeric(4,2)");
@@ -357,6 +367,8 @@ namespace ELearning.Infrastructure.Persistence.Migrations
 
                     b.ToTable("AttendanceRecords", null, t =>
                         {
+                            t.HasCheckConstraint("CK_AttendanceRecords_AssessmentScore", "\"AssessmentScore\" IS NULL OR (\"AssessmentScore\" >= 0 AND \"AssessmentScore\" <= 10)");
+
                             t.HasCheckConstraint("CK_AttendanceRecords_HomeworkStatus", "\"HomeworkStatus\" IN ('EXCELLENT','DONE','PARTIAL','MISSING')");
 
                             t.HasCheckConstraint("CK_AttendanceRecords_Level", "\"Level\" IS NULL OR \"Level\" BETWEEN 1 AND 5");

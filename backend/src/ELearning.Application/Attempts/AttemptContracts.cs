@@ -105,7 +105,8 @@ public sealed record AttemptQuestionDto(
     int? ExpectedLength = null,
     // Không ghi khóa khi chưa mở: JSON của bài đang làm không có trường nội dung gợi ý
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TheoryBasis = null,
-    bool HintAvailable = false);
+    bool HintAvailable = false,
+    int? TimeSpentSeconds = null);
 
 public sealed record AttemptDto(
     Guid AttemptId,
@@ -142,6 +143,13 @@ public sealed record RecordEventsRequest(IReadOnlyList<AttemptEventItem> Events)
 
 public sealed record RecordEventsResponse(int Accepted);
 
+/// <summary>Tổng số giây (cộng dồn) mỗi câu đã hiện trên màn hình; gửi lại giá trị cũ không sao (server chỉ nhận khi tăng).</summary>
+public sealed record QuestionTimeItem(Guid QuestionId, int Seconds);
+
+public sealed record RecordQuestionTimesRequest(IReadOnlyList<QuestionTimeItem> Items);
+
+public sealed record RecordQuestionTimesResponse(int Updated);
+
 /// <summary>Xem lại một câu (chỉ khi chính sách cho phép).</summary>
 public sealed record ReviewQuestionDto(
     Guid Id,
@@ -162,7 +170,9 @@ public sealed record ReviewQuestionDto(
     bool IsVoided,
     string? Explanation,
     string? ManualComment = null,
-    string? TheoryBasis = null);
+    string? TheoryBasis = null,
+    int? TimeSpentSeconds = null,
+    int? SlowThresholdSeconds = null);
 
 /// <summary>Gợi ý vừa mở (D-62, D-63).</summary>
 public sealed record HintDto(string TheoryBasis, int HintsUsed, int? HintLimit, IReadOnlyDictionary<string, string> Media);
@@ -205,7 +215,8 @@ public sealed record StudentHistoryItemDto(
     decimal? MaxScore,
     decimal? Percentage,
     bool? Passed,
-    bool PendingManualGrading = false);
+    bool PendingManualGrading = false,
+    int? DurationSeconds = null);
 
 public sealed record StudentExamListQuery : PageRequest
 {

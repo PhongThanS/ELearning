@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Badge, Button, Card, Col, Form, ProgressBar, Row, Tab, Table, Tabs } from "react-bootstrap";
+import { Badge, Button, Card, Col, Form, ProgressBar, Row, Tab, Table, Tabs } from "react-bootstrap";
 import { Link, useParams } from "react-router";
 import { BackLink } from "../../components/common/BackLink";
 import { useTranslation } from "react-i18next";
@@ -10,13 +10,15 @@ import { useToast } from "../../components/common/toast";
 import { attemptStatusVariant as attemptVariant } from "../../constants/ui";
 import { DataTable, PageHeader, SearchBox, type Column } from "../../components/common/DataTable";
 import { MarkdownView } from "../../components/common/MarkdownView";
-import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import { NameCell } from "../../components/common/TableCells";
 import { useListQuery } from "../../hooks/useListQuery";
-import { formatAnswerNumber, formatDateTime, formatDuration, formatNumber, formatScore, markdownExcerpt } from "../../utils/format";
+import { formatDateTime, formatDuration, formatNumber, formatScore, markdownExcerpt } from "../../utils/format";
 import { Permissions } from "../../constants/permissions";
 import { useAuth } from "../auth/useAuth";
 import type { AdminAttemptRow, AdminResultRow, AuditLog } from "../../types/api";
+import { AttemptFeedbackCard } from "../attempts/AttemptFeedbackCard";
+import { ReviewQuestionView, reviewStatus } from "../attempts/ReviewQuestionView";
+import { MediaUrls } from "../../components/common/MediaUrls";
 
 /** Kết quả, lượt thi, thống kê câu hỏi của một đề (docs/06-frontend.md mục 3.4). */
 export function ExamResultsPage() {
@@ -277,47 +279,6 @@ function describeAnswerKey(json: string): string {
   }
 }
 
-function SquareGridDisplay({
-  value,
-  isCorrect,
-  variant,
-}: {
-  value: string;
-  isCorrect?: boolean | null;
-  variant: "student" | "correct";
-}) {
-  const chars = (value || "").split("");
-  if (chars.length === 0) {
-    chars.push("");
-  }
-
-  const isGreen = variant === "correct" || isCorrect === true;
-  const borderColor = isGreen ? "#059669" : "#dc2626";
-  const bgColor = isGreen ? "#ecfdf5" : "#fef2f2";
-  const textColor = isGreen ? "#065f46" : "#991b1b";
-
-  return (
-    <div className="d-flex gap-2">
-      {chars.map((c, i) => (
-        <div
-          key={i}
-          className="d-flex align-items-center justify-content-center fw-bold fs-4 rounded border shadow-sm"
-          style={{
-            width: "44px",
-            height: "48px",
-            backgroundColor: c ? bgColor : "#f8fafc",
-            borderColor: c ? borderColor : "#cbd5e1",
-            borderWidth: "2px",
-            color: textColor,
-          }}
-        >
-          {c || <span className="text-muted small opacity-25">_</span>}
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export function AttemptAdminPage() {
   const { t } = useTranslation();
   const { attemptId = "" } = useParams();
@@ -347,6 +308,8 @@ export function AttemptAdminPage() {
   }
   const a = query.data;
   const canManage = hasPermission(Permissions.AttemptManage);
+  const correctCount = a.correctCount ?? a.answers.filter((q) => q.isCorrect === true).length;
+  const durationSeconds = a.submittedAt ? Math.max(0, Math.round((Date.parse(a.submittedAt) - Date.parse(a.startedAt)) / 1000)) : null;
 
   return (
     <>
@@ -366,25 +329,76 @@ export function AttemptAdminPage() {
         <Badge bg={attemptVariant[a.status]}>{t(`enums.attemptStatus.${a.status}`)}</Badge>{" "}
         {a.submitReason && <span className="small text-secondary">{t(`enums.submitReason.${a.submitReason}`)}</span>}
       </PageHeader>
+      <Card className="result-summary mb-3">
+        <Card.Body>
+          <div className="result-summary-head">
+            <div className="min-w-0">
+              <div className="result-summary-exam text-truncate">
+                {a.examName} · v{a.versionNumber}
+              </div>
+              <h2 className="result-summary-title">Kết quả bài làm</h2>
+              <div className="result-summary-meta">
+                <span>Bắt đầu {formatDateTime(a.startedAt)}</span>
+                <span>Nộp lúc {formatDateTime(a.submittedAt)}</span>
+                {a.gradingRevision != null && a.gradingRevision > 1 && <span>Đã chấm lại lần {a.gradingRevision - 1}</span>}
+              </div>
+            </div>
+            {a.totalScore != null && (
+              <div className="result-summary-score">
+                <div className="result-score-value">
+                  {formatScore(a.totalScore, a.maxScore)}
+                  <small> điểm</small>
+                </div>
+                {a.passed != null && <span className={`result-verdict ${a.passed ? "is-pass" : "is-fail"}`}>{a.passed ? "Đạt" : "Chưa đạt"}</span>}
+              </div>
+            )}
+          </div>
+          {a.totalScore != null && (
+            <>
+              <div className="result-progress" role="img" aria-label={`Tỉ lệ ${formatNumber(a.percentage)}%`}>
+                <span style={{ width: `${Math.min(100, Math.max(0, a.percentage ?? 0))}%` }} />
+              </div>
+              <dl className="result-figures">
+                <div>
+                  <dt>Tỉ lệ</dt>
+                  <dd>{formatNumber(a.percentage)}%</dd>
+                </div>
+                <div>
+                  <dt>Số câu đúng</dt>
+                  <dd>
+                    {correctCount}/{a.answers.length}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Câu chưa đúng</dt>
+                  <dd>{a.answers.filter((q) => q.isCorrect === false && !q.isVoided).length}</dd>
+                </div>
+                <div>
+                  <dt>Thời gian làm bài</dt>
+                  <dd>{durationSeconds == null ? "—" : formatDuration(durationSeconds)}</dd>
+                </div>
+              </dl>
+            </>
+          )}
+        </Card.Body>
+      </Card>
+
       <Row className="g-3 mb-3">
         <Col md={6}>
-          <Card>
+          <Card className="h-100">
             <Card.Body className="small">
+              <h2 className="h6">Thông tin lượt thi</h2>
               <dl className="row mb-0">
-                <dt className="col-5">Bắt đầu</dt><dd className="col-7">{formatDateTime(a.startedAt)}</dd>
-                <dt className="col-5">Hạn nộp</dt><dd className="col-7">{formatDateTime(a.expiredAt)} {a.timeExtensionMinutes > 0 && `(gia hạn ${a.timeExtensionMinutes} phút)`}</dd>
-                <dt className="col-5">Nộp lúc</dt><dd className="col-7">{formatDateTime(a.submittedAt)}</dd>
-                <dt className="col-5">Điểm</dt><dd className="col-7">{formatScore(a.totalScore, a.maxScore)} {a.percentage != null && `(${formatNumber(a.percentage)}%)`} {a.gradingRevision && a.gradingRevision > 1 && <Badge bg="info">chấm lại lần {a.gradingRevision - 1}</Badge>}</dd>
-                <dt className="col-5">Phiên bản đề</dt><dd className="col-7">v{a.versionNumber}</dd>
-                <dt className="col-5">IP bắt đầu / nộp</dt><dd className="col-7">{a.startedIp ?? "—"} / {a.submittedIp ?? "—"}</dd>
-                <dt className="col-5">Trình duyệt</dt><dd className="col-7 text-break">{a.startedUserAgent ?? "—"}</dd>
-                {a.cancelReason && (<><dt className="col-5">Lý do hủy</dt><dd className="col-7">{a.cancelReason}</dd></>)}
+                <dt className="col-5 fw-normal text-secondary">Hạn nộp</dt><dd className="col-7">{formatDateTime(a.expiredAt)} {a.timeExtensionMinutes > 0 && `(gia hạn ${a.timeExtensionMinutes} phút)`}</dd>
+                <dt className="col-5 fw-normal text-secondary">IP bắt đầu / nộp</dt><dd className="col-7">{a.startedIp ?? "—"} / {a.submittedIp ?? "—"}</dd>
+                <dt className="col-5 fw-normal text-secondary">Trình duyệt</dt><dd className="col-7 text-break">{a.startedUserAgent ?? "—"}</dd>
+                {a.cancelReason && (<><dt className="col-5 fw-normal text-secondary">Lý do hủy</dt><dd className="col-7">{a.cancelReason}</dd></>)}
               </dl>
             </Card.Body>
           </Card>
         </Col>
         <Col md={6}>
-          <Card>
+          <Card className="h-100">
             <Card.Body>
               <h2 className="h6">Sự kiện ({a.events.length})</h2>
               <div style={{ maxHeight: 220, overflowY: "auto" }}>
@@ -404,248 +418,62 @@ export function AttemptAdminPage() {
           </Card>
         </Col>
       </Row>
-      {/* Thẻ tổng quan kết quả bài làm theo chuẩn học sinh */}
-      <Card className="mb-4 shadow-sm border-0 bg-light">
-        <Card.Body className="p-3">
-          <Row className="align-items-center text-center g-3">
-            <Col xs={12} md={3}>
-              <div
-                className={`score-ring accent-${a.passed == null ? "blue" : a.passed ? "green" : "pink"} mx-auto`}
-                style={{ "--value": Math.min(100, Math.max(0, a.percentage ?? 0)) } as React.CSSProperties}
-                role="img"
-                aria-label={`Điểm đạt: ${formatNumber(a.percentage)}%`}
-              >
-                <span>{formatNumber(a.percentage ?? 0)}%</span>
-              </div>
-            </Col>
-            <Col xs={4} md={3}>
-              <div className="fs-2 fw-bold text-primary">{formatScore(a.totalScore, a.maxScore)}</div>
-              <div className="small text-secondary">Điểm tổng kết</div>
-            </Col>
-            <Col xs={4} md={3}>
-              <div className="fs-2 fw-bold text-info-emphasis">
-                {a.correctCount ?? a.answers.filter((q) => q.isCorrect === true).length}/{a.answers.length}
-              </div>
-              <div className="small text-secondary">Số câu trả lời đúng</div>
-            </Col>
-            {a.passed != null && (
-              <Col xs={4} md={3}>
-                <div className={`fs-2 fw-bold ${a.passed ? "text-success" : "text-danger"}`}>
-                  <i className={`bi ${a.passed ? "bi-trophy-fill" : "bi-emoji-frown"} me-2`} />
-                  {a.passed ? "ĐẠT" : "CHƯA ĐẠT"}
-                </div>
-                <div className="small text-secondary">Kết quả đánh giá</div>
-              </Col>
-            )}
-          </Row>
-        </Card.Body>
-      </Card>
 
-      <div className="d-flex align-items-center justify-content-between mb-3 mt-4">
-        <h2 className="h5 mb-0 d-flex align-items-center gap-2">
-          <i className="bi bi-card-checklist text-primary" />
-          <span>Chi tiết câu hỏi và bài làm của học sinh</span>
-        </h2>
-        <Badge bg="secondary" className="px-2 py-1">
-          {a.answers.length} câu hỏi
-        </Badge>
-      </div>
+      <AttemptFeedbackCard
+        audience="teacher"
+        questions={a.answers.map((q) => ({
+          order: q.order,
+          isCorrect: q.isCorrect,
+          isVoided: q.isVoided,
+          answered: q.isAnswered,
+          timeSpentSeconds: q.timeSpentSeconds,
+          slowThresholdSeconds: q.slowThresholdSeconds,
+        }))}
+      />
 
-      {a.answers.map((q) => {
-        const isCorrect = q.isCorrect === true;
-        const isIncorrect = q.isCorrect === false;
-
-        return (
-          <Card
+      <MediaUrls value={a.media}>
+        <div className="review-section-head">
+          <h2 className="h6 mb-0">Chi tiết từng câu</h2>
+          <span className="small text-secondary">{a.answers.length} câu</span>
+        </div>
+        <nav className="review-jump mb-3" aria-label="Đi tới câu">
+          {a.answers.map((q) => (
+            <a key={q.attemptQuestionId} href={`#review-q-${q.order}`} className={`review-jump-item ${reviewStatus(q)}`} aria-label={`Đi tới câu ${q.order}`}>
+              {q.order}
+            </a>
+          ))}
+        </nav>
+        {a.answers.map((q) => (
+          <ReviewQuestionView
             key={q.attemptQuestionId}
-            className={`mb-3 shadow-sm border-2 border-${q.isVoided ? "secondary" : isCorrect ? "success" : "danger"}`}
-          >
-            <Card.Body>
-              <div className="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
-                <div className="d-flex align-items-center gap-2">
-                  <strong className="fs-6">Câu {q.order}</strong>
-                  {q.isMarkedForReview && <Badge bg="warning" text="dark">Đánh dấu xem lại</Badge>}
-                  {q.isVoided ? (
-                    <Badge bg="secondary">Đã hủy câu</Badge>
-                  ) : isCorrect ? (
-                    <Badge bg="success" className="px-2 py-1 d-inline-flex align-items-center gap-1">
-                      <i className="bi bi-check-circle-fill" /> Đúng (+{formatScore(q.score, q.maxScore)} đ)
-                    </Badge>
-                  ) : (
-                    <Badge bg="danger" className="px-2 py-1 d-inline-flex align-items-center gap-1">
-                      <i className="bi bi-x-circle-fill" /> Sai ({formatScore(q.score, q.maxScore)} đ)
-                    </Badge>
-                  )}
-                </div>
-                <div className={`fs-4 ${isCorrect ? "text-success" : isIncorrect ? "text-danger" : "text-muted"}`}>
-                  <i className={`bi ${isCorrect ? "bi-check-circle-fill" : isIncorrect ? "bi-x-circle-fill" : "bi-dash-circle"}`} />
-                </div>
-              </div>
-
-              {q.isVoided && <Alert variant="secondary" className="py-1 small my-2">Câu hỏi đã được hủy điểm.</Alert>}
-
-              <div className="mb-3 fs-6">
-                <MarkdownView content={q.content} media={a.media} />
-              </div>
-
-              {q.type === "FILL_IN" ? (
-                <div className="d-flex flex-column gap-3 mb-2 p-3 border rounded bg-light">
-                  <div>
-                    <div className="d-flex justify-content-between align-items-center mb-1">
-                      <span className="small fw-bold text-secondary">
-                        Câu trả lời của học sinh:
-                      </span>
-                      <Badge bg={isCorrect ? "success" : "danger"} className="py-1 px-2 d-inline-flex align-items-center gap-1">
-                        <i className={`bi ${isCorrect ? "bi-check-circle-fill" : "bi-x-circle-fill"}`} />
-                        <span>{isCorrect ? "Học sinh trả lời đúng" : "Học sinh trả lời sai"}</span>
-                      </Badge>
-                    </div>
-                    <div className="d-flex align-items-center gap-3">
-                      <SquareGridDisplay value={q.answerText || ""} isCorrect={isCorrect} variant="student" />
-                      {q.answerText && (
-                        <span className="text-muted small">({q.answerText})</span>
-                      )}
-                    </div>
-                  </div>
-
-                  {!isCorrect && (
-                    <div className="pt-2 border-top">
-                      <div className="small fw-bold text-success mb-1">
-                        Đáp án đúng chuẩn:
-                      </div>
-                      {(() => {
-                        const correctStr =
-                          q.answerDataType === "NUMBER"
-                            ? formatAnswerNumber(q.correctAnswerNumber)
-                            : q.acceptedAnswers[0] || "";
-                        return (
-                          <div className="d-flex align-items-center gap-3">
-                            <SquareGridDisplay value={correctStr} variant="correct" />
-                            <span className="text-success fw-bold small">({correctStr})</span>
-                          </div>
-                        );
-                      })()}
-                    </div>
-                  )}
-                </div>
-              ) : q.options && q.options.length > 0 ? (
-                <div className="d-flex flex-column gap-2 mb-2">
-                  {q.options.map((o, optIdx) => {
-                    const selected = q.selectedOptions.includes(o.optionCode);
-                    const correct = o.isCorrect || q.correctOptions.includes(o.optionCode);
-
-                    let containerClass = "border border-light-subtle bg-body-tertiary text-body-secondary";
-                    let iconBadge = null;
-                    let statusBadge = null;
-
-                    if (selected && correct) {
-                      containerClass = "border border-2 border-success bg-success-subtle text-success-emphasis fw-medium";
-                      iconBadge = (
-                        <span
-                          className="badge bg-success text-white d-inline-flex align-items-center justify-content-center me-2"
-                          style={{ width: "36px", height: "32px" }}
-                          title="Học sinh chọn đúng"
-                        >
-                          <i className="bi bi-check-lg fs-5" />
-                        </span>
-                      );
-                      statusBadge = (
-                        <Badge bg="success" className="ms-auto py-1 px-2 d-inline-flex align-items-center gap-1">
-                          <i className="bi bi-check2-circle" /> Học sinh chọn đúng
-                        </Badge>
-                      );
-                    } else if (selected && !correct) {
-                      containerClass = "border border-2 border-danger bg-danger-subtle text-danger-emphasis fw-medium";
-                      iconBadge = (
-                        <span
-                          className="badge bg-danger text-white d-inline-flex align-items-center justify-content-center me-2"
-                          style={{ width: "36px", height: "32px" }}
-                          title="Học sinh chọn sai"
-                        >
-                          <i className="bi bi-x-lg fs-5" />
-                        </span>
-                      );
-                      statusBadge = (
-                        <Badge bg="danger" className="ms-auto py-1 px-2 d-inline-flex align-items-center gap-1">
-                          <i className="bi bi-x-circle" /> Học sinh chọn sai
-                        </Badge>
-                      );
-                    } else if (!selected && correct) {
-                      containerClass = "border border-2 border-success bg-success-subtle text-success-emphasis fw-medium";
-                      iconBadge = (
-                        <span
-                          className="badge bg-success text-white d-inline-flex align-items-center justify-content-center me-2"
-                          style={{ width: "36px", height: "32px" }}
-                          title="Đáp án đúng"
-                        >
-                          <i className="bi bi-check-lg fs-5" />
-                        </span>
-                      );
-                      statusBadge = (
-                        <Badge bg="success" className="ms-auto py-1 px-2 d-inline-flex align-items-center gap-1">
-                          <i className="bi bi-check-lg" /> Đáp án đúng
-                        </Badge>
-                      );
-                    } else {
-                      iconBadge = (
-                        <span
-                          className="badge bg-white text-muted border me-2 d-inline-flex align-items-center justify-content-center"
-                          style={{ width: "36px", height: "32px", fontSize: "0.85rem" }}
-                        >
-                          {o.optionCode || String.fromCharCode(65 + optIdx)}
-                        </span>
-                      );
-                    }
-
-                    return (
-                      <div
-                        key={o.optionCode}
-                        className={`p-2 px-3 rounded d-flex align-items-center justify-content-between ${containerClass}`}
-                      >
-                        <div className="d-flex align-items-center flex-grow-1 me-2">
-                          {iconBadge}
-                          {(selected || correct) && (
-                            <strong className="me-2">{o.optionCode || String.fromCharCode(65 + optIdx)}.</strong>
-                          )}
-                          <div className="flex-grow-1">
-                            <MarkdownView content={o.content} inline media={a.media} />
-                          </div>
-                        </div>
-                        {statusBadge}
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="p-3 border rounded bg-light mb-2">
-                  <div className="d-flex align-items-center flex-wrap gap-2">
-                    <span className="text-secondary">Trả lời:</span>{" "}
-                    <span className={isCorrect ? "badge bg-success-subtle text-success border border-success fw-bold" : isIncorrect ? "badge bg-danger-subtle text-danger border border-danger fw-bold" : "badge bg-light text-dark border"}>
-                      {q.selectedOptions.join(", ") || q.answerText || "(bỏ trống)"}
-                    </span>
-                    <span className="text-secondary">· Đáp án đúng:</span>{" "}
-                    <span className="badge bg-success-subtle text-success border border-success fw-bold">
-                      {q.correctOptions.join(", ") || q.acceptedAnswers.join(" / ")}
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              <TheoryBasisBox content={q.theoryBasis} media={a.media} />
-
-              {q.explanation && (
-                <div className="mt-2 p-2 px-3 rounded bg-info-subtle border border-info text-info-emphasis small">
-                  <strong>
-                    <i className="bi bi-lightbulb me-1" />
-                    Lời giải chi tiết:
-                  </strong>{" "}
-                  <MarkdownView content={q.explanation} media={a.media} />
-                </div>
-              )}
-            </Card.Body>
-          </Card>
-        );
-      })}
+            audience="teacher"
+            extra={q.isMarkedForReview ? <span className="q-time">{t("result.markedForReview")}</span> : undefined}
+            q={{
+              id: q.attemptQuestionId,
+              order: q.order,
+              content: q.content,
+              contentFormat: "MARKDOWN",
+              type: q.type,
+              answerDataType: q.answerDataType,
+              maxScore: q.maxScore,
+              options: (q.options ?? []).map((o) => ({ code: o.optionCode, content: o.content })),
+              selectedOptions: q.selectedOptions,
+              answerText: q.answerText,
+              correctOptions: q.options?.length ? q.options.filter((o) => o.isCorrect).map((o) => o.optionCode) : q.correctOptions,
+              acceptedAnswers: q.acceptedAnswers,
+              correctAnswerNumber: q.correctAnswerNumber,
+              isCorrect: q.isCorrect,
+              score: q.score,
+              isVoided: q.isVoided,
+              explanation: q.explanation ?? null,
+              theoryBasis: q.theoryBasis ?? null,
+              manualComment: null,
+              timeSpentSeconds: q.timeSpentSeconds,
+              slowThresholdSeconds: q.slowThresholdSeconds,
+            }}
+          />
+        ))}
+      </MediaUrls>
 
       <ConfirmDialog
         show={dialog === "extend"}
