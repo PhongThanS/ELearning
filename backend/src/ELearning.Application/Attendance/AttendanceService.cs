@@ -38,7 +38,8 @@ public sealed record AttendanceStudentDto(
     bool InClass,
     string? StudentPhone = null,
     int? Level = null,
-    decimal? AssessmentScore = null);
+    decimal? AssessmentScore = null,
+    bool NeedsAttention = false);
 
 /// <summary>Buổi học của lớp trong một ngày. <c>Saved = false</c>: chưa lưu lần nào (mọi học sinh chưa điểm danh).</summary>
 public sealed record AttendanceSessionDto(
@@ -120,6 +121,9 @@ public interface IAttendanceService
     Task<Result<AttendanceSessionDto>> ResetSessionAsync(Guid classroomId, DateOnly date, CancellationToken ct);
 
     Task<Result<StudentContactDto>> UpdateContactAsync(Guid classroomId, Guid studentId, UpdateStudentContactRequest request, CancellationToken ct);
+
+    /// <summary>Đánh dấu / bỏ đánh dấu học sinh "Cần chú ý" của lớp (D-73).</summary>
+    Task<Result<bool>> SetAttentionAsync(Guid classroomId, Guid studentId, bool flagged, CancellationToken ct);
 
     Task<Result<AttendanceStudentHistoryDto>> GetStudentHistoryAsync(Guid classroomId, Guid studentId, AttendanceHistoryQuery query, CancellationToken ct);
 
@@ -322,6 +326,38 @@ internal sealed class AttendanceService(
         }
 
         return await LoadSessionAsync(classroom, date, ct);
+    }
+
+    public async Task<Result<bool>> SetAttentionAsync(Guid classroomId, Guid studentId, bool flagged, CancellationToken ct)
+    {
+        var classroom = await FindClassAsync(classroomId, ct);
+        if (classroom is null)
+        {
+            return ClassroomNotFound;
+        }
+
+        if (!await db.ClassroomStudents.AnyAsync(s => s.ClassroomId == classroomId && s.UserId == studentId, ct))
+        {
+            return Error.NotFound(ErrorCodes.UserNotFound, "Học sinh không thuộc lớp.");
+        }
+
+        var flag = await db.AttentionFlags.SingleOrDefaultAsync(f => f.ClassroomId == classroomId && f.StudentId == studentId, ct);
+        if (flagged && flag is null)
+        {
+            db.AttentionFlags.Add(new AttentionFlag(classroomId, studentId, currentUser.RequiredUserId, Now));
+        }
+        else if (!flagged && flag is not null)
+        {
+            db.AttentionFlags.Remove(flag);
+        }
+        else
+        {
+            return flagged;
+        }
+
+        audit.Write(AuditActions.AttentionFlagChanged, "AttentionFlag", studentId, newValue: new { classroomId, flagged });
+        await db.SaveChangesAsync(ct);
+        return flagged;
     }
 
     public async Task<Result<StudentContactDto>> UpdateContactAsync(
@@ -535,6 +571,7 @@ internal sealed class AttendanceService(
             .ToListAsync(ct);
 
         var records = session?.Records.ToDictionary(r => r.StudentId) ?? new Dictionary<Guid, AttendanceRecord>();
+        var flagged = (await db.AttentionFlags.AsNoTracking().Where(f => f.ClassroomId == classroom.Id).Select(f => f.StudentId).ToListAsync(ct)).ToHashSet();
         var items = students
             .OrderBy(s => GivenName(s.FullName), NameComparer).ThenBy(s => s.FullName, NameComparer).ThenBy(s => s.UserName, StringComparer.Ordinal)
             .Select(s =>
@@ -542,7 +579,7 @@ internal sealed class AttendanceService(
                 var r = records.GetValueOrDefault(s.Id);
                 return new AttendanceStudentDto(
                     s.Id, s.UserName, s.FullName, s.ParentName, s.ParentPhone, r?.Status, r?.HomeworkStatus, r?.HomeworkScore, r?.Note, s.InClass,
-                    s.StudentPhone, r?.Level, r?.AssessmentScore);
+                    s.StudentPhone, r?.Level, r?.AssessmentScore, flagged.Contains(s.Id));
             })
             .ToList();
 
@@ -610,3 +647,5 @@ internal sealed class AttendanceService(
         return space < 0 ? trimmed : trimmed[(space + 1)..];
     }
 }
+
+public sealed record SetAttentionRequest(bool Flagged);

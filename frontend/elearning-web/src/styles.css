@@ -1742,3 +1742,9 @@ body {
     display: none;
   }
 }
+
+/* Cột "Cần chú ý" ở Điểm danh (D-73) */
+.att-flag { display: inline-flex; align-items: center; justify-content: center; margin: 0; cursor: pointer; padding: 4px; }
+.att-flag .form-check-input { width: 20px; height: 20px; border: 1.5px solid #cbd5e1; cursor: pointer; }
+.att-flag .form-check-input:checked { background-color: #f97316 !important; border-color: #f97316 !important; }
+.att-flag .form-check-input:focus { box-shadow: 0 0 0 0.2rem rgba(249, 115, 22, 0.25); border-color: #f97316; }

@@ -14,6 +14,7 @@ public sealed class AdminController(
     IResultAdminService results,
     IAnswerKeyService answerKeys,
     IReportService reports,
+    IDashboardInsightsService insights,
     IManualGradingService manualGrading) : ApiControllerBase
 {
     // ----- Lượt thi -----
@@ -108,6 +109,13 @@ public sealed class AdminController(
     [HasPermission(Permissions.ReportView)]
     [ProducesResponseType<ApiResponse<DashboardDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> Dashboard(CancellationToken ct) => Ok(ApiResponse.Ok(await reports.GetDashboardAsync(ct), TraceId));
+
+    /// <summary>Tổng quan theo tháng: số liệu chung, học sinh cần chú ý, top theo lớp, học viên mới (D-73).</summary>
+    [HttpGet("admin/dashboard/insights")]
+    [HasPermission(Permissions.ReportView)]
+    [ProducesResponseType<ApiResponse<DashboardInsightsDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> DashboardInsights([FromQuery] int? year, [FromQuery] int? month, CancellationToken ct) =>
+        ToResponse(await insights.GetAsync(year, month, ct));
 
     [HttpGet("admin/reports/question-statistics")]
     [HasPermission(Permissions.ReportView)]

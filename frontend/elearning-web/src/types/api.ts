@@ -1368,6 +1368,8 @@ export interface AttendanceStudent extends AttendanceEntry {
   studentPhone?: string | null;
   /** false: học sinh đã rời lớp nhưng còn dữ liệu ở buổi này. */
   inClass: boolean;
+  /** Đã được đánh dấu "Cần chú ý" trong lớp (D-73). */
+  needsAttention?: boolean;
 }
 
 export interface AttendanceSession {
@@ -1921,4 +1923,57 @@ export interface TuitionPaymentInput {
   paidDate: string | null;
   method: string | null;
   note: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Tổng quan theo tháng (D-73)
+// ---------------------------------------------------------------------------
+
+export interface WatchStudent {
+  studentId: string;
+  fullName: string;
+  userName: string;
+  classroomId: string;
+  classCode: string;
+  homeworkAverage: number | null;
+  monthlyScore: number | null;
+  absences: number;
+  sessions: number;
+  flaggedAt: string;
+}
+
+export interface TopStudent {
+  studentId: string;
+  fullName: string;
+  userName: string;
+  average: number;
+}
+
+export interface TopClass {
+  classroomId: string;
+  classCode: string;
+  top: TopStudent[];
+}
+
+export interface NewStudent {
+  studentId: string;
+  fullName: string;
+  userName: string;
+  classCodes: string[];
+  studentPhone: string | null;
+  parentName: string | null;
+  parentPhone: string | null;
+  createdAt: string;
+}
+
+export interface DashboardInsights {
+  year: number;
+  month: number;
+  activeStudents: number;
+  activeClasses: number;
+  totalExams: number;
+  totalQuestions: number;
+  watchlist: WatchStudent[];
+  topByClass: TopClass[];
+  newStudents: NewStudent[];
 }

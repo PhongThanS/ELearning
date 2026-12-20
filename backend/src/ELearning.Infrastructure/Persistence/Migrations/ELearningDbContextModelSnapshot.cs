@@ -582,6 +582,29 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.ToTable("AttendanceSessions", (string)null);
                 });
 
+            modelBuilder.Entity("ELearning.Domain.Attendance.AttentionFlag", b =>
+                {
+                    b.Property<Guid>("ClassroomId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("FlaggedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("FlaggedBy")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ClassroomId", "StudentId");
+
+                    b.HasIndex("FlaggedBy");
+
+                    b.HasIndex("StudentId");
+
+                    b.ToTable("AttentionFlags", (string)null);
+                });
+
             modelBuilder.Entity("ELearning.Domain.Attendance.MonthlyHomeworkScore", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3069,6 +3092,30 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UpdatedBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_AttendanceSessions_UpdatedBy");
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Attendance.AttentionFlag", b =>
+                {
+                    b.HasOne("ELearning.Domain.Classes.Classroom", null)
+                        .WithMany()
+                        .HasForeignKey("ClassroomId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_AttentionFlags_Classroom");
+
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("FlaggedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_AttentionFlags_FlaggedBy");
+
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_AttentionFlags_Student");
                 });
 
             modelBuilder.Entity("ELearning.Domain.Attendance.MonthlyHomeworkScore", b =>

@@ -141,3 +141,15 @@ internal sealed class ZaloMessageConfiguration : IEntityTypeConfiguration<ELearn
         builder.ToTable(t => t.HasEnumCheck<ZaloMessageStatus>("CK_ZaloMessages_Status", "Status"));
     }
 }
+
+internal sealed class AttentionFlagConfiguration : IEntityTypeConfiguration<AttentionFlag>
+{
+    public void Configure(EntityTypeBuilder<AttentionFlag> builder)
+    {
+        builder.ToTable("AttentionFlags");
+        builder.HasKey(f => new { f.ClassroomId, f.StudentId });
+        builder.HasOne<Classroom>().WithMany().HasForeignKey(f => f.ClassroomId).HasConstraintName("FK_AttentionFlags_Classroom");
+        builder.HasUserReference(f => f.StudentId, "FK_AttentionFlags_Student");
+        builder.HasUserReference(f => f.FlaggedBy, "FK_AttentionFlags_FlaggedBy");
+    }
+}

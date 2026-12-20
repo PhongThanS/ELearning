@@ -459,6 +459,13 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - Tổng phải thu / đã thu tính theo **học viên**; bảng "Học phí theo lớp" tính theo từng lớp.
 - **Sổ thu – chi** chỉ thêm phiếu, không sửa hay xóa (D-16). Mọi thay đổi học phí, mức CK, cấu hình mức và phiếu đều ghi audit.
 
+### 5.6 Học sinh cần chú ý và Tổng quan theo tháng (D-73)
+
+- Ở Điểm danh, trợ giảng tick cột **Cần chú ý** cho học sinh của lớp; cờ giữ nguyên qua các buổi cho tới khi bỏ tick.
+- Trang Tổng quan liệt kê các học sinh đang được đánh dấu (của lớp đang hoạt động) kèm số liệu của tháng chọn: ĐTB BTVN, điểm kiểm tra tháng (điểm cuối tháng của báo cáo BTVN), số buổi nghỉ (vắng có / không phép). Điểm < 5 tô đỏ, nghỉ ≥ 2 buổi tô cam.
+- Top 5 theo lớp xếp theo điểm tổng kết tháng = (ĐTB BTVN + điểm cuối tháng) ÷ 2; chưa có điểm cuối tháng thì lấy ĐTB BTVN.
+- Học viên mới: tài khoản học viên tạo trong 30 ngày gần nhất.
+
 ### 5.4 Phòng luyện (D-49)
 
 - Trang "Phòng luyện" của học viên chia thành các **mục** do quản trị quản lý (có sẵn: Toán 10, Toán 11, Toán 12, HSA, Đề thi THPT Quốc gia). Tối đa 30 mục, mỗi mục tối đa 500 đề; tên mục không trùng nhau (không phân biệt hoa thường). Mỗi mục gốc có thể có **mục con** (D-52), ví dụ Toán 10 gồm Đề GK1, Đề CK1, Đề GK2, Đề CK2, Chuyên đề; học viên chọn mục con qua các nút tag dưới tiêu đề mục gốc.

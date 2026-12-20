@@ -734,6 +734,9 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                 <th style={{ width: 130 }}>Điểm KTĐG</th>
                 <th style={{ width: 130 }}>Điểm BTVN</th>
                 <th className="text-center" style={{ width: 163, minWidth: 163 }}>Phân loại</th>
+                <th className="text-center" style={{ width: 110 }} title="Đưa học sinh vào danh sách Cần chú ý ở trang Tổng quan">
+                  Cần chú ý
+                </th>
                 {/* Nhận xét chiếm phần còn lại của bảng */}
                 <th className="attendance-col-note" style={{ minWidth: 320 }}>Nhận xét</th>
               </tr>
@@ -867,6 +870,9 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                           </option>
                         ))}
                       </Form.Select>
+                    </td>
+                    <td className="text-center" data-label="Cần chú ý">
+                      {s.inClass && <AttentionToggle classId={classId} student={s} />}
                     </td>
                     <td data-label="Nhận xét">
                       {r.level ? (
@@ -1346,5 +1352,37 @@ function HistoryModal({
         <MonthlyImageButton history={data} />
       </Modal.Footer>
     </Modal>
+  );
+}
+
+/** Ô "Cần chú ý" (D-73): lưu ngay khi tick; học sinh được đánh dấu hiện ở danh sách trang Tổng quan. */
+function AttentionToggle({ classId, student }: { classId: string; student: AttendanceStudent }) {
+  const toast = useToast();
+  const [on, setOn] = useState(student.needsAttention === true);
+  const [busy, setBusy] = useState(false);
+  const toggle = async (next: boolean) => {
+    setOn(next);
+    setBusy(true);
+    try {
+      await attendanceApi.setAttention(classId, student.studentId, next);
+      toast.success(next ? "Đã thêm vào danh sách Cần chú ý (trang Tổng quan)" : "Đã bỏ khỏi danh sách Cần chú ý");
+    } catch (e) {
+      setOn(!next);
+      toast.error(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <label className={`att-flag ${on ? "on" : ""}`} title="Đưa học sinh vào danh sách Cần chú ý ở trang Tổng quan">
+      <input
+        type="checkbox"
+        className="form-check-input m-0"
+        checked={on}
+        disabled={busy}
+        aria-label={`Cần chú ý: ${student.fullName}`}
+        onChange={(e) => void toggle(e.target.checked)}
+      />
+    </label>
   );
 }

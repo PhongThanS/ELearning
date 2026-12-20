@@ -306,6 +306,12 @@ Index: `UQ_QuestionReports_Attempt_Question` (AttemptId, ExamQuestionId) UNIQUE 
 
 Cấu hình trong `SystemSettings`: `Payroll.DefaultRates` (`{ mainRate, tcRate }`), `Timetable.Shifts` (`[{ code, label, time }]`, rỗng khi chưa tạo), `Timetable.Layout` (`{ days: [1..7], thcsRooms: [], thptRooms: [] }`). Tài khoản có dữ liệu ở 4 bảng này không bị xóa tự động khi khóa quá 90 ngày (D-41).
 
+## 3d2. Học sinh cần chú ý (D-73)
+
+| Bảng | Cột chính | Ghi chú |
+|---|---|---|
+| `AttentionFlags` | `ClassroomId` + `StudentId` (PK, FK `Classrooms` / `Users`), `FlaggedBy`, `FlaggedAt` | Bỏ đánh dấu = xóa dòng (cờ làm việc, không phải lịch sử; audit `ATTENTION_FLAG_CHANGED`) |
+
 ## 3e. Kế toán: học phí và sổ thu – chi (D-72)
 
 | Bảng | Cột chính | Ghi chú |

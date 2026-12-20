@@ -1,6 +1,7 @@
 import { apiClient, http, request, toApiError } from "./apiClient";
 import type {
   AccountingOverview,
+  DashboardInsights,
   LedgerEntry,
   LedgerKind,
   TuitionHistory,
@@ -396,6 +397,7 @@ export const studentApi = {
 
 export const adminApi = {
   dashboard: () => http.get<Dashboard>("/admin/dashboard"),
+  dashboardInsights: (year: number, month: number) => http.get<DashboardInsights>("/admin/dashboard/insights", { year, month }),
   attempts: (examId: string, q: Query) => http.get<Paged<AdminAttemptRow>>(`/admin/exams/${examId}/attempts`, q),
   attempt: (id: string) => http.get<AdminAttemptDetail>(`/admin/attempts/${id}`),
   extend: (id: string, minutes: number, reason: string) => http.post<AdminAttemptDetail>(`/admin/attempts/${id}/extend`, { minutes, reason }),
@@ -476,6 +478,8 @@ export const attendanceApi = {
   save: (classId: string, date: string, data: SaveAttendanceInput) =>
     http.put<SaveAttendanceResult>(`/attendance/classes/${classId}/sessions/${date}`, data),
   reset: (classId: string, date: string) => http.post<AttendanceSession>(`/attendance/classes/${classId}/sessions/${date}/reset`),
+  setAttention: (classId: string, studentId: string, flagged: boolean) =>
+    http.put<boolean>(`/attendance/classes/${classId}/students/${studentId}/attention`, { flagged }),
   export: (classId: string, date: string) =>
     downloadFile(`/attendance/classes/${classId}/sessions/${date}/export`, undefined, `diem-danh-${date}.xlsx`),
   /** Báo cáo BTVN tháng (month = yyyy-MM): điểm BTVN các buổi, ĐTB, điểm cuối tháng, tổng kết. */

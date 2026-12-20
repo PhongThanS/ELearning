@@ -19,14 +19,17 @@ export function StudentHistoryModal({
   classId,
   student,
   onHide,
+  initialMonth,
 }: {
   classId: string;
   student: { userId: string; fullName: string } | null;
   onHide: () => void;
+  /** Tháng mở sẵn (yyyy-MM); mặc định tháng hiện tại. */
+  initialMonth?: string;
 }) {
   const toast = useToast();
   const [tab, setTab] = useState<TabKey>("history");
-  const [month, setMonth] = useState(() => vnDate().slice(0, 7));
+  const [month, setMonth] = useState(() => initialMonth ?? vnDate().slice(0, 7));
   const history = useQuery({
     queryKey: ["attendance-history", classId, student?.userId, month],
     queryFn: () => attendanceApi.history(classId, student!.userId, month),
@@ -49,7 +52,7 @@ export function StudentHistoryModal({
       show={student !== null}
       onHide={onHide}
       onShow={() => {
-        setMonth(vnDate().slice(0, 7));
+        setMonth(initialMonth ?? vnDate().slice(0, 7));
         setTab("history");
       }}
       size="xl"

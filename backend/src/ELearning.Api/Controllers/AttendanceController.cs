@@ -49,6 +49,12 @@ public sealed class AttendanceController(IAttendanceService attendance, IHomewor
     public async Task<ActionResult> UpdateContact(Guid classId, Guid studentId, UpdateStudentContactRequest request, CancellationToken ct) =>
         ToResponse(await attendance.UpdateContactAsync(classId, studentId, request, ct));
 
+    /// <summary>Đánh dấu / bỏ đánh dấu "Cần chú ý" (hiện ở danh sách trang Tổng quan, D-73).</summary>
+    [HttpPut("classes/{classId:guid}/students/{studentId:guid}/attention")]
+    [ProducesResponseType<ApiResponse<bool>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> SetAttention(Guid classId, Guid studentId, SetAttentionRequest request, CancellationToken ct) =>
+        ToResponse(await attendance.SetAttentionAsync(classId, studentId, request.Flagged, ct));
+
     [HttpGet("classes/{classId:guid}/students/{studentId:guid}/history")]
     [ProducesResponseType<ApiResponse<AttendanceStudentHistoryDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> History(Guid classId, Guid studentId, [FromQuery] AttendanceHistoryQuery query, CancellationToken ct) =>

@@ -55,3 +55,30 @@ public sealed class StudentContact
         phone.Length <= MaxPhoneLength && phone.Count(char.IsAsciiDigit) >= 8
         && phone.All(c => char.IsAsciiDigit(c) || c is '+' or ' ' or '.' or '-');
 }
+
+/// <summary>
+/// Học sinh được trợ giảng đánh dấu "Cần chú ý" trong một lớp (D-73). Danh sách hiện ở trang Tổng quan cho tới khi bỏ đánh dấu.
+/// Một dòng mỗi (lớp, học sinh); bỏ đánh dấu thì xóa dòng (cờ là trạng thái làm việc, không phải dữ liệu lịch sử; có audit).
+/// </summary>
+public sealed class AttentionFlag
+{
+    private AttentionFlag()
+    {
+    }
+
+    public AttentionFlag(Guid classroomId, Guid studentId, Guid flaggedBy, DateTime flaggedAt)
+    {
+        ClassroomId = classroomId;
+        StudentId = studentId;
+        FlaggedBy = flaggedBy;
+        FlaggedAt = flaggedAt;
+    }
+
+    public Guid ClassroomId { get; private set; }
+
+    public Guid StudentId { get; private set; }
+
+    public Guid FlaggedBy { get; private set; }
+
+    public DateTime FlaggedAt { get; private set; }
+}
