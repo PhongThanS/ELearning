@@ -441,6 +441,15 @@ Trang **Lớp học** (người có `Attendance.Take`, cùng phạm vi lớp v�
 - **Xóa dữ liệu tháng:** xóa mọi ô chấm công, dạy thay, thưởng của tháng; giữ đơn giá; có nhật ký `TIMESHEET_MONTH_CLEARED`.
 - **Thời khóa biểu** theo tuần: **mỗi tuần một lịch riêng** (`WeekStart` = Thứ 2), chuyển tuần trước / sau, chọn ngày bất kỳ; **sao chép** lịch một khối từ tuần khác về tuần đang xem hoặc từ tuần đang xem sang tuần khác (lịch khối đó ở tuần đích bị thay, có cảnh báo; trùng phòng / người với khối kia ở tuần đích → 409 `COPY_CONFLICT`). Mỗi ô: thứ × khung giờ × phòng; ô Lớp chọn trong danh sách lớp đã có (mục Lớp học), ô Phòng chọn trong danh sách phòng đã khai báo của khối. **Không có dữ liệu cố định:** người dùng tự tạo các thứ trong tuần, danh sách phòng từng khối và các khung giờ; chưa tạo thì bảng trống. Xếp lớp vào thứ / phòng chưa có thì tự thêm vào bố cục. Bỏ một thứ, phòng hoặc khung giờ thì **xóa luôn** các lớp đã xếp ở đó **từ tuần đang xem trở đi** (các tuần trước giữ nguyên làm lịch sử) (giao diện báo trước số lớp bị xóa và bắt xác nhận); nút "Xóa hết lịch" xóa mọi lớp của một khối trong tuần đang xem, giữ nguyên thứ / phòng / khung giờ. Mỗi lớp: khối THCS / THPT, môn, lớp / nhóm, phòng, 1 giáo viên đứng lớp (chỉ tài khoản vai trò Giáo viên), tối đa 2 trợ giảng (chỉ vai trò Trợ giảng), đánh dấu ca tăng cường. **Chặn** trùng phòng và một người bị xếp hai nơi trong cùng ca. Thời khóa biểu **chưa tự sinh** chấm công: quản lý vẫn ghi ô chấm công.
 
+### 5.2e Cổng học viên: Điểm tháng, xếp hạng, đề được giao (D-75)
+
+- **Thẻ Điểm tháng** (trang Thông tin): lấy từ bảng điểm lớp của tháng (mục 5.2d) cho chính học viên: Điểm tháng, hạng / sĩ số, điểm KT tháng, ĐTB ĐGĐG và ĐTB BTVN (trung bình các điểm có, bỏ buổi vắng). Top 3 lớp chỉ hiện họ tên và điểm tháng, không lộ điểm từng buổi của bạn khác.
+- **Bảng điểm theo đề** (trang Thông tin): các lượt đã nộp **và được xem điểm** trong tháng (giờ Việt Nam), mỗi đề lấy lượt nộp gần nhất; điểm quy về thang 10 từ `Percentage`. Số câu đúng chỉ trả khi được xem điểm.
+- **Đánh giá** theo điểm thang 10: < 5 Chưa đạt, < 7 Đạt, ≤ 8 Khá, < 9 Tốt, còn lại Xuất sắc (dùng ở bảng điểm theo đề và Lịch sử thi).
+- **Bảng xếp hạng tháng** (Phòng luyện): chỉ so với các bạn cùng lớp đang hoạt động của mình. Xếp theo số đề khác nhau đã nộp trong tháng (bỏ lượt hủy, bài còn chờ chấm tự luận, đề tự luyện cá nhân), rồi điểm TB thang 10 của các bài được xem điểm; bằng nhau cùng hạng.
+- **Các đề được giao**: đề chấm điểm (`GRADED`) học viên thấy được (tối đa 100). Trạng thái: Đã nộp (có lượt đã nộp), Quá hạn (hết hạn / đóng mà chưa làm), Sắp mở, còn lại Cần làm. Hạn nộp còn dưới 3 ngày tô đỏ.
+- Giả định: hệ thống chưa lưu "giáo viên giao" và "ngày giao" như file thiết kế, nên trang đề được giao không có hai cột này.
+
 ### 5.3 Import tài khoản từ Excel
 
 - File `.xlsx` (≤ 5 MB, tối đa **500** tài khoản): dòng đầu tiên có dữ liệu là tiêu đề, mỗi dòng bên dưới là một tài khoản.

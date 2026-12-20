@@ -1,5 +1,7 @@
 import { apiClient, http, request, toApiError } from "./apiClient";
 import type { ClassGradebook,
+  StudentLeaderboard,
+  StudentMonthSummary,
   AccountingOverview,
   DashboardInsights,
   LedgerEntry,
@@ -388,6 +390,9 @@ export const studentApi = {
   createPractice: (id: string, questionId: string) => http.post<PersonalPractice>(`/student/attempts/${id}/questions/${questionId}/practice`),
   createAttemptPractice: (id: string) => http.post<PersonalPractice>(`/student/attempts/${id}/practice`),
   history: (q: Query) => http.get<Paged<StudentHistoryItem>>("/student/history", q),
+  monthSummary: (classId: string, month: string) =>
+    http.get<StudentMonthSummary>(`/student/classes/${classId}/month-summary`, { month }),
+  leaderboard: (month: string) => http.get<StudentLeaderboard>("/student/leaderboard", { month }),
   questionReports: (attemptId: string) => http.get<MyQuestionReport[]>(`/student/attempts/${attemptId}/question-reports`),
   reportQuestion: (attemptId: string, body: { questionOrder: number; reason: QuestionReportReason; note?: string }) =>
     http.post<MyQuestionReport>(`/student/attempts/${attemptId}/question-reports`, body),

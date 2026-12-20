@@ -12,7 +12,6 @@ import { MediaUrls } from "../../components/common/MediaUrls";
 import { Pager, SearchBox } from "../../components/common/DataTable";
 import { InfiniteSentinel } from "../../components/common/InfiniteScroll";
 import { formatDateRange, formatDateTime, formatDuration, formatNumber, formatScore } from "../../utils/format";
-import { useAuth } from "../auth/useAuth";
 import {
   QuestionReportCard,
   QuestionReportDialog,
@@ -22,6 +21,10 @@ import {
 import type { ExamAvailability, ExamKind, StudentExamDetail, StudentExamItem, StudentPracticeSection } from "../../types/api";
 import { ReviewQuestionView, reviewStatus } from "./ReviewQuestionView";
 import { AttemptFeedbackCard } from "./AttemptFeedbackCard";
+import { AssignedExamsCard, PracticeLeaderboard } from "../student/StudentPortal";
+import { evaluateScore, score10 } from "../student/studentPortalLogic";
+
+export { AssignedExamsPage } from "../student/StudentPortal";
 
 /** Màu nhấn cố định theo đề (cùng đề luôn cùng màu), xem .accent-* trong theme.scss. */
 const EXAM_ACCENTS = ["indigo", "sky", "teal", "violet", "orange", "pink", "green", "amber"];
@@ -50,31 +53,19 @@ export function StudentExamsPage() {
   const { t } = useTranslation();
   const [keyword, setKeyword] = useState("");
   const sections = useQuery({ queryKey: ["student-practice-room"], queryFn: () => studentApi.practiceRoom() });
-  // Dòng chào đếm trên mọi đề trong Phòng luyện, không phụ thuộc mục / ô tìm kiếm
-  const overview = useQuery({
-    queryKey: ["student-exams", "overview"],
-    queryFn: () => studentApi.exams({ page: 1, pageSize: 100, inPracticeRoom: true }),
-  });
   const search = useQuery({
     queryKey: ["student-exams", "practice-search", keyword],
     queryFn: () => studentApi.exams({ page: 1, pageSize: 30, inPracticeRoom: true, keyword }),
     enabled: keyword.trim() !== "",
     placeholderData: keepPreviousData,
   });
-  const { user } = useAuth();
-  const ready = (overview.data?.items ?? []).filter((e) => e.availability === "AVAILABLE" || e.availability === "IN_PROGRESS").length;
   const list = sections.data ?? [];
   const roots = list.filter((s) => s.parentId === null);
 
   return (
     <>
-      <section className="page-hero mb-4">
-        <div className="position-relative" style={{ zIndex: 1 }}>
-          <div className="opacity-75 small">{t("student.greeting")}</div>
-          <h1 className="h3 fw-bold mb-1">{user?.fullName}</h1>
-          <p className="mb-0 opacity-75">{overview.data ? t("student.readyCount", { count: ready }) : t("student.exams")}</p>
-        </div>
-      </section>
+      <h1 className="visually-hidden">{t("student.exams")}</h1>
+      <PracticeLeaderboard />
       {sections.error && <ErrorAlert error={sections.error} onRetry={() => void sections.refetch()} />}
       {sections.isLoading && <Loading />}
       {sections.data && list.length === 0 && <Empty text={t("student.noSections")} />}
@@ -100,6 +91,9 @@ export function StudentExamsPage() {
               <SectionCard section={section} subsections={list.filter((s) => s.parentId === section.id)} />
             </Col>
           ))}
+          <Col>
+            <AssignedExamsCard />
+          </Col>
         </Row>
       )}
     </>
@@ -826,6 +820,7 @@ export function HistoryPage() {
                   <th>Bắt đầu</th>
                   <th>Nộp bài</th>
                   <th>{t("result.score")}</th>
+                  <th>Đánh giá</th>
                   <th />
                 </tr>
               </thead>
@@ -839,11 +834,9 @@ export function HistoryPage() {
                     <td data-label="Nộp bài">{formatDateTime(h.submittedAt)}</td>
                     <td data-label={t("result.score")}>
                       {h.scoreVisible ? formatScore(h.totalScore, h.maxScore) : h.pendingManualGrading ? <Badge bg="warning" text="dark">{t("result.grading")}</Badge> : "—"}
-                      {h.passed != null && h.scoreVisible && (
-                        <Badge bg={h.passed ? "success" : "danger"} className="ms-2">
-                          {h.passed ? t("result.passed") : t("result.failed")}
-                        </Badge>
-                      )}
+                    </td>
+                    <td data-label="Đánh giá">
+                      <HistoryEvaluation status={h.status} score={score10(h)} />
                     </td>
                     <td>
                       {h.status === "IN_PROGRESS" ? (
@@ -864,6 +857,18 @@ export function HistoryPage() {
         </>
       )}
     </>
+  );
+}
+
+/** Cột Đánh giá của lịch sử thi (D-75): Đang làm, hoặc nhãn theo điểm thang 10 khi được xem điểm. */
+function HistoryEvaluation({ status, score }: { status: string; score: number | null }) {
+  if (status === "IN_PROGRESS") return <Badge bg="info">Đang làm</Badge>;
+  if (score == null) return <>—</>;
+  const ev = evaluateScore(score);
+  return (
+    <Badge bg={ev.variant} text={ev.variant === "warning" ? "dark" : undefined}>
+      {ev.label}
+    </Badge>
   );
 }
 

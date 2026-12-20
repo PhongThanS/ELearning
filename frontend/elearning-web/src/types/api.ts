@@ -839,6 +839,42 @@ export interface StudentHistoryItem {
   pendingManualGrading: boolean;
   /** Thời gian làm bài (giây), có khi đã nộp và chấm. */
   durationSeconds?: number | null;
+  /** Số câu đúng / tổng số câu: chỉ có khi được xem điểm. */
+  correctCount?: number | null;
+  totalQuestion?: number | null;
+}
+
+/** Thẻ Điểm tháng ở trang Thông tin của học viên (D-75). */
+export interface StudentMonthSummary {
+  classroomId: string;
+  classroomCode: string;
+  classroomName: string;
+  year: number;
+  month: number;
+  monthScore: number | null;
+  finalScore: number | null;
+  assessmentAverage: number | null;
+  homeworkAverage: number | null;
+  rank: number | null;
+  studentCount: number;
+  top: { rank: number; fullName: string; monthScore: number }[];
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  studentId: string;
+  fullName: string;
+  examCount: number;
+  averageScore: number | null;
+}
+
+/** Bảng xếp hạng tháng của Phòng luyện trong các bạn cùng lớp (D-75). */
+export interface StudentLeaderboard {
+  year: number;
+  month: number;
+  top: LeaderboardEntry[];
+  me: LeaderboardEntry | null;
+  studentCount: number;
 }
 
 // ----- Admin -----

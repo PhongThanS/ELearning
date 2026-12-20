@@ -78,6 +78,7 @@ export const routes: RouteObject[] = [
               { path: "attendance", element: page(studentAttendance, "StudentAttendancePage") },
               { path: "exams", element: page(student, "StudentExamsPage") },
               { path: "exams/sections/:sectionId", element: page(student, "StudentPracticeSectionPage") },
+              { path: "exams/assigned", element: page(student, "AssignedExamsPage") },
               { path: "exams/:examId", element: page(student, "StudentExamDetailPage") },
               { path: "results/:attemptId", element: page(student, "ResultPage") },
               { path: "history", element: page(student, "HistoryPage") },

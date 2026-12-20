@@ -69,6 +69,7 @@ public static class DependencyInjection
         services.AddScoped<IAnswerKeyService, AnswerKeyService>();
         services.AddScoped<IReportService, ReportService>();
         services.AddScoped<IDashboardInsightsService, DashboardInsightsService>();
+        services.AddScoped<ELearning.Application.Students.IStudentInsightsService, ELearning.Application.Students.StudentInsightsService>();
         services.AddScoped<IManualGradingService, ManualGradingService>();
 
         services.AddSingleton<MediaLinks>();

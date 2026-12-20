@@ -7,6 +7,7 @@ import { PageHeader } from "../../components/common/DataTable";
 import { MonthlyHistoryView } from "./MonthlyHistoryView";
 import { vnDate } from "./attendanceLogic";
 import { CategoryScoreCard } from "../attempts/CategoryScoreCard";
+import { ExamScoreTable, MonthScoreSummary } from "../student/StudentPortal";
 
 /** Trang mặc định của học sinh: điểm danh + điểm BTVN theo tháng của chính mình (giống cửa sổ lịch sử bên giáo viên). */
 export function StudentAttendancePage() {
@@ -32,6 +33,7 @@ export function StudentAttendancePage() {
       {classes.isLoading && <Loading />}
       {classes.error && <ErrorAlert error={classes.error} onRetry={() => void classes.refetch()} />}
       {classes.data && items.length === 0 && <Empty text="Bạn chưa được xếp vào lớp nào." />}
+      {items.length > 0 && validMonth && <MonthScoreSummary classId={classId} month={month} />}
       {items.length > 0 && (
         <Card>
           <Card.Body>
@@ -64,6 +66,7 @@ export function StudentAttendancePage() {
           </Card.Body>
         </Card>
       )}
+      {validMonth && <ExamScoreTable month={month} />}
       <CategoryScoreCard />
     </>
   );

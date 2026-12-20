@@ -5,6 +5,7 @@ using ELearning.Application.Attendance;
 using ELearning.Application.Classes;
 using ELearning.Application.Common.Abstractions;
 using ELearning.Application.Questions;
+using ELearning.Application.Students;
 using ELearning.Application.Videos;
 using ELearning.Shared.Paging;
 using Microsoft.AspNetCore.Authorization;
@@ -28,6 +29,7 @@ public sealed class StudentController(
     IPersonalPracticeService personalPractice,
     IAttendanceService attendance,
     IQuestionReportService questionReports,
+    IStudentInsightsService insights,
     ICurrentUser currentUser) : ApiControllerBase
 {
     private Guid UserId => currentUser.RequiredUserId;
@@ -49,6 +51,18 @@ public sealed class StudentController(
     [ProducesResponseType<ApiResponse<AttendanceStudentHistoryDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> MyAttendance(Guid classId, [FromQuery] AttendanceHistoryQuery query, CancellationToken ct) =>
         ToResponse(await attendance.GetMyHistoryAsync(classId, query, ct));
+
+    /// <summary>Thẻ Điểm tháng ở trang Thông tin: điểm tháng, hạng, KT tháng, ĐTB ĐGĐG / BTVN của mình và top 3 lớp (D-75).</summary>
+    [HttpGet("classes/{classId:guid}/month-summary")]
+    [ProducesResponseType<ApiResponse<StudentMonthSummaryDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> MonthSummary(Guid classId, [FromQuery] StudentMonthQuery query, CancellationToken ct) =>
+        ToResponse(await insights.GetMonthSummaryAsync(classId, query, ct));
+
+    /// <summary>Bảng xếp hạng tháng của Phòng luyện trong các bạn cùng lớp: số đề đã làm, điểm TB (D-75).</summary>
+    [HttpGet("leaderboard")]
+    [ProducesResponseType<ApiResponse<StudentLeaderboardDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> Leaderboard([FromQuery] StudentMonthQuery query, CancellationToken ct) =>
+        ToResponse(await insights.GetLeaderboardAsync(query, ct));
 
     [HttpGet("exams")]
     [ProducesResponseType<ApiResponse<PagedResult<StudentExamListItemDto>>>(StatusCodes.Status200OK)]

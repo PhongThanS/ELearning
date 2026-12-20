@@ -216,7 +216,9 @@ public sealed record StudentHistoryItemDto(
     decimal? Percentage,
     bool? Passed,
     bool PendingManualGrading = false,
-    int? DurationSeconds = null);
+    int? DurationSeconds = null,
+    int? CorrectCount = null,
+    int? TotalQuestion = null);
 
 public sealed record StudentExamListQuery : PageRequest
 {

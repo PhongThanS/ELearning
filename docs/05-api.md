@@ -340,7 +340,9 @@ Response: số lượt đã chấm lại, và số học viên có điểm hoặ
 | POST | `/api/student/attempts/{attemptId}/questions/{questionId}/hint` (D-63; đề luyện, chỉ khi đang làm bài; đã nộp → 409 `ATTEMPT_NOT_IN_PROGRESS`) → `{ theoryBasis, hintsUsed, hintLimit, media }`. Lỗi: `HINT_LIMIT_REACHED` | Student (chủ sở hữu) |
 | POST | `/api/student/attempts/{attemptId}/questions/{questionId}/practice` (D-64; tạo đề luyện 5 câu cùng dạng với câu sai, chỉ khi bài đang được xem lại) → `{ examId, name, questionCount, reused }`, không chứa câu hỏi hay đáp án; làm đề bằng `exams/{examId}/start`. Lỗi: `PRACTICE_NOT_AVAILABLE`, `PRACTICE_TOPIC_UNKNOWN`, `PRACTICE_NO_QUESTIONS` | Student (chủ sở hữu) |
 | POST | `/api/student/attempts/{attemptId}/practice` (D-68; một đề gồm 5 câu tương tự cho mỗi câu sai của lượt thi, chỉ khi bài đang được xem lại) → `{ examId, name, questionCount, reused }`. Lỗi: `PRACTICE_NOT_AVAILABLE` (chưa được xem lại, hoặc không có câu sai), `PRACTICE_NO_QUESTIONS` | Student (chủ sở hữu) |
-| GET | `/api/student/history` (phân trang) | Student |
+| GET | `/api/student/history` (phân trang; `correctCount` / `totalQuestion` chỉ có khi `scoreVisible`, D-75) | Student |
+| GET | `/api/student/classes/{classId}/month-summary?month=yyyy-MM` (D-75; thẻ "Điểm tháng" ở trang Thông tin: `monthScore`, `finalScore`, `assessmentAverage`, `homeworkAverage`, `rank`, `studentCount` của chính tôi theo bảng điểm lớp D-74, và `top` 3 lớp chỉ gồm `{ rank, fullName, monthScore }`; lớp không phải của tôi → 404, tháng sai → 400) | Student |
+| GET | `/api/student/leaderboard?month=yyyy-MM` (D-75; bảng xếp hạng tháng ở Phòng luyện: top 5 trong các bạn cùng lớp đang hoạt động theo số đề đã nộp trong tháng, rồi điểm TB thang 10 của các bài được xem điểm; `me` = dòng của tôi) | Student |
 
 **Danh sách đề của học viên** — mỗi phần tử:
 ```json

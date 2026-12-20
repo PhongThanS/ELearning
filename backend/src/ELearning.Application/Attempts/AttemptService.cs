@@ -612,7 +612,8 @@ internal sealed class AttemptService(
                 Exam = db.Exams.Where(e => e.Id == a.ExamId).Select(e => new { e.Code, e.Name, e.EndAt }).Single(),
                 Version = db.ExamVersions.Where(v => v.Id == a.ExamVersionId).Select(v => new { v.ScoreVisibility, v.ReviewPolicy }).Single(),
                 Result = db.ExamResults.Where(r => r.AttemptId == a.Id)
-                    .Select(r => new { r.TotalScore, r.MaxScore, r.Percentage, r.Passed, r.PendingManualCount, r.DurationSeconds }).SingleOrDefault(),
+                    .Select(r => new { r.TotalScore, r.MaxScore, r.Percentage, r.Passed, r.PendingManualCount, r.DurationSeconds, r.CorrectCount, r.TotalQuestion })
+                    .SingleOrDefault(),
             })
             .ToListAsync(ct);
 
@@ -629,7 +630,9 @@ internal sealed class AttemptService(
                 r.Attempt.StartedAt, r.Attempt.SubmittedAt, visible,
                 visible ? r.Result!.TotalScore : null, visible ? r.Result!.MaxScore : null,
                 visible ? r.Result!.Percentage : null, visible ? r.Result!.Passed : null, pending,
-                r.Result?.DurationSeconds);
+                r.Result?.DurationSeconds,
+                // Số câu đúng cũng là thông tin điểm: chỉ trả khi được xem điểm
+                visible ? r.Result!.CorrectCount : null, visible ? r.Result!.TotalQuestion : null);
         }).ToList();
 
         return new PagedResult<StudentHistoryItemDto>(items, query.Page, query.PageSize, total);
