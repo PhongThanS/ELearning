@@ -494,3 +494,22 @@ main .form-select:focus {
 .modal .form-select:not(:focus):not(.is-invalid) {
   border-color: #0c2b75 !important;
 }
+
+/* Màn xem bài giảng theo file thiết kế (D-75): thanh trên, cụm bật / tắt Video – Tài liệu, thẻ khung bên phải */
+.lesson-watch-top { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; background: #0f1e3d; color: #fff; padding: 0.5rem 0.9rem; }
+.lesson-watch-top h1 { color: #fff; min-width: 180px; }
+.lesson-toggle { display: flex; gap: 3px; padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.18); }
+.lesson-toggle button { display: flex; align-items: center; gap: 7px; border: 0; border-radius: 999px; padding: 5px 13px; font-weight: 700; font-size: 13.5px; background: transparent; color: #94a3b8; }
+.lesson-toggle button .dot { width: 9px; height: 9px; border-radius: 50%; border: 2px solid #64748b; }
+.lesson-toggle button.on { background: #fff; color: #0f1e3d; }
+.lesson-toggle button.on .dot { background: #22c55e; border-color: #22c55e; }
+.lesson-close { width: 34px; height: 34px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.25); background: transparent; color: #fff; }
+.lesson-close:hover { background: rgba(255, 255, 255, 0.1); }
+.lesson-side-tabs { display: flex; gap: 4px; background: #3f4346; padding: 6px 10px; flex-shrink: 0; }
+.lesson-side-tabs button { border: 0; border-radius: 6px; padding: 5px 14px; font-weight: 700; font-size: 13px; background: transparent; color: #cbd5e1; }
+.lesson-side-tabs button.on { background: #fff; color: #0f1e3d; }
+.lesson-side-practice { flex: 1 1 auto; min-height: 0; overflow: auto; background: var(--bs-body-bg); }
+.player-embedded .player-header { top: 0; }
+@media (max-width: 767.98px) {
+  .lesson-watch-top h1 { flex-basis: 100%; }
+}

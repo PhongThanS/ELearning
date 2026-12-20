@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Badge } from "react-bootstrap";
-import { useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { videosApi } from "../../services/api";
+import { studentApi, videosApi } from "../../services/api";
 import { ErrorAlert, Loading } from "../../components/common/Feedback";
 import type { VideoLesson } from "../../types/api";
+import { useToast } from "../../components/common/toast";
+import { formatNumber } from "../../utils/format";
+import { EmbeddedExamPlayer } from "../attempts/ExamPlayerPage";
 import { extractYoutubeId, isDirectVideo, parseDriveLink } from "./mediaLinks";
 import { SplitView } from "./SplitView";
 import { DriveFrame } from "./DriveFrame";
@@ -63,36 +66,64 @@ function LessonMedia({ video }: { video: VideoLesson }) {
   );
 }
 
-/** Thanh trên: tiêu đề và các nút mở nguồn gốc (YouTube / Drive / link). */
-type SidePane = "document" | "homework" | null;
+/** Nội dung khung bên phải: tài liệu PDF, bài tập về nhà, hoặc làm đề luyện ngay cạnh video (D-75). */
+type SidePane = "document" | "homework" | "practice";
 
-function WatchHeader({ video, student = false, pane, onPane }: {
+/** Đóng trang xem (mở ở tab mới); trình duyệt không cho đóng thì quay về danh sách video. */
+function closeWatch(fallback: string, navigate: (to: string) => void) {
+  window.close();
+  window.setTimeout(() => navigate(fallback), 150);
+}
+
+/**
+ * Thanh trên theo file thiết kế: tiêu đề; cụm bật / tắt "Video" và "Tài liệu" (luôn còn ít nhất một khung);
+ * "Luyện đề" (học viên: làm ngay trong khung bên phải; quản trị: mở đề); "Bài tập về nhà"; nút ✕ đóng.
+ */
+function WatchHeader({ video, student, showVideo, showSide, hasSide, onToggleVideo, onToggleSide, practice, onHomework, homeworkActive, onClose }: {
   video: VideoLesson;
-  student?: boolean;
-  pane: SidePane;
-  onPane: (pane: SidePane) => void;
+  student: boolean;
+  showVideo: boolean;
+  showSide: boolean;
+  hasSide: boolean;
+  onToggleVideo: () => void;
+  onToggleSide: () => void;
+  practice: ReactNode;
+  onHomework: (() => void) | null;
+  homeworkActive: boolean;
+  onClose: () => void;
 }) {
-  const hasHomework = !!video.homeworkUrl && !!parseDriveLink(video.homeworkUrl);
   const ytId = video.youtubeVideoId || extractYoutubeId(video.videoUrl);
   const drive = parseDriveLink(video.videoUrl);
   const attachment = video.documentUrl ? parseDriveLink(video.documentUrl) : null;
   const isDoc = !ytId && !!drive;
   return (
-    <header className="d-flex align-items-center gap-2 px-3 py-2 bg-dark text-white">
+    <header className="lesson-watch-top">
       <h1 className="h6 mb-0 d-flex align-items-center gap-2 flex-grow-1 min-w-0">
         <i className={`bi ${attachment ? "bi-collection-play" : isDoc ? "bi-file-earmark-text" : "bi-camera-reels"}`} aria-hidden="true"></i>
-        <span className="text-truncate">{video.title}</span>
+        <span className="text-truncate" title={video.title}>{video.title}</span>
       </h1>
-      {student && <PracticeButton video={video} variant="warning" className="fw-semibold text-nowrap" />}
-      {hasHomework && (
-        // Bài tập về nhà hiện ngay ở khung bên phải (chỗ tài liệu); bấm lại để đổi qua tài liệu
+      {hasSide && (
+        <div className="lesson-toggle" role="group" aria-label="Hiện / ẩn khung">
+          <button type="button" className={showVideo ? "on" : ""} aria-pressed={showVideo} onClick={onToggleVideo}>
+            <span className="dot" aria-hidden="true" />
+            Video
+          </button>
+          <button type="button" className={showSide ? "on" : ""} aria-pressed={showSide} onClick={onToggleSide}>
+            <span className="dot" aria-hidden="true" />
+            Tài liệu
+          </button>
+        </div>
+      )}
+      {student && practice}
+      {onHomework && (
         <button
           type="button"
-          className="btn btn-sm btn-success fw-semibold text-nowrap d-inline-flex align-items-center gap-1"
-          onClick={() => onPane(pane === "homework" ? (attachment ? "document" : null) : "homework")}
+          className={`btn btn-sm btn-success fw-semibold text-nowrap ${homeworkActive ? "active" : ""}`}
+          aria-pressed={homeworkActive}
+          onClick={onHomework}
         >
-          <i className={`bi ${pane === "homework" ? (attachment ? "bi-file-earmark-text" : "bi-x-lg") : "bi-file-earmark-pdf"}`} aria-hidden="true"></i>
-          {pane === "homework" ? (attachment ? "Xem tài liệu" : "Ẩn bài tập") : "Bài tập về nhà"}
+          <i className="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>
+          Bài tập về nhà
         </button>
       )}
       {!student && video.practiceExams?.map((exam) => (
@@ -108,7 +139,67 @@ function WatchHeader({ video, student = false, pane, onPane }: {
           <span>{video.practiceExams?.length === 1 ? "Xem đề luyện" : exam.code}</span>
         </a>
       ))}
+      <button type="button" className="lesson-close" onClick={onClose} title="Đóng" aria-label="Đóng">
+        <i className="bi bi-x-lg" aria-hidden="true" />
+      </button>
     </header>
+  );
+}
+
+/** Khung "Luyện đề" cạnh video (học viên, D-75): bắt đầu đề → làm bài ngay trong khung → nộp xong hiện điểm. */
+function PracticePane({ video, attemptId, onStart, onFinished }: {
+  video: VideoLesson;
+  attemptId: string | null;
+  onStart: (examId: string) => void;
+  onFinished: (attemptId: string) => void;
+}) {
+  const [finished, setFinished] = useState<string | null>(null);
+  const handleFinished = useCallback(
+    (id: string) => {
+      setFinished(id);
+      onFinished(id);
+    },
+    [onFinished],
+  );
+  if (finished && finished === attemptId) {
+    return <PracticeDone attemptId={finished} video={video} onStart={onStart} />;
+  }
+  if (attemptId) {
+    return <EmbeddedExamPlayer key={attemptId} attemptId={attemptId} onFinished={handleFinished} />;
+  }
+  return (
+    <div className="p-4 text-center">
+      <div className="display-6 text-warning mb-2"><i className="bi bi-pencil-square" aria-hidden="true" /></div>
+      <h2 className="h5">Luyện đề ngay cạnh video</h2>
+      <p className="text-secondary small">Vừa xem bài giảng vừa làm đề; bài được tự lưu, nộp xong xem điểm ngay tại đây.</p>
+      <PracticeButton video={video} size="lg" variant="warning" className="fw-semibold" label="Bắt đầu luyện đề" onReady={onStart} />
+    </div>
+  );
+}
+
+function PracticeDone({ attemptId, video, onStart }: { attemptId: string; video: VideoLesson; onStart: (examId: string) => void }) {
+  const result = useQuery({ queryKey: ["result", attemptId], queryFn: () => studentApi.result(attemptId) });
+  const r = result.data;
+  return (
+    <div className="p-4 text-center">
+      <div className="display-6 text-success mb-2"><i className="bi bi-check2-circle" aria-hidden="true" /></div>
+      <h2 className="h5">Đã nộp bài</h2>
+      {result.isLoading && <Loading />}
+      {r && r.scoreVisible && (
+        <p className="mb-1">
+          Điểm: <b>{formatNumber(r.totalScore)}</b> / {formatNumber(r.maxScore)}
+          {r.correctCount != null && <> • Đúng {r.correctCount}/{r.totalQuestion} câu</>}
+        </p>
+      )}
+      {r && !r.scoreVisible && <p className="text-secondary small mb-1">Điểm sẽ hiện khi giáo viên cho phép xem.</p>}
+      <div className="d-flex flex-wrap gap-2 justify-content-center mt-3">
+        <a className="btn btn-outline-primary" href={`/student/results/${attemptId}`} target="_blank" rel="noreferrer">
+          <i className="bi bi-box-arrow-up-right me-1" aria-hidden="true" />
+          Xem kết quả chi tiết
+        </a>
+        <PracticeButton video={video} variant="warning" className="fw-semibold" label="Làm lại" onReady={onStart} />
+      </div>
+    </div>
   );
 }
 
@@ -134,13 +225,48 @@ function WatchInfo({ video }: { video: VideoLesson }) {
   );
 }
 
-/** Trang xem bài giảng toàn màn hình: video + tài liệu song song (kéo thanh giữa), hoặc chỉ video / tài liệu. */
+/**
+ * Trang xem bài giảng toàn màn hình (theo file thiết kế, D-75): video + khung bên phải song song (kéo thanh giữa).
+ * Khung bên phải có các thẻ Tài liệu PDF / Bài tập về nhà / Luyện đề; bật / tắt từng khung ở thanh trên.
+ */
 export function LessonWatchView({ video, student = false }: { video: VideoLesson; student?: boolean }) {
+  const navigate = useNavigate();
+  const toast = useToast();
   const attachment = video.documentUrl ? parseDriveLink(video.documentUrl) : null;
   const homework = video.homeworkUrl ? parseDriveLink(video.homeworkUrl) : null;
-  const [pane, setPane] = useState<SidePane>(attachment ? "document" : null);
-  const side = pane === "homework" && homework ? homework : pane === "document" ? attachment : null;
-  const sideTitle = pane === "homework" ? `Bài tập về nhà: ${video.title}` : `Tài liệu: ${video.title}`;
+  const canPractice = student && (video.practiceExams?.length ?? 0) > 0;
+  const panes: { key: SidePane; label: string }[] = [
+    ...(attachment ? [{ key: "document" as const, label: "Tài liệu PDF" }] : []),
+    ...(homework ? [{ key: "homework" as const, label: "Bài tập về nhà" }] : []),
+    ...(canPractice ? [{ key: "practice" as const, label: "Luyện đề" }] : []),
+  ];
+  const [pane, setPane] = useState<SidePane>(panes[0]?.key ?? "document");
+  const [showVideo, setShowVideo] = useState(true);
+  const [showSide, setShowSide] = useState(!!attachment);
+  const [attemptId, setAttemptId] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const hasSide = panes.length > 0;
+  const sideVisible = hasSide && showSide;
+  const videoVisible = showVideo || !sideVisible;
+
+  const openPane = (key: SidePane) => {
+    setPane(key);
+    setShowSide(true);
+  };
+  const startPractice = async (examId: string) => {
+    openPane("practice");
+    setStarting(true);
+    try {
+      // Mở (hoặc tiếp tục) lượt làm đề rồi làm ngay trong khung, không rời trang video
+      const attempt = await studentApi.start(examId);
+      setAttemptId(attempt.attemptId);
+    } catch (e) {
+      toast.error(e);
+    } finally {
+      setStarting(false);
+    }
+  };
+  const onFinished = useCallback(() => undefined, []);
 
   useEffect(() => {
     const previous = document.title;
@@ -150,39 +276,87 @@ export function LessonWatchView({ video, student = false }: { video: VideoLesson
     };
   }, [video.title]);
 
+  const doc = pane === "homework" ? homework : pane === "document" ? attachment : null;
+  const sideContent = (
+    <div className="lesson-side">
+      {panes.length > 1 && (
+        <div className="lesson-side-tabs" role="tablist" aria-label="Nội dung khung bên phải">
+          {panes.map((p) => (
+            <button key={p.key} type="button" role="tab" aria-selected={pane === p.key} className={pane === p.key ? "on" : ""} onClick={() => setPane(p.key)}>
+              {p.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {pane === "practice" ? (
+        <div className="lesson-side-practice">
+          {starting ? <Loading /> : <PracticePane video={video} attemptId={attemptId} onStart={(id) => void startPractice(id)} onFinished={onFinished} />}
+        </div>
+      ) : (
+        doc && (
+          <>
+            {/* Điện thoại / máy tính bảng có thể không nhúng được bản xem trước của Drive: luôn có lối mở trực tiếp */}
+            <a className="lesson-side-open" href={doc.openUrl} target="_blank" rel="noreferrer">
+              <i className="bi bi-box-arrow-up-right me-2" aria-hidden="true"></i>
+              {pane === "homework" ? "Mở bài tập trong tab mới" : "Mở tài liệu trong tab mới"}
+            </a>
+            <DriveFrame
+              key={doc.previewUrl}
+              src={doc.previewUrl}
+              title={pane === "homework" ? `Bài tập về nhà: ${video.title}` : `Tài liệu: ${video.title}`}
+              className="w-100 border-0 d-block bg-white"
+              allow="autoplay; encrypted-media; fullscreen"
+              allowFullScreen
+            />
+          </>
+        )
+      )}
+    </div>
+  );
+
   return (
     <div className="lesson-watch">
-      <WatchHeader video={video} student={student} pane={pane} onPane={setPane} />
+      <WatchHeader
+        video={video}
+        student={student}
+        showVideo={videoVisible}
+        showSide={sideVisible}
+        hasSide={hasSide}
+        // Luôn còn ít nhất một khung: tắt khung này khi khung kia đang ẩn thì bật khung kia lên
+        onToggleVideo={() => {
+          if (videoVisible && !sideVisible) setShowSide(true);
+          setShowVideo(!videoVisible);
+        }}
+        onToggleSide={() => {
+          if (sideVisible && !videoVisible) setShowVideo(true);
+          setShowSide(!sideVisible);
+        }}
+        practice={
+          canPractice && (
+            <PracticeButton
+              video={video}
+              variant="warning"
+              className="fw-semibold text-nowrap"
+              onReady={(id) => void startPractice(id)}
+            />
+          )
+        }
+        onHomework={homework ? () => (pane === "homework" && sideVisible ? openPane(panes[0]!.key) : openPane("homework")) : null}
+        homeworkActive={pane === "homework" && sideVisible}
+        onClose={() => closeWatch(student ? "/student/videos" : "/admin/videos", navigate)}
+      />
       <div className="lesson-watch-body">
-        {side ? (
-          <SplitView
-            label="Thanh chia giữa video và tài liệu"
-            first={<LessonMedia video={video} />}
-            second={
-              <div className="lesson-side">
-                {/* Điện thoại / máy tính bảng có thể không nhúng được bản xem trước của Drive: luôn có lối mở trực tiếp */}
-                <a className="lesson-side-open" href={side.openUrl} target="_blank" rel="noreferrer">
-                  <i className="bi bi-box-arrow-up-right me-2" aria-hidden="true"></i>
-                  {pane === "homework" ? "Mở bài tập trong tab mới" : "Mở tài liệu trong tab mới"}
-                </a>
-                <DriveFrame
-                  key={side.previewUrl}
-                  src={side.previewUrl}
-                  title={sideTitle}
-                  className="w-100 border-0 d-block bg-white"
-                  allow="autoplay; encrypted-media; fullscreen"
-                  allowFullScreen
-                />
-              </div>
-            }
-          />
+        {sideVisible && videoVisible ? (
+          <SplitView label="Thanh chia giữa video và tài liệu" first={<LessonMedia video={video} />} second={sideContent} />
+        ) : sideVisible ? (
+          <div className="w-100 h-100">{sideContent}</div>
         ) : (
           <div className="w-100">
             <LessonMedia video={video} />
           </div>
         )}
       </div>
-      {!side && <WatchInfo video={video} />}
+      {!sideVisible && <WatchInfo video={video} />}
     </div>
   );
 }

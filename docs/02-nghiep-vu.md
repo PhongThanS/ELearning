@@ -451,6 +451,7 @@ Trang **Lớp học** (người có `Attendance.Take`, cùng phạm vi lớp v�
 - **Nhật ký học tập & Điểm danh** (trang Thông tin): mỗi buổi điểm danh của tháng một dòng, mới nhất trước, mặc định 4 buổi ("Xem tất cả"). Cột Đề luyện / Video lấy từ bài giảng của lớp tạo cùng ngày buổi học (giờ Việt Nam) hoặc có tên bắt đầu bằng ngày đó (dd/MM/yyyy). "Xem nhận xét" mở báo cáo tháng (biểu đồ, nhận xét từng buổi).
 - **Phòng luyện**: nút lọc theo mục gốc; mỗi ô có thanh tiến độ = số đề đã nộp ít nhất một lượt / số đề học viên thấy (gồm mục con).
 - **Lịch sử thi**: hai khung "Đề chấm điểm" và "Đề luyện" (kèm số lượt), sắp xếp theo Điểm / Đánh giá trên các dòng đã tải ("Xem thêm" tải tiếp).
+- **Màn xem bài giảng**: thanh trên có cụm bật / tắt "Video" và "Tài liệu" (luôn còn ít nhất một khung), "Luyện đề", "Bài tập về nhà" và nút ✕ đóng. Khung bên phải có các thẻ Tài liệu PDF / Bài tập về nhà / Luyện đề. Học viên bấm "Luyện đề" thì đề mở (hoặc tiếp tục lượt đang làm) và làm ngay trong khung bên phải, không rời trang video; nộp xong hiện điểm (nếu được xem), "Xem kết quả chi tiết" (tab mới) và "Làm lại" (hỏi trước khi xóa kết quả cũ, D-38). Mọi quy tắc làm bài (tự lưu, nộp idempotent, chấm ở server) giữ nguyên.
 - **Video bài giảng**: bảng 20 bài/trang, lọc theo từ khóa, chuyên đề, lớp của tôi và tháng (ngày tạo bài, giờ Việt Nam).
 - Giả định: hệ thống chưa lưu "giáo viên giao" và "ngày giao" như file thiết kế, nên trang đề được giao không có hai cột này.
 

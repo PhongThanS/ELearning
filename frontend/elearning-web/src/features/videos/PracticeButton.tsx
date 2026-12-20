@@ -12,11 +12,14 @@ import type { VideoLesson, VideoPractice } from "../../types/api";
  * Video có nhiều đề (D-66) thì học viên chọn đề trước.
  * Đã làm đề này rồi thì hỏi có làm lại không; đồng ý thì kết quả cũ bị hủy (ẩn khỏi học viên) và làm lượt mới.
  */
-export function PracticeButton({ video, size = "sm", variant = "warning", className }: {
+export function PracticeButton({ video, size = "sm", variant = "warning", className, onReady, label = "Luyện đề" }: {
   video: VideoLesson;
   size?: "sm" | "lg";
   variant?: string;
   className?: string;
+  /** Có thì đề sẵn sàng sẽ gọi hàm này (vd. làm bài ngay cạnh video) thay vì mở trang đề. */
+  onReady?: (examId: string) => void;
+  label?: string;
 }) {
   const navigate = useNavigate();
   const toast = useToast();
@@ -44,6 +47,10 @@ export function PracticeButton({ video, size = "sm", variant = "warning", classN
       void queryClient.invalidateQueries({ queryKey: ["student-exams"] });
       void queryClient.invalidateQueries({ queryKey: ["student-exam", result.examId] });
       if (restart) toast.success("Đã xóa kết quả cũ. Bắt đầu làm lại đề luyện.");
+      if (onReady) {
+        onReady(result.examId);
+        return;
+      }
       navigate(`/student/exams/${result.examId}`);
     } catch (e) {
       toast.error(e);
@@ -71,7 +78,8 @@ export function PracticeButton({ video, size = "sm", variant = "warning", classN
         }}
       >
         {busy ? <Spinner size="sm" className="me-1" /> : <i className="bi bi-pencil-square me-1" aria-hidden="true" />}
-        Luyện đề{exams.length > 1 && ` (${exams.length})`}
+        {label}
+        {exams.length > 1 && ` (${exams.length})`}
       </Button>
       <Modal show={choosing} onHide={() => setChoosing(false)} centered>
         <Modal.Header closeButton>

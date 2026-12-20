@@ -57,7 +57,37 @@ export function ExamPlayerPage() {
   );
 }
 
-function Player({ attempt }: { attempt: Attempt }) {
+/**
+ * Trình làm bài nhúng trong khung khác (Luyện đề cạnh video, D-75): không chuyển trang khi nộp, báo lại qua onFinished.
+ * Lượt đã kết thúc thì gọi onFinished ngay.
+ */
+export function EmbeddedExamPlayer({ attemptId, onFinished }: { attemptId: string; onFinished: (attemptId: string) => void }) {
+  const query = useQuery({
+    queryKey: ["attempt", attemptId],
+    queryFn: () => studentApi.attempt(attemptId),
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });
+  const done = query.data && query.data.status !== "IN_PROGRESS";
+  useEffect(() => {
+    if (done) onFinished(attemptId);
+  }, [done, attemptId, onFinished]);
+  if (query.error) {
+    return <ErrorAlert error={query.error} onRetry={() => void query.refetch()} />;
+  }
+  if (!query.data || done) {
+    return <Loading />;
+  }
+  return (
+    <div className="player-embedded">
+      <MediaUrls value={query.data.media}>
+        <Player attempt={query.data} embedded onFinished={onFinished} />
+      </MediaUrls>
+    </div>
+  );
+}
+
+function Player({ attempt, embedded = false, onFinished }: { attempt: Attempt; embedded?: boolean; onFinished?: (attemptId: string) => void }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [state, dispatch] = useReducer(playerReducer, attempt, (a) => initPlayerState(a, Date.now(), loadBackup(a.attemptId)));
@@ -73,8 +103,12 @@ function Player({ attempt }: { attempt: Attempt }) {
 
   const finish = useCallback(() => {
     clearBackup(attempt.attemptId);
+    if (onFinished) {
+      onFinished(attempt.attemptId);
+      return;
+    }
     navigate(`/student/results/${attempt.attemptId}`, { replace: true });
-  }, [attempt.attemptId, navigate]);
+  }, [attempt.attemptId, navigate, onFinished]);
 
   const autosave = useAutosave(state, dispatch, finish);
   const events = useAttemptEvents(attempt.attemptId, () => setMultiTab(true));
@@ -145,7 +179,7 @@ function Player({ attempt }: { attempt: Attempt }) {
           <Button
             size="sm"
             variant="outline-primary"
-            className="d-lg-none text-nowrap"
+            className={embedded ? "text-nowrap" : "d-lg-none text-nowrap"}
             onClick={() => setShowNavigator(true)}
             aria-label={t("player.navigator")}
           >
@@ -163,7 +197,7 @@ function Player({ attempt }: { attempt: Attempt }) {
         {multiTab && <Alert variant="warning">{t("player.multiTab")}</Alert>}
         {!state.online && <Alert variant="warning">{t("player.offline")}</Alert>}
         <Row className="g-3">
-          <Col lg={9} className="player-main">
+          <Col lg={embedded ? 12 : 9} className="player-main">
             <QuestionCard
               question={current}
               total={questions.length}
@@ -193,13 +227,15 @@ function Player({ attempt }: { attempt: Attempt }) {
               </Button>
             </div>
           </Col>
-          <Col lg={3} className="d-none d-lg-block">
-            <Card className="player-navigator">
-              <Card.Body>
-                <Navigator questions={questions} state={state} onGoto={(index) => dispatch({ type: "goto", index })} />
-              </Card.Body>
-            </Card>
-          </Col>
+          {!embedded && (
+            <Col lg={3} className="d-none d-lg-block">
+              <Card className="player-navigator">
+                <Card.Body>
+                  <Navigator questions={questions} state={state} onGoto={(index) => dispatch({ type: "goto", index })} />
+                </Card.Body>
+              </Card>
+            </Col>
+          )}
         </Row>
         <div className="player-finish mt-4">
           <span className="player-finish-icon" aria-hidden="true">
