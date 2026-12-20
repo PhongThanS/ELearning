@@ -35,14 +35,14 @@ export function LoginPage() {
   const canRegister = registration.data?.allowSelfRegistration === true;
 
   if (status === "authenticated" && currentUser) {
-    return <Navigate to={resolveLoginRedirect(redirectState, currentUser.id)} replace />;
+    return <Navigate to={resolveLoginRedirect(redirectState, currentUser)} replace />;
   }
 
   const onSubmit = handleSubmit(async (values) => {
     setError(null);
     try {
       const user = await login(values.userName, values.password);
-      navigate(user.mustChangePassword ? "/change-password" : resolveLoginRedirect(redirectState, user.id), { replace: true });
+      navigate(user.mustChangePassword ? "/change-password" : resolveLoginRedirect(redirectState, user), { replace: true });
     } catch (e) {
       setError(describeError(e));
     }

@@ -16,12 +16,32 @@ export interface LoginRedirectState {
   notice?: string;
 }
 
-/** Trang cần quay lại sau khi đăng nhập; "/" nếu trang đó thuộc về người dùng khác. */
-export function resolveLoginRedirect(state: LoginRedirectState | null, userId: string): string {
+/**
+ * Khu vực của đường dẫn có mở được với tài khoản này không: /admin cần quyền quản trị hoặc vai trò giáo viên / trợ giảng,
+ * /student cần vai trò học viên (khớp HomeRedirect). Chỉ để chọn trang sau đăng nhập; backend vẫn kiểm tra quyền.
+ */
+export function canOpenArea(path: string, user: Pick<AuthUser, "roles" | "permissions">): boolean {
+  if (path === "/admin" || path.startsWith("/admin/")) {
+    return user.permissions.length > 0 || user.roles.includes("TEACHER") || user.roles.includes("TEACHING_ASSISTANT");
+  }
+  if (path === "/student" || path.startsWith("/student/")) {
+    return user.roles.includes("STUDENT");
+  }
+  return true;
+}
+
+/**
+ * Trang cần quay lại sau khi đăng nhập. Về "/" (trang chủ đúng vai trò) nếu trang đó thuộc về người dùng khác,
+ * hoặc thuộc khu vực tài khoản này không vào được (vd. học viên đăng nhập trên tab đang mở trang quản trị).
+ */
+export function resolveLoginRedirect(state: LoginRedirectState | null, user: Pick<AuthUser, "id" | "roles" | "permissions">): string {
   if (!state?.from) {
     return "/";
   }
-  return state.userId && state.userId !== userId ? "/" : state.from;
+  if (state.userId && state.userId !== user.id) {
+    return "/";
+  }
+  return canOpenArea(state.from.split("?")[0]!, user) ? state.from : "/";
 }
 
 export interface AuthContextValue {

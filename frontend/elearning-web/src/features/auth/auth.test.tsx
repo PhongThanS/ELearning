@@ -59,21 +59,35 @@ describe("LoginPage", () => {
   });
 });
 
+const student = (id: string) => ({ id, roles: ["STUDENT"], permissions: [] as string[] });
+const admin = (id: string) => ({ id, roles: ["ADMIN"], permissions: ["Exam.View"] });
+
 describe("resolveLoginRedirect", () => {
+  it("học viên đăng nhập trên tab đang mở trang quản trị → về trang chủ của học viên, không hiện 'không có quyền'", () => {
+    expect(resolveLoginRedirect({ from: "/admin/videos", userId: null }, student("u1"))).toBe("/");
+    expect(resolveLoginRedirect({ from: "/admin", userId: null }, student("u1"))).toBe("/");
+  });
+
+  it("quản trị viên quay lại đúng trang quản trị; trang học viên thì về trang chủ", () => {
+    expect(resolveLoginRedirect({ from: "/admin/videos?page=2", userId: null }, admin("a1"))).toBe("/admin/videos?page=2");
+    expect(resolveLoginRedirect({ from: "/student/exams", userId: null }, admin("a1"))).toBe("/");
+    expect(resolveLoginRedirect({ from: "/profile", userId: null }, admin("a1"))).toBe("/profile");
+  });
+
   it("không có trang cũ → trang chủ", () => {
-    expect(resolveLoginRedirect(null, "u1")).toBe("/");
+    expect(resolveLoginRedirect(null, student("u1"))).toBe("/");
   });
 
   it("deep link lúc chưa đăng nhập → quay lại trang đó", () => {
-    expect(resolveLoginRedirect({ from: "/student/exams/1", userId: null }, "u1")).toBe("/student/exams/1");
+    expect(resolveLoginRedirect({ from: "/student/exams/1", userId: null }, student("u1"))).toBe("/student/exams/1");
   });
 
   it("phiên hết hạn, cùng người đăng nhập lại → quay lại trang đang xem", () => {
-    expect(resolveLoginRedirect({ from: "/student/results/9", userId: "u1" }, "u1")).toBe("/student/results/9");
+    expect(resolveLoginRedirect({ from: "/student/results/9", userId: "u1" }, student("u1"))).toBe("/student/results/9");
   });
 
   it("phiên hết hạn nhưng người khác đăng nhập → trang chủ", () => {
-    expect(resolveLoginRedirect({ from: "/student/results/9", userId: "u1" }, "admin")).toBe("/");
+    expect(resolveLoginRedirect({ from: "/student/results/9", userId: "u1" }, admin("admin"))).toBe("/");
   });
 });
 
