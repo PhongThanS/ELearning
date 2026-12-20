@@ -147,7 +147,10 @@ internal sealed class AttemptService(
                 s.Name,
                 s.Description,
                 db.PracticeSectionExams.Count(l => l.SectionId == s.Id && accessible.Any(e => e.Id == l.ExamId)),
-                s.ParentId))
+                s.ParentId,
+                db.PracticeSectionExams.Count(l => l.SectionId == s.Id && accessible.Any(e => e.Id == l.ExamId)
+                    && db.ExamAttempts.Any(a => a.ExamId == l.ExamId && a.UserId == userId
+                        && (a.Status == AttemptStatus.Submitted || a.Status == AttemptStatus.AutoSubmitted)))))
             .ToListAsync(ct);
     }
 

@@ -448,6 +448,9 @@ Trang **Lớp học** (người có `Attendance.Take`, cùng phạm vi lớp v�
 - **Đánh giá** theo điểm thang 10: < 5 Chưa đạt, < 7 Đạt, ≤ 8 Khá, < 9 Tốt, còn lại Xuất sắc (dùng ở bảng điểm theo đề và Lịch sử thi).
 - **Bảng xếp hạng tháng** (Phòng luyện): chỉ so với các bạn cùng lớp đang hoạt động của mình. Xếp theo số đề khác nhau đã nộp trong tháng (bỏ lượt hủy, bài còn chờ chấm tự luận, đề tự luyện cá nhân), rồi điểm TB thang 10 của các bài được xem điểm; bằng nhau cùng hạng.
 - **Các đề được giao**: đề chấm điểm (`GRADED`) học viên thấy được (tối đa 100). Trạng thái: Đã nộp (có lượt đã nộp), Quá hạn (hết hạn / đóng mà chưa làm), Sắp mở, còn lại Cần làm. Hạn nộp còn dưới 3 ngày tô đỏ.
+- **Nhật ký học tập & Điểm danh** (trang Thông tin): mỗi buổi điểm danh của tháng một dòng, mới nhất trước, mặc định 4 buổi ("Xem tất cả"). Cột Đề luyện / Video lấy từ bài giảng của lớp tạo cùng ngày buổi học (giờ Việt Nam) hoặc có tên bắt đầu bằng ngày đó (dd/MM/yyyy). "Xem nhận xét" mở báo cáo tháng (biểu đồ, nhận xét từng buổi).
+- **Phòng luyện**: nút lọc theo mục gốc; mỗi ô có thanh tiến độ = số đề đã nộp ít nhất một lượt / số đề học viên thấy (gồm mục con).
+- **Lịch sử thi**: hai khung "Đề chấm điểm" và "Đề luyện" (kèm số lượt), sắp xếp theo Điểm / Đánh giá trên các dòng đã tải ("Xem thêm" tải tiếp).
 - **Video bài giảng**: bảng 20 bài/trang, lọc theo từ khóa, chuyên đề, lớp của tôi và tháng (ngày tạo bài, giờ Việt Nam).
 - Giả định: hệ thống chưa lưu "giáo viên giao" và "ngày giao" như file thiết kế, nên trang đề được giao không có hai cột này.
 

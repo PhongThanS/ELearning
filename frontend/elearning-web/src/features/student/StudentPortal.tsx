@@ -1,15 +1,18 @@
 import { useMemo, useState } from "react";
-import { Badge, Button, ButtonGroup, Card, Table } from "react-bootstrap";
+import { Badge, Button, ButtonGroup, Card, Modal, Table } from "react-bootstrap";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { studentApi } from "../../services/api";
+import { studentApi, videosApi } from "../../services/api";
 import { Empty, ErrorAlert, Loading } from "../../components/common/Feedback";
 import { PageHeader, SearchBox } from "../../components/common/DataTable";
-import { formatDateTime, formatNumber } from "../../utils/format";
+import { formatDateTime, formatNumber, formatWeekdayDate } from "../../utils/format";
 import { useAuth } from "../auth/useAuth";
-import { vnDate } from "../attendance/attendanceLogic";
+import { formatScoreValue, homeworkLabel, statusLabel, statusOptions, vnDate } from "../attendance/attendanceLogic";
+import { MonthlyHistoryView } from "../attendance/MonthlyHistoryView";
+import { openLessonInNewTab } from "../videos/VideoWatchPage";
+import { PracticeButton } from "../videos/PracticeButton";
 import { PracticeAttemptButton } from "../attempts/StudentPages";
-import type { StudentExamItem } from "../../types/api";
+import type { AttendanceStudentHistory, StudentExamItem } from "../../types/api";
 import {
   assignedState,
   deadlineNear,
@@ -18,6 +21,7 @@ import {
   recentMonths,
   score10,
   scoredExamsInMonth,
+  videosForSession,
   type AssignedState,
 } from "./studentPortalLogic";
 import "./student-portal.css";
@@ -73,6 +77,129 @@ export function MonthScoreSummary({ classId, month }: { classId: string; month: 
         ))}
       </Card>
     </div>
+  );
+}
+
+const DIARY_PREVIEW = 4;
+
+/**
+ * "Nhật ký học tập & Điểm danh" ở trang Thông tin (D-75): mỗi buổi một dòng, mới nhất trước, mặc định 4 buổi.
+ * Cột Đề luyện / Video lấy từ bài giảng của lớp cùng ngày buổi học; "Xem nhận xét" mở báo cáo tháng (biểu đồ, nhận xét từng buổi).
+ */
+export function StudyDiary({ history, classId, month }: { history: AttendanceStudentHistory; classId: string; month: string }) {
+  const [showAll, setShowAll] = useState(false);
+  const [report, setReport] = useState(false);
+  const videos = useQuery({
+    queryKey: ["student-videos", "diary", classId, month],
+    queryFn: () => videosApi.listForStudent({ page: 1, pageSize: 100, classroomId: classId }),
+    enabled: classId !== "",
+    staleTime: 60_000,
+  });
+  const sessions = [...history.items].sort((a, b) => b.sessionDate.localeCompare(a.sessionDate));
+  const rows = showAll ? sessions : sessions.slice(0, DIARY_PREVIEW);
+  const [y, m] = month.split("-");
+  return (
+    <>
+      <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <i className="bi bi-calendar-check text-primary fs-5" aria-hidden="true" />
+        <h2 className="h5 mb-0">Nhật ký học tập &amp; Điểm danh</h2>
+        <Badge bg="primary-subtle" text="primary">Tháng {Number(m)}/{y}</Badge>
+        <Button size="sm" variant="outline-primary" className="ms-auto" onClick={() => setReport(true)} disabled={sessions.length === 0}>
+          <i className="bi bi-chat-left-text me-1" aria-hidden="true" />
+          Xem nhận xét
+        </Button>
+      </div>
+      {sessions.length === 0 ? (
+        <Empty text="Tháng này chưa có buổi học nào được điểm danh." />
+      ) : (
+        <>
+          <div className="table-responsive table-stack">
+            <Table size="sm" hover className="align-middle mb-0">
+              <thead>
+                <tr>
+                  <th>Thứ ngày tháng</th>
+                  <th>Nội dung buổi học</th>
+                  <th className="text-center">Điểm danh</th>
+                  <th className="text-center">Điểm ĐGĐG</th>
+                  <th className="text-center">Điểm BTVN</th>
+                  <th className="text-center">Đề luyện</th>
+                  <th className="text-center">Video bài giảng</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const { weekday, day } = formatWeekdayDate(`${r.sessionDate}T05:00:00Z`);
+                  const lessons = videosForSession(videos.data?.items ?? [], r.sessionDate);
+                  const practice = lessons.find((v) => v.practiceExams?.length);
+                  return (
+                    <tr key={r.sessionDate}>
+                      <td data-label="Thứ ngày tháng" className="text-nowrap">
+                        <span className="fw-semibold">{weekday}</span>, {day}
+                      </td>
+                      <td data-label="Nội dung buổi học">{r.topic || "—"}</td>
+                      <td data-label="Điểm danh" className="text-center">
+                        {r.status ? <Badge bg={statusOptions.find((o) => o.value === r.status)?.variant}>{statusLabel(r.status)}</Badge> : "—"}
+                      </td>
+                      <td data-label="Điểm ĐGĐG" className="text-center fw-semibold">{r.assessmentScore != null ? formatScoreValue(r.assessmentScore) : "—"}</td>
+                      <td data-label="Điểm BTVN" className="text-center fw-semibold">
+                        {r.homeworkScore != null ? formatScoreValue(r.homeworkScore) : r.homeworkStatus ? homeworkLabel(r.homeworkStatus) : "—"}
+                      </td>
+                      <td data-label="Đề luyện" className="text-center">
+                        {practice ? <PracticeButton video={practice} variant="outline-warning" className="video-link-btn" /> : <span className="text-secondary">—</span>}
+                      </td>
+                      <td data-label="Video bài giảng" className="text-center">
+                        {lessons.length > 0 ? (
+                          <div className="d-flex flex-wrap gap-1 justify-content-center">
+                            {lessons.map((v) => (
+                              <Button
+                                key={v.id}
+                                size="sm"
+                                variant="outline-danger"
+                                className="video-link-btn"
+                                title={v.title}
+                                onClick={() => openLessonInNewTab("/student/videos", v.id)}
+                              >
+                                ▶ Xem video
+                              </Button>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-secondary">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </Table>
+          </div>
+          <div className="small text-secondary mt-2">
+            Hiển thị {rows.length} trên {sessions.length} buổi học
+            {sessions.length > DIARY_PREVIEW && (
+              <>
+                {" • "}
+                <button type="button" className="btn btn-link btn-sm p-0 align-baseline" onClick={() => setShowAll((v) => !v)}>
+                  {showAll ? "Thu gọn" : `Xem tất cả (${sessions.length})`}
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      )}
+      <Modal show={report} onHide={() => setReport(false)} size="xl" centered scrollable>
+        <Modal.Header closeButton>
+          <Modal.Title as="h2" className="h5">
+            Báo cáo nhận xét học tập tháng {Number(m)}/{y}
+            <div className="small text-secondary fw-normal mt-1">
+              {history.fullName} • {history.classroomName}
+            </div>
+          </Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          <MonthlyHistoryView history={history} />
+        </Modal.Body>
+      </Modal>
+    </>
   );
 }
 

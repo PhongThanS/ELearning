@@ -327,7 +327,7 @@ Response: số lượt đã chấm lại, và số học viên có điểm hoặ
 | GET | `/api/student/classes` (lớp đang hoạt động của tôi, D-28) | Student |
 | GET | `/api/student/attendance/classes/{classId}/history?month=yyyy-MM` (điểm danh + điểm BTVN tháng của chính tôi, thứ hạng ĐTB trong lớp; lớp tôi không học → 404; không trả SĐT phụ huynh). Là trang mặc định của học viên sau khi đăng nhập | Student |
 | GET | `/api/student/category-scores` (bảng điểm theo chuyên đề ở trang "Thông tin": mỗi đề một điểm chính thức, chỉ điểm được phép xem, bỏ lượt hủy / còn chờ chấm) → `[{ categoryId, categoryName, parentName, examCount, averagePercentage, bestPercentage }]` (`categoryId` null = đề chưa gắn chuyên đề) | Student |
-| GET | `/api/student/practice-room` (các mục Phòng luyện đang hiện, theo thứ tự, D-49; `examCount` chỉ đếm đề học viên thấy được) → `[{ id, name, description, examCount }]` | Student |
+| GET | `/api/student/practice-room` (các mục Phòng luyện đang hiện, theo thứ tự, D-49; `examCount` chỉ đếm đề học viên thấy được; `doneCount` = số đề trong đó học viên đã nộp ít nhất một lượt, D-75) → `[{ id, name, description, examCount }]` | Student |
 | GET | `/api/student/exams` (`classroomId` tùy chọn: chỉ đề gán cho lớp đó, học viên phải thuộc lớp; `sectionId` tùy chọn: đề trong mục Phòng luyện đang hiện, theo thứ tự của mục; `inPracticeRoom=true`: đề nằm trong ít nhất một mục đang hiện; luôn chỉ trong số đề học viên được thấy) | Student |
 | GET | `/api/student/exams/{examId}` | Student |
 | POST | `/api/student/exams/{examId}/start` | Student |

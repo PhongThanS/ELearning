@@ -631,6 +631,8 @@ export interface StudentPracticeSection {
   examCount: number;
   /** Mục con của mục gốc này (D-52); null = mục gốc. */
   parentId: string | null;
+  /** Số đề trong mục học viên đã nộp ít nhất một lượt (thanh tiến độ, D-75). */
+  doneCount?: number;
 }
 
 /** Một mục của Phòng luyện ở trang quản lý. */

@@ -35,8 +35,11 @@ public sealed record StudentExamListItemDto(
     Guid? ExamVersionId = null,
     ExamKind Kind = ExamKind.Graded);
 
-/// <summary>Một mục của Phòng luyện (D-49); ExamCount chỉ đếm đề học viên thấy được; ParentId: mục con của mục gốc đó (D-52).</summary>
-public sealed record StudentPracticeSectionDto(Guid Id, string Name, string? Description, int ExamCount, Guid? ParentId = null);
+/// <summary>
+/// Một mục của Phòng luyện (D-49); ExamCount chỉ đếm đề học viên thấy được; ParentId: mục con của mục gốc đó (D-52);
+/// DoneCount: trong số đó, đề học viên đã nộp ít nhất một lượt (thanh tiến độ, D-75).
+/// </summary>
+public sealed record StudentPracticeSectionDto(Guid Id, string Name, string? Description, int ExamCount, Guid? ParentId = null, int DoneCount = 0);
 
 /// <summary>
 /// Điểm của học viên gộp theo chuyên đề của đề; mỗi đề tính một điểm chính thức (D-08), quy ra %.

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Badge, Button, Card, Col, ListGroup, Nav, ProgressBar, Row, Table } from "react-bootstrap";
+import { Alert, Badge, Button, Card, Col, ListGroup, ProgressBar, Row, Table } from "react-bootstrap";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
@@ -22,7 +22,7 @@ import type { ExamAvailability, ExamKind, StudentExamDetail, StudentExamItem, St
 import { ReviewQuestionView, reviewStatus } from "./ReviewQuestionView";
 import { AttemptFeedbackCard } from "./AttemptFeedbackCard";
 import { AssignedExamsCard, PracticeLeaderboard } from "../student/StudentPortal";
-import { evaluateScore, score10 } from "../student/studentPortalLogic";
+import { evaluateScore, score10, sortHistory, type HistorySort } from "../student/studentPortalLogic";
 
 export { AssignedExamsPage } from "../student/StudentPortal";
 
@@ -52,6 +52,8 @@ const AVAILABILITY_ICON: Record<ExamAvailability, string> = {
 export function StudentExamsPage() {
   const { t } = useTranslation();
   const [keyword, setKeyword] = useState("");
+  // Nút lọc theo mục gốc như file thiết kế (D-75): "" = tất cả
+  const [chip, setChip] = useState("");
   const sections = useQuery({ queryKey: ["student-practice-room"], queryFn: () => studentApi.practiceRoom() });
   const search = useQuery({
     queryKey: ["student-exams", "practice-search", keyword],
@@ -70,10 +72,25 @@ export function StudentExamsPage() {
       {sections.isLoading && <Loading />}
       {sections.data && list.length === 0 && <Empty text={t("student.noSections")} />}
       {list.length > 0 && (
-        <div className="d-flex justify-content-end mb-3">
-          <div style={{ maxWidth: 360, width: "100%" }}>
+        <div className="d-flex flex-wrap gap-3 align-items-center mb-4">
+          <div style={{ maxWidth: 420, width: "100%" }}>
             <SearchBox value={keyword} onSearch={setKeyword} placeholder={t("student.searchExams")} />
           </div>
+          {!keyword.trim() && (
+            <div className="d-flex flex-wrap gap-2" role="group" aria-label="Lọc mục Phòng luyện">
+              {[{ id: "", name: "Tất cả" }, ...roots].map((r) => (
+                <button
+                  key={r.id || "all"}
+                  type="button"
+                  className={`sp-pill ${chip === r.id ? "active" : ""}`}
+                  aria-pressed={chip === r.id}
+                  onClick={() => setChip(r.id)}
+                >
+                  {r.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
       {keyword.trim() ? (
@@ -86,14 +103,18 @@ export function StudentExamsPage() {
       ) : (
         // Ô to, khoảng cách đều; hàng cuối thiếu ô thì canh giữa cho cân
         <Row xs={1} md={2} lg={3} className="g-4 justify-content-center section-grid">
-          {roots.map((section) => (
-            <Col key={section.id}>
-              <SectionCard section={section} subsections={list.filter((s) => s.parentId === section.id)} />
+          {roots
+            .filter((section) => !chip || section.id === chip)
+            .map((section) => (
+              <Col key={section.id}>
+                <SectionCard section={section} subsections={list.filter((s) => s.parentId === section.id)} />
+              </Col>
+            ))}
+          {!chip && (
+            <Col>
+              <AssignedExamsCard />
             </Col>
-          ))}
-          <Col>
-            <AssignedExamsCard />
-          </Col>
+          )}
         </Row>
       )}
     </>
@@ -115,6 +136,8 @@ function SectionCard({
   const total = section.examCount + subsections.reduce((sum, c) => sum + c.examCount, 0);
   const children = subsections.filter((c) => c.examCount > 0).length;
   const empty = total === 0;
+  const done = (section.doneCount ?? 0) + subsections.reduce((sum, c) => sum + (c.doneCount ?? 0), 0);
+  const percent = total > 0 ? Math.floor((done * 100) / total) : 0;
   return (
     <Card className={`h-100 exam-card section-card accent-${examAccent(section.id)} ${empty ? "is-empty" : ""}`}>
       <Card.Body className="d-flex flex-column">
@@ -137,6 +160,17 @@ function SectionCard({
             </li>
           )}
         </ul>
+        {!empty && (
+          <div className="sp-prog mb-3">
+            <div className="d-flex justify-content-between small mb-1">
+              <span>Tiến độ:</span>
+              <span>
+                {done}/{total} đề ({percent}%)
+              </span>
+            </div>
+            <ProgressBar now={percent} variant={percent >= 50 ? "success" : "warning"} style={{ height: 8 }} aria-label={`Tiến độ ${section.name}`} />
+          </div>
+        )}
         <Link
           to={to ?? `/student/exams/sections/${section.id}`}
           className={`btn btn-sm mt-auto stretched-link ${empty ? "btn-outline-secondary" : "btn-primary"}`}
@@ -783,66 +817,87 @@ export function PracticeAttemptButton({ attemptId }: { attemptId: string }) {
   );
 }
 
+/** Lịch sử thi theo file thiết kế (D-75): hai khung "Đề chấm điểm" và "Đề luyện", mỗi khung có số đề và sắp xếp theo Điểm / Đánh giá. */
 export function HistoryPage() {
   const { t } = useTranslation();
-  const [kind, setKind] = useState<ExamKind>("GRADED");
-  const query = useInfiniteQuery({
-    queryKey: ["history", "scroll", kind],
-    initialPageParam: 1,
-    queryFn: ({ pageParam }) => studentApi.history({ page: pageParam, pageSize: 18, kind }),
-    getNextPageParam: (last) => (last.page < last.totalPages ? last.page + 1 : undefined),
-  });
-  const historyItems = query.data?.pages.flatMap((p) => p.items) ?? [];
-
   return (
     <>
       <h1 className="h4 mb-3">{t("nav.history")}</h1>
-      <Nav variant="tabs" className="mb-3" activeKey={kind} onSelect={(k) => k && setKind(k as ExamKind)}>
-        <Nav.Item>
-          <Nav.Link eventKey="GRADED">Đề chấm điểm</Nav.Link>
-        </Nav.Item>
-        <Nav.Item>
-          <Nav.Link eventKey="PRACTICE">Đề luyện</Nav.Link>
-        </Nav.Item>
-      </Nav>
-      {query.error && <ErrorAlert error={query.error} />}
-      {query.isLoading && <Loading />}
-      {query.data && historyItems.length === 0 && <Empty />}
-      {query.data && historyItems.length > 0 && (
-        <>
-          <div className="table-card table-responsive table-stack">
+      <HistoryCard kind="GRADED" title="Đề chấm điểm" icon="bi-file-earmark-text text-primary" unit="đề thi" />
+      <HistoryCard kind="PRACTICE" title="Đề luyện" icon="bi-pencil-square text-warning" unit="đề luyện" />
+    </>
+  );
+}
+
+function HistoryCard({ kind, title, icon, unit }: { kind: ExamKind; title: string; icon: string; unit: string }) {
+  const { t } = useTranslation();
+  const [sort, setSort] = useState<HistorySort | null>(null);
+  const query = useInfiniteQuery({
+    queryKey: ["history", "scroll", kind],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) => studentApi.history({ page: pageParam, pageSize: 20, kind }),
+    getNextPageParam: (last) => (last.page < last.totalPages ? last.page + 1 : undefined),
+  });
+  const loaded = query.data?.pages.flatMap((p) => p.items) ?? [];
+  const items = sort ? sortHistory(loaded, sort.key, sort.desc) : loaded;
+  const total = query.data?.pages[0]?.totalCount;
+  // Bấm lần đầu: giảm dần; bấm lại: tăng dần; lần thứ ba: về thứ tự mới nhất trước
+  const toggle = (key: HistorySort["key"]) =>
+    setSort((cur) => (cur?.key !== key ? { key, desc: true } : cur.desc ? { key, desc: false } : null));
+  const arrow = (key: HistorySort["key"]) => (sort?.key !== key ? "↕" : sort.desc ? "↓" : "↑");
+  const ariaSort = (key: HistorySort["key"]) => (sort?.key !== key ? "none" : sort.desc ? "descending" : "ascending");
+
+  return (
+    <Card className="mb-4">
+      <Card.Body>
+        <div className="d-flex align-items-center gap-2 mb-3">
+          <i className={`bi ${icon} fs-5`} aria-hidden="true" />
+          <h2 className="h5 mb-0">{title}</h2>
+          {total != null && <Badge bg="secondary-subtle" text="dark">{total} {unit}</Badge>}
+        </div>
+        {query.error && <ErrorAlert error={query.error} />}
+        {query.isLoading && <Loading />}
+        {query.data && items.length === 0 && <Empty />}
+        {items.length > 0 && (
+          <div className="table-responsive table-stack">
             <Table size="sm" hover className="align-middle mb-0">
               <thead>
                 <tr>
                   <th>Đề thi</th>
                   <th>Lượt</th>
-                  <th>{t("common.status")}</th>
                   <th>Bắt đầu</th>
                   <th>Nộp bài</th>
-                  <th>{t("result.score")}</th>
-                  <th>Đánh giá</th>
-                  <th />
+                  <th aria-sort={ariaSort("score")}>
+                    <button type="button" className="btn btn-link p-0 fw-semibold text-reset text-decoration-none" onClick={() => toggle("score")}>
+                      {t("result.score")} <span className="text-secondary">{arrow("score")}</span>
+                    </button>
+                  </th>
+                  <th aria-sort={ariaSort("evaluation")}>
+                    <button type="button" className="btn btn-link p-0 fw-semibold text-reset text-decoration-none" onClick={() => toggle("evaluation")}>
+                      Đánh giá <span className="text-secondary">{arrow("evaluation")}</span>
+                    </button>
+                  </th>
+                  <th className="text-center">Thao tác</th>
                 </tr>
               </thead>
               <tbody>
-                {historyItems.map((h) => (
+                {items.map((h) => (
                   <tr key={h.attemptId}>
                     <td data-label="Đề thi" className="fw-semibold">{h.examName}</td>
                     <td data-label="Lượt">{h.attemptNumber}</td>
-                    <td data-label={t("common.status")}>{t(`enums.attemptStatus.${h.status}`)}</td>
                     <td data-label="Bắt đầu">{formatDateTime(h.startedAt)}</td>
-                    <td data-label="Nộp bài">{formatDateTime(h.submittedAt)}</td>
+                    <td data-label="Nộp bài">{h.status === "CANCELLED" ? t("enums.attemptStatus.CANCELLED") : formatDateTime(h.submittedAt)}</td>
                     <td data-label={t("result.score")}>
                       {h.scoreVisible ? formatScore(h.totalScore, h.maxScore) : h.pendingManualGrading ? <Badge bg="warning" text="dark">{t("result.grading")}</Badge> : "—"}
                     </td>
                     <td data-label="Đánh giá">
                       <HistoryEvaluation status={h.status} score={score10(h)} />
                     </td>
-                    <td>
+                    <td className="text-center">
                       {h.status === "IN_PROGRESS" ? (
-                        <Link to={`/student/attempts/${h.attemptId}`}>{t("student.continue")}</Link>
+                        <Link to={`/student/attempts/${h.attemptId}`} className="btn btn-sm btn-warning">{t("student.continue")}</Link>
                       ) : h.status !== "CANCELLED" ? (
-                        <Link to={`/student/results/${h.attemptId}`}>{t("student.viewResult")}</Link>
+                        <Link to={`/student/results/${h.attemptId}`} className="btn btn-sm btn-outline-primary">{t("student.viewResult")}</Link>
                       ) : null}
                       {(h.status === "SUBMITTED" || h.status === "AUTO_SUBMITTED") && h.scoreVisible && (h.percentage ?? 100) < 100 && (
                         <PracticeAttemptButton attemptId={h.attemptId} />
@@ -853,10 +908,16 @@ export function HistoryPage() {
               </tbody>
             </Table>
           </div>
-          <InfiniteSentinel hasMore={!!query.hasNextPage} loading={query.isFetchingNextPage} onReach={() => void query.fetchNextPage()} />
-        </>
-      )}
-    </>
+        )}
+        {query.hasNextPage && (
+          <div className="text-center mt-3">
+            <Button size="sm" variant="outline-secondary" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+              {query.isFetchingNextPage ? t("common.loading") : `Xem thêm (${loaded.length}/${total ?? "…"})`}
+            </Button>
+          </div>
+        )}
+      </Card.Body>
+    </Card>
   );
 }
 

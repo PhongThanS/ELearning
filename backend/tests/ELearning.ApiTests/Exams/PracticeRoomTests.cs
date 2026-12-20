@@ -14,7 +14,7 @@ public sealed record SectionExamView(
 
 public sealed record SectionChangeView(int Changed, int ExamCount);
 
-public sealed record StudentSectionView(Guid Id, string Name, string? Description, int ExamCount);
+public sealed record StudentSectionView(Guid Id, string Name, string? Description, int ExamCount, int DoneCount = 0);
 
 /// <summary>Phòng luyện theo mục do quản trị quản lý (D-49).</summary>
 [Collection(ApiCollection.Name)]
@@ -221,6 +221,14 @@ public class PracticeRoomTests(ApiFactory factory)
         var (listResponse, list) = await student.GetJsonAsync<JsonElement>($"/api/student/exams?sectionId={section.Id}");
 
         sections.Data!.Should().ContainSingle(s => s.Id == section.Id).Which.ExamCount.Should().Be(2, "đề chưa được gán không tính");
+        sections.Data.Single(s => s.Id == section.Id).DoneCount.Should().Be(0);
+
+        // Tiến độ (D-75): đề đã nộp ít nhất một lượt; lượt đang làm chưa tính
+        var done = await AttemptTestKit.StartAsync(student, graded.Id);
+        await student.PostJsonAsync<object>($"/api/student/attempts/{done.AttemptId}/submit");
+        await AttemptTestKit.StartAsync(student, open.Id);
+        var (_, progress) = await student.GetJsonAsync<List<StudentSectionView>>("/api/student/practice-room");
+        progress.Data!.Single(s => s.Id == section.Id).DoneCount.Should().Be(1);
         sections.Data.Should().NotContain(s => s.Id == hidden.Id);
         (await StudentListAsync(student, $"sectionId={section.Id}")).Should().Equal(graded.Id, open.Id);
         (await StudentListAsync(student, $"sectionId={hidden.Id}")).Should().BeEmpty("mục đang ẩn");

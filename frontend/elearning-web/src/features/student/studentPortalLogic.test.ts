@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StudentExamItem, StudentHistoryItem } from "../../types/api";
-import { assignedState, deadlineNear, evaluateScore, recentMonths, scoredExamsInMonth } from "./studentPortalLogic";
+import { assignedState, deadlineNear, evaluateScore, recentMonths, scoredExamsInMonth, sortHistory, videosForSession } from "./studentPortalLogic";
 
 const item = (over: Partial<StudentHistoryItem>): StudentHistoryItem => ({
   attemptId: "a", examId: "e", examCode: "C", examName: "Đề", attemptNumber: 1, status: "SUBMITTED",
@@ -43,5 +43,34 @@ describe("studentPortalLogic", () => {
 
   it("lists recent months across years", () => {
     expect(recentMonths("2027-02", 3)).toEqual(["2027-02", "2027-01", "2026-12"]);
+  });
+});
+
+describe("sortHistory", () => {
+  const rows = [
+    item({ attemptId: "a", percentage: 80 }),
+    item({ attemptId: "b", percentage: 95 }),
+    item({ attemptId: "c", scoreVisible: false, percentage: null }),
+    item({ attemptId: "d", percentage: 40 }),
+    item({ attemptId: "e", status: "IN_PROGRESS", scoreVisible: false, percentage: null }),
+  ];
+  it("sorts by score with missing scores last", () => {
+    expect(sortHistory(rows, "score", true).map((r) => r.attemptId)).toEqual(["b", "a", "d", "c", "e"]);
+    expect(sortHistory(rows, "score", false).map((r) => r.attemptId)).toEqual(["d", "a", "b", "c", "e"]);
+  });
+  it("sorts by evaluation with in-progress lowest", () => {
+    expect(sortHistory(rows, "evaluation", true).map((r) => r.attemptId)).toEqual(["b", "a", "d", "c", "e"]);
+    expect(sortHistory(rows, "evaluation", false).map((r) => r.attemptId)).toEqual(["e", "c", "d", "a", "b"]);
+  });
+});
+
+describe("videosForSession", () => {
+  it("matches lessons created that day (VN time) or titled with the date", () => {
+    const videos = [
+      { id: "1", title: "Bài mới", createdAt: "2026-12-12T18:30:00Z" }, // 13/12 giờ Việt Nam
+      { id: "2", title: "13/12/2026 - 2K11T1 - Luyện đề", createdAt: "2026-12-20T03:00:00Z" },
+      { id: "3", title: "Khác", createdAt: "2026-12-13T18:00:00Z" }, // 14/12
+    ];
+    expect(videosForSession(videos, "2026-12-13").map((v) => v.id)).toEqual(["1", "2"]);
   });
 });
