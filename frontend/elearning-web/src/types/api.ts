@@ -1829,3 +1829,96 @@ export interface HomeworkReport {
   students: HomeworkReportStudent[];
   classAverage: number | null;
 }
+
+// ---------------------------------------------------------------------------
+// Kế toán: học phí và sổ thu – chi (D-72)
+// ---------------------------------------------------------------------------
+
+export interface TuitionLevels {
+  level1: number;
+  level2: number;
+  level3: number;
+}
+
+export interface AccountingSummary {
+  due: number;
+  collected: number;
+  outstanding: number;
+  expense: number;
+  ledgerIncome: number;
+  studentCount: number;
+  debtorCount: number;
+}
+
+export interface AccountingClass {
+  code: string;
+  name: string;
+  studentCount: number;
+  paidCount: number;
+  due: number;
+  collected: number;
+}
+
+export interface AccountingStudent {
+  id: string;
+  fullName: string;
+  userName: string;
+  classCodes: string[];
+  discountLevel: number;
+  fee: number;
+  feeOverridden: boolean;
+  isPaid: boolean;
+  owedMonths: number[];
+  note: string | null;
+}
+
+export type LedgerKind = "INCOME" | "EXPENSE";
+
+export interface LedgerEntry {
+  id: string;
+  date: string;
+  kind: LedgerKind;
+  content: string;
+  amount: number;
+  createdByName: string | null;
+}
+
+export interface AccountingOverview {
+  year: number;
+  month: number;
+  levels: TuitionLevels;
+  summary: AccountingSummary;
+  classes: AccountingClass[];
+  students: AccountingStudent[];
+  ledger: LedgerEntry[];
+}
+
+export interface TuitionMonth {
+  year: number;
+  month: number;
+  fee: number;
+  feeOverride: number | null;
+  isPaid: boolean;
+  paidDate: string | null;
+  method: string | null;
+  note: string | null;
+}
+
+export interface TuitionHistory {
+  studentId: string;
+  fullName: string;
+  userName: string;
+  classCodes: string[];
+  discountLevel: number;
+  note: string | null;
+  levels: TuitionLevels;
+  months: TuitionMonth[];
+}
+
+export interface TuitionPaymentInput {
+  isPaid: boolean;
+  feeOverride: number | null;
+  paidDate: string | null;
+  method: string | null;
+  note: string | null;
+}

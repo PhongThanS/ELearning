@@ -1,5 +1,11 @@
 import { apiClient, http, request, toApiError } from "./apiClient";
 import type {
+  AccountingOverview,
+  LedgerEntry,
+  LedgerKind,
+  TuitionHistory,
+  TuitionLevels,
+  TuitionPaymentInput,
   QuestionDifficulty,
   AccessMode,
   MyPayslip,
@@ -571,4 +577,16 @@ export const timetableApi = {
   saveLayout: (layout: TimetableLayout, fromWeek: string) => http.put<TimetableLayout>(`/timetable/layout?fromWeek=${fromWeek}`, layout),
   clear: (week: string, level: SchoolLevel) => http.delete<number>(`/timetable/slots?week=${week}&level=${level}`),
   copyWeek: (fromWeek: string, toWeek: string, level: SchoolLevel) => http.post<number>("/timetable/copy-week", { fromWeek, toWeek, level }),
+};
+
+export const accountingApi = {
+  overview: (year: number, month: number) => http.get<AccountingOverview>("/accounting/overview", { year, month }),
+  history: (studentId: string, year: number, month: number) =>
+    http.get<TuitionHistory>(`/accounting/students/${studentId}/history`, { year, month }),
+  updateProfile: (studentId: string, year: number, month: number, body: { discountLevel: number; note: string | null }) =>
+    http.put<TuitionHistory>(`/accounting/students/${studentId}/profile?year=${year}&month=${month}`, body),
+  updatePayment: (studentId: string, year: number, month: number, view: { year: number; month: number }, body: TuitionPaymentInput) =>
+    http.put<TuitionHistory>(`/accounting/students/${studentId}/payments/${year}/${month}?viewYear=${view.year}&viewMonth=${view.month}`, body),
+  saveLevels: (body: TuitionLevels) => http.put<TuitionLevels>("/accounting/levels", body),
+  createLedger: (body: { date: string; kind: LedgerKind; content: string; amount: number }) => http.post<LedgerEntry>("/accounting/ledger", body),
 };

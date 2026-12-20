@@ -521,6 +521,21 @@ Mọi endpoint `Payroll.Manage` ở bảng trên (trừ `/lock`, `/lock/setup`, 
 
 `Payslip = { teacherId, userName, fullName, title, thcsShifts, thptShifts, substituteShifts, tcShifts, leaveDays, mainRate, tcRate, thcsAmount, thptAmount, tcAmount, bonus, total, note }`.
 
+### 6.8e Kế toán: học phí và sổ thu – chi (D-72)
+
+Mọi endpoint cần `Accounting.Manage`. Tháng = `year` + `month`. Số tiền là `decimal` (VNĐ, không lẻ).
+
+| Method | Endpoint | Ghi chú |
+|---|---|---|
+| GET | `/api/accounting/overview?year&month` | `{ levels, summary: { due, collected, outstanding, expense, ledgerIncome, studentCount, debtorCount }, classes: [{ code, name, studentCount, paidCount, due, collected }], students: [{ id, fullName, userName, classCodes, discountLevel, fee, feeOverridden, isPaid, owedMonths, note }], ledger: [...] }`. Học viên đang hoạt động của các lớp đang hoạt động; tổng tiền tính theo học viên (học nhiều lớp chỉ đóng một lần) |
+| GET | `/api/accounting/students/{id}/history?year&month` | `{ studentId, fullName, userName, classCodes, discountLevel, note, levels, months: [{ year, month, fee, feeOverride, isPaid, paidDate, method, note }] }` từ tháng 9 đến tháng đang xem |
+| PUT | `/api/accounting/students/{id}/profile?year&month` `{ discountLevel 0-3, note? }` | Trả lại lịch sử |
+| PUT | `/api/accounting/students/{id}/payments/{year}/{month}?viewYear&viewMonth` `{ isPaid, feeOverride?, paidDate?, method?, note? }` | Ghi thu / chưa thu và học phí sửa tay; `isPaid=false` xóa ngày thu, hình thức. Trả lại lịch sử đến `viewYear/viewMonth` |
+| PUT | `/api/accounting/levels` `{ level1, level2, level3 }` | 0 – 100.000.000 đ mỗi mức |
+| POST | `/api/accounting/ledger` `{ date, kind: INCOME \| EXPENSE, content, amount > 0 }` | Chỉ thêm phiếu; có audit `LEDGER_ENTRY_CREATED` |
+
+Học viên không có quyền → 403; học viên không thuộc lớp đang hoạt động nào → 404.
+
 ### 6.9 Hệ thống
 | Method | Route | Quyền |
 |---|---|---|

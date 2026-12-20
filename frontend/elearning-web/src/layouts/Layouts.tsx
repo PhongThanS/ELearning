@@ -163,6 +163,7 @@ const adminNav: AdminNavItem[] = [
   { to: "/admin/categories", label: "nav.categories", icon: "bi-folder2", permission: Permissions.CategoryView, end: true },
   { to: "/admin/question-reports", label: "nav.questionReports", icon: "bi-flag", permission: Permissions.QuestionReportManage },
   { section: "Nhân sự", to: "/admin/payroll", label: "nav.payroll", icon: "bi-cash-stack", permission: Permissions.PayrollManage },
+  { to: "/admin/accounting", label: "nav.accounting", icon: "bi-calculator", permission: Permissions.AccountingManage },
   { to: "/admin/timetable", label: "nav.timetable", icon: "bi-calendar3-week", permission: Permissions.TimetableManage },
   { to: "/admin/my-teaching", label: "nav.myTeaching", icon: "bi-person-badge", permission: STAFF_NAV },
   // Nhóm người dùng đang ẩn (Features.userGroups)

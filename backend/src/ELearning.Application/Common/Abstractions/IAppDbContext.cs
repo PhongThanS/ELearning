@@ -100,6 +100,12 @@ public interface IAppDbContext
 
     DbSet<ELearning.Domain.Payroll.TimesheetMonth> TimesheetMonths { get; }
 
+    DbSet<ELearning.Domain.Accounting.TuitionProfile> TuitionProfiles { get; }
+
+    DbSet<ELearning.Domain.Accounting.TuitionPayment> TuitionPayments { get; }
+
+    DbSet<ELearning.Domain.Accounting.LedgerEntry> LedgerEntries { get; }
+
     DbSet<ELearning.Domain.Payroll.TimetableSlot> TimetableSlots { get; }
 
     DbSet<PracticeSection> PracticeSections { get; }

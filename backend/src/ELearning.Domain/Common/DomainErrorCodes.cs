@@ -18,4 +18,5 @@ public static class DomainErrorCodes
     public const string InvalidAttendance = "INVALID_ATTENDANCE";
     public const string InvalidPracticeSection = "INVALID_PRACTICE_SECTION";
     public const string InvalidTimesheet = "INVALID_TIMESHEET";
+    public const string InvalidTuition = "INVALID_TUITION";
 }

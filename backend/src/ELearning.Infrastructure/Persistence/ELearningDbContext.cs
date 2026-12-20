@@ -29,7 +29,7 @@ public sealed class ELearningDbContext(DbContextOptions<ELearningDbContext> opti
         typeof(RefreshTokenRevokedReason), typeof(AnswerKeyCorrectionType), typeof(QuestionDifficulty),
         typeof(AttendanceStatus), typeof(HomeworkStatus), typeof(ZaloMessageKind), typeof(ZaloMessageStatus),
         typeof(QuestionReportReason), typeof(QuestionReportStatus),
-        typeof(TimesheetSheet), typeof(SchoolLevel),
+        typeof(TimesheetSheet), typeof(SchoolLevel), typeof(LedgerKind),
     ];
 
     public DbSet<User> Users => Set<User>();
@@ -113,6 +113,12 @@ public sealed class ELearningDbContext(DbContextOptions<ELearningDbContext> opti
     public DbSet<ELearning.Domain.Payroll.TimesheetEntry> TimesheetEntries => Set<ELearning.Domain.Payroll.TimesheetEntry>();
 
     public DbSet<ELearning.Domain.Payroll.TimesheetMonth> TimesheetMonths => Set<ELearning.Domain.Payroll.TimesheetMonth>();
+
+    public DbSet<ELearning.Domain.Accounting.TuitionProfile> TuitionProfiles => Set<ELearning.Domain.Accounting.TuitionProfile>();
+
+    public DbSet<ELearning.Domain.Accounting.TuitionPayment> TuitionPayments => Set<ELearning.Domain.Accounting.TuitionPayment>();
+
+    public DbSet<ELearning.Domain.Accounting.LedgerEntry> LedgerEntries => Set<ELearning.Domain.Accounting.LedgerEntry>();
 
     public DbSet<ELearning.Domain.Payroll.TimetableSlot> TimetableSlots => Set<ELearning.Domain.Payroll.TimetableSlot>();
 

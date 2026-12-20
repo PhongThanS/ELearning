@@ -64,6 +64,9 @@ public static class Permissions
     /// <summary>Chấm công giáo viên, đơn giá và bảng lương (D-57).</summary>
     public const string PayrollManage = "Payroll.Manage";
 
+    /// <summary>Kế toán: học phí theo lớp / học viên và sổ thu – chi (D-72).</summary>
+    public const string AccountingManage = "Accounting.Manage";
+
     /// <summary>Xếp thời khóa biểu giảng dạy: phòng, ca, giáo viên, trợ giảng (D-57).</summary>
     public const string TimetableManage = "Timetable.Manage";
 
@@ -112,6 +115,7 @@ public static class Permissions
         [ZaloSend] = "Gửi tin Zalo cho phụ huynh lớp mình chủ nhiệm",
         [QuestionReportManage] = "Xem và xử lý câu hỏi bị báo lỗi",
         [PayrollManage] = "Chấm công và tính lương giáo viên",
+        [AccountingManage] = "Kế toán: học phí và sổ thu – chi",
         [TimetableManage] = "Xếp thời khóa biểu giảng dạy",
         [PracticeRoomManage] = "Quản lý Phòng luyện (mục và đề trong mục)",
     };

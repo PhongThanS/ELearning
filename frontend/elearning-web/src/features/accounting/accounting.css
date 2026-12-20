@@ -1,0 +1,47 @@
+/* Kế toán: học phí theo lớp / học viên và sổ thu – chi (D-72). Bố cục theo file thiết kế sclass_quan_tri. */
+.kt{color:#0f172a}
+.kt-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.kt-top h2{font-size:15px;font-weight:800;letter-spacing:.06em;color:#0c2363;margin:0}
+.kt-month{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #e5e9f0;border-radius:10px;padding:4px 10px}
+.kt-month select{border:0;background:transparent;font-weight:700;font-size:14px;outline:0;cursor:pointer;color:#0c2363}
+.kt-sum{display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border:1px solid #e5e9f0;border-radius:10px;margin-bottom:16px;overflow:hidden}
+.kt-cell{display:flex;align-items:center;gap:12px;padding:13px 18px;border-left:1px solid #e5e9f0}.kt-cell:first-child{border-left:0}
+.kt-cell .ic{width:38px;height:38px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
+.kt-cell .l{font-size:12.5px;color:#64748b}.kt-cell .v{font-size:20px;font-weight:800;line-height:1.2;white-space:nowrap}.kt-cell .s{font-size:12px;color:#94a3b8}
+.kt-card{background:#fff;border:1px solid #e5e9f0;border-radius:10px;padding:16px 18px;height:100%}
+.kt-h{display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}.kt-h h3{font-size:15px;font-weight:800;letter-spacing:.05em;color:#0c2363;margin:0}.kt-h>i{color:#143b87;font-size:18px}
+.kt-t{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;border:1px solid #dfe4ee;border-radius:8px;overflow:hidden}
+.kt-t th{background:#0c2363;color:#fff;font-weight:700;font-size:12.5px;letter-spacing:.03em;padding:10px 12px;text-transform:uppercase;white-space:nowrap}
+.kt-t td{padding:10px 12px;border-top:1px solid #e9edf3;vertical-align:middle}
+.kt-t tbody tr:nth-child(even) td{background:#f7f9fc}.kt-t tbody tr:hover td{background:#eef3ff}
+.kt-t .c{text-align:center}.kt-t .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kt-t tfoot td{background:#eef3ff;border-top:2px solid #0c2363;font-weight:800;color:#0c2363}
+.kt-bar{height:8px;background:#e9edf3;border-radius:99px;overflow:hidden;min-width:90px}.kt-bar i{display:block;height:100%;border-radius:99px}
+.kt-in{color:#15803d;font-weight:700}.kt-out{color:#dc2626;font-weight:700}
+.kt-tag{font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.kt-tag.in{background:#dcfce7;color:#15803d}.kt-tag.out{background:#ffe4e6;color:#be123c}
+.kt-tag.ok{background:#dcfce7;color:#15803d}.kt-tag.part{background:#fef3c7;color:#b45309}.kt-tag.no{background:#ffe4e6;color:#be123c}
+.kt-tabs{display:flex;gap:6px}.kt-tabs button{border:1px solid #e5e9f0;background:#fff;border-radius:999px;padding:4px 14px;font-size:13.5px;font-weight:600;color:#334155}
+.kt-tabs button.on{background:#0c2363;border-color:#0c2363;color:#fff}
+.kt-s{cursor:pointer;user-select:none}.kt-s:hover{background:#143b87!important}.kt-ar{opacity:.7;font-size:11px}
+.kt-btn{border:0;cursor:pointer;padding:5px 12px;font-size:12.5px}.kt-btn:hover{filter:brightness(.95);box-shadow:0 0 0 2px rgba(12,35,99,.15)}
+.kt-lv{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:#64748b}.kt-lv label{display:flex;align-items:center;gap:5px;background:#f8fafc;border:1px solid #e5e9f0;border-radius:8px;padding:3px 8px}
+.kt-lv input{width:96px;border:1px solid #dfe4ee;border-radius:6px;padding:2px 6px;text-align:right;font-weight:700;color:#0c2363;font-size:13px}.kt-lv input:focus{outline:2px solid #93c5fd}
+.kt-lv .lv1 b{color:#1d4ed8}.kt-lv .lv2 b{color:#6d28d9}.kt-lv .lv3 b{color:#b45309}.kt-lv .lv0 b{color:#64748b}
+.kt-cksel{width:64px;margin:auto;font-weight:700;text-align:center;padding-right:24px}.kt-cksel.lv1{color:#1d4ed8}.kt-cksel.lv2{color:#6d28d9}.kt-cksel.lv3{color:#b45309}.kt-cksel.lv0{color:#64748b}
+.kt-ck{background:#ede9fe;color:#6d28d9;font-weight:700;font-size:12px;border-radius:999px;padding:2px 9px}
+.kt-owe{color:#dc2626;font-weight:700;font-size:13px}.kt-note{min-width:180px;font-size:13px}
+@media(max-width:900px){.kt-sum{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:767.98px){.kt-cell{padding:10px 12px;gap:8px}.kt-cell .ic{display:none}.kt-cell .v{font-size:16px}.kt-cell:nth-child(3){border-left:0}.kt-cell:nth-child(n+3){border-top:1px solid #e5e9f0}
+ .kt-top h2{flex:1 1 100%}.kt-month{margin-left:0!important}.kt-tabs{margin-left:0!important;overflow-x:auto;width:100%}.kt-tabs button{white-space:nowrap}.kt-card{padding:12px}.kt-t{font-size:13px}.kt-t th,.kt-t td{padding:8px}.kt-lv label{flex:1 1 45%}}
+.kt-feebox{display:flex;align-items:center;gap:4px;justify-content:flex-end}.kt-feebox span{color:#64748b;font-size:13px}.kt-fee{width:112px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.kt-feebox.man .kt-fee{border-color:#f59e0b;background:#fffbeb;color:#b45309}.kt-reset{display:block;font-size:11px;color:#b45309;cursor:pointer;text-decoration:none;margin-top:2px}.kt-reset:hover{text-decoration:underline}
+.kt-name{font-weight:700;color:#0c2363;cursor:pointer;text-decoration:none}.kt-name:hover{text-decoration:underline;color:#143b87}
+.modal-content:has(.kh-paper) .modal-header{background:linear-gradient(90deg,#07153b,#143b87);border-bottom:3px solid #00d2ff}
+.modal-content:has(.kh-paper) .modal-title{color:#fff!important;font-weight:700}.modal-content:has(.kh-paper) .btn-close{filter:invert(1) grayscale(1) brightness(2)}
+.kh-t td{padding:6px 8px}.kh-t .form-control,.kh-t .form-select{font-size:13px;min-width:0}.kh-fee{width:120px;text-align:right;margin-left:auto}.kh-t input[type=date]{width:140px;margin:auto}.kh-t select{width:130px;margin:auto}
+.kh-note{margin-top:12px;display:flex;flex-direction:column;gap:4px}.kh-note span{font-size:12px;color:#64748b}
+.kh-info,.kh-sum{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}.kh-sum{grid-template-columns:repeat(3,1fr);margin-bottom:14px}
+.kh-info div,.kh-sum div{border:1px solid #e5e9f0;border-radius:8px;padding:8px 12px;background:#f8fafc;min-width:0}
+.kh-info span,.kh-sum span{display:block;font-size:12px;color:#64748b}.kh-info b{font-size:14px;color:#0f172a;word-break:break-word}.kh-sum b{font-size:18px}
+@media(max-width:767.98px){.kh-info{grid-template-columns:1fr 1fr}.kh-sum{grid-template-columns:1fr 1fr 1fr}.kh-sum b{font-size:15px}.kh-paper .kt-t{min-width:640px}}

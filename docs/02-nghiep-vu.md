@@ -450,6 +450,15 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - **Tất cả hoặc không** (như import câu hỏi): kiểm tra trước (`dryRun`), có dòng lỗi thì không tạo tài khoản nào. Import thật
   tạo user, vai trò và xếp lớp trong **một transaction**, ghi một audit `USERS_IMPORTED`. Quyền: `User.Create`.
 
+### 5.5 Kế toán học phí (D-72)
+
+- Mỗi học viên có **mức CK** 0–3. Mức 1–3 là số tiền cấu hình chung; mức 0 là miễn học phí (không tính vào phải thu, không có tháng nợ).
+- Học phí một tháng = số tiền theo mức CK, hoặc số **sửa tay** của riêng tháng đó (đặt lại về theo CK được).
+- Chưa có bản ghi thu của tháng = **chưa thu**. Đổi về "Chưa thu" thì xóa ngày thu, hình thức, người thu.
+- **Tháng nợ** = các tháng từ tháng 9 (đầu năm học) hoặc tháng vào lớp đầu tiên (nếu muộn hơn) đến tháng đang xem mà chưa thu và học phí > 0.
+- Tổng phải thu / đã thu tính theo **học viên**; bảng "Học phí theo lớp" tính theo từng lớp.
+- **Sổ thu – chi** chỉ thêm phiếu, không sửa hay xóa (D-16). Mọi thay đổi học phí, mức CK, cấu hình mức và phiếu đều ghi audit.
+
 ### 5.4 Phòng luyện (D-49)
 
 - Trang "Phòng luyện" của học viên chia thành các **mục** do quản trị quản lý (có sẵn: Toán 10, Toán 11, Toán 12, HSA, Đề thi THPT Quốc gia). Tối đa 30 mục, mỗi mục tối đa 500 đề; tên mục không trùng nhau (không phân biệt hoa thường). Mỗi mục gốc có thể có **mục con** (D-52), ví dụ Toán 10 gồm Đề GK1, Đề CK1, Đề GK2, Đề CK2, Chuyên đề; học viên chọn mục con qua các nút tag dưới tiêu đề mục gốc.

@@ -306,6 +306,16 @@ Index: `UQ_QuestionReports_Attempt_Question` (AttemptId, ExamQuestionId) UNIQUE 
 
 Cấu hình trong `SystemSettings`: `Payroll.DefaultRates` (`{ mainRate, tcRate }`), `Timetable.Shifts` (`[{ code, label, time }]`, rỗng khi chưa tạo), `Timetable.Layout` (`{ days: [1..7], thcsRooms: [], thptRooms: [] }`). Tài khoản có dữ liệu ở 4 bảng này không bị xóa tự động khi khóa quá 90 ngày (D-41).
 
+## 3e. Kế toán: học phí và sổ thu – chi (D-72)
+
+| Bảng | Cột chính | Ghi chú |
+|---|---|---|
+| `TuitionProfiles` | `StudentId` (PK, FK `Users`), `DiscountLevel` (0–3), `Note`, `UpdatedBy`, `UpdatedAt` | Chưa có dòng = mức 1. `CK_TuitionProfiles_Level` |
+| `TuitionPayments` | `Id`, `StudentId`, `Year`, `Month` (1–12), `FeeOverride` (decimal 12,0, null = theo mức CK), `IsPaid`, `PaidDate`, `Method`, `Note`, `RecordedBy`, `UpdatedAt` | Unique `(StudentId, Year, Month)`; không có dòng = chưa thu |
+| `LedgerEntries` | `Id`, `EntryDate`, `Kind` (`INCOME` / `EXPENSE`), `Content`, `Amount` (decimal 14,0, > 0), `CreatedBy`, `CreatedAt` | Chỉ thêm. Index `EntryDate` |
+
+Số tiền của mức CK 1–3 lưu ở `SystemSettings` khóa `Accounting.DiscountLevels` (JSON `{ level1, level2, level3 }`).
+
 ## 4. Tổng hợp index
 
 | Index | Mục đích |

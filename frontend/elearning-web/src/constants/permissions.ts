@@ -39,6 +39,7 @@ export const Permissions = {
   ZaloSend: "Zalo.Send",
   QuestionReportManage: "QuestionReport.Manage",
   PayrollManage: "Payroll.Manage",
+  AccountingManage: "Accounting.Manage",
   TimetableManage: "Timetable.Manage",
   PracticeRoomManage: "PracticeRoom.Manage",
 } as const;

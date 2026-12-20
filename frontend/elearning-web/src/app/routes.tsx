@@ -39,6 +39,7 @@ const {
   questionReports,
   practiceRoom,
   payroll,
+  accounting,
   timetable,
   myTeaching,
 } = pageLoaders;
@@ -122,6 +123,7 @@ export const routes: RouteObject[] = [
           { path: "question-reports", element: guard(Permissions.QuestionReportManage, page(questionReports, "QuestionReportsPage")) },
           { path: "practice-room", element: guard(Permissions.PracticeRoomManage, page(practiceRoom, "PracticeRoomAdminPage")) },
           { path: "payroll", element: guard(Permissions.PayrollManage, page(payroll, "PayrollRoute")) },
+          { path: "accounting", element: guard(Permissions.AccountingManage, page(accounting, "AccountingPage")) },
           { path: "timetable", element: guard(Permissions.TimetableManage, page(timetable, "TimetablePage")) },
           // Giáo viên / trợ giảng xem lịch dạy và phiếu lương của mình; backend kiểm tra vai trò
           { path: "my-teaching", element: page(myTeaching, "MyTeachingPage") },

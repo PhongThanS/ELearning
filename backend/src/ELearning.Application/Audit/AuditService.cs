@@ -89,6 +89,10 @@ public static class AuditActions
     public const string QuestionReportResolved = "QUESTION_REPORT_RESOLVED";
     public const string QuestionReportReopened = "QUESTION_REPORT_REOPENED";
     public const string TimesheetMonthCleared = "TIMESHEET_MONTH_CLEARED";
+    public const string TuitionProfileUpdated = "TUITION_PROFILE_UPDATED";
+    public const string TuitionPaymentUpdated = "TUITION_PAYMENT_UPDATED";
+    public const string TuitionLevelsUpdated = "TUITION_LEVELS_UPDATED";
+    public const string LedgerEntryCreated = "LEDGER_ENTRY_CREATED";
     public const string PayrollPasswordSet = "PAYROLL_PASSWORD_SET";
     public const string PayrollPasswordChanged = "PAYROLL_PASSWORD_CHANGED";
     public const string PayrollPasswordReset = "PAYROLL_PASSWORD_RESET";

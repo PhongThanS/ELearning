@@ -24,6 +24,135 @@ namespace ELearning.Infrastructure.Persistence.Migrations
 
             modelBuilder.HasSequence("QuestionCodeSequence");
 
+            modelBuilder.Entity("ELearning.Domain.Accounting.LedgerEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(14)
+                        .HasColumnType("numeric(14,0)");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("EntryDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(40)");
+
+                    b.HasKey("Id")
+                        .HasName("PK_LedgerEntries");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("EntryDate")
+                        .HasDatabaseName("IX_LedgerEntries_EntryDate");
+
+                    b.ToTable("LedgerEntries", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_LedgerEntries_Kind", "\"Kind\" IN ('INCOME','EXPENSE')");
+                        });
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Accounting.TuitionPayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("FeeOverride")
+                        .HasPrecision(12)
+                        .HasColumnType("numeric(12,0)");
+
+                    b.Property<bool>("IsPaid")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Method")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<int>("Month")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateOnly?>("PaidDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("RecordedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Year")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id")
+                        .HasName("PK_TuitionPayments");
+
+                    b.HasIndex("RecordedBy");
+
+                    b.HasIndex("Year", "Month")
+                        .HasDatabaseName("IX_TuitionPayments_Period");
+
+                    b.HasIndex("StudentId", "Year", "Month")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_TuitionPayments_Student_Period");
+
+                    b.ToTable("TuitionPayments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TuitionPayments_Month", "\"Month\" BETWEEN 1 AND 12");
+                        });
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Accounting.TuitionProfile", b =>
+                {
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DiscountLevel")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("StudentId");
+
+                    b.HasIndex("UpdatedBy");
+
+                    b.ToTable("TuitionProfiles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TuitionProfiles_Level", "\"DiscountLevel\" BETWEEN 0 AND 3");
+                        });
+                });
+
             modelBuilder.Entity("ELearning.Domain.Attempts.AttemptAnswer", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2769,6 +2898,48 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_ZaloMessages_Status", "\"Status\" IN ('PENDING','SENDING','SENT','FAILED','CANCELLED')");
                         });
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Accounting.LedgerEntry", b =>
+                {
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_LedgerEntries_CreatedBy");
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Accounting.TuitionPayment", b =>
+                {
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("RecordedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_TuitionPayments_RecordedBy");
+
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_TuitionPayments_Student");
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Accounting.TuitionProfile", b =>
+                {
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_TuitionProfiles_Student");
+
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_TuitionProfiles_UpdatedBy");
                 });
 
             modelBuilder.Entity("ELearning.Domain.Attempts.AttemptAnswer", b =>

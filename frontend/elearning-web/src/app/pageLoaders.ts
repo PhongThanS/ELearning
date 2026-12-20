@@ -22,6 +22,7 @@ export const pageLoaders = {
   questionReports: () => import("../features/questionReports/QuestionReportsPage"),
   practiceRoom: () => import("../features/practiceRoom/PracticeRoomAdminPage"),
   payroll: () => import("../features/payroll/PayrollRoute"),
+  accounting: () => import("../features/accounting/AccountingPage"),
   timetable: () => import("../features/payroll/TimetablePage"),
   myTeaching: () => import("../features/payroll/MyTeachingPage"),
 } satisfies Record<string, () => Promise<unknown>>;
