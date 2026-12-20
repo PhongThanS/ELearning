@@ -1,5 +1,5 @@
 import { apiClient, http, request, toApiError } from "./apiClient";
-import type {
+import type { ClassGradebook,
   AccountingOverview,
   DashboardInsights,
   LedgerEntry,
@@ -484,6 +484,8 @@ export const attendanceApi = {
     downloadFile(`/attendance/classes/${classId}/sessions/${date}/export`, undefined, `diem-danh-${date}.xlsx`),
   /** Báo cáo BTVN tháng (month = yyyy-MM): điểm BTVN các buổi, ĐTB, điểm cuối tháng, tổng kết. */
   homeworkReport: (classId: string, month: string) => http.get<HomeworkReport>(`/attendance/classes/${classId}/homework-report`, { month }),
+  /** Bảng điểm lớp theo tháng (month = yyyy-MM, D-74). */
+  gradebook: (classId: string, month: string) => http.get<ClassGradebook>(`/attendance/classes/${classId}/gradebook`, { month }),
   setMonthlyScore: (classId: string, year: number, month: number, studentId: string, finalScore: number | null) =>
     http.put<HomeworkReport>(`/attendance/classes/${classId}/homework-report/${year}/${month}/students/${studentId}`, { finalScore }),
   exportHomeworkReport: (classId: string, month: string) =>

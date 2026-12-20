@@ -27,7 +27,7 @@ public interface IAccountingService
 }
 
 /// <summary>
-/// Kế toán học phí (D-72, docs/02-nghiep-vu.md mục 5.5). Học phí tháng = số tiền của mức CK (mức 0 = miễn phí), hoặc số
+/// Kế toán học phí (D-72, docs/02-nghiep-vu.md mục 5.7). Học phí tháng = số tiền của mức CK (mức 0 = miễn phí), hoặc số
 /// sửa tay của tháng đó. Chưa có bản ghi thu = chưa thu. Một học viên học nhiều lớp chỉ đóng một lần; mọi tổng tiền
 /// tính theo học viên, riêng bảng "theo lớp" tính theo từng lớp. Tháng nợ tính từ đầu năm học (tháng 9) hoặc tháng vào lớp
 /// đầu tiên (nếu muộn hơn) đến tháng đang xem.

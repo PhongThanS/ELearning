@@ -1835,6 +1835,50 @@ export interface HomeworkReport {
 }
 
 // ---------------------------------------------------------------------------
+// Bảng điểm lớp theo tháng (D-74)
+
+export interface ClassGradebookSession {
+  /** yyyy-MM-dd. */
+  sessionDate: string;
+  topic: string | null;
+}
+
+/** Ô một buổi: null = chưa có dòng điểm danh. */
+export interface ClassGradebookCell {
+  status: AttendanceStatus | null;
+  assessmentScore: number | null;
+  homeworkScore: number | null;
+}
+
+export interface ClassGradebookStudent {
+  userId: string;
+  userName: string;
+  fullName: string;
+  /** STT theo tên gọi. */
+  order: number;
+  cells: (ClassGradebookCell | null)[];
+  /** Trung bình mọi đầu điểm KTĐG và BTVN trong tháng, bỏ buổi vắng. */
+  sessionAverage: number | null;
+  /** Điểm KT tháng nhập tay (dùng chung với báo cáo BTVN). */
+  finalScore: number | null;
+  /** (TB buổi + KT tháng) ÷ 2; thiếu một trong hai thì lấy cái còn lại. */
+  monthScore: number | null;
+  rank: number | null;
+  absences: number;
+}
+
+export interface ClassGradebook {
+  classroomId: string;
+  classroomCode: string;
+  classroomName: string;
+  year: number;
+  month: number;
+  sessions: ClassGradebookSession[];
+  students: ClassGradebookStudent[];
+  classAverage: number | null;
+}
+
+// ---------------------------------------------------------------------------
 // Kế toán: học phí và sổ thu – chi (D-72)
 // ---------------------------------------------------------------------------
 

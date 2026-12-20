@@ -53,7 +53,7 @@ public interface IDashboardInsightsService
 }
 
 /// <summary>
-/// Tổng quan theo tháng (D-73, docs/02-nghiep-vu.md mục 5.6). Điểm lấy từ điểm danh: ĐTB ĐGĐG = trung bình điểm KTĐG; ĐTB BTVN = trung bình điểm BTVN các buổi
+/// Tổng quan theo tháng (D-73, docs/02-nghiep-vu.md mục 5.8). Điểm lấy từ điểm danh: ĐTB ĐGĐG = trung bình điểm KTĐG; ĐTB BTVN = trung bình điểm BTVN các buổi
 /// của tháng trong lớp đó; điểm kiểm tra tháng = điểm cuối tháng của báo cáo BTVN; số buổi nghỉ = vắng có / không phép.
 /// Top theo lớp xếp theo điểm tổng kết tháng = (ĐTB BTVN + điểm cuối tháng) ÷ 2, chưa có điểm cuối tháng thì lấy ĐTB BTVN.
 /// </summary>

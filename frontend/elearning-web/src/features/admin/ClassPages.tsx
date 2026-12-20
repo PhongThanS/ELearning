@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
-import { Alert, Button, Card, Col, Form, Modal, Row, Table } from "react-bootstrap";
-import { Link, useNavigate, useParams } from "react-router";
+import { Alert, Button, Card, Col, Form, Modal, Nav, Row, Table } from "react-bootstrap";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { classesApi, usersApi, type ClassroomInput } from "../../services/api";
+import { attendanceApi, classesApi, usersApi, type ClassroomInput } from "../../services/api";
 import { ConfirmDialog, ErrorAlert, Loading } from "../../components/common/Feedback";
 import { useToast } from "../../components/common/toast";
 import { describeError } from "../../utils/errors";
@@ -19,6 +19,7 @@ import { StudentHistoryModal } from "../attendance/StudentHistoryModal";
 import { StudentProgressPanel } from "./StudentProgressPanel";
 import { ClassScoreReportModal } from "./ClassScoreReportModal";
 import { HomeworkReportModal } from "./HomeworkReportModal";
+import { ClassGradebook } from "./ClassGradebook";
 
 interface ClassForm {
   code: string;
@@ -160,9 +161,65 @@ function ClassFormModal({
   );
 }
 
-// ======================= Danh sách lớp =======================
+// ======================= Lớp học: bảng điểm theo tháng / danh sách lớp =======================
 
+/**
+ * Trang Lớp học (D-74, theo file thiết kế): người điểm danh được thấy bảng điểm theo tháng của lớp chọn ở thanh trên;
+ * "Quản lý lớp" mở danh sách lớp (tạo, sửa, khóa lớp). Không có quyền điểm danh thì chỉ có danh sách lớp.
+ */
 export function ClassesPage() {
+  const { hasPermission } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const canGrade = hasPermission(Permissions.AttendanceTake);
+  if (!canGrade || params.get("view") === "list") {
+    return <ClassListView onGradebook={canGrade ? () => setParams({}) : undefined} />;
+  }
+  return (
+    <GradebookView
+      classId={params.get("class")}
+      onSelect={(id) => setParams({ class: id }, { replace: true })}
+      onManage={() => setParams({ view: "list" })}
+    />
+  );
+}
+
+function GradebookView({ classId, onSelect, onManage }: { classId: string | null; onSelect: (id: string) => void; onManage: () => void }) {
+  const classes = useQuery({ queryKey: ["attendance-classes"], queryFn: attendanceApi.classes });
+  const active = (classes.data ?? []).filter((c) => c.isActive);
+  const selected = active.find((c) => c.id === classId) ?? active[0];
+  return (
+    <>
+      <div className="cl-top">
+        <span className="lbl">Lớp</span>
+        <div className="cls d-flex flex-wrap" role="group" aria-label="Chọn lớp">
+          {active.map((c) => (
+            <Button
+              key={c.id}
+              size="sm"
+              variant={c.id === selected?.id ? "dark" : "light"}
+              className="fw-bold"
+              title={`${c.name} · ${c.studentCount} HS`}
+              aria-pressed={c.id === selected?.id}
+              onClick={() => onSelect(c.id)}
+            >
+              {c.code}
+            </Button>
+          ))}
+        </div>
+        <Button size="sm" className="flex-shrink-0" onClick={onManage}>
+          <i className="bi bi-pencil-square me-1" aria-hidden="true" />
+          Quản lý lớp
+        </Button>
+      </div>
+      {classes.error && <ErrorAlert error={classes.error} onRetry={() => void classes.refetch()} />}
+      {classes.isLoading && <Loading />}
+      {classes.data && !selected && <Alert variant="info">Chưa có lớp đang hoạt động nào bạn được điểm danh.</Alert>}
+      {selected && <ClassGradebook key={selected.id} classId={selected.id} />}
+    </>
+  );
+}
+
+function ClassListView({ onGradebook }: { onGradebook?: () => void }) {
   const { t } = useTranslation();
   const { hasPermission } = useAuth();
   const queryClient = useQueryClient();
@@ -261,7 +318,17 @@ export function ClassesPage() {
     <>
       <PageHeader
         title={t("nav.classes")}
-        actions={hasPermission(Permissions.ClassManage) && <Button onClick={() => { create.reset(); setCreating(true); }}>{t("common.create")}</Button>}
+        actions={
+          <>
+            {onGradebook && (
+              <Button variant="outline-primary" onClick={onGradebook}>
+                <i className="bi bi-table me-1" aria-hidden="true" />
+                Bảng điểm
+              </Button>
+            )}
+            {hasPermission(Permissions.ClassManage) && <Button onClick={() => { create.reset(); setCreating(true); }}>{t("common.create")}</Button>}
+          </>
+        }
       />
       <Row className="g-2 mb-3">
         <Col md={5}>
@@ -354,6 +421,7 @@ export function ClassDetailPage() {
   const canViewAttendance = hasPermission(Permissions.AttendanceTake);
   const [historyStudent, setHistoryStudent] = useState<ClassroomStudent | null>(null);
   const openStudent = (s: ClassroomStudent) => (canViewAttendance ? setHistoryStudent(s) : setInspectingStudent(s));
+  const [tab, setTab] = useState<"grades" | "info">(canViewAttendance ? "grades" : "info");
   const nameTitle = canViewAttendance ? "Bấm để xem điểm danh & điểm BTVN theo tháng" : "Bấm để xem bài tập đã làm & chưa làm";
 
   const columns: Column<ClassroomStudent>[] = [
@@ -448,6 +516,25 @@ export function ClassDetailPage() {
       >
         <ActiveBadge active={c.isActive} />
       </PageHeader>
+      {canViewAttendance && (
+        <Nav variant="tabs" activeKey={tab} onSelect={(k) => setTab(k === "grades" ? "grades" : "info")} className="mb-3">
+          <Nav.Item>
+            <Nav.Link eventKey="grades">
+              <i className="bi bi-table me-1" aria-hidden="true" />
+              Bảng điểm
+            </Nav.Link>
+          </Nav.Item>
+          <Nav.Item>
+            <Nav.Link eventKey="info">
+              <i className="bi bi-people me-1" aria-hidden="true" />
+              Học viên &amp; thông tin lớp
+            </Nav.Link>
+          </Nav.Item>
+        </Nav>
+      )}
+      {tab === "grades" && <ClassGradebook classId={id} />}
+      {tab === "info" && (
+        <>
       <Row xs={2} md={4} className="g-3 mb-3">
         {(
           [
@@ -530,6 +617,8 @@ export function ClassDetailPage() {
         </div>
       </div>
       <DataTable data={students.data} columns={columns} rowKey={(s) => s.userId} isLoading={students.isLoading} error={students.error} onPage={list.setPage} />
+        </>
+      )}
       {showScoreReport && <ClassScoreReportModal classroomId={id} classroomName={c.name} onHide={() => setShowScoreReport(false)} />}
       {showHomeworkReport && <HomeworkReportModal classroomId={id} classroomName={c.name} onHide={() => setShowHomeworkReport(false)} />}
       <ConfirmDialog

@@ -421,6 +421,17 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - Xếp TB tháng **cao → thấp** (chưa có TB tháng xuống cuối, theo TB BTVN). **Hạng**: cùng TB tháng thì đồng hạng, hạng sau nhảy cóc (1, 2, 2, 4).
 - Xuất Excel: một sheet "Tổng hợp" cùng bố cục với màn hình.
 
+### 5.2d Bảng điểm lớp theo tháng (D-74)
+
+Trang **Lớp học** (người có `Attendance.Take`, cùng phạm vi lớp với điểm danh) mở bảng điểm theo tháng của lớp chọn ở thanh trên; "Quản lý lớp" mở danh sách lớp như trước. Trang chi tiết lớp có tab "Bảng điểm".
+
+- Cột = mọi buổi điểm danh của lớp trong tháng; mỗi buổi hai ô **KT** (điểm KTĐG) và **BT** (điểm BTVN). Buổi vắng có / không phép gộp thành một ô "Vắng CP / Vắng KP".
+- **Điểm TB buổi** = trung bình mọi đầu điểm KTĐG và BTVN trong tháng, **bỏ qua buổi vắng** (khác bảng tổng hợp BTVN 5.2c, nơi buổi không nộp tính 0).
+- **Điểm KT tháng** nhập ngay trong bảng, dùng chung với điểm cuối tháng của bảng tổng hợp BTVN (`MonthlyHomeworkScores`).
+- **Điểm tháng** = (Điểm TB buổi + KT tháng) ÷ 2; thiếu một trong hai thì lấy cái còn lại.
+- **Hạng**: học sinh đã có KT tháng xếp trước, trong mỗi nhóm theo điểm tháng; đồng điểm đồng hạng (1, 2, 2, 4); chưa có điểm tháng thì không xếp hạng.
+- Lọc: điểm tháng dưới 5, nghỉ từ 2 buổi, chưa có KT tháng. **Báo cáo tháng** vẽ ảnh (top 3, điểm từng buổi = TB KTĐG và BTVN, V = vắng) để chép vào Zalo hoặc tải PNG; chọn đoạn dòng để chụp từng phần.
+
 ### 5.4 Chấm công, lương giáo viên và thời khóa biểu (D-57)
 
 - **Ai:** quản lý có `Payroll.Manage` (chấm công, đơn giá, tổng hợp, xuất Excel) và `Timetable.Manage` (xếp thời khóa biểu). Giáo viên / trợ giảng (vai trò `TEACHER` / `TEACHING_ASSISTANT`) chỉ xem **phiếu lương và lịch dạy của mình** ở trang "Lịch dạy & lương của tôi"; trợ giảng chưa có quyền nào thì đăng nhập vào thẳng trang này.
@@ -450,7 +461,7 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - **Tất cả hoặc không** (như import câu hỏi): kiểm tra trước (`dryRun`), có dòng lỗi thì không tạo tài khoản nào. Import thật
   tạo user, vai trò và xếp lớp trong **một transaction**, ghi một audit `USERS_IMPORTED`. Quyền: `User.Create`.
 
-### 5.5 Kế toán học phí (D-72)
+### 5.7 Kế toán học phí (D-72)
 
 - Mỗi học viên có **mức CK** 0–3. Mức 1–3 là số tiền cấu hình chung; mức 0 là miễn học phí (không tính vào phải thu, không có tháng nợ).
 - Học phí một tháng = số tiền theo mức CK, hoặc số **sửa tay** của riêng tháng đó (đặt lại về theo CK được).
@@ -459,7 +470,7 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - Tổng phải thu / đã thu tính theo **học viên**; bảng "Học phí theo lớp" tính theo từng lớp.
 - **Sổ thu – chi** chỉ thêm phiếu, không sửa hay xóa (D-16). Mọi thay đổi học phí, mức CK, cấu hình mức và phiếu đều ghi audit.
 
-### 5.6 Học sinh cần chú ý và Tổng quan theo tháng (D-73)
+### 5.8 Học sinh cần chú ý và Tổng quan theo tháng (D-73)
 
 - Ở Điểm danh, trợ giảng tick cột **Cần chú ý** cho học sinh của lớp; cờ giữ nguyên qua các buổi cho tới khi bỏ tick.
 - Trang Tổng quan liệt kê các học sinh đang được đánh dấu (của lớp đang hoạt động) kèm số liệu của tháng chọn: ĐTB BTVN, điểm kiểm tra tháng (điểm cuối tháng của báo cáo BTVN), số buổi nghỉ (vắng có / không phép). Điểm < 5 tô đỏ, nghỉ ≥ 2 buổi tô cam.

@@ -72,6 +72,12 @@ public sealed class AttendanceController(IAttendanceService attendance, IHomewor
         Guid classId, int year, int month, Guid studentId, SetMonthlyHomeworkScoreRequest request, CancellationToken ct) =>
         ToResponse(await homeworkReports.SetFinalScoreAsync(classId, year, month, studentId, request, ct));
 
+    /// <summary>Bảng điểm lớp theo tháng: KTĐG + BTVN từng buổi, điểm TB buổi, KT tháng, điểm tháng, hạng (D-74).</summary>
+    [HttpGet("classes/{classId:guid}/gradebook")]
+    [ProducesResponseType<ApiResponse<ClassGradebookDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> Gradebook(Guid classId, [FromQuery] HomeworkReportQuery query, CancellationToken ct) =>
+        ToResponse(await homeworkReports.GetGradebookAsync(classId, query, ct));
+
     [HttpGet("classes/{classId:guid}/homework-report/export")]
     [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK)]
     public async Task<ActionResult> ExportHomeworkReport(Guid classId, [FromQuery] HomeworkReportQuery query, CancellationToken ct)
