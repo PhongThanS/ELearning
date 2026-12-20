@@ -72,6 +72,8 @@ public sealed record VideoListQuery : PageRequest
     public Guid? ClassroomId { get; init; }
     public string? Keyword { get; init; }
     public bool? IsActive { get; init; }
+    /// <summary>Chỉ bài tạo trong tháng này (yyyy-MM, giờ nghiệp vụ, D-75); sai định dạng thì bỏ qua.</summary>
+    public string? Month { get; init; }
 }
 
 public sealed class CreateVideoRequestValidator : AbstractValidator<CreateVideoRequest>

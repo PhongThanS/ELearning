@@ -56,6 +56,25 @@ public class VideoClassroomTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Student_list_filters_by_month_created_in_business_time()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var (student, _, _) = await kit.CreateStudentAsync();
+        var lesson = await CreateLessonAsync(kit.Admin, []);
+        var month = factory.Time.GetUtcNow().UtcDateTime.AddHours(7).ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+
+        async Task<List<Guid>> ListAsync(string query)
+        {
+            var (_, body) = await student.GetJsonAsync<Paged<VideoWithClassesView>>($"/api/student/videos?pageSize=100&{query}");
+            return body.Data!.Items.Select(v => v.Id).ToList();
+        }
+
+        (await ListAsync($"month={month}")).Should().Contain(lesson.Id);
+        (await ListAsync("month=2001-01")).Should().NotContain(lesson.Id);
+        (await ListAsync("month=khong-hop-le")).Should().Contain(lesson.Id, "tháng sai định dạng thì bỏ qua bộ lọc");
+    }
+
+    [Fact]
     public async Task Unknown_class_is_rejected()
     {
         var kit = await AttemptTestKit.CreateAsync(factory);

@@ -433,7 +433,7 @@ Response: số lượt đã chấm lại, và số học viên có điểm hoặ
 | PATCH | `/api/videos/{id}/status` `{ isActive }` | `Video.Manage` |
 | GET | `/api/videos/youtube-info?url=` → `YoutubeVideoInfo { videoId, title, authorName, thumbnailUrl }`: server hỏi YouTube oEmbed (chỉ dựng URL từ mã video 11 ký tự, nhớ 1 giờ, timeout 5 giây) để tự điền tiêu đề. Không phải link YouTube → 400 `INVALID_YOUTUBE_URL`; video riêng tư / đã xoá / không kết nối được YouTube → 422 `YOUTUBE_INFO_UNAVAILABLE` | `Video.Manage` |
 | DELETE | `/api/videos/{id}` | `Video.Manage` |
-| GET | `/api/student/videos` (bài đang bật: bài chung + bài gắn với bất kỳ lớp nào học viên tham gia) | Học viên |
+| GET | `/api/student/videos` (bài đang bật: bài chung + bài gắn với bất kỳ lớp nào học viên tham gia; lọc `keyword`, `categoryId`, `classroomId`, `month=yyyy-MM` theo ngày tạo bài giờ Việt Nam, sai định dạng thì bỏ qua — D-75; `/api/videos` cũng nhận `month`) | Học viên |
 | GET | `/api/student/videos/{id}` (một bài giảng, cho trang xem toàn màn hình) | Học viên |
 | POST | `/api/student/videos/{id}/practice` body `{ examId, restart }` → `{ examId, examCode, examName, alreadyAttempted, attemptCount, ready }`: "Luyện đề" ở video (D-38). `ready = false` + `alreadyAttempted` = hỏi làm lại; `restart = true` hủy lượt cũ của chính học viên. Đề không gắn với video này → 404 `PRACTICE_EXAM_NOT_SET`; đề chưa mở → 422 `PRACTICE_EXAM_NOT_OPEN` | Học viên |
 

@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { Card, Col, Container, Form, Pagination, Row, Spinner } from "react-bootstrap";
+import { Card, Container, Form, Pagination, Spinner } from "react-bootstrap";
 import { useQuery } from "@tanstack/react-query";
 import { videosApi, studentApi } from "../../services/api";
 import { SearchableSelect, type SearchableOption } from "../../components/common/SearchableSelect";
@@ -8,11 +8,15 @@ import { openLessonInNewTab } from "./VideoWatchPage";
 import { PracticeButton } from "./PracticeButton";
 import { VIDEO_PAGE_SIZE, VideoListTable } from "./VideoListTable";
 import { pageWindow } from "../../components/common/DataTable";
+import { vnDate } from "../attendance/attendanceLogic";
+import { monthLabel, recentMonths } from "../student/studentPortalLogic";
+import "../student/student-portal.css";
 
 export function StudentVideoPages() {
   const [keyword, setKeyword] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("");
   const [selectedClassroom, setSelectedClassroom] = useState<string>("");
+  const [month, setMonth] = useState("");
   const [page, setPage] = useState(1);
   // Xem bài giảng: mở trang xem ở tab mới
   const watch = (v: VideoLesson) => openLessonInNewTab("/student/videos", v.id);
@@ -33,7 +37,7 @@ export function StudentVideoPages() {
 
   // Danh sách video bài giảng cho học sinh
   const videosQuery = useQuery({
-    queryKey: ["student-videos", page, keyword, selectedCategory, selectedClassroom],
+    queryKey: ["student-videos", page, keyword, selectedCategory, selectedClassroom, month],
     queryFn: () =>
       videosApi.listForStudent({
         page,
@@ -41,6 +45,7 @@ export function StudentVideoPages() {
         keyword: keyword || undefined,
         categoryId: selectedCategory || undefined,
         classroomId: selectedClassroom || undefined,
+        month: month || undefined,
       }),
     placeholderData: (prev) => prev,
   });
@@ -70,72 +75,59 @@ export function StudentVideoPages() {
 
   return (
     <Container className="py-4">
-      {/* Header Banner */}
-      <section className="sclass-hero mb-4">
-        <div className="sclass-hero-body">
-          <div className="sclass-hero-eyebrow">Học liệu trực tuyến</div>
-          <h1 className="sclass-hero-title">
-            Kho <span className="text-cyan">video bài giảng</span> & hướng dẫn
-          </h1>
-          <p className="sclass-hero-text mb-0">
-            Xem lại các bài giảng, video hướng dẫn giải đề thi và tài liệu học tập của thầy cô mọi lúc, mọi nơi.
-          </p>
-          {videosData && (
-            <div className="sclass-hero-stat mt-3">
-              <i className="bi bi-collection-play-fill me-2" aria-hidden="true" />
-              {videosData.totalCount} bài giảng
-            </div>
-          )}
-        </div>
-        <div className="sclass-hero-art d-none d-md-block" aria-hidden="true">
-          <span className="hero-bubble hero-bubble-a"><i className="bi bi-play-btn-fill" /></span>
-          <span className="hero-bubble hero-bubble-b"><i className="bi bi-file-earmark-text-fill" /></span>
-          <span className="hero-bubble hero-bubble-c"><i className="bi bi-headphones" /></span>
-        </div>
-      </section>
-
-      {/* Filter Toolbar */}
+      <h1 className="visually-hidden">Video bài giảng</h1>
+      {/* Bộ lọc theo file thiết kế (D-75): tìm kiếm, chuyên đề, lớp của tôi, tháng */}
       <Card className="filter-bar mb-4">
         <Card.Body className="p-3">
-          <Row className="g-2">
-            <Col xs={12} md={5}>
-              <Form.Control
-                type="search"
-                placeholder="Tìm kiếm video theo tiêu đề, nội dung..."
-                value={keyword}
-                onChange={(e) => {
-                  setKeyword(e.target.value);
-                  setPage(1);
-                }}
-              />
-            </Col>
-            <Col xs={12} sm={6} md={3}>
-              <SearchableSelect
-                value={selectedCategory}
-                onChange={(val) => {
-                  setSelectedCategory(val);
-                  setPage(1);
-                }}
-                options={categoryOptions}
-                placeholder="-- Tất cả chuyên đề --"
-                searchPlaceholder="Tìm theo mã hoặc tên chuyên đề..."
-                clearable={true}
-              />
-            </Col>
-            <Col xs={12} sm={6} md={4}>
-              <SearchableSelect
-                value={selectedClassroom}
-                onChange={(val) => {
-                  setSelectedClassroom(val);
-                  setPage(1);
-                }}
-                options={classOptions}
-                placeholder="-- Tất cả lớp của tôi --"
-                searchPlaceholder="Tìm theo mã hoặc tên lớp..."
-                clearable={true}
-              />
-            </Col>
-          </Row>
+          <div className="sp-vfilter">
+            <Form.Control
+              type="search"
+              aria-label="Tìm kiếm video"
+              placeholder="Tìm kiếm video theo tiêu đề, nội dung..."
+              value={keyword}
+              onChange={(e) => {
+                setKeyword(e.target.value);
+                setPage(1);
+              }}
+            />
+            <SearchableSelect
+              value={selectedCategory}
+              onChange={(val) => {
+                setSelectedCategory(val);
+                setPage(1);
+              }}
+              options={categoryOptions}
+              placeholder="-- Tất cả chuyên đề --"
+              searchPlaceholder="Tìm theo mã hoặc tên chuyên đề..."
+              clearable={true}
+            />
+            <SearchableSelect
+              value={selectedClassroom}
+              onChange={(val) => {
+                setSelectedClassroom(val);
+                setPage(1);
+              }}
+              options={classOptions}
+              placeholder="-- Tất cả lớp của tôi --"
+              searchPlaceholder="Tìm theo mã hoặc tên lớp..."
+              clearable={true}
+            />
+            <Form.Select
+              aria-label="Lọc theo tháng"
+              value={month}
+              onChange={(e) => {
+                setMonth(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">-- Tất cả thời gian --</option>
+              {recentMonths(vnDate().slice(0, 7)).map((m) => (
+                <option key={m} value={m}>
+                  {monthLabel(m)}
+                </option>
+              ))}
+            </Form.Select>
+          </div>
         </Card.Body>
       </Card>
 

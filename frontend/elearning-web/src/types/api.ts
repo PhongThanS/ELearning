@@ -1268,6 +1268,8 @@ export interface VideoListQuery extends PageQuery {
   classroomId?: string;
   keyword?: string;
   isActive?: boolean;
+  /** yyyy-MM: chỉ bài tạo trong tháng (giờ Việt Nam). */
+  month?: string;
 }
 
 // ----- Nhập đề từ file Markdown "elearning-exam/1" (D-29) -----

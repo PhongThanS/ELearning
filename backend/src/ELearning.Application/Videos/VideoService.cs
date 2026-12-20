@@ -1,6 +1,8 @@
+using System.Globalization;
 using ELearning.Application.Audit;
 using ELearning.Application.Common;
 using ELearning.Application.Common.Abstractions;
+using ELearning.Application.Common.Options;
 using ELearning.Application.Questions;
 using ELearning.Domain.Enums;
 using ELearning.Domain.Videos;
@@ -9,6 +11,7 @@ using ELearning.Shared.Paging;
 using ELearning.Shared.Results;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace ELearning.Application.Videos;
 
@@ -33,11 +36,27 @@ internal sealed class VideoService(
     TimeProvider time,
     IValidator<CreateVideoRequest> createValidator,
     IValidator<UpdateVideoRequest> updateValidator,
-    IYoutubeMetadataClient youtube) : IVideoService
+    IYoutubeMetadataClient youtube,
+    IOptions<AppOptions> appOptions) : IVideoService
 {
     private static readonly Error VideoNotFound = Error.NotFound("VIDEO_NOT_FOUND", "Không tìm thấy video bài giảng.");
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
+
+    /// <summary>Khoảng UTC của một tháng (yyyy-MM) theo giờ nghiệp vụ; null khi bỏ trống hoặc sai định dạng.</summary>
+    private (DateTime From, DateTime To)? MonthRange(string? month)
+    {
+        if (string.IsNullOrWhiteSpace(month)
+            || !DateTime.TryParseExact(month.Trim(), "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start)
+            || start.Year < 2000)
+        {
+            return null;
+        }
+
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(appOptions.Value.BusinessTimeZone);
+        var local = DateTime.SpecifyKind(start, DateTimeKind.Unspecified);
+        return (TimeZoneInfo.ConvertTimeToUtc(local, zone), TimeZoneInfo.ConvertTimeToUtc(local.AddMonths(1), zone));
+    }
 
     public async Task<PagedResult<VideoLessonDto>> ListAsync(VideoListQuery query, CancellationToken ct)
     {
@@ -52,6 +71,11 @@ internal sealed class VideoService(
         if (query.ClassroomId is { } classroomId)
         {
             videos = videos.Where(v => v.Classrooms.Any(c => c.ClassroomId == classroomId));
+        }
+
+        if (MonthRange(query.Month) is var (from, to))
+        {
+            videos = videos.Where(v => v.CreatedAt >= from && v.CreatedAt < to);
         }
 
         if (query.IsActive is { } isActive)
@@ -259,6 +283,11 @@ internal sealed class VideoService(
         if (query.ClassroomId is { } classroomId)
         {
             videos = videos.Where(v => v.Classrooms.Any(c => c.ClassroomId == classroomId));
+        }
+
+        if (MonthRange(query.Month) is var (from, to))
+        {
+            videos = videos.Where(v => v.CreatedAt >= from && v.CreatedAt < to);
         }
 
         if (!string.IsNullOrWhiteSpace(query.Keyword))

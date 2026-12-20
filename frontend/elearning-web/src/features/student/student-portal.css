@@ -72,3 +72,8 @@
   .sp-top-name::before { content: none; }
   .sp-rank-list { grid-template-columns: 1fr; }
 }
+
+/* Bộ lọc trang Video bài giảng: tìm kiếm rộng, rồi chuyên đề, lớp, tháng. */
+.sp-vfilter { display: grid; grid-template-columns: 2.3fr 1fr 1fr 1fr; gap: 12px; align-items: center; }
+@media (max-width: 991.98px) { .sp-vfilter { grid-template-columns: 1fr 1fr; } .sp-vfilter > :first-child { grid-column: 1 / -1; } }
+@media (max-width: 575.98px) { .sp-vfilter { grid-template-columns: 1fr; } }
