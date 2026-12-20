@@ -5,7 +5,7 @@ using ELearning.ApiTests.Attempts;
 
 namespace ELearning.ApiTests.Classes;
 
-public sealed record InsightWatch(Guid StudentId, string ClassCode, decimal? HomeworkAverage, decimal? MonthlyScore, int Absences, int Sessions);
+public sealed record InsightWatch(Guid StudentId, string ClassCode, decimal? AssessmentAverage, decimal? HomeworkAverage, decimal? MonthlyScore, int Absences, int Sessions);
 
 public sealed record InsightTopStudent(Guid StudentId, decimal Average);
 
@@ -40,7 +40,7 @@ public class DashboardInsightsTests(ApiFactory factory)
         {
             records = new object[]
             {
-                new { studentId = studentA, status = "UNEXCUSED" },
+                new { studentId = studentA, status = "LATE", assessmentScore = 4.5m },
                 new { studentId = studentB, status = "PRESENT", homeworkStatus = "DONE", homeworkScore = 8.5m },
             },
         })).Item1.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -58,7 +58,7 @@ public class DashboardInsightsTests(ApiFactory factory)
         var url = $"/api/admin/dashboard/insights?year={today.Year}&month={today.Month}";
         var (_, insights) = await kit.Admin.GetJsonAsync<Insights>(url);
         var watch = insights.Data!.Watchlist.Single(w => w.StudentId == studentA);
-        (watch.ClassCode, watch.Absences, watch.Sessions, watch.HomeworkAverage).Should().Be((code, 1, 1, (decimal?)null));
+        (watch.ClassCode, watch.Absences, watch.Sessions, watch.HomeworkAverage, watch.AssessmentAverage).Should().Be((code, 0, 1, (decimal?)null, (decimal?)4.5m));
         insights.Data.Watchlist.Should().NotContain(w => w.StudentId == studentB);
         insights.Data.TopByClass.Single(c => c.ClassCode == code).Top.Should().ContainSingle(t => t.StudentId == studentB && t.Average == 8.5m);
         insights.Data.NewStudents.Single(n => n.StudentId == studentA).ClassCodes.Should().Equal(code);

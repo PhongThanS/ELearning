@@ -55,6 +55,7 @@ export function MonthlyHistoryView({ history: data }: { history: AttendanceStude
                 <th>Ngày</th>
                 <th>Nội dung</th>
                 <th>Điểm danh</th>
+                <th className="text-center" title="Điểm kiểm tra đầu giờ">KTĐG</th>
                 <th>BTVN</th>
                 <th className="text-center">Điểm</th>
                 <th>Nhận xét</th>
@@ -67,6 +68,9 @@ export function MonthlyHistoryView({ history: data }: { history: AttendanceStude
                   <td className="cell-clamp-2" data-label="Nội dung">{i.topic ?? "—"}</td>
                   <td data-label="Điểm danh">
                     {i.status && <Badge bg={statusOptions.find((o) => o.value === i.status)?.variant}>{statusLabel(i.status)}</Badge>}
+                  </td>
+                  <td className="text-center" data-label="KTĐG">
+                    {i.assessmentScore == null ? "—" : <Badge bg={scoreVariant(i.assessmentScore)}>{formatScoreValue(i.assessmentScore)}</Badge>}
                   </td>
                   <td className="text-nowrap" data-label="BTVN">{homeworkLabel(i.homeworkStatus)}</td>
                   <td className="text-center" data-label="Điểm">

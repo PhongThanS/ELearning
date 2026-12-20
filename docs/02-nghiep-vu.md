@@ -465,6 +465,7 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - Trang Tổng quan liệt kê các học sinh đang được đánh dấu (của lớp đang hoạt động) kèm số liệu của tháng chọn: ĐTB BTVN, điểm kiểm tra tháng (điểm cuối tháng của báo cáo BTVN), số buổi nghỉ (vắng có / không phép). Điểm < 5 tô đỏ, nghỉ ≥ 2 buổi tô cam.
 - Top 5 theo lớp xếp theo điểm tổng kết tháng = (ĐTB BTVN + điểm cuối tháng) ÷ 2; chưa có điểm cuối tháng thì lấy ĐTB BTVN.
 - Học viên mới: tài khoản học viên tạo trong 30 ngày gần nhất.
+- "Điểm TB ĐGĐG" = trung bình điểm KTĐG (`AssessmentScore`) các buổi trong tháng, bỏ buổi trống; không tính vào top theo lớp.
 
 ### 5.4 Phòng luyện (D-49)
 

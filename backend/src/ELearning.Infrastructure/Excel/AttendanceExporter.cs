@@ -9,7 +9,7 @@ namespace ELearning.Infrastructure.Excel;
 internal sealed class AttendanceExporter : IAttendanceExporter
 {
     private static readonly string[] SessionHeaders =
-        ["STT", "Tên đăng nhập", "Họ tên", "Phụ huynh", "SĐT phụ huynh", "Điểm danh", "BTVN", "Điểm BTVN", "Nhận xét"];
+        ["STT", "Tên đăng nhập", "Họ tên", "Phụ huynh", "SĐT phụ huynh", "Điểm danh", "BTVN", "Điểm BTVN", "Nhận xét", "Điểm KTĐG"];
 
     public byte[] Export(AttendanceSessionDto session, AttendanceMonthSheet month)
     {
@@ -72,6 +72,7 @@ internal sealed class AttendanceExporter : IAttendanceExporter
             sheet.Cell(row, 7).Value = HomeworkLabel(s.HomeworkStatus);
             sheet.Cell(row, 8).Value = s.HomeworkScore;
             sheet.Cell(row, 9).Value = s.Note;
+            sheet.Cell(row, 10).Value = s.AssessmentScore;
             sheet.Cell(row, 6).Style.Fill.BackgroundColor = s.Status switch
             {
                 AttendanceStatus.Present => XLColor.FromHtml("#D1FAE5"),

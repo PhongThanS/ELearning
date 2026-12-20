@@ -14,6 +14,7 @@ public sealed record WatchStudentDto(
     string UserName,
     Guid ClassroomId,
     string ClassCode,
+    decimal? AssessmentAverage,
     decimal? HomeworkAverage,
     decimal? MonthlyScore,
     int Absences,
@@ -52,7 +53,7 @@ public interface IDashboardInsightsService
 }
 
 /// <summary>
-/// Tổng quan theo tháng (D-73, docs/02-nghiep-vu.md mục 5.6). Điểm lấy từ điểm danh: ĐTB BTVN = trung bình điểm BTVN các buổi
+/// Tổng quan theo tháng (D-73, docs/02-nghiep-vu.md mục 5.6). Điểm lấy từ điểm danh: ĐTB ĐGĐG = trung bình điểm KTĐG; ĐTB BTVN = trung bình điểm BTVN các buổi
 /// của tháng trong lớp đó; điểm kiểm tra tháng = điểm cuối tháng của báo cáo BTVN; số buổi nghỉ = vắng có / không phép.
 /// Top theo lớp xếp theo điểm tổng kết tháng = (ĐTB BTVN + điểm cuối tháng) ÷ 2, chưa có điểm cuối tháng thì lấy ĐTB BTVN.
 /// </summary>
@@ -90,13 +91,16 @@ internal sealed class DashboardInsightsService(IAppDbContext db, TimeProvider ti
                 join c in activeClasses on s.ClassroomId equals c.Id
                 where s.SessionDate >= start && s.SessionDate < end
                 from r in s.Records
-                select new { s.ClassroomId, r.StudentId, r.HomeworkScore, r.Status })
+                select new { s.ClassroomId, r.StudentId, r.HomeworkScore, r.AssessmentScore, r.Status })
             .ToListAsync(ct);
         var stats = monthRecords
             .GroupBy(r => (r.ClassroomId, r.StudentId))
             .ToDictionary(
                 g => g.Key,
                 g => (
+                    AssessmentAverage: g.Any(r => r.AssessmentScore != null)
+                        ? decimal.Round(g.Where(r => r.AssessmentScore != null).Average(r => r.AssessmentScore!.Value), 2)
+                        : (decimal?)null,
                     Average: g.Any(r => r.HomeworkScore != null) ? decimal.Round(g.Where(r => r.HomeworkScore != null).Average(r => r.HomeworkScore!.Value), 2) : (decimal?)null,
                     Absences: g.Count(r => r.Status is AttendanceStatus.Excused or AttendanceStatus.Unexcused),
                     Sessions: g.Count(r => r.Status != null)));
@@ -120,7 +124,7 @@ internal sealed class DashboardInsightsService(IAppDbContext db, TimeProvider ti
             {
                 var st = stats.GetValueOrDefault((w.ClassId, w.Id));
                 return new WatchStudentDto(
-                    w.Id, w.FullName, w.UserName, w.ClassId, w.Code, st.Average, finals.GetValueOrDefault((w.ClassId, w.Id)),
+                    w.Id, w.FullName, w.UserName, w.ClassId, w.Code, st.AssessmentAverage, st.Average, finals.GetValueOrDefault((w.ClassId, w.Id)),
                     st.Absences, st.Sessions, w.FlaggedAt);
             })
             .ToList();

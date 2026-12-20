@@ -1420,6 +1420,8 @@ export interface AttendanceHistoryItem {
   homeworkStatus: HomeworkStatus | null;
   homeworkScore: number | null;
   note: string | null;
+  /** Điểm kiểm tra đầu giờ (KTĐG). */
+  assessmentScore?: number | null;
 }
 
 export interface AttendanceStudentHistory {
@@ -1935,6 +1937,8 @@ export interface WatchStudent {
   userName: string;
   classroomId: string;
   classCode: string;
+  /** ĐTB ĐGĐG: trung bình điểm KTĐG trong tháng. */
+  assessmentAverage: number | null;
   homeworkAverage: number | null;
   monthlyScore: number | null;
   absences: number;

@@ -12,7 +12,7 @@ import { StudentHistoryModal } from "../attendance/StudentHistoryModal";
 import type { DashboardInsights, WatchStudent } from "../../types/api";
 import "./dashboard.css";
 
-type WatchKey = "name" | "classCode" | "homeworkAverage" | "monthlyScore" | "absences";
+type WatchKey = "name" | "classCode" | "assessmentAverage" | "homeworkAverage" | "monthlyScore" | "absences";
 type Opened = { classId: string; userId: string; fullName: string } | null;
 
 /** Số buổi nghỉ từ mức này trở lên được tô cam (thiết kế: nghỉ ≥ 2 buổi / tháng). */
@@ -177,6 +177,7 @@ function Watchlist({ d, canOpen, onOpen }: { d: DashboardInsights; canOpen: bool
               <th>STT</th>
               {th("name", "Họ và tên", "tl")}
               {th("classCode", "Lớp")}
+              {th("assessmentAverage", "Điểm TB ĐGĐG")}
               {th("homeworkAverage", "Điểm TB BTVN")}
               {th("monthlyScore", "Điểm kiểm tra tháng")}
               {th("absences", "Số buổi nghỉ")}
@@ -195,6 +196,7 @@ function Watchlist({ d, canOpen, onOpen }: { d: DashboardInsights; canOpen: bool
                   <td>
                     <span className="dash-cls">{w.classCode}</span>
                   </td>
+                  <td>{sc(w.assessmentAverage)}</td>
                   <td>{sc(w.homeworkAverage)}</td>
                   <td>{sc(w.monthlyScore)}</td>
                   <td>
@@ -214,7 +216,7 @@ function Watchlist({ d, canOpen, onOpen }: { d: DashboardInsights; canOpen: bool
               ))
             ) : (
               <tr>
-                <td colSpan={7} className="muted py-4">
+                <td colSpan={8} className="muted py-4">
                   Chưa có học sinh nào được đánh dấu. Vào <Link to="/admin/attendance">Điểm danh</Link> và tick cột "Cần chú ý".
                 </td>
               </tr>

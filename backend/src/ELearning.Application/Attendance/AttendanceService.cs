@@ -77,7 +77,8 @@ public sealed record UpdateStudentContactRequest(string? ParentName, string? Par
 public sealed record StudentContactDto(Guid StudentId, string? ParentName, string? ParentPhone, string? StudentPhone = null, string? FullName = null);
 
 public sealed record AttendanceHistoryItemDto(
-    DateOnly SessionDate, string? Topic, AttendanceStatus? Status, HomeworkStatus? HomeworkStatus, decimal? HomeworkScore, string? Note);
+    DateOnly SessionDate, string? Topic, AttendanceStatus? Status, HomeworkStatus? HomeworkStatus, decimal? HomeworkScore, string? Note,
+    decimal? AssessmentScore = null);
 
 /// <summary>Lịch sử một tháng của học sinh trong lớp: mỗi buổi của lớp một dòng, kèm thứ hạng điểm TB trong lớp.</summary>
 public sealed record AttendanceStudentHistoryDto(
@@ -617,14 +618,14 @@ internal sealed class AttendanceService(
         var sessionIds = sessions.Select(s => s.Id).ToList();
         var records = await db.AttendanceRecords.AsNoTracking()
             .Where(r => sessionIds.Contains(r.SessionId) && studentIds.Contains(r.StudentId))
-            .Select(r => new { r.SessionId, r.StudentId, r.Status, r.HomeworkStatus, r.HomeworkScore, r.Note, r.Level })
+            .Select(r => new { r.SessionId, r.StudentId, r.Status, r.HomeworkStatus, r.HomeworkScore, r.Note, r.Level, r.AssessmentScore })
             .ToListAsync(ct);
 
         var lookup = records.ToDictionary(r => (r.SessionId, r.StudentId));
         var cells = studentIds.ToDictionary(
             id => id,
             id => sessions.Select(s => lookup.TryGetValue((s.Id, id), out var r)
-                    ? new AttendanceHistoryItemDto(s.Date, s.Topic, r.Status, r.HomeworkStatus, r.HomeworkScore, MonthComment(s, r.Level, r.Note))
+                    ? new AttendanceHistoryItemDto(s.Date, s.Topic, r.Status, r.HomeworkStatus, r.HomeworkScore, MonthComment(s, r.Level, r.Note), r.AssessmentScore)
                     : null)
                 .ToList());
         return new MonthData(from, to, sessions, cells);

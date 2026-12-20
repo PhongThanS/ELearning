@@ -526,7 +526,7 @@ Mọi endpoint `Payroll.Manage` ở bảng trên (trừ `/lock`, `/lock/setup`, 
 | Method | Endpoint | Ghi chú |
 |---|---|---|
 | PUT | `/api/attendance/classes/{classId}/students/{studentId}/attention` `{ flagged }` | Quyền như điểm danh (`Attendance.Take`, lớp ngoài phạm vi → 404). Buổi điểm danh trả thêm `needsAttention` cho từng học sinh |
-| GET | `/api/admin/dashboard/insights?year&month` | `ReportView`. `{ activeStudents, activeClasses, totalExams, totalQuestions, watchlist: [{ studentId, fullName, userName, classroomId, classCode, homeworkAverage, monthlyScore, absences, sessions, flaggedAt }], topByClass: [{ classroomId, classCode, top: [{ studentId, fullName, userName, average }] }], newStudents: [{ studentId, fullName, userName, classCodes, studentPhone, parentName, parentPhone, createdAt }] }`. Mặc định tháng hiện tại |
+| GET | `/api/admin/dashboard/insights?year&month` | `ReportView`. `{ activeStudents, activeClasses, totalExams, totalQuestions, watchlist: [{ studentId, fullName, userName, classroomId, classCode, assessmentAverage, homeworkAverage, monthlyScore, absences, sessions, flaggedAt }], topByClass: [{ classroomId, classCode, top: [{ studentId, fullName, userName, average }] }], newStudents: [{ studentId, fullName, userName, classCodes, studentPhone, parentName, parentPhone, createdAt }] }`. Mặc định tháng hiện tại |
 
 ### 6.8e Kế toán: học phí và sổ thu – chi (D-72)
 
