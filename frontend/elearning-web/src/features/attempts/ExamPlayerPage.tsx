@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useReducer, useRef, useState, type CSSProperties } from "react";
-import { Alert, Badge, Button, Card, Col, Form, Modal, Offcanvas, Row, Spinner } from "react-bootstrap";
+import { useCallback, useEffect, useReducer, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Alert, Badge, Button, Card, Form, Modal, Spinner } from "react-bootstrap";
 import { useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { studentApi } from "../../services/api";
 import { ErrorAlert, Loading } from "../../components/common/Feedback";
 import { describeError } from "../../utils/errors";
 import { MarkdownView } from "../../components/common/MarkdownView";
 import { MediaUrls } from "../../components/common/MediaUrls";
+import { useToast } from "../../components/common/toast";
 import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import { formatDuration, formatNumber, optionLabel } from "../../utils/format";
 import type { Attempt, AttemptQuestion } from "../../types/api";
@@ -22,10 +24,17 @@ import {
   type AnswerDraft,
   type PlayerState,
 } from "./playerState";
+import { AnswerImageField } from "./AnswerImageField";
+import { useAnswerImages } from "./useAnswerImages";
+import { refreshExamLists } from "../student/studentQueries";
+import "../student/student-portal.css";
 import { useAttemptEvents, useAutosave, useCountdown, useQuestionTimer, type SaveStatus } from "./playerHooks";
 
 /** Khớp giới hạn server (AttemptContracts.MaxAnswerTextLength). */
 const ESSAY_MAX_LENGTH = 20_000;
+
+/** Hết giờ mà ảnh còn đang tải: chờ thêm trong thời gian ân hạn của server (30 giây) rồi mới tự nộp. */
+const UPLOAD_WAIT_AT_TIMEOUT_MS = 20_000;
 
 /** Trang làm bài (docs/06-frontend.md mục 4). */
 export function ExamPlayerPage() {
@@ -81,18 +90,18 @@ export function EmbeddedExamPlayer({ attemptId, onFinished }: { attemptId: strin
   return (
     <div className="player-embedded">
       <MediaUrls value={query.data.media}>
-        <Player attempt={query.data} embedded onFinished={onFinished} />
+        <Player attempt={query.data} onFinished={onFinished} />
       </MediaUrls>
     </div>
   );
 }
 
-function Player({ attempt, embedded = false, onFinished }: { attempt: Attempt; embedded?: boolean; onFinished?: (attemptId: string) => void }) {
+function Player({ attempt, onFinished }: { attempt: Attempt; onFinished?: (attemptId: string) => void }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [state, dispatch] = useReducer(playerReducer, attempt, (a) => initPlayerState(a, Date.now(), loadBackup(a.attemptId)));
   const [showConfirm, setShowConfirm] = useState(false);
-  const [showNavigator, setShowNavigator] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [multiTab, setMultiTab] = useState(false);
@@ -103,26 +112,38 @@ function Player({ attempt, embedded = false, onFinished }: { attempt: Attempt; e
 
   const finish = useCallback(() => {
     clearBackup(attempt.attemptId);
+    refreshExamLists(queryClient);
     if (onFinished) {
       onFinished(attempt.attemptId);
       return;
     }
     navigate(`/student/results/${attempt.attemptId}`, { replace: true });
-  }, [attempt.attemptId, navigate, onFinished]);
+  }, [attempt.attemptId, navigate, onFinished, queryClient]);
 
   const autosave = useAutosave(state, dispatch, finish);
   const events = useAttemptEvents(attempt.attemptId, () => setMultiTab(true));
+  const toast = useToast();
+  const images = useAnswerImages(attempt.attemptId);
   const questionTimer = useQuestionTimer(attempt.attemptId, attempt.questions, current.id);
 
-  const submit = useCallback(async () => {
+  const { settle, discardAll } = images;
+  const submit = useCallback(async (withoutPendingImages = false) => {
     setSubmitting(true);
     setSubmitError(null);
+    if (withoutPendingImages) {
+      discardAll();
+    }
+    // Nút nộp chỉ bấm được khi không còn ảnh đang tải; ở đây chỉ còn trường hợp hết giờ
+    const missingImages = await settle(UPLOAD_WAIT_AT_TIMEOUT_MS);
     await Promise.all([autosave.flush(), questionTimer.flush()]);
     // Nộp bài là idempotent: lỗi mạng thì thử lại tối đa 3 lần
     for (let i = 0; i < 3; i++) {
       try {
         await studentApi.submit(attempt.attemptId);
         autosave.stop();
+        if (missingImages > 0) {
+          toast.error(t("answerImages.notSubmitted", { count: missingImages }));
+        }
         finish();
         return;
       } catch (error) {
@@ -132,7 +153,7 @@ function Player({ attempt, embedded = false, onFinished }: { attempt: Attempt; e
       }
     }
     setSubmitting(false);
-  }, [attempt.attemptId, autosave, questionTimer, finish]);
+  }, [attempt.attemptId, autosave, questionTimer, finish, settle, discardAll, toast, t]);
 
   // Trước đây đọc attempt.durationMinutes (API không trả) nên mọi đề bị coi là không giới hạn giờ: không đếm ngược, không tự nộp
   const isUntimed = isUntimedAttempt(attempt);
@@ -147,8 +168,11 @@ function Player({ attempt, embedded = false, onFinished }: { attempt: Attempt; e
 
   // Cảnh báo khi rời trang còn câu chưa lưu
   const unsavedCount = Object.values(state.answers).filter(isUnsaved).length;
+  const pendingImageCount = images.pending.length;
+  const uploadingCount = images.pending.filter((p) => p.status === "uploading").length;
+  const hasUnsaved = unsavedCount + pendingImageCount > 0;
   useEffect(() => {
-    if (unsavedCount === 0) {
+    if (!hasUnsaved) {
       return;
     }
     const handler = (e: BeforeUnloadEvent) => {
@@ -156,9 +180,10 @@ function Player({ attempt, embedded = false, onFinished }: { attempt: Attempt; e
     };
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
-  }, [unsavedCount]);
+  }, [hasUnsaved]);
 
-  const answeredCount = questions.filter((q) => isAnswered(state.answers[q.id])).length;
+  const answeredCount = questions.filter((q) => isAnswered(state.answers[q.id], q.images?.length)).length;
+  const missingCount = questions.length - answeredCount;
   const markedCount = questions.filter((q) => state.answers[q.id]?.isMarkedForReview).length;
 
   return (
@@ -175,17 +200,7 @@ function Player({ attempt, embedded = false, onFinished }: { attempt: Attempt; e
             </div>
           </div>
           <SaveIndicator status={autosave.status} online={state.online} />
-          <Timer remainingMs={remaining} isUntimed={isUntimed} />
-          <Button
-            size="sm"
-            variant="outline-primary"
-            className={embedded ? "text-nowrap" : "d-lg-none text-nowrap"}
-            onClick={() => setShowNavigator(true)}
-            aria-label={t("player.navigator")}
-          >
-            <i className="bi bi-grid-3x3-gap" aria-hidden="true" />
-            <span className="d-none d-sm-inline ms-1">{t("player.navigator")}</span>
-          </Button>
+          <Timer remainingMs={remaining} isUntimed={isUntimed} isPractice={attempt.kind === "PRACTICE"} />
         </div>
         {/* Thanh tiến độ: số câu đã trả lời */}
         <div className="player-progress" aria-hidden="true">
@@ -196,8 +211,9 @@ function Player({ attempt, embedded = false, onFinished }: { attempt: Attempt; e
       <div className="container-fluid py-3 player-body">
         {multiTab && <Alert variant="warning">{t("player.multiTab")}</Alert>}
         {!state.online && <Alert variant="warning">{t("player.offline")}</Alert>}
-        <Row className="g-3">
-          <Col lg={embedded ? 12 : 9} className="player-main">
+        {/* Danh sách câu luôn hiện: cột bên phải, hoặc nằm trên câu hỏi khi khung hẹp (cạnh video, điện thoại) */}
+        <div className="player-grid">
+          <div className="player-main">
             <QuestionCard
               question={current}
               total={questions.length}
@@ -206,6 +222,7 @@ function Player({ attempt, embedded = false, onFinished }: { attempt: Attempt; e
               onText={(text) => dispatch({ type: "text", questionId: current.id, text })}
               onMark={(marked) => dispatch({ type: "mark", questionId: current.id, marked })}
               onPaste={events.recordPaste}
+              attachments={<AnswerImageField questionId={current.id} images={current.images ?? []} uploads={images} />}
             />
             <PlayerHint key={current.id} attempt={attempt} question={current} />
             <div className="d-flex justify-content-between mt-3">
@@ -226,17 +243,15 @@ function Player({ attempt, embedded = false, onFinished }: { attempt: Attempt; e
                 {t("player.next")}
               </Button>
             </div>
-          </Col>
-          {!embedded && (
-            <Col lg={3} className="d-none d-lg-block">
-              <Card className="player-navigator">
-                <Card.Body>
-                  <Navigator questions={questions} state={state} onGoto={(index) => dispatch({ type: "goto", index })} />
-                </Card.Body>
-              </Card>
-            </Col>
-          )}
-        </Row>
+          </div>
+          <aside className="player-side" aria-label={t("player.navigator")}>
+            <Card className="player-navigator">
+              <Card.Body>
+                <Navigator questions={questions} state={state} onGoto={(index) => dispatch({ type: "goto", index })} />
+              </Card.Body>
+            </Card>
+          </aside>
+        </div>
         <div className="player-finish mt-4">
           <span className="player-finish-icon" aria-hidden="true">
             <i className="bi bi-flag-fill" />
@@ -252,22 +267,6 @@ function Player({ attempt, embedded = false, onFinished }: { attempt: Attempt; e
         </div>
       </div>
 
-      <Offcanvas show={showNavigator} onHide={() => setShowNavigator(false)} placement="end">
-        <Offcanvas.Header closeButton>
-          <Offcanvas.Title>{t("player.navigator")}</Offcanvas.Title>
-        </Offcanvas.Header>
-        <Offcanvas.Body>
-          <Navigator
-            questions={questions}
-            state={state}
-            onGoto={(index) => {
-              dispatch({ type: "goto", index });
-              setShowNavigator(false);
-            }}
-          />
-        </Offcanvas.Body>
-      </Offcanvas>
-
       <Modal show={showConfirm} onHide={() => !submitting && setShowConfirm(false)} centered>
         <Modal.Header closeButton={!submitting}>
           <Modal.Title as="h2" className="h5">
@@ -276,18 +275,44 @@ function Player({ attempt, embedded = false, onFinished }: { attempt: Attempt; e
         </Modal.Header>
         <Modal.Body>
           {submitError && <Alert variant="danger">{submitError}</Alert>}
-          <ul>
-            {questions.length - answeredCount > 0 && <li>{t("player.confirmUnanswered", { count: questions.length - answeredCount })}</li>}
-            {markedCount > 0 && <li>{t("player.confirmMarked", { count: markedCount })}</li>}
-            {unsavedCount > 0 && <li>{t("player.confirmUnsaved", { count: unsavedCount })}</li>}
-          </ul>
+          <p className="mb-2">
+            {t("player.confirmSummary", { answered: answeredCount, total: questions.length })}
+            {missingCount > 0 && (
+              <>
+                , <b className="text-danger">{t("player.confirmMissing", { missing: missingCount })}</b>
+              </>
+            )}
+            .
+          </p>
+          {(markedCount > 0 || unsavedCount > 0) && (
+            <ul className="mb-2">
+              {markedCount > 0 && <li>{t("player.confirmMarked", { count: markedCount })}</li>}
+              {unsavedCount > 0 && <li>{t("player.confirmUnsaved", { count: unsavedCount })}</li>}
+            </ul>
+          )}
           <p className="mb-0">{t("player.confirmText")}</p>
+          {questions.some((q) => q.type === "ESSAY" && q.score > 0) && <p className="mt-2 mb-0">{t("player.confirmEssay")}</p>}
+          {pendingImageCount > 0 && (
+            <Alert variant="warning" className="mt-3 mb-0">
+              <div>{uploadingCount > 0 ? t("answerImages.stillUploading", { count: uploadingCount }) : t("answerImages.failedBeforeSubmit", { count: pendingImageCount })}</div>
+              <div className="d-flex flex-wrap gap-2 mt-2">
+                {uploadingCount === 0 && (
+                  <Button size="sm" variant="outline-primary" disabled={submitting} onClick={() => images.pending.forEach(images.retry)}>
+                    {t("answerImages.retry")}
+                  </Button>
+                )}
+                <Button size="sm" variant="outline-danger" disabled={submitting} onClick={() => void submit(true)}>
+                  {t("answerImages.submitWithout")}
+                </Button>
+              </div>
+            </Alert>
+          )}
         </Modal.Body>
         <Modal.Footer>
           <Button variant="secondary" onClick={() => setShowConfirm(false)} disabled={submitting}>
-            {t("common.cancel")}
+            {t("player.keepWorking")}
           </Button>
-          <Button variant="success" onClick={() => void submit()} disabled={submitting}>
+          <Button variant="success" onClick={() => void submit()} disabled={submitting || pendingImageCount > 0}>
             {submitting && <Spinner size="sm" animation="border" className="me-2" />}
             {t("player.submit")}
           </Button>
@@ -343,14 +368,14 @@ function PlayerHint({ attempt, question }: { attempt: Attempt; question: Attempt
   );
 }
 
-function Timer({ remainingMs, isUntimed }: { remainingMs: number; isUntimed?: boolean }) {
+function Timer({ remainingMs, isUntimed, isPractice }: { remainingMs: number; isUntimed?: boolean; isPractice?: boolean }) {
   const { t } = useTranslation();
   if (isUntimed) {
     return (
       <div className="player-timer player-timer-free">
         <i className="bi bi-infinity" aria-hidden="true" />
-        <span className="d-none d-md-inline">Luyện tập tự do (Không giới hạn thời gian)</span>
-        <span className="d-md-none">Tự do</span>
+        <span className="d-none d-md-inline">{t(isPractice ? "player.untimedPractice" : "player.untimed")}</span>
+        <span className="d-md-none">{t(isPractice ? "player.untimedPracticeShort" : "player.untimedShort")}</span>
       </div>
     );
   }
@@ -393,7 +418,7 @@ function SaveIndicator({ status, online }: { status: SaveStatus; online: boolean
 
 function Navigator({ questions, state, onGoto }: { questions: AttemptQuestion[]; state: PlayerState; onGoto: (index: number) => void }) {
   const { t } = useTranslation();
-  const answered = questions.filter((q) => isAnswered(state.answers[q.id])).length;
+  const answered = questions.filter((q) => isAnswered(state.answers[q.id], q.images?.length)).length;
   const percent = questions.length ? Math.round((answered / questions.length) * 100) : 0;
   return (
     <>
@@ -409,7 +434,7 @@ function Navigator({ questions, state, onGoto }: { questions: AttemptQuestion[];
       <div className="navigator-grid" role="list">
         {questions.map((q, index) => {
           const draft = state.answers[q.id];
-          const isDone = isAnswered(draft);
+          const isDone = isAnswered(draft, q.images?.length);
           const marked = !!draft?.isMarkedForReview;
           const current = index === state.currentIndex;
           const label = `Câu ${q.order}, ${isDone ? t("player.legendAnswered") : t("player.legendUnanswered")}${marked ? `, ${t("player.legendMarked")}` : ""}`;
@@ -448,6 +473,15 @@ export function isClassicTrueFalse(options: readonly { code: string }[]): boolea
   return codes.length === 2 && codes.includes("TRUE") && codes.includes("FALSE");
 }
 
+/** Chữ trong ngoặc ở đầu câu: loại câu (Đúng / Sai, trả lời ngắn) và điểm; tự luận không chấm tay thì không tính điểm (D-70, D-80). */
+function questionTypeNote(t: TFunction, question: Pick<AttemptQuestion, "type" | "score">): string {
+  if (question.type === "ESSAY") return question.score > 0 ? t("player.essayScore", { score: formatNumber(question.score) }) : t("player.essayNoScore");
+  const points = t("player.points", { score: formatNumber(question.score) });
+  if (question.type === "TRUE_FALSE") return `${t("player.typeTrueFalse")}, ${points}`;
+  if (question.type === "FILL_IN") return `${t("player.typeShort")}, ${points}`;
+  return points;
+}
+
 export function QuestionCard({
   question,
   total,
@@ -457,6 +491,7 @@ export function QuestionCard({
   onMark,
   onPaste,
   readOnly = false,
+  attachments,
 }: {
   question: Pick<AttemptQuestion, "id" | "order" | "content" | "contentFormat" | "type" | "answerDataType" | "score" | "options" | "expectedLength">;
   total: number;
@@ -466,6 +501,8 @@ export function QuestionCard({
   onMark: (marked: boolean) => void;
   onPaste?: () => void;
   readOnly?: boolean;
+  /** Khối ảnh bài làm dưới ô gõ của câu tự luận (D-80). */
+  attachments?: ReactNode;
 }) {
   const { t } = useTranslation();
   const name = `q-${question.id}`;
@@ -477,7 +514,7 @@ export function QuestionCard({
           <span className="fw-semibold">
             {t("player.question", { order: question.order, total })}{" "}
             <span className="text-secondary small">
-              ({question.type === "ESSAY" ? t("player.essayNoScore") : t("player.points", { score: formatNumber(question.score) })})
+              ({questionTypeNote(t, question)})
             </span>
           </span>
           {!readOnly && (
@@ -493,26 +530,16 @@ export function QuestionCard({
         <MarkdownView content={question.content} format={question.contentFormat} />
 
         {question.type === "TRUE_FALSE" && !isClassicTrueFalse(question.options) ? (
-          question.options.length === 1 ? (
-            <SingleTrueFalseAnswerBox
-              option={question.options[0]!}
-              selectedOptions={draft.selectedOptions}
-              answerText={draft.answerText}
-              readOnly={readOnly}
-              onSelect={onSelect}
-              onText={onText}
-            />
-          ) : (
-            <TrueFalsePropositionTable
-              options={question.options}
-              selectedOptions={draft.selectedOptions}
-              answerText={draft.answerText}
-              readOnly={readOnly}
-              onSelect={onSelect}
-              onText={onText}
-            />
-          )
+          <TrueFalseStatements
+            options={question.options}
+            selectedOptions={draft.selectedOptions}
+            answerText={draft.answerText}
+            readOnly={readOnly}
+            onSelect={onSelect}
+            onText={onText}
+          />
         ) : question.type === "ESSAY" ? (
+          <>
           <Form.Group controlId={`${name}-essay`} className="mt-3">
             <Form.Label className="visually-hidden">{t("player.essayPlaceholder")}</Form.Label>
             <Form.Control
@@ -527,6 +554,8 @@ export function QuestionCard({
             />
             <Form.Text>{t("player.essayCount", { count: (draft.answerText ?? "").length, max: ESSAY_MAX_LENGTH })}</Form.Text>
           </Form.Group>
+          {attachments}
+          </>
         ) : question.type === "FILL_IN" && question.answerDataType === "NUMBER" ? (
           <SquareGridAnswerBox
             value={draft.answerText ?? ""}
@@ -596,120 +625,39 @@ export function QuestionCard({
   );
 }
 
-/**
- * Câu hỏi Đúng / Sai đơn (1 mệnh đề / khẳng định duy nhất)
- */
-function SingleTrueFalseAnswerBox({
-  option,
-  selectedOptions,
-  answerText,
-  readOnly,
-  onSelect,
-  onText,
-}: {
-  option: { code: string; content: string };
-  selectedOptions: string[];
-  answerText: string | null;
-  readOnly?: boolean;
-  onSelect: (options: string[]) => void;
-  onText: (text: string) => void;
-}) {
-  let isTrue: boolean | null = null;
-  if (answerText && answerText.trim().startsWith("{")) {
+/** Lựa chọn Đúng / Sai đã lưu của từng mệnh đề (mã → true / false); mệnh đề chưa chọn không có trong kết quả. */
+function parseStatementChoices(codes: string[], selectedOptions: string[], answerText: string | null): Record<string, boolean> {
+  const text = answerText?.trim() ?? "";
+  const choices: Record<string, boolean> = {};
+  if (text.startsWith("{")) {
     try {
-      const parsed = JSON.parse(answerText);
-      if (parsed[option.code] === true) isTrue = true;
-      else if (parsed[option.code] === false) isTrue = false;
+      const saved = JSON.parse(text) as Record<string, unknown>;
+      for (const code of codes) {
+        const value = saved[code];
+        if (typeof value === "boolean") choices[code] = value;
+      }
+      return choices;
     } catch {
-      // ignore
+      return choices;
     }
-  } else if (selectedOptions.includes(option.code)) {
-    isTrue = true;
-  } else if (answerText?.trim().toLowerCase() === "false" || answerText?.trim().toLowerCase() === "sai") {
-    isTrue = false;
-  } else if (answerText?.trim().toLowerCase() === "true" || answerText?.trim().toLowerCase() === "đúng") {
-    isTrue = true;
   }
-
-  const handleChoose = (val: boolean) => {
-    if (readOnly) return;
-    onSelect(val ? [option.code] : []);
-    onText(JSON.stringify({ [option.code]: val }));
-  };
-
-  const handleClear = () => {
-    if (readOnly) return;
-    onSelect([]);
-    onText("");
-  };
-
-  return (
-    <div className="mt-3 p-3 border rounded bg-light">
-      {option.content && (
-        <div className="mb-3 p-3 bg-white border rounded shadow-sm">
-          <div className="small text-secondary fw-bold mb-1">Mệnh đề / Nhận định:</div>
-          <div className="fs-6">
-            <MarkdownView content={option.content} />
-          </div>
-        </div>
-      )}
-      <div className="small fw-semibold text-secondary mb-2">Chọn đáp án của bạn:</div>
-      <div className="d-flex gap-3">
-        <button
-          type="button"
-          disabled={readOnly}
-          onClick={() => handleChoose(true)}
-          className={`btn flex-fill py-3 fw-bold d-flex align-items-center justify-content-center gap-2 border-2 ${
-            isTrue === true
-              ? "btn-success text-white shadow"
-              : "btn-outline-success bg-white text-success"
-          }`}
-          style={{ fontSize: "1.1rem", borderRadius: "10px", transition: "all 0.2s" }}
-        >
-          <i className="bi bi-check-circle-fill fs-4" />
-          <span>ĐÚNG</span>
-        </button>
-
-        <button
-          type="button"
-          disabled={readOnly}
-          onClick={() => handleChoose(false)}
-          className={`btn flex-fill py-3 fw-bold d-flex align-items-center justify-content-center gap-2 border-2 ${
-            isTrue === false
-              ? "btn-danger text-white shadow"
-              : "btn-outline-danger bg-white text-danger"
-          }`}
-          style={{ fontSize: "1.1rem", borderRadius: "10px", transition: "all 0.2s" }}
-        >
-          <i className="bi bi-x-circle-fill fs-4" />
-          <span>SAI</span>
-        </button>
-      </div>
-
-      {!readOnly && isTrue !== null && (
-        <div className="text-end mt-2">
-          <Button variant="link" size="sm" className="text-secondary px-0 text-decoration-none" onClick={handleClear}>
-            <i className="bi bi-eraser me-1" />
-            Bỏ chọn
-          </Button>
-        </div>
-      )}
-    </div>
-  );
+  for (const code of codes) {
+    if (selectedOptions.includes(code)) choices[code] = true;
+  }
+  // Câu một mệnh đề ở các lượt cũ có thể lưu chữ thay cho JSON
+  const only = codes.length === 1 ? codes[0]! : null;
+  if (only && !(only in choices)) {
+    if (["true", "đúng"].includes(text.toLowerCase())) choices[only] = true;
+    if (["false", "sai"].includes(text.toLowerCase())) choices[only] = false;
+  }
+  return choices;
 }
 
 /**
- * Bảng hiển thị câu hỏi trắc nghiệm Đúng / Sai đa mệnh đề (a, b, c, d...)
- * Thiết kế theo đúng định dạng mẫu của Bộ Giáo dục & Đào tạo.
+ * Câu Đúng / Sai theo mệnh đề (file thiết kế, D-76): mỗi dòng "a) …" và hai nút chữ "Đúng", "Sai".
+ * Gửi lên server: selectedOptions là mã các mệnh đề chọn Đúng, answerText là JSON đủ mọi mệnh đề đã chọn.
  */
-function TrueFalsePropositionTable({
-  options,
-  selectedOptions,
-  answerText,
-  readOnly,
-  onSelect,
-  onText,
-}: {
+function TrueFalseStatements({ options, selectedOptions, answerText, readOnly = false, onSelect, onText }: {
   options: { code: string; content: string }[];
   selectedOptions: string[];
   answerText: string | null;
@@ -717,122 +665,56 @@ function TrueFalsePropositionTable({
   onSelect: (options: string[]) => void;
   onText: (text: string) => void;
 }) {
-  let parsedChoices: Record<string, boolean> = {};
-  if (answerText && answerText.trim().startsWith("{")) {
-    try {
-      parsedChoices = JSON.parse(answerText);
-    } catch {
-      // fallback
-    }
-  } else if (selectedOptions.length > 0) {
-    for (const opt of options) {
-      if (selectedOptions.includes(opt.code)) {
-        parsedChoices[opt.code] = true;
-      }
-    }
-  }
+  const { t } = useTranslation();
+  const choices = parseStatementChoices(options.map((o) => o.code), selectedOptions, answerText);
 
-  const handleToggle = (code: string, isTrue: boolean) => {
-    if (readOnly) return;
-    const nextChoices = { ...parsedChoices, [code]: isTrue };
-    const nextSelected = Object.keys(nextChoices).filter((k) => nextChoices[k] === true);
-    onSelect(nextSelected);
-    onText(JSON.stringify(nextChoices));
+  const choose = (code: string, value: boolean) => {
+    const next = { ...choices, [code]: value };
+    onSelect(Object.keys(next).filter((k) => next[k]));
+    onText(JSON.stringify(next));
+  };
+  const clear = () => {
+    onSelect([]);
+    onText("");
   };
 
   return (
-    <div className="table-responsive mt-3 border rounded overflow-hidden shadow-sm">
-      <table className="table table-hover mb-0 align-middle">
-        <thead>
-          <tr style={{ backgroundColor: "#064e3b", color: "#ffffff" }}>
-            <th className="py-2 px-3 fw-bold text-uppercase fs-6" style={{ width: "70%", letterSpacing: "0.5px" }}>
-              Phát biểu
-            </th>
-            <th className="py-2 text-center fw-bold text-uppercase fs-6" style={{ width: "15%", letterSpacing: "0.5px" }}>
-              Đúng
-            </th>
-            <th className="py-2 text-center fw-bold text-uppercase fs-6" style={{ width: "15%", letterSpacing: "0.5px" }}>
-              Sai
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {options.map((option, idx) => {
-            const val = parsedChoices[option.code];
-            const isTrueSelected = val === true;
-            const isFalseSelected = val === false;
-            const isEven = idx % 2 === 1;
-
-            return (
-              <tr key={option.code} style={{ backgroundColor: isEven ? "#f8fafc" : "#ffffff" }}>
-                <td className="py-3 px-3">
-                  <div className="d-flex align-items-baseline gap-2">
-                    <span
-                      className="badge rounded-1 fw-bold text-white px-2 py-1"
-                      style={{ backgroundColor: "#064e3b", minWidth: "26px", fontSize: "0.85rem" }}
-                    >
-                      {option.code}
-                    </span>
-                    <div className="flex-grow-1 fs-6">
-                      <MarkdownView content={option.content} inline />
-                    </div>
-                  </div>
-                </td>
-                <td className="text-center py-3">
+    <div className="mt-3">
+      <ul className="tf-list">
+        {options.map((option, index) => {
+          const letter = optionLabel(index).toLowerCase();
+          return (
+            <li key={option.code}>
+              {option.content && (
+                <div className="tf-text">
+                  <span>{letter})</span>
+                  <MarkdownView content={option.content} inline />
+                </div>
+              )}
+              <div className="tf-buttons" role="group" aria-label={t("player.statement", { letter })}>
+                {([true, false] as const).map((value) => (
                   <button
+                    key={String(value)}
                     type="button"
                     disabled={readOnly}
-                    className="btn p-0 rounded-circle border d-inline-flex align-items-center justify-content-center"
-                    style={{
-                      width: "36px",
-                      height: "36px",
-                      backgroundColor: isTrueSelected ? "#059669" : "#ffffff",
-                      borderColor: isTrueSelected ? "#059669" : "#cbd5e1",
-                      borderWidth: "2px",
-                      cursor: readOnly ? "default" : "pointer",
-                      transition: "all 0.15s ease-in-out",
-                    }}
-                    onClick={() => handleToggle(option.code, true)}
-                    title={`Chọn Đúng cho mệnh đề ${option.code}`}
-                    aria-label={`Chọn Đúng cho mệnh đề ${option.code}`}
+                    className={choices[option.code] === value ? "on" : undefined}
+                    aria-pressed={choices[option.code] === value}
+                    aria-label={t("player.statementChoice", { choice: t(value ? "result.true" : "result.false"), letter })}
+                    onClick={() => choose(option.code, value)}
                   >
-                    {isTrueSelected ? (
-                      <i className="bi bi-check-lg text-white fs-5 fw-bold" />
-                    ) : (
-                      <span className="visually-hidden">Chưa chọn</span>
-                    )}
+                    {t(value ? "result.true" : "result.false")}
                   </button>
-                </td>
-                <td className="text-center py-3">
-                  <button
-                    type="button"
-                    disabled={readOnly}
-                    className="btn p-0 rounded-circle border d-inline-flex align-items-center justify-content-center"
-                    style={{
-                      width: "36px",
-                      height: "36px",
-                      backgroundColor: isFalseSelected ? "#059669" : "#ffffff",
-                      borderColor: isFalseSelected ? "#059669" : "#cbd5e1",
-                      borderWidth: "2px",
-                      cursor: readOnly ? "default" : "pointer",
-                      transition: "all 0.15s ease-in-out",
-                    }}
-                    onClick={() => handleToggle(option.code, false)}
-                    title={`Chọn Sai cho mệnh đề ${option.code}`}
-                    aria-label={`Chọn Sai cho mệnh đề ${option.code}`}
-                  >
-                    {isFalseSelected ? (
-                      <i className="bi bi-check-lg text-white fs-5 fw-bold" />
-                    ) : (
-                      <span className="visually-hidden">Chưa chọn</span>
-                    )}
-                  </button>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                ))}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {!readOnly && options.length === 1 && Object.keys(choices).length > 0 && (
+        <Button variant="link" size="sm" className="px-0" onClick={clear}>
+          {t("player.clearSelection")}
+        </Button>
+      )}
     </div>
   );
 }

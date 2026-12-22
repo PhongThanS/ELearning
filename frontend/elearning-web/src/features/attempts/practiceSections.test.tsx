@@ -53,6 +53,14 @@ function renderAt(path: string) {
 describe("Phòng luyện của học sinh", () => {
   afterEach(() => vi.restoreAllMocks());
 
+  it("thẻ đề tính điểm không giới hạn giờ không bị gọi là đề luyện tập (BUG-D01)", async () => {
+    mockPracticeRoom().mockResolvedValue({ items: [{ ...exam(1), kind: "GRADED" }, exam(2)], page: 1, pageSize: 9, totalCount: 2, totalPages: 1 });
+    renderAt("/student/exams/sections/s1");
+
+    expect(await screen.findByText(/^Không giới hạn thời gian ·/)).toBeInTheDocument();
+    expect(screen.getByText(/^Không giới hạn thời gian \(Đề luyện tập\) ·/)).toBeInTheDocument();
+  });
+
   it("mỗi mục là một ô; bấm ô mở trang riêng của mục, 9 đề mỗi trang", async () => {
     const exams = mockPracticeRoom();
     renderAt("/student/exams");

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { ApiSession, addToPracticeRoom, createCohort, createPublishedExam, type Cohort, type ExamDetail } from "./support/api";
 import { STUDENT_PASSWORD } from "./support/env";
-import { gotoQuestion, loginUi, nextQuestion, saveStatus } from "./support/ui";
+import { chooseAnswer, gotoQuestion, loginUi, nextQuestion, resultScore, saveStatus } from "./support/ui";
 
 /**
  * Luồng học viên (docs/08-kiem-thu.md mục 6): thấy đề được gán → bắt đầu → trả lời đủ 4 loại câu
@@ -10,20 +10,28 @@ import { gotoQuestion, loginUi, nextQuestion, saveStatus } from "./support/ui";
 test.describe("học viên làm bài", () => {
   let cohort: Cohort;
   let exam: ExamDetail;
+  let sectionName: string;
 
   test.beforeAll(async () => {
     const admin = await ApiSession.admin();
     cohort = await createCohort(admin);
     exam = await createPublishedExam(admin, cohort.groupId);
-    await addToPracticeRoom(admin, exam.id);
+    sectionName = await addToPracticeRoom(admin, exam.id);
     await admin.dispose();
   });
 
   test("làm bài, tải lại, mất mạng, nộp bài và xem kết quả", async ({ page, context }) => {
     await loginUi(page, cohort.userName, STUDENT_PASSWORD);
 
-    // Chỉ thấy đề được gán cho nhóm của mình
+    // Đăng nhập xong vào trang đầu của cổng học viên (D-75), từ đó sang Phòng luyện → mục có đề
+    await expect(page).toHaveURL(/\/student\/attendance$/);
+    await page.getByRole("navigation", { name: "Menu học viên" }).getByRole("link", { name: "Phòng luyện" }).click();
     await expect(page).toHaveURL(/\/student\/exams$/);
+    await expect(page.getByText("C# Basic")).toHaveCount(0);
+    await page.getByRole("link", { name: new RegExp(sectionName) }).click();
+    await expect(page).toHaveURL(/\/student\/exams\/sections\//);
+
+    // Chỉ thấy đề được gán cho nhóm của mình
     const card = page.locator(".card", { hasText: exam.name });
     await expect(card).toBeVisible();
     await expect(page.getByText("C# Basic")).toHaveCount(0);
@@ -35,10 +43,10 @@ test.describe("học viên làm bài", () => {
     await expect(page.getByLabel("Còn lại")).toBeVisible();
 
     // Câu 1 — chọn một; câu 2 — chọn nhiều
-    await page.getByRole("radio", { name: /C Sharp/ }).check();
+    await chooseAnswer(page, "radio", /C Sharp/);
     await nextQuestion(page);
-    await page.getByRole("checkbox", { name: /Số hai/ }).check();
-    await page.getByRole("checkbox", { name: /Số bốn/ }).check();
+    await chooseAnswer(page, "checkbox", /Số hai/);
+    await chooseAnswer(page, "checkbox", /Số bốn/);
     await expect(saveStatus(page)).toHaveText("Đã lưu");
 
     // Tải lại trang: câu trả lời lấy lại từ server
@@ -53,7 +61,7 @@ test.describe("học viên làm bài", () => {
     // Câu 3 — đúng/sai, trả lời lúc mất mạng: giữ trên máy, có mạng lại thì tự lưu
     await nextQuestion(page);
     await context.setOffline(true);
-    await page.getByRole("radio", { name: /Đúng/ }).check();
+    await chooseAnswer(page, "radio", /Đúng/);
     await expect(page.getByText("Mất kết nối — câu trả lời được giữ trên máy")).toBeVisible();
     await expect(saveStatus(page)).toHaveText("Chưa lưu — đang thử lại");
     await context.setOffline(false);
@@ -63,12 +71,19 @@ test.describe("học viên làm bài", () => {
     await nextQuestion(page);
     await page.getByPlaceholder("Nhập câu trả lời").fill("ha noi");
     await nextQuestion(page);
-    const numberInput = page.getByPlaceholder("Nhập câu trả lời");
-    await numberInput.fill("1,000.5");
-    await expect(page.getByText(/Số không hợp lệ/)).toBeVisible();
-    await numberInput.fill("3,5");
-    await expect(page.getByText(/Số không hợp lệ/)).toBeHidden();
-    await expect(page.getByText("Đã trả lời: 5/5")).toBeVisible();
+    // Câu điền số: mỗi ký tự một ô, ô không nhận chữ cái nên không gõ được số sai định dạng
+    const cells = page.getByRole("group", { name: "Các ô điền đáp án số" }).getByRole("textbox");
+    await cells.first().click();
+    await page.keyboard.type("abc");
+    for (const cell of await cells.all()) {
+      await expect(cell).toHaveValue("");
+    }
+    await expect(page.locator("header").getByText("Đã trả lời: 4/5")).toBeVisible();
+    await page.keyboard.type("3,5");
+    for (const [i, char] of ["3", ",", "5"].entries()) {
+      await expect(cells.nth(i)).toHaveValue(char);
+    }
+    await expect(page.locator("header").getByText("Đã trả lời: 5/5")).toBeVisible();
 
     // Nộp bài
     await page.getByRole("button", { name: "Nộp bài" }).first().click();
@@ -79,7 +94,7 @@ test.describe("học viên làm bài", () => {
     // Kết quả: điểm công bố ngay, được xem lại bài
     await expect(page).toHaveURL(/\/student\/results\//);
     await expect(page.getByRole("heading", { name: "Kết quả bài thi" })).toBeVisible();
-    await expect(page.getByText("5 / 5", { exact: true })).toBeVisible();
+    await expect(resultScore(page)).toHaveText("5 / 5 điểm");
     await expect(page.getByText("Đạt", { exact: true })).toBeVisible();
     await expect(page.getByText(/Thủ đô của Việt Nam/)).toBeVisible();
 

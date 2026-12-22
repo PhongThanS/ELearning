@@ -72,6 +72,10 @@ Danh sách các lỗi cụ thể, rất dễ mắc khi triển khai stack này. 
   if (claimed == 0) return; // người khác đã xử lý
   ```
 - Không đọc trạng thái rồi kiểm tra ở C# mà không khóa, vì sẽ bị race condition.
+- **Chấm điểm và sửa đáp án phải khóa nhau** (`IAttemptLock.LockAnswerKeyAsync`, khóa advisory theo phiên bản đề). Khóa dòng lượt thi không đủ: lượt đang nộp đọc đáp án cũ nhưng chưa ghi kết quả, nên lần chấm lại không thấy nó và bài giữ điểm sai.
+  - `GradingService` giữ khóa chung từ trước khi đọc đáp án tới lúc commit. Mọi nơi ghi điểm phải đi qua service này, trong cùng transaction với việc lưu kết quả.
+  - Sửa đáp án / hủy câu giữ khóa riêng ở bước 1, đọc câu hỏi **sau** khi có khóa. Danh sách lượt cần chấm lại lấy sau khi bước 1 commit.
+  - Thứ tự cố định: khóa lượt thi trước, khóa đáp án sau. Đang giữ khóa riêng thì không khóa lượt thi, nếu không sẽ deadlock.
 
 ## 7. Unique index có điều kiện và lỗi trùng khóa
 
@@ -154,6 +158,7 @@ Danh sách các lỗi cụ thể, rất dễ mắc khi triển khai stack này. 
 
 - **Hai filtered index trên cùng cột bị EF gộp làm một.** `HasIndex(v => v.ExamId)` gọi hai lần trả về cùng một index builder, nên filter và tên của lần gọi sau ghi đè lần trước. Phải dùng overload có tên: `HasIndex(v => v.ExamId, "UX_ExamVersions_OnePublished")`.
 - **CHECK constraint trên cột enum:** trên PostgreSQL so sánh chuỗi phân biệt hoa thường nên `'Published'` bị CHECK chặn đúng, không cần collation riêng. (Bản SQL Server từng phải đặt collation nhị phân cho cột enum; hằng `EnumCollation` còn sót trong `ELearningDbContext` không được dùng.) CHECK sinh từ enum bằng `HasEnumCheck<TEnum>()`, tên cột trong biểu thức phải nháy kép.
+- **Sắp theo họ tên tiếng Việt:** collation mặc định của image PostgreSQL sắp theo mã ký tự, nên "Âu", "Đặng", "Đỗ" đứng sau "Vũ". Dùng `EF.Functions.Collate(u.FullName, VietnameseText.Collation)` (ICU `vi-x-icu` có sẵn trong PostgreSQL), và thêm khóa phụ duy nhất (`ThenBy(u => u.Id)`) khi có phân trang để người trùng tên không lặp hoặc sót giữa hai trang.
 - **DB default với `bool` / `int`:** nếu cấu hình `HasDefaultValue(true)` cho `IsActive`, EF coi giá trị `false` là "chưa gán" và để DB ghi `true`. Không cấu hình DB default cho những cột này; gán giá trị trong constructor của entity.
 - **Code do EF sinh (migration) vi phạm analyzer**, ví dụ CA1861. Thư mục `Persistence/Migrations` được đánh dấu `generated_code` trong `.editorconfig`.
 - **`dotnet ef migrations script --no-build` dùng bản build cũ**: sau khi thêm migration phải build lại trước khi sinh script.

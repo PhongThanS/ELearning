@@ -9,7 +9,7 @@ import { describeError } from "../../utils/errors";
 import { SearchableSelect } from "../../components/common/SearchableSelect";
 import { useAllClassrooms } from "../../hooks/useClassrooms";
 import type { SchoolLevel, StaffMember, Timetable, TimetableLayout, TimetableShift, TimetableSlot, TimetableSlotInput } from "../../types/api";
-import { WEEK_DAYS, addDays, mondayOf, weekRangeLabel } from "./payrollShared";
+import { WEEK_DAYS, addDays, businessToday, dayOfWeekDate, mondayOf, weekRangeLabel } from "./payrollShared";
 import { TimetableGrid, WeekPicker, type TimetableFilter } from "./PayrollWidgets";
 
 type Editing = { slot: TimetableSlot | null; day: number; shiftCode: string; room?: string };
@@ -154,7 +154,7 @@ export function TimetablePage() {
 export function TimetablePanel() {
   const toast = useToast();
   const queryClient = useQueryClient();
-  const [level, setLevel] = useState<SchoolLevel>("THCS");
+  const [level, setLevel] = useState<SchoolLevel>("THPT");
   const [viewBy, setViewBy] = useState<"shift" | "room">("room");
   const [filter, setFilter] = useState<TimetableFilter>({ room: "", kind: "all", staffId: "" });
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -162,7 +162,7 @@ export function TimetablePanel() {
   const [editingLayout, setEditingLayout] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [copying, setCopying] = useState(false);
-  const [week, setWeek] = useState(() => mondayOf(new Date()));
+  const [week, setWeek] = useState(() => mondayOf(businessToday()));
   const data = useQuery({ queryKey: ["timetable", week], queryFn: () => timetableApi.get(week), placeholderData: (prev) => prev });
   const staff = useQuery({ queryKey: ["timetable-staff"], queryFn: timetableApi.staff, staleTime: 60_000 });
   const run = useMutation({
@@ -561,48 +561,14 @@ function SlotModal({
         <Modal.Header closeButton>
           <Modal.Title as="h2" className="h5">
             <i className="bi bi-calendar3-week me-2" aria-hidden="true" />
-            {s ? "Sửa lớp trong thời khóa biểu" : "Xếp lớp vào thời khóa biểu"}
+            {s ? "Sửa lớp trong thời khóa biểu" : `Thêm lịch ${form.level}`}
           </Modal.Title>
         </Modal.Header>
         <Modal.Body>
           <Row className="g-3">
             <Col md={4}>
-              <Form.Group controlId="slot-day">
-                <Form.Label>Thứ</Form.Label>
-                <Form.Select value={form.dayOfWeek} onChange={(e) => set({ dayOfWeek: Number(e.target.value) })}>
-                  {WEEK_DAYS.map((d) => (
-                    <option key={d.value} value={d.value}>
-                      {d.label}
-                    </option>
-                  ))}
-                </Form.Select>
-              </Form.Group>
-            </Col>
-            <Col md={4}>
-              <Form.Group controlId="slot-shift">
-                <Form.Label>Ca học</Form.Label>
-                <Form.Select value={form.shiftCode} onChange={(e) => set({ shiftCode: e.target.value })}>
-                  {shifts.map((sh) => (
-                    <option key={sh.code} value={sh.code}>
-                      {sh.label}
-                      {sh.time ? ` (${sh.time})` : ""}
-                    </option>
-                  ))}
-                </Form.Select>
-              </Form.Group>
-            </Col>
-            <Col md={4}>
-              <Form.Group controlId="slot-level">
-                <Form.Label>Khối</Form.Label>
-                <Form.Select value={form.level} onChange={(e) => set({ level: e.target.value as SchoolLevel })}>
-                  <option value="THCS">THCS</option>
-                  <option value="THPT">THPT</option>
-                </Form.Select>
-              </Form.Group>
-            </Col>
-            <Col md={4}>
               <Form.Group controlId="slot-class">
-                <Form.Label>Lớp / nhóm *</Form.Label>
+                <Form.Label>Lớp *</Form.Label>
                 <SearchableSelect
                   id="slot-class"
                   value={form.className}
@@ -616,9 +582,15 @@ function SlotModal({
               </Form.Group>
             </Col>
             <Col md={4}>
-              <Form.Group controlId="slot-subject">
-                <Form.Label>Môn</Form.Label>
-                <Form.Control value={form.subject ?? ""} maxLength={100} placeholder="VD: Toán" onChange={(e) => set({ subject: e.target.value })} />
+              <Form.Group controlId="slot-day">
+                <Form.Label>Ngày</Form.Label>
+                <Form.Select value={form.dayOfWeek} onChange={(e) => set({ dayOfWeek: Number(e.target.value) })}>
+                  {WEEK_DAYS.map((d) => (
+                    <option key={d.value} value={d.value}>
+                      {d.label} {dayOfWeekDate(form.weekStart, d.value)}
+                    </option>
+                  ))}
+                </Form.Select>
               </Form.Group>
             </Col>
             <Col md={4}>
@@ -636,8 +608,21 @@ function SlotModal({
               </Form.Group>
             </Col>
             <Col md={4}>
+              <Form.Group controlId="slot-shift">
+                <Form.Label>Khung giờ</Form.Label>
+                <Form.Select value={form.shiftCode} onChange={(e) => set({ shiftCode: e.target.value })}>
+                  {shifts.map((sh) => (
+                    <option key={sh.code} value={sh.code}>
+                      {sh.label}
+                      {sh.time ? ` · ${sh.time}` : ""}
+                    </option>
+                  ))}
+                </Form.Select>
+              </Form.Group>
+            </Col>
+            <Col md={4}>
               <Form.Group controlId="slot-teacher">
-                <Form.Label>Giáo viên đứng lớp</Form.Label>
+                <Form.Label>Giáo viên</Form.Label>
                 <Form.Select value={form.teacherId ?? ""} onChange={(e) => set({ teacherId: e.target.value || null })}>
                   <option value="">— Chưa xếp —</option>
                   {options(teachers)}
@@ -646,10 +631,19 @@ function SlotModal({
             </Col>
             <Col md={4}>
               <Form.Group controlId="slot-ta1">
-                <Form.Label>Trợ giảng 1</Form.Label>
+                <Form.Label>Trợ giảng</Form.Label>
                 <Form.Select value={form.assistant1Id ?? ""} onChange={(e) => set({ assistant1Id: e.target.value || null })}>
                   <option value="">— Không —</option>
                   {options(assistants)}
+                </Form.Select>
+              </Form.Group>
+            </Col>
+            <Col md={4}>
+              <Form.Group controlId="slot-tc">
+                <Form.Label>Loại ca</Form.Label>
+                <Form.Select value={form.isTc ? "tc" : "main"} onChange={(e) => set({ isTc: e.target.value === "tc" })}>
+                  <option value="main">Ca chính</option>
+                  <option value="tc">Ca tăng cường</option>
                 </Form.Select>
               </Form.Group>
             </Col>
@@ -662,13 +656,20 @@ function SlotModal({
                 </Form.Select>
               </Form.Group>
             </Col>
-            <Col md={12}>
-              <Form.Check
-                id="slot-tc"
-                label="Ca tăng cường (TC) của khối"
-                checked={form.isTc}
-                onChange={(e) => set({ isTc: e.target.checked })}
-              />
+            <Col md={4}>
+              <Form.Group controlId="slot-subject">
+                <Form.Label>Môn</Form.Label>
+                <Form.Control value={form.subject ?? ""} maxLength={100} placeholder="VD: Toán" onChange={(e) => set({ subject: e.target.value })} />
+              </Form.Group>
+            </Col>
+            <Col md={4}>
+              <Form.Group controlId="slot-level">
+                <Form.Label>Khối</Form.Label>
+                <Form.Select value={form.level} onChange={(e) => set({ level: e.target.value as SchoolLevel })}>
+                  <option value="THCS">THCS</option>
+                  <option value="THPT">THPT</option>
+                </Form.Select>
+              </Form.Group>
             </Col>
           </Row>
           {(save.error || remove.error) && (

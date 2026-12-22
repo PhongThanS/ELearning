@@ -3,6 +3,8 @@
  * Ảnh dùng để gửi phụ huynh qua Zalo: cả lớp, hoặc từng học sinh (kèm phần đầu báo cáo).
  */
 
+import type { AttendanceStatus } from "../../types/api";
+
 export interface DailyReportInfo {
   /** Ngày học yyyy-MM-dd. */
   date: string;
@@ -26,7 +28,7 @@ export interface DailyReportRow {
   attendance: string;
   /** Màu chữ của ô điểm danh. */
   attendanceColor?: string;
-  /** Nhóm phân loại 1..5 (D-47): học sinh cùng nhóm, không có nhận xét riêng thì chung một ô nhận xét. */
+  /** Nhóm phân loại 1..5 (D-47): học sinh cùng nhóm có nhận xét chung thì chung một ô nhận xét. */
   level?: number | null;
   /** Nhận xét chung của nhóm. */
   groupComment: string;
@@ -34,88 +36,68 @@ export interface DailyReportRow {
   ownComment: string;
 }
 
-/** Một đoạn trong ô nhận xét; có nhãn khi ô có cả nhận xét chung và nhận xét riêng. */
-export interface CommentPart {
-  label?: string;
+/** Một mục trong ô nhận xét; có `name` khi là nhận xét riêng của một em trong ô chung của nhóm. */
+export interface CommentItem {
+  name?: string;
   text: string;
 }
 
-/** Ô nhận xét của một dòng; `rowSpan` > 1 khi gộp nhiều học sinh cùng nhóm. */
+/** Ô nhận xét của một dòng; `rowSpan` > 1 khi gộp nhiều học sinh cùng nhóm. Từ hai mục trở lên thì vẽ dạng gạch đầu dòng. */
 export interface CommentCell {
   rowSpan: number;
-  parts: CommentPart[];
+  items: CommentItem[];
 }
+
+const inCommentedGroup = (row: DailyReportRow) => Boolean(row.level) && row.groupComment.trim() !== "";
 
 /**
- * Nội dung ô nhận xét của một học sinh: chỉ có một loại thì ghi thẳng;
- * có cả nhận xét chung của nhóm và nhận xét riêng thì tách "Nhận xét chung:" / "Nhận xét riêng:".
- */
-export function commentParts(row: Pick<DailyReportRow, "groupComment" | "ownComment">): CommentPart[] {
-  const shared = row.groupComment.trim();
-  const own = row.ownComment.trim();
-  if (shared && own) {
-    return [
-      { label: "Nhận xét chung:", text: shared },
-      { label: "Nhận xét riêng:", text: own },
-    ];
-  }
-  if (own) return [{ text: own }];
-  if (shared) return [{ text: shared }];
-  return [];
-}
-
-/** Dòng gộp được vào ô nhận xét chung của nhóm: thuộc nhóm có nhận xét chung và không có nhận xét riêng. */
-function sharesGroupComment(row: DailyReportRow): boolean {
-  return Boolean(row.level) && row.groupComment.trim() !== "" && row.ownComment.trim() === "";
-}
-
-/**
- * Ô nhận xét theo từng dòng: các dòng liền nhau cùng nhóm, chỉ có nhận xét chung thì gộp thành một ô
- * (dòng đầu giữ ô với `rowSpan`, các dòng sau là null).
+ * Ô nhận xét theo từng dòng (D-77): các dòng liền nhau cùng nhóm có nhận xét chung gộp thành một ô (dòng đầu giữ ô với `rowSpan`,
+ * các dòng sau là null). Trong ô: "Tên: nhận xét riêng" của từng em có nhận xét, rồi tới nhận xét chung.
+ * Nhóm chưa có nhận xét chung thì không gộp, mỗi em một ô nhận xét riêng.
+ * Chỉ tính trên `rows` được đưa vào, nên khi chụp một đoạn ô không có tên học sinh ngoài đoạn đó.
  */
 export function mergeCommentCells(rows: DailyReportRow[]): (CommentCell | null)[] {
   const cells: (CommentCell | null)[] = [];
   for (let i = 0; i < rows.length; ) {
     const row = rows[i]!;
-    let span = 1;
-    if (sharesGroupComment(row)) {
-      while (
-        i + span < rows.length &&
-        sharesGroupComment(rows[i + span]!) &&
-        rows[i + span]!.level === row.level &&
-        rows[i + span]!.groupComment.trim() === row.groupComment.trim()
-      ) {
-        span++;
-      }
+    if (!inCommentedGroup(row)) {
+      const own = row.ownComment.trim();
+      cells.push({ rowSpan: 1, items: own ? [{ text: own }] : [] });
+      i++;
+      continue;
     }
-    cells.push({ rowSpan: span, parts: commentParts(row) });
-    for (let k = 1; k < span; k++) cells.push(null);
-    i += span;
+    const shared = row.groupComment.trim();
+    let end = i + 1;
+    while (end < rows.length && rows[end]!.level === row.level && rows[end]!.groupComment.trim() === shared) end++;
+    const block = rows.slice(i, end);
+    const own = block.filter((r) => r.ownComment.trim()).map((r) => ({ name: reportFullName(r), text: r.ownComment.trim() }));
+    cells.push({ rowSpan: block.length, items: [...own, { text: shared }] });
+    for (let k = 1; k < block.length; k++) cells.push(null);
+    i = end;
   }
   return cells;
 }
 
 /**
  * Thứ tự dòng trong báo cáo: theo nhóm 1 → 5 (chưa phân nhóm xuống cuối) để gộp được nhận xét chung;
- * trong nhóm, học sinh không có nhận xét riêng đứng trước. Mỗi phần xếp điểm cao → thấp nếu `byScore`.
+ * trong nhóm xếp điểm cao → thấp nếu `byScore`, không thì giữ thứ tự danh sách lớp.
  */
 export function orderReportRows(rows: DailyReportRow[], byScore: boolean): DailyReportRow[] {
-  const sorted = (list: DailyReportRow[]) => (byScore ? sortReportRows(list) : list);
   const levels = [...new Set(rows.map((r) => r.level ?? null))].sort((a, b) => (a ?? 99) - (b ?? 99));
   return levels.flatMap((level) => {
     const inGroup = rows.filter((r) => (r.level ?? null) === level);
-    if (level === null) return sorted(inGroup);
-    return [...sorted(inGroup.filter((r) => !r.ownComment.trim())), ...sorted(inGroup.filter((r) => r.ownComment.trim()))];
+    return byScore ? sortReportRows(inGroup) : inGroup;
   });
 }
 
-/** Màu ô điểm danh theo trạng thái (vắng đỏ, muộn cam, online xanh dương, có mặt xanh lá). */
-export const REPORT_ATTENDANCE_COLORS: Record<string, string> = {
-  PRESENT: "#2e7d32",
-  LATE: "#d97706",
-  ONLINE: "#1d4ed8",
-  EXCUSED: "#0e7490",
-  UNEXCUSED: "#c62828",
+/** Màu chữ ô điểm danh theo trạng thái (file thiết kế); NONE = chưa điểm danh. */
+export const REPORT_ATTENDANCE_COLORS: Record<AttendanceStatus | "NONE", string> = {
+  PRESENT: "#143b87",
+  LATE: "#b45309",
+  ONLINE: "#7c3aed",
+  EXCUSED: "#0369a1",
+  UNEXCUSED: "#b91c1c",
+  NONE: "#94a3b8",
 };
 
 /** "Nguyễn Thị Minh Hà" → ["Nguyễn Thị Minh", "Hà"]: tên là chữ cuối, còn lại là họ và tên đệm. */
@@ -152,16 +134,15 @@ export function sortReportRows<T extends { score: number | null; firstName: stri
 // ---------------------------------------------------------------- vẽ ảnh
 
 const COLORS = {
-  title: "#e53935",
-  label: "#c62828",
-  labelDark: "#1f2937",
-  labelGreen: "#2e7d32",
-  value: "#111827",
-  header: "#2e7d32",
+  title: "#0c2363",
+  label: "#143b87",
+  value: "#212529",
+  header: "#0c2363",
+  headerBorder: "#143b87",
   headerText: "#ffffff",
-  rowAlt: "#fbf1e8",
-  border: "#cfcfcf",
-  muted: "#6b7280",
+  rowAlt: "#eef2fb",
+  border: "#c9d3ea",
+  muted: "#64748b",
 };
 
 const WIDTH = 1100;
@@ -201,18 +182,22 @@ function font(weight: number, size: number, italic = false) {
   return `${italic ? "italic " : ""}${weight} ${size}px "Be Vietnam Pro", "Segoe UI", Arial, sans-serif`;
 }
 
-/** Ngắt dòng theo độ rộng (giữ xuống dòng có sẵn; từ quá dài thì cắt theo ký tự). */
-export function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+/**
+ * Ngắt dòng theo độ rộng (giữ xuống dòng có sẵn; từ quá dài thì cắt theo ký tự).
+ * `firstOffset`: phần đầu dòng thứ nhất đã có chữ khác; từ đầu tiên không vừa chỗ còn lại thì dòng thứ nhất là chuỗi rỗng.
+ */
+export function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, firstOffset = 0): string[] {
   const lines: string[] = [];
+  const limit = () => (lines.length === 0 ? maxWidth - firstOffset : maxWidth);
   for (const paragraph of text.split(/\r?\n/)) {
     let line = "";
     for (const word of paragraph.split(/\s+/).filter(Boolean)) {
       const candidate = line ? `${line} ${word}` : word;
-      if (ctx.measureText(candidate).width <= maxWidth) {
+      if (ctx.measureText(candidate).width <= limit()) {
         line = candidate;
         continue;
       }
-      if (line) lines.push(line);
+      if (line || (firstOffset > 0 && lines.length === 0)) lines.push(line);
       line = word;
       while (ctx.measureText(line).width > maxWidth && line.length > 1) {
         let cut = line.length - 1;
@@ -224,6 +209,37 @@ export function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: numb
     lines.push(line);
   }
   return lines.length ? lines : [""];
+}
+
+const BULLET_INDENT = 18;
+
+/** Một dòng chữ trong ô nhận xét: các đoạn đậm / thường đặt cạnh nhau, tính từ mép trái của ô. */
+interface CommentLine {
+  bullet: boolean;
+  runs: { text: string; weight: number; x: number }[];
+}
+
+function layoutComment(ctx: CanvasRenderingContext2D, items: CommentItem[], maxWidth: number): CommentLine[] {
+  const bullets = items.length > 1;
+  const indent = bullets ? BULLET_INDENT : 0;
+  const width = maxWidth - indent;
+  return items.flatMap((item) => {
+    const lines: CommentLine[] = [];
+    let offset = 0;
+    if (item.name) {
+      ctx.font = font(700, 15);
+      const nameLines = wrap(ctx, `${item.name}:`, width);
+      nameLines.forEach((text) => lines.push({ bullet: false, runs: [{ text, weight: 700, x: indent }] }));
+      offset = ctx.measureText(`${nameLines.at(-1)} `).width;
+    }
+    ctx.font = font(400, 15);
+    wrap(ctx, item.text, width, offset).forEach((text, i) => {
+      if (i === 0 && lines.length) lines.at(-1)!.runs.push({ text, weight: 400, x: indent + offset });
+      else lines.push({ bullet: false, runs: [{ text, weight: 400, x: indent }] });
+    });
+    lines[0]!.bullet = bullets;
+    return lines;
+  });
 }
 
 interface Layout {
@@ -262,13 +278,14 @@ function layoutReport(ctx: CanvasRenderingContext2D, info: DailyReportInfo, rows
   const labelRight = MARGIN + 190;
   const valueX = labelRight + 24;
   const valueWidth = WIDTH - MARGIN - valueX;
-  const infoRows: [string, string, string, string][] = [
-    ["NỘI DUNG:", info.topic, COLORS.label, COLORS.title],
-    ["BTVN:", info.homework, COLORS.labelDark, COLORS.value],
-    ["HẠN NỘP:", info.deadline, COLORS.labelDark, COLORS.value],
-    ["CHÚ Ý:", info.attention, COLORS.labelGreen, COLORS.value],
+  // Hạn nộp và chú ý chỉ in khi có dữ liệu
+  const infoRows: [string, string, string][] = [
+    ["NỘI DUNG:", info.topic, COLORS.title],
+    ["BTVN:", info.homework, COLORS.value],
+    ...(info.deadline.trim() ? [["HẠN NỘP:", info.deadline, COLORS.value] as [string, string, string]] : []),
+    ...(info.attention.trim() ? [["CHÚ Ý:", info.attention, COLORS.value] as [string, string, string]] : []),
   ];
-  for (const [label, value, labelColor, valueColor] of infoRows) {
+  for (const [label, value, valueColor] of infoRows) {
     ctx.font = font(700, 16, true);
     const lines = wrap(ctx, value || "", valueWidth);
     const yy = y;
@@ -276,7 +293,7 @@ function layoutReport(ctx: CanvasRenderingContext2D, info: DailyReportInfo, rows
       c.textAlign = "right";
       c.textBaseline = "top";
       c.font = font(700, 16, true);
-      c.fillStyle = labelColor;
+      c.fillStyle = COLORS.label;
       c.fillText(label, labelRight, yy);
       c.textAlign = "left";
       c.fillStyle = valueColor;
@@ -293,10 +310,13 @@ function layoutReport(ctx: CanvasRenderingContext2D, info: DailyReportInfo, rows
     c.fillStyle = COLORS.header;
     c.fillRect(MARGIN, tableTop, WIDTH - 2 * MARGIN, headerH);
     c.font = font(700, 15);
-    c.fillStyle = COLORS.headerText;
+    c.strokeStyle = COLORS.headerBorder;
+    c.lineWidth = 1;
     c.textBaseline = "middle";
     let x = MARGIN;
     for (const col of COLS) {
+      c.strokeRect(x + 0.5, tableTop + 0.5, col.width, headerH);
+      c.fillStyle = COLORS.headerText;
       c.textAlign = "center";
       c.fillText(col.title, x + col.width / 2, tableTop + headerH / 2);
       x += col.width;
@@ -304,7 +324,7 @@ function layoutReport(ctx: CanvasRenderingContext2D, info: DailyReportInfo, rows
   });
   y += headerH;
 
-  // Các dòng học sinh. Ô nhận xét có thể gộp nhiều dòng (cùng nhóm, chỉ có nhận xét chung)
+  // Các dòng học sinh. Ô nhận xét có thể gộp nhiều dòng (cùng nhóm có nhận xét chung)
   const commentCol = COLS.length - 1;
   const commentWidth = COLS[commentCol]!.width - 2 * CELL_PAD_X;
   const cells = mergeCommentCells(rows);
@@ -316,15 +336,7 @@ function layoutReport(ctx: CanvasRenderingContext2D, info: DailyReportInfo, rows
   });
   const commentLines = cells.map((cell, i) => {
     if (!cell) return [];
-    const lines: { text: string; weight: number }[] = [];
-    for (const part of cell.parts) {
-      if (part.label) {
-        ctx.font = font(700, 15);
-        lines.push(...wrap(ctx, `• ${part.label}`, commentWidth).map((text) => ({ text, weight: 700 })));
-      }
-      ctx.font = font(400, 15);
-      lines.push(...wrap(ctx, part.text, commentWidth).map((text) => ({ text, weight: 400 })));
-    }
+    const lines = layoutComment(ctx, cell.items, commentWidth);
     // Ô nhận xét cao hơn các dòng nó phủ: nới dòng cuối của khối
     const needed = Math.max(1, lines.length) * LINE + 2 * CELL_PAD_Y;
     const covered = heights.slice(i, i + cell.rowSpan).reduce((a, b) => a + b, 0);
@@ -382,8 +394,8 @@ function layoutReport(ctx: CanvasRenderingContext2D, info: DailyReportInfo, rows
     ops.push((c) => {
       const col = COLS[commentCol]!;
       const x = WIDTH - MARGIN - col.width;
-      // Ô gộp nhiều dòng để nền trắng; ô một dòng theo màu xen kẽ của dòng
-      c.fillStyle = cell.rowSpan > 1 || index % 2 === 0 ? "#ffffff" : COLORS.rowAlt;
+      // Ô nhận xét luôn nền trắng, chỉ các cột trước tô xen kẽ
+      c.fillStyle = "#ffffff";
       c.fillRect(x, top, col.width, blockH);
       c.strokeStyle = COLORS.border;
       c.lineWidth = 1;
@@ -393,8 +405,14 @@ function layoutReport(ctx: CanvasRenderingContext2D, info: DailyReportInfo, rows
       c.textBaseline = "middle";
       const startY = top + (blockH - lines.length * LINE) / 2 + LINE / 2;
       lines.forEach((l, li) => {
-        c.font = font(l.weight, 15);
-        c.fillText(l.text, x + CELL_PAD_X, startY + li * LINE);
+        if (l.bullet) {
+          c.font = font(700, 15);
+          c.fillText("•", x + CELL_PAD_X + 4, startY + li * LINE);
+        }
+        for (const run of l.runs) {
+          c.font = font(run.weight, 15);
+          c.fillText(run.text, x + CELL_PAD_X + run.x, startY + li * LINE);
+        }
       });
     });
   });
@@ -431,33 +449,8 @@ export async function renderDailyReport(
   return canvas;
 }
 
-export function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Không tạo được ảnh."))), "image/png"),
-  );
-}
-
-/** Chép ảnh vào clipboard (dán thẳng vào Zalo); trả false nếu trình duyệt không cho. */
-export async function copyImage(blob: Blob): Promise<boolean> {
-  try {
-    if (!navigator.clipboard || typeof ClipboardItem === "undefined") return false;
-    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function downloadImage(blob: Blob, fileName: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+// Các màn đang dùng vẫn import từ đây; phần chép / tải ảnh nằm ở utils/captureImage
+export { canvasToBlob, copyImage, downloadImage } from "../../utils/captureImage";
 
 /** Họ tên đầy đủ hiển thị trong một cột "HỌ VÀ TÊN". */
 export function reportFullName(row: { lastName: string; firstName: string }): string {

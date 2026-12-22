@@ -21,7 +21,7 @@ describe("PracticeAttemptButton", () => {
       </QueryClientProvider>,
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "Tạo đề luyện câu sai" }));
+    await userEvent.click(screen.getByRole("button", { name: "Luyện câu sai" }));
 
     expect(await screen.findByText("đang làm đề mới")).toBeInTheDocument();
     expect(create).toHaveBeenCalledWith("a1");

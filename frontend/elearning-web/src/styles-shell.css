@@ -1,0 +1,123 @@
+/* ==========================================================================
+   Khung giao diện theo file thiết kế (D-76): bo góc, ngăn trượt của menu quản trị, thanh đầu / thanh đáy cổng học viên.
+   Mỗi khu vực được giới hạn bằng body[data-portal] (layouts/usePortal.ts) nên trang đăng nhập không đổi.
+   Nạp sau cùng trong main.tsx. Chỗ dùng :where() cố ý giữ độ ưu tiên thấp để class riêng (rounded-pill, player-step...) vẫn thắng.
+   ========================================================================== */
+
+/* ---------- Bo góc ---------- */
+body[data-portal] {
+  --bs-border-radius: 0.45rem;
+  --bs-border-radius-sm: 0.35rem;
+  --bs-border-radius-lg: 0.6rem;
+  --bs-border-radius-xl: 0.75rem;
+  --bs-border-radius-xxl: 0.9rem;
+  --bs-border-radius-2xl: 0.9rem;
+}
+body[data-portal="admin"] .rounded-3 { border-radius: 0.45rem !important; }
+body[data-portal="admin"] .rounded-4 { border-radius: 0.6rem !important; }
+body[data-portal="admin"] .rounded-5 { border-radius: 0.75rem !important; }
+body[data-portal="admin"] :is(.card, .table-card, .filter-bar, .data-card, .stat-card, .modal-content, .dash-card, .dash-sum, .dash-month, .att-card, .att-pick, .att-stats, .pr-card, .pr-kpi, .pr-rule) { border-radius: 10px !important; }
+body[data-portal="admin"] :is(.dash-chips button, .dash-btn, .att-flag, .filter-pill) { border-radius: 8px !important; }
+:where(body[data-portal="admin"]) :is(.btn, .form-control, .form-select, .input-group-text, .dropdown-menu, .page-link) { border-radius: 7px; }
+/* Ô nhập ghép nhóm: chỉ bo hai đầu */
+:where(body[data-portal="admin"]) .input-group > :not(:first-child):not(.dropdown-menu) { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+:where(body[data-portal="admin"]) .input-group > :not(:last-child):not(.dropdown-menu) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+:where(body[data-portal="admin"]) .btn-group > .btn:not(:first-child) { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+:where(body[data-portal="admin"]) .btn-group > .btn:not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+
+body[data-portal="admin"] .sclass-pagination .page-link { border-radius: 7px !important; }
+/* Ô lọc, ô tìm kiếm: các file trước đặt bo riêng, đưa về cùng 7px */
+body[data-portal="admin"] main .row:has(> div > form > .sclass-search) { border-radius: 10px; }
+body[data-portal="admin"] main .filter-bar :is(.form-control, .form-select, .btn),
+body[data-portal="admin"] main :is(.form-control-sm, .form-select-sm, .btn-sm:not(.btn-group > .btn-sm)) { border-radius: 7px; }
+body[data-portal="admin"] main .sclass-search > .form-control { border-radius: 0; }
+body[data-portal="admin"] main .sclass-search > .input-group-text { border-radius: 7px 0 0 7px; }
+body[data-portal="admin"] main .sclass-search > .btn { border-radius: 0 7px 7px 0 !important; }
+body[data-portal="admin"] main .sclass-search > .form-control:last-child { border-radius: 0 7px 7px 0; }
+body[data-portal="admin"] .sclass-search:focus-within { border-radius: 7px; }
+
+/* ---------- Khung quản trị ---------- */
+.admin-main { padding: 1rem; }
+.nav-burger { display: none; flex-shrink: 0; align-items: center; justify-content: center; width: 40px; height: 40px; margin-right: 10px; padding: 0; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 8px; background: rgba(255, 255, 255, 0.1); color: #fff; font-size: 24px; line-height: 1; }
+.nav-burger:hover { background: rgba(255, 255, 255, 0.2); }
+
+@media (max-width: 1199.98px) {
+  .nav-burger { display: inline-flex; }
+  .admin-sidebar { position: fixed; inset: 0 auto 0 0; z-index: 1700; width: 280px; max-width: 86vw; min-height: 0; align-self: stretch; overflow-y: auto; overscroll-behavior: contain; visibility: hidden; transform: translateX(-105%); transition: transform 0.22s ease, visibility 0s linear 0.22s; }
+  body[data-side-open] .admin-sidebar { visibility: visible; transform: none; transition: transform 0.22s ease; box-shadow: 8px 0 30px rgba(7, 21, 59, 0.35); }
+  .admin-sidebar-backdrop { position: fixed; inset: 0; z-index: 1650; background: rgba(7, 21, 59, 0.45); }
+  body[data-side-open] { overflow: hidden; }
+}
+@media (min-width: 1200px) {
+  .admin-sidebar-backdrop { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-sidebar { transition: none !important; }
+}
+
+@media (max-width: 767.98px) {
+  .admin-main { padding: 10px; }
+  body[data-portal="admin"] .sclass-navbar .sclass-brand-wrap { width: 92px !important; height: 46px !important; }
+  body[data-portal="admin"] .sclass-navbar :is(.sclass-portal-tag, .user-menu-name) { display: none; }
+  body[data-portal="admin"] .modal-dialog:not(.modal-fullscreen) { margin: 0.4rem; }
+  body[data-portal="admin"] h1.h4 { font-size: 1.15rem; }
+}
+/* Màn hình cảm ứng: nút và ô nhập đủ cao để bấm */
+@media (hover: none) {
+  :where(body[data-portal="admin"]) :is(.btn, .form-select, .form-control) { min-height: 38px; }
+  :where(body[data-portal="admin"]) :is(.btn-sm, .form-select-sm, .form-control-sm) { min-height: 34px; }
+}
+
+.sclass-user-nav-dropdown > .nav-link { color: #fff; }
+/* Tên dài cắt bằng "…" để thanh đầu trang không tràn ngang; tên đầy đủ có trong menu xổ xuống */
+.user-menu-text { display: block; max-width: clamp(8rem, 100vw - 53rem, 20rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Cổng học viên: phông chữ ---------- */
+/* Nội dung câu hỏi (.md-content) giữ Arial như docs/06-frontend.md mục 7 */
+body[data-portal="student"] { --bs-body-font-family: var(--sclass-font-display); }
+body[data-portal="student"],
+body[data-portal="student"] :is(button, input, select, textarea, .table, .dropdown-menu) { font-family: var(--sclass-font-display); }
+
+/* ---------- Cổng học viên: thanh đầu trang ---------- */
+.student-header { position: sticky; top: 0; z-index: 1020; display: flex; align-items: center; gap: 24px; height: 88px; padding: 0 32px; background: #0f1e3d; color: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15); }
+.student-header .sclass-portal-tag { flex-shrink: 0; padding: 5px 13px; font-size: 13px; font-weight: 500; line-height: 1.4; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.3); color: #fff; }
+.student-nav { flex: 1; display: flex; justify-content: space-evenly; align-items: center; gap: 12px; max-width: 1000px; margin: 0 auto; }
+.student-nav a { position: relative; padding: 10px 20px; border-radius: 8px; color: #dbe3f3; font-family: var(--sclass-font-display); font-size: 19px; font-weight: 700; line-height: 1.5; letter-spacing: 0.3px; text-transform: uppercase; text-decoration: none; white-space: nowrap; transition: background-color 0.15s, color 0.15s; }
+.student-nav a:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.student-nav a.active { background: #2563eb; color: #fff; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.45); }
+.student-nav a.active::after { content: ""; position: absolute; bottom: -12px; left: 50%; width: 7px; height: 7px; border-radius: 50%; background: #3b82f6; transform: translateX(-50%); }
+.student-header-user { flex-shrink: 0; }
+.student-header-user .dropdown-menu { position: absolute; }
+.student-header-user .user-avatar-badge { width: 40px; height: 40px; font-size: 17px; background: linear-gradient(135deg, #4f46e5, #2563eb); }
+.student-header-user .user-menu-name { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; font-size: 16px; line-height: 1.35; }
+.student-header-user .user-menu-text { max-width: clamp(6rem, 100vw - 59rem, 14rem); }
+.user-menu-role { display: block; font-size: 13px; font-weight: 400; color: #aab6cc; }
+
+.student-main { max-width: 1880px; margin: 0 auto; padding: 28px 32px 48px; }
+
+@media (max-width: 1300px) {
+  .student-header { gap: 14px; padding: 0 20px; }
+  .student-nav { gap: 6px; }
+  .student-nav a { font-size: 16px; padding: 8px 12px; }
+}
+@media (max-width: 1099.98px) {
+  .student-header .sclass-portal-tag, .student-header-user .user-menu-name { display: none; }
+  .student-nav a { font-size: 15px; padding: 8px 10px; }
+  .student-main { padding: 20px 14px; }
+}
+@media (max-width: 899.98px) {
+  .student-header { gap: 8px; padding: 0 14px; }
+  .student-nav a { font-size: 13.5px; padding: 8px 7px; letter-spacing: 0; }
+}
+/* Điện thoại: thanh trên gọn, bốn mục thành thanh cố định ở đáy */
+@media (max-width: 760px) {
+  .student-header { height: 60px; gap: 10px; }
+  .student-header .sclass-brand-wrap { width: 92px !important; height: 46px !important; }
+  .student-header-user { margin-left: auto; }
+  .student-header-user .user-avatar-badge { width: 34px; height: 34px; font-size: 15px; }
+  .student-nav { position: fixed; inset: auto 0 0 0; z-index: 1030; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; max-width: none; margin: 0; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: #0f1e3d; box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.2); }
+  .student-nav a { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 2px; font-size: 11px; line-height: 1.25; text-align: center; white-space: normal; }
+  .student-nav a.active { box-shadow: none; }
+  .student-nav a.active::after { display: none; }
+  .student-main { padding: 16px 12px calc(84px + env(safe-area-inset-bottom)); }
+}

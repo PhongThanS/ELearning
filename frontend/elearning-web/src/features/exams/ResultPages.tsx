@@ -1,16 +1,18 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Badge, Button, Card, Col, Form, ProgressBar, Row, Tab, Table, Tabs } from "react-bootstrap";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
+import { ManualGradingTab } from "./ManualGradingTab";
+import { SubmissionEmailCell } from "./SubmissionEmailCell";
 import { BackLink } from "../../components/common/BackLink";
 import { useTranslation } from "react-i18next";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { adminApi, examsApi } from "../../services/api";
-import { ConfirmDialog, ErrorAlert, Loading } from "../../components/common/Feedback";
+import { ConfirmDialog, Empty, ErrorAlert, Loading } from "../../components/common/Feedback";
 import { useToast } from "../../components/common/toast";
 import { attemptStatusVariant as attemptVariant } from "../../constants/ui";
 import { DataTable, PageHeader, SearchBox, type Column } from "../../components/common/DataTable";
 import { MarkdownView } from "../../components/common/MarkdownView";
-import { NameCell } from "../../components/common/TableCells";
+import { NameCell, RowActions } from "../../components/common/TableCells";
 import { useListQuery } from "../../hooks/useListQuery";
 import { formatDateTime, formatDuration, formatNumber, formatScore, markdownExcerpt } from "../../utils/format";
 import { Permissions } from "../../constants/permissions";
@@ -19,13 +21,24 @@ import type { AdminAttemptRow, AdminResultRow, AuditLog } from "../../types/api"
 import { AttemptFeedbackCard } from "../attempts/AttemptFeedbackCard";
 import { ReviewQuestionView, reviewStatus } from "../attempts/ReviewQuestionView";
 import { MediaUrls } from "../../components/common/MediaUrls";
+import { AttemptActionDialogs, type AttemptAction } from "./AttemptActionDialogs";
+import { EditContentTab } from "./EditContentTab";
+import { ResultMatrixTable } from "./ResultMatrixTable";
 
 /** Kết quả, lượt thi, thống kê câu hỏi của một đề (docs/06-frontend.md mục 3.4). */
 export function ExamResultsPage() {
   const { t } = useTranslation();
   const { id = "" } = useParams();
   const { hasPermission } = useAuth();
+  const [params, setParams] = useSearchParams();
   const exam = useQuery({ queryKey: ["exam", id], queryFn: () => examsApi.get(id) });
+  // Đề luyện không chấm tay (D-80)
+  const canGrade = hasPermission(Permissions.AttemptGrade) && exam.data !== undefined && exam.data.kind !== "PRACTICE";
+  const waiting = useQuery({
+    queryKey: ["manual-grading", id, "count"],
+    queryFn: () => adminApi.manualGrading(id, { status: "PENDING", page: 1, pageSize: 1 }),
+    enabled: canGrade,
+  });
 
   if (exam.error) {
     return <ErrorAlert error={exam.error} />;
@@ -33,34 +46,71 @@ export function ExamResultsPage() {
   if (!exam.data) {
     return <Loading />;
   }
+  // Mỗi tab cần quyền riêng: mở tab trên URL (?tab=attempts) nếu được xem, không thì tab đầu tiên được xem
+  const canMatrix = hasPermission(Permissions.ResultView);
+  const canStats = hasPermission(Permissions.ReportView);
+  const all: { key: string; title: ReactNode; show: boolean; content: ReactNode }[] = [
+    { key: "results", title: "Kết quả", show: canMatrix, content: <ResultsTab examId={id} /> },
+    { key: "attempts", title: "Lượt thi", show: hasPermission(Permissions.AttemptView), content: <AttemptsTab examId={id} /> },
+    {
+      // Email bài nộp dẫn thẳng tới tab này: ?tab=essays (D-80)
+      key: "essays",
+      title: (
+        <>
+          {t("manualGrading.tab")}
+          {!!waiting.data?.totalCount && (
+            <Badge bg="warning" text="dark" className="ms-1" title={t("manualGrading.waiting", { count: waiting.data.totalCount })}>
+              {waiting.data.totalCount}
+            </Badge>
+          )}
+        </>
+      ),
+      show: canGrade,
+      content: <ManualGradingTab examId={id} />,
+    },
+    {
+      key: "stats",
+      title: "Thống kê câu hỏi",
+      show: canMatrix || canStats,
+      content: (
+        <>
+          {canMatrix && <ResultMatrixTable examId={id} />}
+          {canStats && <StatsTab examId={id} />}
+        </>
+      ),
+    },
+    {
+      key: "content",
+      title: t("answerEdit.tab"),
+      show: hasPermission(Permissions.ExamView),
+      content: (
+        <>
+          <EditContentTab exam={exam.data} />
+          <h2 className="h6 mt-4">{t("answerEdit.history")}</h2>
+          <CorrectionsTab examId={id} />
+        </>
+      ),
+    },
+  ];
+  const tabs = all.filter((tab) => tab.show);
+  const active = tabs.find((tab) => tab.key === params.get("tab"))?.key ?? tabs[0]?.key;
   return (
     <>
       <Link to={`/admin/exams/${id}`} className="small">← {exam.data.name}</Link>
       <PageHeader title={`Kết quả — ${exam.data.code}`}>
         <span className="small text-secondary">{t(`enums.retakeScoringPolicy.${exam.data.retakeScoringPolicy}`)}</span>
       </PageHeader>
-      <Tabs defaultActiveKey="results" className="mb-3" mountOnEnter>
-        {hasPermission(Permissions.ResultView) && (
-          <Tab eventKey="results" title="Kết quả">
-            <ResultsTab examId={id} />
-          </Tab>
-        )}
-        {hasPermission(Permissions.AttemptView) && (
-          <Tab eventKey="attempts" title="Lượt thi">
-            <AttemptsTab examId={id} />
-          </Tab>
-        )}
-        {hasPermission(Permissions.ReportView) && (
-          <Tab eventKey="stats" title="Thống kê câu hỏi">
-            <StatsTab examId={id} />
-          </Tab>
-        )}
-        {hasPermission(Permissions.ExamView) && (
-          <Tab eventKey="corrections" title="Sửa đáp án">
-            <CorrectionsTab examId={id} />
-          </Tab>
-        )}
-      </Tabs>
+      {tabs.length === 0 ? (
+        <Empty text={t("resultTabs.none")} />
+      ) : (
+        <Tabs activeKey={active} onSelect={(key) => setParams(key && key !== tabs[0]?.key ? { tab: key } : {}, { replace: true })} className="mb-3" mountOnEnter>
+          {tabs.map((tab) => (
+            <Tab key={tab.key} eventKey={tab.key} title={tab.title}>
+              {tab.content}
+            </Tab>
+          ))}
+        </Tabs>
+      )}
     </>
   );
 }
@@ -122,6 +172,9 @@ function ResultsTab({ examId }: { examId: string }) {
 
 function AttemptsTab({ examId }: { examId: string }) {
   const { t } = useTranslation();
+  const { hasPermission } = useAuth();
+  const canManage = hasPermission(Permissions.AttemptManage);
+  const [dialog, setDialog] = useState<{ attemptId: string; action: AttemptAction } | null>(null);
   const list = useListQuery();
   const query = useQuery({ queryKey: ["attempts", examId, list.params], queryFn: () => adminApi.attempts(examId, list.params), refetchInterval: 30_000 });
 
@@ -131,8 +184,26 @@ function AttemptsTab({ examId }: { examId: string }) {
     { key: "status", header: t("common.status"), render: (a) => <Badge bg={attemptVariant[a.status]}>{t(`enums.attemptStatus.${a.status}`)}</Badge> },
     { key: "started", header: "Bắt đầu", sortKey: "startedAt", render: (a) => formatDateTime(a.startedAt) },
     { key: "expired", header: "Hạn", render: (a) => <>{formatDateTime(a.expiredAt)}{a.timeExtensionMinutes > 0 && <Badge bg="info" className="ms-1">+{a.timeExtensionMinutes}′</Badge>}</> },
+    { key: "submitted", header: t("attemptMenu.submittedAt"), render: (a) => formatDateTime(a.submittedAt) },
     { key: "score", header: "Điểm", className: "text-nowrap", render: (a) => formatScore(a.totalScore, a.maxScore) },
+    { key: "email", header: t("submissionEmail.title"), render: (a) => <SubmissionEmailCell attempt={a} /> },
     { key: "events", header: "Sự kiện", render: (a) => (a.eventCount > 0 ? <Badge bg="warning" text="dark">{a.eventCount}</Badge> : 0) },
+    {
+      key: "actions",
+      header: <span className="visually-hidden">{t("attemptMenu.open")}</span>,
+      className: "text-end",
+      render: (a) => (
+        <RowActions
+          label={a.fullName || a.userName}
+          actions={[
+            { label: t("attemptMenu.view"), icon: "bi-eye", to: `/admin/attempts/${a.attemptId}` },
+            { label: t("attemptMenu.extend"), icon: "bi-clock-history", show: canManage && a.status === "IN_PROGRESS", onClick: () => setDialog({ attemptId: a.attemptId, action: "extend" }) },
+            { label: t("attemptMenu.forceSubmit"), icon: "bi-send-check", show: canManage && a.status === "IN_PROGRESS", onClick: () => setDialog({ attemptId: a.attemptId, action: "force" }) },
+            { label: t("attemptMenu.cancel"), icon: "bi-x-circle", danger: true, show: canManage && a.status !== "CANCELLED", onClick: () => setDialog({ attemptId: a.attemptId, action: "cancel" }) },
+          ]}
+        />
+      ),
+    },
   ];
 
   return (
@@ -151,6 +222,7 @@ function AttemptsTab({ examId }: { examId: string }) {
         </Col>
       </Row>
       <DataTable data={query.data} columns={columns} rowKey={(a) => a.attemptId} isLoading={query.isLoading} error={query.error} sort={list.state} onSort={list.toggleSort} onPage={list.setPage} />
+      {dialog && <AttemptActionDialogs {...dialog} onClose={() => setDialog(null)} />}
     </>
   );
 }
@@ -206,7 +278,6 @@ function StatsTab({ examId }: { examId: string }) {
   );
 }
 
-/** Chi tiết một lượt thi cho admin: câu trả lời, đáp án, sự kiện, thao tác (docs/06-frontend.md mục 3.4). */
 /** Lịch sử sửa đáp án / hủy câu của mọi phiên bản (D-11); điểm cũ nằm ở lịch sử điểm của từng lượt thi. */
 function CorrectionsTab({ examId }: { examId: string }) {
   const query = useQuery({ queryKey: ["answer-key-corrections", examId], queryFn: () => examsApi.answerKeyCorrections(examId) });
@@ -279,26 +350,13 @@ function describeAnswerKey(json: string): string {
   }
 }
 
+/** Chi tiết một lượt thi cho admin: câu trả lời, đáp án, sự kiện, thao tác (docs/06-frontend.md mục 3.4). */
 export function AttemptAdminPage() {
   const { t } = useTranslation();
   const { attemptId = "" } = useParams();
-  const toast = useToast();
-  const queryClient = useQueryClient();
   const { hasPermission } = useAuth();
   const query = useQuery({ queryKey: ["admin-attempt", attemptId], queryFn: () => adminApi.attempt(attemptId) });
-  const [dialog, setDialog] = useState<"extend" | "force" | "cancel" | null>(null);
-  const [minutes, setMinutes] = useState(10);
-  const action = useMutation({
-    mutationFn: async (run: () => Promise<unknown>) => run(),
-    onSuccess: (data) => {
-      queryClient.setQueryData(["admin-attempt", attemptId], data);
-      void queryClient.invalidateQueries({ queryKey: ["attempts"] });
-      void queryClient.invalidateQueries({ queryKey: ["results"] });
-      toast.success(t("common.saved"));
-      setDialog(null);
-    },
-    onError: (e) => toast.error(e),
-  });
+  const [dialog, setDialog] = useState<AttemptAction | null>(null);
 
   if (query.error) {
     return <ErrorAlert error={query.error} />;
@@ -464,11 +522,13 @@ export function AttemptAdminPage() {
               acceptedAnswers: q.acceptedAnswers,
               correctAnswerNumber: q.correctAnswerNumber,
               isCorrect: q.isCorrect,
-              score: q.score,
+              // Đề chấm tay mà chưa có điểm: hiện "chờ chấm" thay vì 0 điểm (D-80)
+              score: q.type === "ESSAY" && q.maxScore > 0 && q.isAnswered && q.manualScore == null ? null : q.score,
+              images: q.images,
               isVoided: q.isVoided,
               explanation: q.explanation ?? null,
               theoryBasis: q.theoryBasis ?? null,
-              manualComment: null,
+              manualComment: q.manualComment ?? null,
               timeSpentSeconds: q.timeSpentSeconds,
               slowThresholdSeconds: q.slowThresholdSeconds,
             }}
@@ -476,39 +536,7 @@ export function AttemptAdminPage() {
         ))}
       </MediaUrls>
 
-      <ConfirmDialog
-        show={dialog === "extend"}
-        title="Gia hạn lượt thi"
-        requireReason
-        busy={action.isPending}
-        onCancel={() => setDialog(null)}
-        onConfirm={(reason) => action.mutate(() => adminApi.extend(attemptId, minutes, reason))}
-      >
-        <Form.Group controlId="extend-minutes">
-          <Form.Label>Số phút (1–240)</Form.Label>
-          <Form.Control type="number" min={1} max={240} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} />
-        </Form.Group>
-      </ConfirmDialog>
-      <ConfirmDialog
-        show={dialog === "force"}
-        title="Buộc nộp bài"
-        body="Lượt thi sẽ được nộp và chấm ngay với các câu trả lời hiện có."
-        variant="warning"
-        requireReason
-        busy={action.isPending}
-        onCancel={() => setDialog(null)}
-        onConfirm={(reason) => action.mutate(() => adminApi.forceSubmit(attemptId, reason))}
-      />
-      <ConfirmDialog
-        show={dialog === "cancel"}
-        title="Hủy lượt thi"
-        body="Lượt bị hủy không tính vào số lượt đã dùng (học viên được thi lại) và bị loại khỏi điểm chính thức."
-        variant="danger"
-        requireReason
-        busy={action.isPending}
-        onCancel={() => setDialog(null)}
-        onConfirm={(reason) => action.mutate(() => adminApi.cancel(attemptId, reason))}
-      />
+      <AttemptActionDialogs attemptId={attemptId} action={dialog} onClose={() => setDialog(null)} />
     </>
   );
 }

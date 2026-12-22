@@ -1,3 +1,4 @@
+using ELearning.Application.AnswerImages;
 using ELearning.Domain.Enums;
 using ELearning.Shared.Paging;
 using FluentValidation;
@@ -30,10 +31,14 @@ public sealed record AdminAttemptListItemDto(
     decimal? MaxScore,
     decimal? Percentage,
     bool? Passed,
-    int EventCount);
+    int EventCount,
+    int PendingManualCount = 0,
+    SubmissionEmailStatus? EmailStatus = null,
+    string? EmailErrorCode = null);
 
 public sealed record AdminOptionDto(string OptionCode, string Content, bool IsCorrect);
 
+/// <summary><c>Order</c>: thứ tự trong lượt thi (có thể đã xáo); <c>QuestionOrder</c>: thứ tự gốc của câu trong phiên bản đề.</summary>
 public sealed record AdminAnswerDto(
     Guid AttemptQuestionId,
     int Order,
@@ -57,7 +62,11 @@ public sealed record AdminAnswerDto(
     string? Explanation = null,
     string? TheoryBasis = null,
     int? TimeSpentSeconds = null,
-    int? SlowThresholdSeconds = null);
+    int? SlowThresholdSeconds = null,
+    int QuestionOrder = 0,
+    IReadOnlyList<AnswerImageDto>? Images = null,
+    decimal? ManualScore = null,
+    string? ManualComment = null);
 
 public sealed record AdminEventDto(AttemptEventType Type, DateTime? ClientTime, DateTime ServerTime, string? IpAddress, string? Detail);
 
@@ -124,6 +133,66 @@ public sealed record AdminResultRowDto(
     bool? Passed,
     bool IsOfficial,
     int PendingManualCount = 0);
+
+/// <summary>Bảng học sinh × câu (D-76). <c>SortBy</c>: <c>totalScore</c> (mặc định, cao trước) hoặc <c>userName</c>.</summary>
+public sealed record ResultMatrixQuery : PageRequest
+{
+    /// <summary>Phiên bản đề; trống = phiên bản đang publish.</summary>
+    public Guid? VersionId { get; init; }
+}
+
+/// <summary>Kết quả một câu của một lượt thi, đọc từ dữ liệu đã chấm trên snapshot.</summary>
+public enum ResultCellState
+{
+    Correct = 1,
+    Wrong = 2,
+    Blank = 3,
+
+    /// <summary>
+    /// Câu tự luận không tính đúng sai: đề không chấm tay (D-70), hoặc đề chấm tay (D-80) mà câu đang chờ chấm / được một phần điểm.
+    /// </summary>
+    Essay = 4,
+}
+
+public sealed record ResultMatrixVersionDto(Guid VersionId, int VersionNumber, int ResultCount);
+
+/// <summary>
+/// Một cột (câu gốc của phiên bản) kèm tổng tính trên mọi lượt chính thức, không chỉ trang đang xem.
+/// <c>AttemptCount</c>: số lượt có câu này (đề rút ngẫu nhiên có thể ít hơn tổng số lượt); <c>CorrectCount</c> null với câu tự luận
+/// của đề không chấm tay; đề chấm tay thì là số bài được trọn điểm.
+/// </summary>
+public sealed record ResultMatrixQuestionDto(
+    Guid ExamQuestionId,
+    int Order,
+    QuestionType Type,
+    bool IsVoided,
+    string ContentPreview,
+    int AttemptCount,
+    int? CorrectCount,
+    int? AverageTimeSeconds);
+
+/// <summary><c>Score</c>: điểm chấm tay của câu tự luận (D-80); null khi chờ chấm và với loại câu khác.</summary>
+public sealed record ResultMatrixCellDto(ResultCellState State, int? TimeSpentSeconds, decimal? Score = null);
+
+/// <summary>Một lượt chính thức (D-08). <c>Cells</c> cùng thứ tự với <c>Questions</c>; null = lượt này không có câu đó.</summary>
+public sealed record ResultMatrixRowDto(
+    Guid AttemptId,
+    Guid UserId,
+    string UserName,
+    string FullName,
+    int AttemptNumber,
+    DateTime SubmittedAt,
+    int DurationSeconds,
+    decimal TotalScore,
+    decimal MaxScore,
+    IReadOnlyList<ResultMatrixCellDto?> Cells);
+
+public sealed record ResultMatrixDto(
+    Guid VersionId,
+    int VersionNumber,
+    IReadOnlyList<ResultMatrixVersionDto> Versions,
+    IReadOnlyList<ResultMatrixQuestionDto> Questions,
+    PagedResult<ResultMatrixRowDto> Rows);
 
 public sealed record ExportFile(string FileName, string ContentType, byte[] Content);
 

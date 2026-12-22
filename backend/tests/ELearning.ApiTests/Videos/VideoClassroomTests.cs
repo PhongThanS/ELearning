@@ -55,6 +55,62 @@ public class VideoClassroomTests(ApiFactory factory)
         (await VisibleAsync(studentB)).Should().NotContain(lesson.Id);
     }
 
+    /// <summary>BUG-C01: biết mã bài giảng thì học viên lớp khác vẫn lấy được link video và tài liệu.</summary>
+    [Fact]
+    public async Task Student_cannot_open_a_lesson_of_another_class_or_a_hidden_lesson_by_id()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var classA = await CreateClassAsync(kit.Admin, "Lớp A");
+        var classB = await CreateClassAsync(kit.Admin, "Lớp B");
+        var (member, memberId, _) = await kit.CreateStudentAsync();
+        var (outsider, outsiderId, _) = await kit.CreateStudentAsync();
+        await kit.Admin.PostJsonAsync<ClassItem>($"/api/classes/{classA.Id}/students", new { userIds = new[] { memberId } });
+        await kit.Admin.PostJsonAsync<ClassItem>($"/api/classes/{classB.Id}/students", new { userIds = new[] { outsiderId } });
+        var lesson = await CreateLessonAsync(kit.Admin, [classA.Id]);
+        var common = await CreateLessonAsync(kit.Admin, []);
+        async Task<HttpStatusCode> OpenAsync(HttpClient student, Guid id)
+        {
+            var (response, body) = await student.GetJsonAsync<VideoWithClassesView>($"/api/student/videos/{id}");
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                body.Errors.Should().ContainSingle().Which.Code.Should().Be("VIDEO_NOT_FOUND");
+            }
+
+            return response.StatusCode;
+        }
+
+        (await OpenAsync(member, lesson.Id)).Should().Be(HttpStatusCode.OK);
+        (await OpenAsync(outsider, common.Id)).Should().Be(HttpStatusCode.OK, "bài giảng chung");
+        (await OpenAsync(outsider, lesson.Id)).Should().Be(HttpStatusCode.NotFound);
+
+        // Tắt bài: học viên của lớp cũng không mở được nữa; quản trị vẫn xem được
+        foreach (var id in new[] { lesson.Id, common.Id })
+        {
+            var (hidden, _) = await kit.Admin.SendJsonAsync<object>(HttpMethod.Patch, $"/api/videos/{id}/status", new { isActive = false });
+            hidden.StatusCode.Should().Be(HttpStatusCode.OK);
+            (await OpenAsync(member, id)).Should().Be(HttpStatusCode.NotFound);
+            (await kit.Admin.GetJsonAsync<object>($"/api/videos/{id}")).Response.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+    }
+
+    /// <summary>Lớp đã ngừng hoạt động: danh sách, trang xem và "Luyện đề" cùng một quy tắc.</summary>
+    [Fact]
+    public async Task Lesson_of_a_deactivated_class_is_neither_listed_nor_opened()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var classroom = await CreateClassAsync(kit.Admin, "Lớp cũ");
+        var (student, studentId, _) = await kit.CreateStudentAsync();
+        await kit.Admin.PostJsonAsync<ClassItem>($"/api/classes/{classroom.Id}/students", new { userIds = new[] { studentId } });
+        var lesson = await CreateLessonAsync(kit.Admin, [classroom.Id]);
+        (await VisibleAsync(student)).Should().Contain(lesson.Id);
+
+        var (closed, _) = await kit.Admin.SendJsonAsync<object>(HttpMethod.Patch, $"/api/classes/{classroom.Id}/status", new { isActive = false });
+        closed.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await VisibleAsync(student)).Should().NotContain(lesson.Id);
+        (await student.GetJsonAsync<object>($"/api/student/videos/{lesson.Id}")).Response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
     [Fact]
     public async Task Student_list_filters_by_month_created_in_business_time()
     {

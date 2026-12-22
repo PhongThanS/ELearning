@@ -37,6 +37,8 @@ public static class ApiServiceCollectionExtensions
                 o => !o.IsZns || (!string.IsNullOrWhiteSpace(o.AppId) && !string.IsNullOrWhiteSpace(o.SecretKey)),
                 "Zalo:Provider = Zns cần Zalo:AppId và Zalo:SecretKey.")
             .ValidateOnStart();
+        // Không ValidateOnStart: cấu hình email sai chỉ tắt việc gửi, không được chặn khởi động (D-80)
+        services.AddOptions<ELearning.Application.Submissions.EmailOptions>().BindConfiguration(ELearning.Application.Submissions.EmailOptions.SectionName);
         return services;
     }
 

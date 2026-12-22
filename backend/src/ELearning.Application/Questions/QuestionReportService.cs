@@ -52,7 +52,8 @@ public sealed record ReportedQuestionDto(
     int ReportCount,
     int OpenCount,
     DateTime LastReportedAt,
-    IReadOnlyList<QuestionReportReason> Reasons);
+    IReadOnlyList<QuestionReportReason> Reasons,
+    int ResolvedCount = 0);
 
 public sealed record QuestionReportItemDto(
     Guid Id,
@@ -384,7 +385,8 @@ internal sealed class QuestionReportService(
                 mine.Sum(s => s.Count),
                 mine.Where(s => s.Status == QuestionReportStatus.Open).Sum(s => s.Count),
                 mine.Count > 0 ? mine.Max(s => s.Last) : default,
-                mine.GroupBy(s => s.Reason).OrderByDescending(g => g.Sum(s => s.Count)).Select(g => g.Key).ToList());
+                mine.GroupBy(s => s.Reason).OrderByDescending(g => g.Sum(s => s.Count)).Select(g => g.Key).ToList(),
+                mine.Where(s => s.Status == QuestionReportStatus.Resolved).Sum(s => s.Count));
         });
     }
 

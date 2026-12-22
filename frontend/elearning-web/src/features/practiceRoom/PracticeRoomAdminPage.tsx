@@ -131,8 +131,8 @@ export function PracticeRoomAdminPage() {
           <Col lg={9} className="min-w-0">
             <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
               <div className="min-w-0">
-                {parentOfSelected && <div className="small text-secondary">{t("practiceRoom.childOf", { name: parentOfSelected.name })}</div>}
-                <h2 className="h5 mb-0">
+                <h2 className="h5 mb-0 text-break">
+                  {parentOfSelected && <span className="text-secondary fw-normal">{parentOfSelected.name} › </span>}
                   {selected.name}
                   {!selected.isActive && (
                     <Badge bg="secondary" className="ms-2 align-middle">

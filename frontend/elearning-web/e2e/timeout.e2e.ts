@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { ApiSession, createCohort, createPublishedExam } from "./support/api";
 import { STUDENT_PASSWORD } from "./support/env";
-import { loginUi } from "./support/ui";
+import { loginUi, resultScore } from "./support/ui";
 
 /** Hết giờ (docs/08-kiem-thu.md mục 6): đề 1 phút, bắt đầu rồi không làm gì → lượt thi tự nộp, hiện kết quả. */
 test("hết giờ thì tự nộp bài và hiển thị kết quả", async ({ page }) => {
@@ -19,8 +19,9 @@ test("hết giờ thì tự nộp bài và hiển thị kết quả", async ({ p
 
   // Hết giờ: player tự nộp (trong thời gian ân hạn nên là SUBMITTED — docs/02-nghiep-vu.md) rồi chuyển sang kết quả
   await expect(page).toHaveURL(/\/student\/results\//, { timeout: 120_000 });
-  await expect(page.getByText(/Thời gian làm bài: 01:0\d/)).toBeVisible();
-  await expect(page.getByText("0 / 5", { exact: true })).toBeVisible();
+  const duration = page.locator(".result-figures > div", { has: page.getByText("Thời gian làm bài", { exact: true }) });
+  await expect(duration.locator("dd")).toHaveText(/^01:0\d$/);
+  await expect(resultScore(page)).toHaveText("0 / 5 điểm");
   await expect(page.getByText("Chưa đạt", { exact: true })).toBeVisible();
 
   // Lịch sử ghi nhận lượt thi đã kết thúc
@@ -53,5 +54,5 @@ test("đóng trình duyệt giữa giờ thì job nền tự nộp bài", async 
   await loginUi(page, cohort.userName, STUDENT_PASSWORD);
   await page.goto(`/student/results/${attempt.attemptId}`);
   await expect(page.getByText(/Tự động nộp|Hết giờ/).first()).toBeVisible();
-  await expect(page.getByText("0 / 5", { exact: true })).toBeVisible();
+  await expect(resultScore(page)).toHaveText("0 / 5 điểm");
 });

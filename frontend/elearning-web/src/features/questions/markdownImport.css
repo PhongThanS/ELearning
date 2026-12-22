@@ -1,0 +1,5 @@
+/* Thẻ "Bạn muốn nhập gì?" đang chọn: thêm viền xanh (mọi .choice-card đã có viền xanh đậm mảnh ở styles-clean.css) */
+.choice-card.is-selected {
+  border-color: var(--bs-primary) !important;
+  box-shadow: 0 0 0 1px var(--bs-primary);
+}

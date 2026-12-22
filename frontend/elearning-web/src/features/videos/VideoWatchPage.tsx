@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Badge } from "react-bootstrap";
-import { useNavigate, useParams } from "react-router";
+import { useTranslation } from "react-i18next";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { studentApi, videosApi } from "../../services/api";
 import { ErrorAlert, Loading } from "../../components/common/Feedback";
@@ -14,9 +15,12 @@ import { DriveFrame } from "./DriveFrame";
 import { LessonClassBadges } from "./LessonClassBadges";
 import { PracticeButton } from "./PracticeButton";
 
-/** Mở trang xem bài giảng ở tab mới (base: "/admin/videos" hoặc "/student/videos"). */
-export function openLessonInNewTab(base: string, id: string): void {
-  window.open(`${base}/${id}/watch`, "_blank", "noopener");
+/**
+ * Mở trang xem bài giảng ở tab mới (base: "/admin/videos" hoặc "/student/videos").
+ * open = "document": chỉ mở khung tài liệu, video tắt (bật lại được ở thanh trên).
+ */
+export function openLessonInNewTab(base: string, id: string, open?: "document"): void {
+  window.open(`${base}/${id}/watch${open ? `?open=${open}` : ""}`, "_blank", "noopener");
 }
 
 /** Video (YouTube / file trực tiếp) giữ tỉ lệ 16:9 và co vừa khung; tệp Drive lấp đầy khung. */
@@ -147,25 +151,21 @@ function WatchHeader({ video, student, showVideo, showSide, hasSide, onToggleVid
 }
 
 /** Khung "Luyện đề" cạnh video (học viên, D-75): bắt đầu đề → làm bài ngay trong khung → nộp xong hiện điểm. */
-function PracticePane({ video, attemptId, onStart, onFinished }: {
+function PracticePane({ video, attemptId, finished, onStart, onFinished, onBackToDocument }: {
   video: VideoLesson;
   attemptId: string | null;
+  /** Lượt đang mở đã nộp. Trang giữ (không phải khung này) để đổi qua tài liệu rồi quay lại vẫn thấy kết quả. */
+  finished: boolean;
   onStart: (examId: string) => void;
   onFinished: (attemptId: string) => void;
+  /** null: bài không có tài liệu. */
+  onBackToDocument: (() => void) | null;
 }) {
-  const [finished, setFinished] = useState<string | null>(null);
-  const handleFinished = useCallback(
-    (id: string) => {
-      setFinished(id);
-      onFinished(id);
-    },
-    [onFinished],
-  );
-  if (finished && finished === attemptId) {
-    return <PracticeDone attemptId={finished} video={video} onStart={onStart} />;
+  if (finished && attemptId) {
+    return <PracticeDone attemptId={attemptId} video={video} onStart={onStart} onBackToDocument={onBackToDocument} />;
   }
   if (attemptId) {
-    return <EmbeddedExamPlayer key={attemptId} attemptId={attemptId} onFinished={handleFinished} />;
+    return <EmbeddedExamPlayer key={attemptId} attemptId={attemptId} onFinished={onFinished} />;
   }
   return (
     <div className="p-4 text-center">
@@ -177,7 +177,13 @@ function PracticePane({ video, attemptId, onStart, onFinished }: {
   );
 }
 
-function PracticeDone({ attemptId, video, onStart }: { attemptId: string; video: VideoLesson; onStart: (examId: string) => void }) {
+function PracticeDone({ attemptId, video, onStart, onBackToDocument }: {
+  attemptId: string;
+  video: VideoLesson;
+  onStart: (examId: string) => void;
+  onBackToDocument: (() => void) | null;
+}) {
+  const { t } = useTranslation();
   const result = useQuery({ queryKey: ["result", attemptId], queryFn: () => studentApi.result(attemptId) });
   const r = result.data;
   return (
@@ -198,6 +204,12 @@ function PracticeDone({ attemptId, video, onStart }: { attemptId: string; video:
           Xem kết quả chi tiết
         </a>
         <PracticeButton video={video} variant="warning" className="fw-semibold" label="Làm lại" onReady={onStart} />
+        {onBackToDocument && (
+          <button type="button" className="btn btn-primary" onClick={onBackToDocument}>
+            <i className="bi bi-file-earmark-text me-1" aria-hidden="true" />
+            {t("player.backToDocument")}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -228,8 +240,9 @@ function WatchInfo({ video }: { video: VideoLesson }) {
 /**
  * Trang xem bài giảng toàn màn hình (theo file thiết kế, D-75): video + khung bên phải song song (kéo thanh giữa).
  * Khung bên phải có các thẻ Tài liệu PDF / Bài tập về nhà / Luyện đề; bật / tắt từng khung ở thanh trên.
+ * documentOnly: lúc mở chỉ hiện tài liệu; bài không có tài liệu thì mở video như thường.
  */
-export function LessonWatchView({ video, student = false }: { video: VideoLesson; student?: boolean }) {
+export function LessonWatchView({ video, student = false, documentOnly = false }: { video: VideoLesson; student?: boolean; documentOnly?: boolean }) {
   const navigate = useNavigate();
   const toast = useToast();
   const attachment = video.documentUrl ? parseDriveLink(video.documentUrl) : null;
@@ -241,9 +254,10 @@ export function LessonWatchView({ video, student = false }: { video: VideoLesson
     ...(canPractice ? [{ key: "practice" as const, label: "Luyện đề" }] : []),
   ];
   const [pane, setPane] = useState<SidePane>(panes[0]?.key ?? "document");
-  const [showVideo, setShowVideo] = useState(true);
+  const [showVideo, setShowVideo] = useState(!(documentOnly && attachment));
   const [showSide, setShowSide] = useState(!!attachment);
   const [attemptId, setAttemptId] = useState<string | null>(null);
+  const [finishedId, setFinishedId] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const hasSide = panes.length > 0;
   const sideVisible = hasSide && showSide;
@@ -266,7 +280,6 @@ export function LessonWatchView({ video, student = false }: { video: VideoLesson
       setStarting(false);
     }
   };
-  const onFinished = useCallback(() => undefined, []);
 
   useEffect(() => {
     const previous = document.title;
@@ -290,7 +303,18 @@ export function LessonWatchView({ video, student = false }: { video: VideoLesson
       )}
       {pane === "practice" ? (
         <div className="lesson-side-practice">
-          {starting ? <Loading /> : <PracticePane video={video} attemptId={attemptId} onStart={(id) => void startPractice(id)} onFinished={onFinished} />}
+          {starting ? (
+            <Loading />
+          ) : (
+            <PracticePane
+              video={video}
+              attemptId={attemptId}
+              finished={finishedId === attemptId}
+              onStart={(id) => void startPractice(id)}
+              onFinished={setFinishedId}
+              onBackToDocument={attachment ? () => openPane("document") : null}
+            />
+          )}
         </div>
       ) : (
         doc && (
@@ -363,6 +387,7 @@ export function LessonWatchView({ video, student = false }: { video: VideoLesson
 
 function WatchPage({ load, scope }: { load: (id: string) => Promise<VideoLesson>; scope: string }) {
   const { id = "" } = useParams();
+  const [params] = useSearchParams();
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["video-watch", scope, id],
     queryFn: () => load(id),
@@ -376,7 +401,7 @@ function WatchPage({ load, scope }: { load: (id: string) => Promise<VideoLesson>
       </div>
     );
   }
-  return <LessonWatchView video={data} student={scope === "student"} />;
+  return <LessonWatchView video={data} student={scope === "student"} documentOnly={params.get("open") === "document"} />;
 }
 
 export function AdminVideoWatchPage() {

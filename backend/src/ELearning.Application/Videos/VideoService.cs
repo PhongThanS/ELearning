@@ -25,6 +25,9 @@ public interface IVideoService
     Task<Result<VideoLessonDto>> SetStatusAsync(Guid id, bool isActive, CancellationToken ct);
     Task<PagedResult<VideoLessonDto>> ListForStudentAsync(VideoListQuery query, CancellationToken ct);
 
+    /// <summary>Một bài giảng học viên hiện tại được xem; bài đã tắt hoặc của lớp khác → 404 (quy tắc 10).</summary>
+    Task<Result<VideoLessonDto>> GetForStudentAsync(Guid id, CancellationToken ct);
+
     /// <summary>Tiêu đề / ảnh bìa của video YouTube để tự điền form bài giảng (không lưu gì).</summary>
     Task<Result<YoutubeVideoInfo>> GetYoutubeInfoAsync(string? url, CancellationToken ct);
 }
@@ -100,6 +103,13 @@ internal sealed class VideoService(
     public async Task<Result<VideoLessonDto>> GetAsync(Guid id, CancellationToken ct)
     {
         var item = await ToDto(db.VideoLessons.AsNoTracking().Where(v => v.Id == id)).SingleOrDefaultAsync(ct);
+
+        return item is null ? VideoNotFound : item;
+    }
+
+    public async Task<Result<VideoLessonDto>> GetForStudentAsync(Guid id, CancellationToken ct)
+    {
+        var item = await ToDto(db.VideosVisibleToStudent(currentUser.RequiredUserId).Where(v => v.Id == id)).SingleOrDefaultAsync(ct);
 
         return item is null ? VideoNotFound : item;
     }
@@ -264,15 +274,7 @@ internal sealed class VideoService(
 
     public async Task<PagedResult<VideoLessonDto>> ListForStudentAsync(VideoListQuery query, CancellationToken ct)
     {
-        var userId = currentUser.RequiredUserId;
-        var myClassroomIds = await db.ClassroomStudents.AsNoTracking()
-            .Where(cs => cs.UserId == userId)
-            .Select(cs => cs.ClassroomId)
-            .ToListAsync(ct);
-
-        // Học sinh chỉ xem video active, và hoặc là video chung (không gắn lớp nào) hoặc video gắn với một lớp học sinh tham gia
-        var videos = db.VideoLessons.AsNoTracking()
-            .Where(v => v.IsActive && (!v.Classrooms.Any() || v.Classrooms.Any(c => myClassroomIds.Contains(c.ClassroomId))));
+        var videos = db.VideosVisibleToStudent(currentUser.RequiredUserId);
 
         if (query.CategoryId is { } categoryId)
         {

@@ -5,6 +5,7 @@ using ELearning.Application.Media;
 using ELearning.Application.Questions;
 using ELearning.Domain.Enums;
 using ELearning.Domain.Exams;
+using ELearning.Domain.Grading;
 using ELearning.Domain.Questions;
 using ELearning.Shared;
 using ELearning.Shared.Results;
@@ -20,6 +21,9 @@ public interface IExamVersionService
     Task<Result<VersionDetailDto>> GetAsync(Guid examId, Guid versionId, CancellationToken ct);
 
     Task<Result<VersionDetailDto>> CreateAsync(Guid examId, CreateVersionRequest request, CancellationToken ct);
+
+    /// <summary>Sửa chữ của phiên bản đang dùng bằng cách tạo bản nháp mới (D-79).</summary>
+    Task<Result<VersionDetailDto>> ReviseContentAsync(Guid examId, Guid versionId, ReviseContentRequest request, CancellationToken ct);
 
     Task<Result<VersionDetailDto>> UpdateAsync(Guid examId, Guid versionId, UpdateVersionRequest request, CancellationToken ct);
 
@@ -62,11 +66,15 @@ internal sealed class ExamVersionService(
     ICurrentUser currentUser,
     TimeProvider time,
     MediaLinks mediaLinks,
+    IMediaService media,
+    IAttemptLock uniqueErrors,
     IValidator<UpdateVersionRequest> updateValidator,
     IValidator<AddVersionQuestionsRequest> addQuestionsValidator,
     IValidator<MatrixDrawRequest> matrixDrawValidator) : IExamVersionService
 {
     private static readonly Error VersionNotFound = Error.NotFound(message: "Không tìm thấy phiên bản đề.");
+
+    private static readonly Error DraftExists = Error.Conflict(ErrorCodes.DraftVersionExists, "Đề đã có một phiên bản nháp.");
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
@@ -82,8 +90,8 @@ internal sealed class ExamVersionService(
             .Select(v => new VersionSummaryDto(
                 v.Id, v.VersionNumber, v.Status,
                 v.Questions.Count(q => q.PoolRuleId == null) + (v.PoolRules.Sum(r => (int?)r.DrawCount) ?? 0),
-                (v.Questions.Where(q => q.PoolRuleId == null && q.QuestionType != QuestionType.Essay).Sum(q => (decimal?)q.Score) ?? 0) + (v.PoolRules.Sum(r => (decimal?)(r.DrawCount * r.ScorePerQuestion)) ?? 0),
-                v.PublishedAt, v.ArchivedAt, v.CreatedAt))
+                (v.Questions.Where(q => q.PoolRuleId == null && (v.EssayGradingMode == EssayGradingMode.Manual || q.QuestionType != QuestionType.Essay)).Sum(q => (decimal?)q.Score) ?? 0) + (v.PoolRules.Sum(r => (decimal?)(r.DrawCount * r.ScorePerQuestion)) ?? 0),
+                v.PublishedAt, v.ArchivedAt, v.CreatedAt, null, v.EssayGradingMode))
             .ToListAsync(ct);
         return versions;
     }
@@ -104,7 +112,7 @@ internal sealed class ExamVersionService(
 
         if (exam.Versions.Any(v => v.IsDraft))
         {
-            return Error.Conflict(ErrorCodes.DraftVersionExists, "Đề đã có một phiên bản nháp.");
+            return DraftExists;
         }
 
         var sourceId = request.CopyFromVersionId
@@ -125,6 +133,162 @@ internal sealed class ExamVersionService(
         return await ToDetailAsync(draft, ct);
     }
 
+    public async Task<Result<VersionDetailDto>> ReviseContentAsync(
+        Guid examId, Guid versionId, ReviseContentRequest request, CancellationToken ct)
+    {
+        var source = await LoadVersionAsync(examId, versionId, tracking: false, ct);
+        if (source is null)
+        {
+            return VersionNotFound;
+        }
+
+        if (source.Status != ExamVersionStatus.Published)
+        {
+            return Error.Business(ErrorCodes.InvalidStateTransition, "Chỉ sửa được chữ của phiên bản đang dùng.");
+        }
+
+        var versions = await db.ExamVersions.AsNoTracking().Where(v => v.ExamId == examId)
+            .Select(v => new { v.VersionNumber, v.Status }).ToListAsync(ct);
+        if (versions.Exists(v => v.Status == ExamVersionStatus.Draft))
+        {
+            return DraftExists;
+        }
+
+        if (!source.HasFixedLayout)
+        {
+            return Error.Validation(
+                ErrorCodes.ValidationFailed, "Không sửa được chữ khi đề có xáo câu, xáo đáp án hoặc câu bốc ngẫu nhiên.", "questions");
+        }
+
+        var (changes, errors) = ReadRevisions(source, request.Questions ?? []);
+        if (errors.Count == 0)
+        {
+            errors.AddRange(await media.ValidateReferencesAsync(
+                changes.Values.SelectMany(t => t.Options.Values.Append(t.Content)), "questions", ct));
+        }
+
+        if (errors.Count > 0)
+        {
+            return Result<VersionDetailDto>.Failure(errors);
+        }
+
+        var draft = source.ReviseText(versions.Max(v => v.VersionNumber) + 1, changes, currentUser.RequiredUserId, Now);
+        db.ExamVersions.Add(draft);
+        audit.Write(
+            AuditActions.ExamVersionCreated, nameof(ExamVersion), draft.Id,
+            newValue: new
+            {
+                ExamId = examId,
+                draft.VersionNumber,
+                CopiedFrom = source.VersionNumber,
+                RevisedQuestions = source.Questions.Where(q => changes.ContainsKey(q.Id)).OrderBy(q => q.QuestionOrder)
+                    .Select(q => new { q.Id, Order = q.QuestionOrder }).ToList(),
+            });
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (uniqueErrors.IsUniqueViolation(ex))
+        {
+            // Người khác vừa tạo bản nháp giữa lúc kiểm tra và lúc lưu
+            return DraftExists;
+        }
+
+        return await ToDetailAsync(draft, ct);
+    }
+
+    /// <summary>Kiểm tra chữ gửi lên và chỉ giữ câu thật sự đổi chữ. Lỗi ghi theo vị trí câu trong request.</summary>
+    private static (Dictionary<Guid, QuestionText> Changes, List<Error> Errors) ReadRevisions(
+        ExamVersion source, IReadOnlyList<QuestionRevisionInput?> items)
+    {
+        var errors = new List<Error>();
+        var changes = new Dictionary<Guid, QuestionText>();
+        var seen = new HashSet<Guid>();
+        void Fail(string message, string field) => errors.Add(Error.Validation(ErrorCodes.ValidationFailed, message, field));
+
+        for (var i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            var field = $"questions[{i}]";
+            if (item is null)
+            {
+                Fail("Thiếu dữ liệu câu hỏi.", field);
+                continue;
+            }
+
+            var question = source.Questions.FirstOrDefault(q => q.Id == item.ExamQuestionId);
+            if (question is null || !seen.Add(item.ExamQuestionId))
+            {
+                Fail(question is null ? "Câu hỏi không thuộc phiên bản này." : "Câu hỏi bị gửi trùng.", $"{field}.examQuestionId");
+                continue;
+            }
+
+            var content = Clean(item.Content);
+            if (content.Length is 0 or > CreateQuestionValidator.MaxContentLength)
+            {
+                Fail($"Nội dung câu hỏi phải có từ 1 đến {CreateQuestionValidator.MaxContentLength} ký tự.", $"{field}.content");
+            }
+
+            // Câu Đúng / Sai kiểu cũ có hai phương án cố định: chỉ sửa được phần đề
+            var fixedOptions = question.QuestionType == QuestionType.TrueFalse
+                && TrueFalseGrader.IsClassic(question.Options.Select(o => o.OptionCode).ToList());
+            var options = new Dictionary<string, string>(StringComparer.Ordinal);
+            var codes = new HashSet<string>(StringComparer.Ordinal);
+            for (var j = 0; j < (item.Options?.Count ?? 0); j++)
+            {
+                var input = item.Options![j];
+                var optionField = $"{field}.options[{j}]";
+                if (input is null)
+                {
+                    Fail("Thiếu dữ liệu phương án.", optionField);
+                    continue;
+                }
+
+                var option = question.Options.FirstOrDefault(o => string.Equals(o.OptionCode, input.OptionCode?.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (option is null || !codes.Add(option.OptionCode))
+                {
+                    Fail(option is null ? "Mã phương án không thuộc câu hỏi." : "Mã phương án bị trùng.", $"{optionField}.optionCode");
+                    continue;
+                }
+
+                var text = Clean(input.Content);
+                if (text.Length is 0 or > CreateQuestionValidator.MaxOptionLength)
+                {
+                    Fail($"Nội dung phương án phải có từ 1 đến {CreateQuestionValidator.MaxOptionLength} ký tự.", $"{optionField}.content");
+                }
+                else if (!SameText(text, option.Content))
+                {
+                    if (fixedOptions)
+                    {
+                        Fail("Phương án Đúng / Sai cố định không sửa được chữ.", $"{optionField}.content");
+                    }
+
+                    options[option.OptionCode] = text;
+                }
+            }
+
+            if (options.Count > 0 || !SameText(content, question.Content))
+            {
+                changes[question.Id] = new QuestionText(content, options);
+            }
+        }
+
+        if (errors.Count == 0 && changes.Count == 0)
+        {
+            Fail("Chưa có câu nào đổi chữ.", "questions");
+        }
+
+        return (changes, errors);
+    }
+
+    private static string Clean(string? text) => AnswerNormalizer.CleanContent(text ?? string.Empty);
+
+    /// <summary>So chữ sau khi chuẩn hóa; ô nhập trên trình duyệt đổi CRLF thành LF nên không tính là sửa.</summary>
+    private static bool SameText(string cleaned, string stored) =>
+        string.Equals(NormalizeLines(cleaned), NormalizeLines(Clean(stored)), StringComparison.Ordinal);
+
+    private static string NormalizeLines(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);
+
     public async Task<Result<VersionDetailDto>> UpdateAsync(Guid examId, Guid versionId, UpdateVersionRequest request, CancellationToken ct)
     {
         var errors = await updateValidator.ValidateToErrorsAsync(request, ct);
@@ -144,10 +308,13 @@ internal sealed class ExamVersionService(
             return RowVersionExtensions.MissingRowVersion();
         }
 
+        // Đề luyện không chấm tay tự luận; client cũ không gửi trường này thì giữ nguyên (D-80)
+        var isPractice = await db.Exams.AnyAsync(e => e.Id == examId && e.Kind == ExamKind.Practice, ct);
+        var essayGrading = isPractice ? EssayGradingMode.None : request.EssayGradingMode ?? version.EssayGradingMode;
         var old = version.Settings;
         version.UpdateSettings(new VersionSettings(
             request.DurationMinutes, request.PassPercentage, request.ScoreVisibility, request.ReviewPolicy, request.ShuffleQuestions, request.ShuffleOptions,
-            request.HintsEnabled, request.MaxHints));
+            request.HintsEnabled, request.MaxHints, essayGrading));
         audit.Write(AuditActions.ExamUpdated, nameof(ExamVersion), version.Id, old, version.Settings);
         await db.SaveChangesAsync(ct);
         return await ToDetailAsync(version, ct);
@@ -784,7 +951,7 @@ internal sealed class ExamVersionService(
 
         // Xem trước như học viên: pool được bốc thử một lần (mỗi lần xem trước một bộ khác)
         var questions = version.DrawQuestions(Random.Shared, allowPartial: version.IsDraft)
-            .Select((q, index) => ToPlayerQuestion(q, q.Id, index + 1, optionOrder: null))
+            .Select((q, index) => ToPlayerQuestion(q, q.Id, index + 1, optionOrder: null, version.EssayGradingMode))
             .ToList();
         return new ExamPreviewDto(
             exam.Id,
@@ -888,7 +1055,8 @@ internal sealed class ExamVersionService(
     }
 
     /// <summary>Câu hỏi dạng học viên thấy; optionOrder = thứ tự option riêng của lượt thi (null = mặc định).</summary>
-    internal static PlayerQuestionDto ToPlayerQuestion(ExamQuestion q, Guid id, int order, string? optionOrder)
+    internal static PlayerQuestionDto ToPlayerQuestion(
+        ExamQuestion q, Guid id, int order, string? optionOrder, EssayGradingMode essayGrading)
     {
         var options = q.Options.OrderBy(o => o.DisplayOrder).ToList();
         if (!string.IsNullOrEmpty(optionOrder))
@@ -907,7 +1075,7 @@ internal sealed class ExamVersionService(
             q.ContentFormat,
             q.QuestionType,
             q.AnswerDataType,
-            q.CountedScore,
+            q.CountedScore(essayGrading),
             options.Select(o => new PlayerOptionDto(o.OptionCode, o.Content)).ToList(),
             expectedLength);
     }
@@ -1001,6 +1169,7 @@ internal sealed class ExamVersionService(
             questions,
             version.RowVersion.ToBase64(),
             poolRules,
-            mediaLinks.For(version.Questions.SelectMany(q => (IEnumerable<string?>)[q.Content, q.Explanation, q.TheoryBasis, .. q.Options.Select(o => o.Content)])));
+            mediaLinks.For(version.Questions.SelectMany(q => (IEnumerable<string?>)[q.Content, q.Explanation, q.TheoryBasis, .. q.Options.Select(o => o.Content)])),
+            version.EssayGradingMode);
     }
 }

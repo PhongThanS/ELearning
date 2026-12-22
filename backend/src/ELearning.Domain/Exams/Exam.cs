@@ -103,7 +103,9 @@ public sealed class Exam : Entity, IHasRowVersion
             CreatedAt = now,
         };
         exam.ApplyDetails(details);
-        exam._versions.Add(ExamVersion.CreateDraft(exam.Id, 1, settings, createdBy, now));
+        // Đề luyện không chấm tay tự luận (D-80)
+        var versionSettings = exam.IsPractice ? settings with { EssayGradingMode = EssayGradingMode.None } : settings;
+        exam._versions.Add(ExamVersion.CreateDraft(exam.Id, 1, versionSettings, createdBy, now));
         return exam;
     }
 
@@ -129,9 +131,15 @@ public sealed class Exam : Entity, IHasRowVersion
         UpdatedAt = now;
     }
 
+    /// <summary>Cập nhật thông tin đề. Phải nạp <see cref="Versions"/> khi đổi loại đề: bản nháp của đề luyện không chấm tay tự luận (D-80).</summary>
     public void UpdateDetails(ExamDetails details, Guid updatedBy, DateTime now)
     {
         ApplyDetails(details);
+        if (IsPractice)
+        {
+            _versions.Find(v => v.IsDraft)?.DisableEssayGrading();
+        }
+
         UpdatedBy = updatedBy;
         UpdatedAt = now;
     }
@@ -207,14 +215,71 @@ public sealed class Exam : Entity, IHasRowVersion
         return removed + added > 0;
     }
 
-    /// <summary>
-    /// Đặt chính sách xem lại riêng cho một lớp được gán (D-65); null = theo đề. Trả về false nếu lớp chưa được gán đề.
-    /// </summary>
-    public bool SetClassroomReviewPolicy(Guid classroomId, ReviewPolicy? policy)
+    /// <summary>Gán một lớp (D-78); false nếu lớp đã được gán (cài đặt của dòng đó giữ nguyên).</summary>
+    public bool AssignClassroom(Guid classroomId, Guid by, DateTime now)
     {
-        var assignment = _assignments.Find(a => a.ClassroomId == classroomId);
-        assignment?.SetReviewPolicy(policy);
-        return assignment is not null;
+        if (_assignments.Exists(a => a.ClassroomId == classroomId))
+        {
+            return false;
+        }
+
+        _assignments.Add(ExamAssignment.ForClassroom(Id, classroomId, by, now));
+        return true;
+    }
+
+    /// <summary>Gán trực tiếp một người (D-78); false nếu người đó đã được gán.</summary>
+    public bool AssignUser(Guid userId, Guid by, DateTime now)
+    {
+        if (_assignments.Exists(a => a.UserId == userId))
+        {
+            return false;
+        }
+
+        _assignments.Add(ExamAssignment.ForUser(Id, userId, by, now));
+        return true;
+    }
+
+    public bool Unassign(ExamAssignment assignment) => _assignments.Remove(assignment);
+
+    /// <summary>Giờ đóng riêng phải sau giờ mở và không muộn hơn giờ đóng chung (D-78).</summary>
+    public bool AcceptsCloseAt(DateTime closeAt) =>
+        (StartAt is not { } start || closeAt > start) && (EndAt is not { } end || closeAt <= end);
+
+    /// <summary>
+    /// Giờ đóng của một học viên (D-78); null = không giới hạn. Dòng gán trực tiếp có giờ thì dùng giờ đó, không thì giờ muộn nhất
+    /// trong các lớp đang hoạt động được gán (lớp để trống tính bằng giờ chung), không thuộc lớp nào thì giờ chung. Không vượt giờ chung.
+    /// Đề công khai chỉ theo giờ chung.
+    /// </summary>
+    public DateTime? CloseAtFor(DateTime? directCloseAt, IReadOnlyCollection<DateTime?> classCloseAts)
+    {
+        if (AccessMode == AccessMode.Public)
+        {
+            return EndAt;
+        }
+
+        if (directCloseAt is not null)
+        {
+            return Cap(directCloseAt);
+        }
+
+        return classCloseAts.Count == 0 ? EndAt : Latest(classCloseAts.Select(Cap));
+    }
+
+    /// <summary>
+    /// Giờ đóng cuối của đề (D-78): muộn nhất trong giờ đóng của mọi dòng gán còn hiệu lực; null = còn dòng không có giờ đóng.
+    /// Chỉ dùng để quyết định khi nào mở đáp án theo "sau khi đóng đề".
+    /// </summary>
+    /// <param name="rowCloseAts">Giờ đóng của từng dòng gán, đã bỏ lớp và nhóm đã tắt.</param>
+    public DateTime? LastCloseAt(IReadOnlyCollection<DateTime?> rowCloseAts) =>
+        AccessMode == AccessMode.Public || rowCloseAts.Count == 0 ? EndAt : Latest(rowCloseAts.Select(Cap));
+
+    private DateTime? Cap(DateTime? closeAt) =>
+        closeAt is null || (EndAt is { } end && end < closeAt) ? EndAt : closeAt;
+
+    private static DateTime? Latest(IEnumerable<DateTime?> times)
+    {
+        var all = times.ToList();
+        return all.Contains(null) ? null : all.Max();
     }
 
     private void ApplyDetails(ExamDetails details)
@@ -251,9 +316,11 @@ public sealed class Exam : Entity, IHasRowVersion
     }
 }
 
-/// <summary>Gán đề cho một nhóm hoặc một user (đúng một trong hai).</summary>
-public sealed class ExamAssignment : Entity
+/// <summary>Gán đề cho một nhóm, một người hoặc một lớp (đúng một trong ba), kèm cài đặt riêng của dòng đó (D-78).</summary>
+public sealed class ExamAssignment : Entity, IHasRowVersion
 {
+    public const int MaxNoteLength = 500;
+
     private ExamAssignment()
     {
     }
@@ -267,14 +334,35 @@ public sealed class ExamAssignment : Entity
     /// <summary>Gán cho lớp học (D-28): mọi học viên đang thuộc lớp (lớp đang hoạt động) thấy đề.</summary>
     public Guid? ClassroomId { get; private set; }
 
-    /// <summary>Chính sách xem lại bài và đáp án riêng cho lớp (D-65); null = theo ReviewPolicy của version. Chỉ dòng gán lớp.</summary>
+    /// <summary>
+    /// Chính sách xem lại bài và đáp án riêng của lớp (D-65) hoặc của học viên (D-78); null = theo đề. Không có ở dòng gán nhóm.
+    /// </summary>
     public ReviewPolicy? ReviewPolicy { get; private set; }
+
+    /// <summary>Giờ đóng riêng (D-78); null = không đặt riêng. Giờ hiệu lực tính bằng <see cref="Exam.CloseAtFor"/>.</summary>
+    public DateTime? CloseAt { get; private set; }
+
+    /// <summary>Ghi chú cho học viên được gán trực tiếp (D-78).</summary>
+    public string? Note { get; private set; }
+
+    public byte[] RowVersion { get; private set; } = [];
 
     public Guid CreatedBy { get; private set; }
 
     public DateTime CreatedAt { get; private set; }
 
-    internal void SetReviewPolicy(ReviewPolicy? policy) => ReviewPolicy = policy;
+    /// <summary>Đặt giờ đóng, quyền xem lại, ghi chú của dòng gán lớp / học viên; null = bỏ cài đặt riêng.</summary>
+    public void Configure(DateTime? closeAt, ReviewPolicy? reviewPolicy, string? note)
+    {
+        if (GroupId is not null || (note is not null && UserId is null))
+        {
+            throw new DomainException(DomainErrorCodes.InvalidExam, "Dòng gán này không nhận cài đặt riêng.");
+        }
+
+        CloseAt = closeAt;
+        ReviewPolicy = reviewPolicy;
+        Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+    }
 
     internal static ExamAssignment ForClassroom(Guid examId, Guid classroomId, Guid by, DateTime now) =>
         new() { ExamId = examId, ClassroomId = classroomId, CreatedBy = by, CreatedAt = now };

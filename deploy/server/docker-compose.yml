@@ -14,7 +14,18 @@ x-api-env: &api-env
   Jwt__SigningKey: ${JWT_SIGNING_KEY:?JWT_SIGNING_KEY chưa đặt}
   Seed__AdminPassword: ${ADMIN_INITIAL_PASSWORD:?ADMIN_INITIAL_PASSWORD chưa đặt}
   App__PublicOrigin: ${PUBLIC_ORIGIN:-http://localhost:8080}
+  # Ngày bắt đầu in cả nhận xét riêng lẫn nhận xét nhóm: đặt bằng ngày deploy (docs/09-van-hanh.md mục 5.4)
+  App__CombinedCommentFrom: ${COMBINED_COMMENT_FROM:-2026-12-22}
   Auth__AllowSelfRegistration: ${ALLOW_SELF_REGISTRATION:-false}
+  # Email bài nộp cho giáo viên chủ nhiệm (D-80, docs/09-van-hanh.md mục 5.5). Mặc định tắt; sai cấu hình cũng chỉ tắt gửi email
+  Email__Mode: ${EMAIL_MODE:-OFF}
+  Email__Host: ${SMTP_HOST:-}
+  Email__Port: ${SMTP_PORT:-587}
+  Email__Security: ${SMTP_SECURITY:-STARTTLS}
+  Email__Username: ${SMTP_USERNAME:-}
+  Email__Password: ${SMTP_PASSWORD:-}
+  Email__From: ${SMTP_FROM:-}
+  Email__FromName: ${SMTP_FROM_NAME:-SClass}
   # Chỉ tin X-Forwarded-For từ mạng nội bộ của compose (Nginx), xem mạng "backend" bên dưới
   ReverseProxy__KnownNetworks__0: ${DOCKER_SUBNET:-172.28.0.0/24}
   TZ: Asia/Ho_Chi_Minh

@@ -10,6 +10,10 @@ public sealed record AccountingSummaryDto(
 
 public sealed record AccountingClassDto(string Code, string Name, int StudentCount, int PaidCount, decimal Due, decimal Collected);
 
+/// <summary>
+/// <c>Note</c> là ghi chú chung của học viên; <c>PaidDate</c>, <c>Method</c>, <c>PaymentNote</c> là của tháng đang xem. Lưu học phí là ghi đè
+/// cả bản ghi nên giao diện phải gửi lại ba giá trị này khi chỉ sửa số tiền hay trạng thái.
+/// </summary>
 public sealed record AccountingStudentDto(
     Guid Id,
     string FullName,
@@ -20,7 +24,10 @@ public sealed record AccountingStudentDto(
     bool FeeOverridden,
     bool IsPaid,
     IReadOnlyList<int> OwedMonths,
-    string? Note);
+    string? Note,
+    DateOnly? PaidDate,
+    string? Method,
+    string? PaymentNote);
 
 public sealed record LedgerEntryDto(Guid Id, DateOnly Date, LedgerKind Kind, string Content, decimal Amount, string? CreatedByName);
 
@@ -60,3 +67,9 @@ public sealed record UpdateTuitionPaymentRequest(bool IsPaid, decimal? FeeOverri
 public sealed record UpdateTuitionLevelsRequest(decimal Level1, decimal Level2, decimal Level3);
 
 public sealed record CreateLedgerEntryRequest(DateOnly Date, LedgerKind Kind, string Content, decimal Amount);
+
+/// <summary>Xuất Excel kế toán tháng (D-76): mỗi tab của trang Kế toán một sheet.</summary>
+public interface IAccountingExporter
+{
+    byte[] Export(AccountingOverviewDto overview);
+}

@@ -1,3 +1,4 @@
+using ELearning.Application.AnswerImages;
 using ELearning.Application.Attempts;
 using ELearning.Application.Audit;
 using ELearning.Application.Common;
@@ -35,6 +36,7 @@ internal sealed class AdminAttemptService(
     ICurrentUser currentUser,
     TimeProvider time,
     MediaLinks mediaLinks,
+    AnswerImageLinks imageLinks,
     IValidator<ExtendAttemptRequest> extendValidator,
     IValidator<AdminReasonRequest> reasonValidator) : IAdminAttemptService
 {
@@ -93,11 +95,42 @@ internal sealed class AdminAttemptService(
                 db.ExamResults.Where(r => r.AttemptId == x.a.Id).Select(r => (decimal?)r.MaxScore).SingleOrDefault(),
                 db.ExamResults.Where(r => r.AttemptId == x.a.Id).Select(r => (decimal?)r.Percentage).SingleOrDefault(),
                 db.ExamResults.Where(r => r.AttemptId == x.a.Id).Select(r => r.Passed).SingleOrDefault(),
-                db.AttemptEvents.Count(e => e.AttemptId == x.a.Id)))
+                db.AttemptEvents.Count(e => e.AttemptId == x.a.Id),
+                db.ExamResults.Where(r => r.AttemptId == x.a.Id).Select(r => (int?)r.PendingManualCount).SingleOrDefault() ?? 0,
+                null,
+                null))
             .ToListAsync(ct);
+        items = await WithEmailStatusAsync(items, ct);
 
         return new PagedResult<AdminAttemptListItemDto>(items, query.Page, query.PageSize, total);
     }
+
+    /// <summary>
+    /// Trạng thái email báo bài nộp của từng lượt (D-80), gộp mọi người nhận: có lỗi thì FAILED, còn chờ thì PENDING,
+    /// đã có người nhận thì SENT, còn lại SKIPPED. Không có dòng nào (chưa bật email, đề luyện) thì null.
+    /// </summary>
+    private async Task<List<AdminAttemptListItemDto>> WithEmailStatusAsync(List<AdminAttemptListItemDto> items, CancellationToken ct)
+    {
+        var ids = items.ConvertAll(i => i.AttemptId);
+        var emails = (await db.SubmissionEmails.AsNoTracking()
+            .Where(e => ids.Contains(e.AttemptId))
+            .Select(e => new { e.AttemptId, e.Status, e.ErrorCode })
+            .ToListAsync(ct)).ToLookup(e => e.AttemptId);
+        return items.ConvertAll(item =>
+        {
+            var worst = emails[item.AttemptId].OrderBy(e => EmailRank(e.Status)).FirstOrDefault();
+            var status = worst?.Status == SubmissionEmailStatus.Sending ? SubmissionEmailStatus.Pending : worst?.Status;
+            return item with { EmailStatus = status, EmailErrorCode = worst?.ErrorCode };
+        });
+    }
+
+    private static int EmailRank(SubmissionEmailStatus status) => status switch
+    {
+        SubmissionEmailStatus.Failed => 0,
+        SubmissionEmailStatus.Pending or SubmissionEmailStatus.Sending => 1,
+        SubmissionEmailStatus.Sent => 2,
+        _ => 3,
+    };
 
     public async Task<Result<AdminAttemptDetailDto>> GetAsync(Guid attemptId, CancellationToken ct)
     {
@@ -125,6 +158,8 @@ internal sealed class AdminAttemptService(
             .ToListAsync(ct);
 
         var difficulties = await QuestionDifficulties.LoadAsync(db, snapshot.Values, ct);
+        var images = await imageLinks.LoadAsync(
+            db, attempt.Questions.Where(q => q.Answer.ImageCount > 0).Select(q => q.Id).ToList(), ct);
         var answers = attempt.Questions.OrderBy(q => q.QuestionOrder).Select(q =>
         {
             var eq = snapshot[q.ExamQuestionId];
@@ -137,7 +172,7 @@ internal sealed class AdminAttemptService(
                 eq.Content,
                 eq.QuestionType,
                 eq.AnswerDataType,
-                eq.CountedScore,
+                eq.CountedScore(version.EssayGradingMode),
                 q.Answer.SelectedOptions.Select(o => o.OptionCode).Order(StringComparer.Ordinal).ToList(),
                 q.Answer.AnswerText,
                 q.Answer.IsAnswered,
@@ -154,7 +189,11 @@ internal sealed class AdminAttemptService(
                 eq.Explanation,
                 eq.TheoryBasis,
                 q.TimeSpentSeconds,
-                QuestionTimeLimits.SlowThresholdSeconds(eq.QuestionType, QuestionDifficulties.Of(difficulties, eq)));
+                QuestionTimeLimits.SlowThresholdSeconds(eq.QuestionType, QuestionDifficulties.Of(difficulties, eq)),
+                eq.QuestionOrder,
+                images[q.Id].ToList(),
+                version.EssayGradingMode == EssayGradingMode.Manual ? q.Answer.ManualScore : null,
+                version.EssayGradingMode == EssayGradingMode.Manual ? q.Answer.ManualComment : null);
         }).ToList();
 
         return new AdminAttemptDetailDto(

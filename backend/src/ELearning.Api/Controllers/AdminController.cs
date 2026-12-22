@@ -81,6 +81,13 @@ public sealed class AdminController(
             : Failure(result);
     }
 
+    /// <summary>Bảng học sinh × câu của các lượt chính thức, theo từng phiên bản đề (D-76).</summary>
+    [HttpGet("admin/exams/{examId:guid}/results/matrix")]
+    [HasPermission(Permissions.ResultView)]
+    [ProducesResponseType<ApiResponse<ResultMatrixDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> ResultMatrix(Guid examId, [FromQuery] ResultMatrixQuery query, CancellationToken ct) =>
+        ToResponse(await results.GetMatrixAsync(examId, query, ct));
+
     // ----- Sửa đáp án / chấm lại (D-11) -----
 
     [HttpPost("exams/{examId:guid}/versions/{versionId:guid}/questions/{examQuestionId:guid}/answer-key")]

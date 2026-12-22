@@ -1,30 +1,34 @@
 import "./payroll.css";
-import { Button, Form } from "react-bootstrap";
+import { Button } from "react-bootstrap";
 import type { SchoolLevel, TimetableShift, TimetableSlot } from "../../types/api";
-import { WEEK_DAYS, addDays, avatarTone, dayOfWeekDate, initials, mondayOf, weekRangeLabel, type YearMonth } from "./payrollShared";
+import { WEEK_DAYS, addDays, avatarTone, businessToday, dayOfWeekDate, initials, mondayOf, weekRangeLabel, type YearMonth } from "./payrollShared";
 
-/** Chọn tháng như template: hai ô chọn "Tháng 11" / "2026". */
-export function MonthPicker({ value, onChange }: { value: YearMonth; onChange: (ym: YearMonth) => void }) {
-  const thisYear = new Date().getFullYear();
+/**
+ * Chọn tháng như template: hai ô chọn "Tháng 11" / "2026".
+ * <c>className</c> (VD "kt-month", "my-month"): dùng kiểu ô chọn riêng của trang thay cho kiểu .pr-month.
+ */
+export function MonthPicker({ value, onChange, className }: { value: YearMonth; onChange: (ym: YearMonth) => void; className?: string }) {
+  const thisYear = Number(businessToday().slice(0, 4));
   const years = Array.from({ length: 7 }, (_, i) => thisYear - 4 + i);
   if (!years.includes(value.year)) years.push(value.year);
+  const select = className ? undefined : "form-select form-select-sm";
   return (
-    <div className="pr-month d-inline-flex align-items-center gap-1" role="group" aria-label="Chọn tháng">
-      <i className="bi bi-calendar3 text-secondary ms-2" aria-hidden="true" />
-      <Form.Select size="sm" value={value.month} aria-label="Tháng" onChange={(e) => onChange({ ...value, month: Number(e.target.value) })}>
+    <div className={className ?? "pr-month d-inline-flex align-items-center gap-1"} role="group" aria-label="Chọn tháng">
+      <i className={`bi bi-calendar3 text-secondary ${className ? "" : "ms-2"}`} aria-hidden="true" />
+      <select className={select} value={value.month} aria-label="Tháng" onChange={(e) => onChange({ ...value, month: Number(e.target.value) })}>
         {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
           <option key={m} value={m}>
             Tháng {m}
           </option>
         ))}
-      </Form.Select>
-      <Form.Select size="sm" value={value.year} aria-label="Năm" onChange={(e) => onChange({ ...value, year: Number(e.target.value) })}>
+      </select>
+      <select className={select} value={value.year} aria-label="Năm" onChange={(e) => onChange({ ...value, year: Number(e.target.value) })}>
         {years.sort().map((y) => (
           <option key={y} value={y}>
             {y}
           </option>
         ))}
-      </Form.Select>
+      </select>
     </div>
   );
 }
@@ -273,10 +277,10 @@ function SlotCard({ slot, room, onClick }: { slot: TimetableSlot; room?: string;
     >
       <div className="pr-slot-line">
         <span className="fw-bold">{slot.className}</span>
+        {room && <span className="small text-secondary">· {room}</span>}
         {slot.subject && <span className="pr-slot-subject">{slot.subject}</span>}
         {slot.isTc && <span className="pr-slot-tc">TC</span>}
       </div>
-      {room && <div className="pr-slot-line text-secondary">{room}</div>}
       <div className="pr-slot-line">
         <span className="pr-slot-tag">GV</span>
         {slot.teacherName ?? <span className="text-secondary">Chưa xếp</span>}
@@ -303,7 +307,7 @@ export function AddButton({ label, onClick }: { label: string; onClick: () => vo
 
 /** Chọn tuần: ← tuần trước, "Tuần 07/12 – 13/12/2026" (bấm để chọn ngày bất kỳ), tuần sau →, về tuần này. */
 export function WeekPicker({ value, onChange }: { value: string; onChange: (weekStart: string) => void }) {
-  const thisWeek = mondayOf(new Date());
+  const thisWeek = mondayOf(businessToday());
   return (
     <div className="pr-week d-inline-flex align-items-center gap-1" role="group" aria-label="Chọn tuần">
       <Button size="sm" variant="outline-secondary" aria-label="Tuần trước" onClick={() => onChange(addDays(value, -7))}>

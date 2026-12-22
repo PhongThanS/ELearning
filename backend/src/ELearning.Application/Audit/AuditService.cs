@@ -94,6 +94,7 @@ public static class AuditActions
     public const string TuitionPaymentUpdated = "TUITION_PAYMENT_UPDATED";
     public const string TuitionLevelsUpdated = "TUITION_LEVELS_UPDATED";
     public const string LedgerEntryCreated = "LEDGER_ENTRY_CREATED";
+    public const string AccountingExported = "ACCOUNTING_EXPORTED";
     public const string PayrollPasswordSet = "PAYROLL_PASSWORD_SET";
     public const string PayrollPasswordChanged = "PAYROLL_PASSWORD_CHANGED";
     public const string PayrollPasswordReset = "PAYROLL_PASSWORD_RESET";
@@ -116,6 +117,7 @@ public static class AuditActions
     public const string QuestionsImported = "QUESTIONS_IMPORTED";
     public const string MediaUploaded = "MEDIA_UPLOADED";
     public const string AnswerManuallyGraded = "ANSWER_MANUALLY_GRADED";
+    public const string SubmissionEmailResent = "SUBMISSION_EMAIL_RESENT";
 
     public const string ExamCreated = "EXAM_CREATED";
     public const string ExamUpdated = "EXAM_UPDATED";

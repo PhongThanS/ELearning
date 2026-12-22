@@ -1,0 +1,33 @@
+/* Trang Điểm danh theo file thiết kế (D-76): hàng chọn lớp / ngày, thanh thống kê chia 4. */
+.att-pick { display: flex; align-items: center; gap: 6px; margin-bottom: 1rem; padding: 8px 12px; background: #fff; border: 1px solid #e5e9f0; border-radius: 10px; }
+.att-lbl { flex-shrink: 0; margin: 0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: #64748b; }
+.att-pick .cls { display: flex; flex: 1; flex-wrap: wrap; gap: 3px; min-width: 0; }
+.att-pick .cls .btn { padding: 2px 6px; font-size: 12px; font-weight: 700; }
+.att-pick .dt { display: flex; flex-shrink: 0; gap: 4px; }
+.att-pick .dt .form-control { width: 140px; }
+.att-sep { flex-shrink: 0; width: 1px; height: 22px; margin: 0 2px; background: #e5e9f0; }
+
+.att-stats { display: grid; grid-template-columns: repeat(4, 1fr); overflow: hidden; border: 1px solid #e5e9f0; border-radius: 10px; }
+.att-stat { display: flex; flex-direction: column; align-items: flex-start; padding: 8px 14px; border: 0; border-left: 1px solid #e5e9f0; background: #fff; text-align: left; }
+.att-stat:first-child { border-left: 0; }
+.att-stat:hover { background: #f8fafc; }
+.att-stat.on { background: #eff6ff; box-shadow: inset 0 -2px 0 #2563eb; }
+.att-stat .l { font-size: 12.5px; font-weight: 700; color: #475569; }
+.att-stat .v { font-size: 20px; font-weight: 800; line-height: 1.25; }
+.att-stat .s { font-size: 11.5px; color: #64748b; }
+
+.attendance-table .att-grp { width: 92px; margin: 0 auto; padding-left: 8px; padding-right: 22px; background-position: right 6px center; }
+
+@media (max-width: 900px) {
+  .att-pick { flex-wrap: wrap; }
+  .att-pick .cls { flex-basis: 100%; }
+  .att-pick .att-sep { display: none; }
+}
+@media (max-width: 800px) {
+  .att-stats { grid-template-columns: repeat(2, 1fr); }
+  .att-stat:nth-child(3) { border-left: 0; }
+  .att-stat:nth-child(n + 3) { border-top: 1px solid #e5e9f0; }
+}
+@media (hover: none) {
+  .att-pick .cls .btn { padding: 4px 10px; }
+}

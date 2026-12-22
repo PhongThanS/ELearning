@@ -127,6 +127,15 @@ export function refreshSession(): Promise<AuthResponse | null> {
   return refreshPromise;
 }
 
+/**
+ * Lỗi kiểm tra dữ liệu có `message` chung "Dữ liệu không hợp lệ."; lý do cụ thể nằm ở lỗi đầu tiên.
+ * INVALID_VALUE do ASP.NET sinh khi không đọc được request, có thể là tiếng Anh nên giữ câu chung.
+ */
+function describeEnvelope(body: ApiEnvelope<unknown>): string | null | undefined {
+  const first = body.errors[0];
+  return first && first.code !== "INVALID_VALUE" ? first.message || body.message : (body.message ?? first?.message);
+}
+
 export function toApiError(error: unknown): ApiError {
   if (error instanceof ApiError) {
     return error;
@@ -138,7 +147,7 @@ export function toApiError(error: unknown): ApiError {
       return new ApiError(
         error.response.status,
         first?.code ?? "UNKNOWN",
-        body.message ?? first?.message ?? "Đã xảy ra lỗi.",
+        describeEnvelope(body) ?? "Đã xảy ra lỗi.",
         body.errors,
         body.traceId,
       );

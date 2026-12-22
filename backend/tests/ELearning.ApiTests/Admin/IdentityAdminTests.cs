@@ -13,6 +13,8 @@ public sealed record RefItem(Guid Id, string Code, string Name);
 
 public sealed record Paged<T>(List<T> Items, int Page, int PageSize, int TotalCount, int TotalPages);
 
+public sealed record UserName(Guid Id, string FullName);
+
 public sealed record GroupItem(Guid Id, string Code, string Name, bool IsActive, int MemberCount, string RowVersion);
 
 public sealed record RoleItem(Guid Id, string Code, string Name, bool IsSystem, bool IsActive, List<string> Permissions);
@@ -51,6 +53,36 @@ public class IdentityAdminTests(ApiFactory factory)
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         body.Data!.PageSize.Should().Be(100, "pageSize bị ép tối đa 100");
         body.Data.TotalCount.Should().BeGreaterThanOrEqualTo(2);
+    }
+
+    /// <summary>Collation mặc định của PostgreSQL sắp theo mã ký tự: "Âu", "Đặng", "Đỗ" bị đẩy xuống sau "Vũ".</summary>
+    [Fact]
+    public async Task Users_are_sorted_by_vietnamese_name_and_same_names_never_repeat_across_pages()
+    {
+        var admin = await AdminAsync();
+        var suffix = ApiClientExtensions.UniqueName("sx");
+        string[] names = ["Vũ", "Đỗ", "Âu", "Dũng", "Trùng", "Trùng", "Trùng", "Đặng", "An"];
+        foreach (var name in names)
+        {
+            var userName = ApiClientExtensions.UniqueName("sx");
+            await admin.PostJsonAsync<object>("/api/users", new { userName, email = $"{userName}@test.vn", fullName = $"{name} {suffix}" });
+        }
+
+        async Task<List<UserName>> PageAsync(int page, int size, string dir = "asc") =>
+            (await admin.GetJsonAsync<Paged<UserName>>(
+                $"/api/users?keyword={suffix}&sortBy=fullName&sortDir={dir}&page={page}&pageSize={size}")).Body.Data!.Items;
+
+        var ascending = (await PageAsync(1, 20)).ConvertAll(u => u.FullName.Split(' ')[0]);
+        var descending = (await PageAsync(1, 20, "desc")).ConvertAll(u => u.FullName.Split(' ')[0]);
+        var paged = new List<UserName>();
+        for (var page = 1; page <= names.Length; page++)
+        {
+            paged.AddRange(await PageAsync(page, 1));
+        }
+
+        ascending.Should().Equal("An", "Âu", "Dũng", "Đặng", "Đỗ", "Trùng", "Trùng", "Trùng", "Vũ");
+        descending.Should().Equal(Enumerable.Reverse(ascending));
+        paged.Select(u => u.Id).Should().OnlyHaveUniqueItems().And.HaveCount(names.Length);
     }
 
     [Fact]

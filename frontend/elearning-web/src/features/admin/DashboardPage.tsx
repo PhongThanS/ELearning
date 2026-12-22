@@ -3,17 +3,18 @@ import { Card, Table } from "react-bootstrap";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
-import { adminApi } from "../../services/api";
+import { adminApi, attendanceApi, classesApi } from "../../services/api";
 import { ErrorAlert, Loading } from "../../components/common/Feedback";
 import { formatDateTime, formatNumber } from "../../utils/format";
 import { Permissions } from "../../constants/permissions";
 import { useAuth } from "../auth/useAuth";
-import { StudentHistoryModal } from "../attendance/StudentHistoryModal";
-import type { DashboardInsights, WatchStudent } from "../../types/api";
+import { MonthlyReportDialog } from "../attendance/MonthlyReportDialog";
+import { DashboardStudentInfo } from "./DashboardStudentInfo";
+import type { DashboardInsights, NewStudent, WatchStudent } from "../../types/api";
 import "./dashboard.css";
 
 type WatchKey = "name" | "classCode" | "assessmentAverage" | "homeworkAverage" | "monthlyScore" | "absences";
-type Opened = { classId: string; userId: string; fullName: string } | null;
+type Opened = { classId: string; userId: string } | null;
 
 /** Số buổi nghỉ từ mức này trở lên được tô cam (thiết kế: nghỉ ≥ 2 buổi / tháng). */
 const ABSENCE_WARNING = 2;
@@ -42,6 +43,7 @@ export function DashboardPage() {
   const { hasPermission } = useAuth();
   const canOpen = hasPermission(Permissions.AttendanceTake);
   const [opened, setOpened] = useState<Opened>(null);
+  const [student, setStudent] = useState<NewStudent | null>(null);
   const query = useQuery({
     queryKey: ["dashboard-insights", period.year, period.month],
     queryFn: () => adminApi.dashboardInsights(period.year, period.month),
@@ -79,16 +81,26 @@ export function DashboardPage() {
           <SummaryRow d={query.data} />
           <Watchlist d={query.data} canOpen={canOpen} onOpen={setOpened} />
           <TopByClass d={query.data} canOpen={canOpen} onOpen={setOpened} />
-          <NewStudents d={query.data} />
+          <NewStudents d={query.data} onOpen={setStudent} />
         </>
       )}
       <UpcomingExams />
       {opened && (
-        <StudentHistoryModal
+        <MonthlyReportDialog
           classId={opened.classId}
-          student={{ userId: opened.userId, fullName: opened.fullName }}
+          studentId={opened.userId}
           initialMonth={`${period.year}-${pad2(period.month)}`}
           onHide={() => setOpened(null)}
+        />
+      )}
+      {student && (
+        <DashboardStudentInfo
+          student={student}
+          onHide={() => setStudent(null)}
+          onComments={(classId) => {
+            setStudent(null);
+            setOpened({ classId, userId: student.studentId });
+          }}
         />
       )}
     </div>
@@ -120,10 +132,29 @@ function SummaryRow({ d }: { d: DashboardInsights }) {
   );
 }
 
+/**
+ * Mã các lớp cho bộ lọc (AC-110): mọi lớp đang hoạt động có học viên, kể cả lớp chưa có em nào cần chú ý.
+ * Danh sách lớp lấy theo quyền đang có; thiếu cả hai quyền thì chỉ còn các lớp trong danh sách cần chú ý.
+ */
+function useFilterClassCodes(d: DashboardInsights): string[] {
+  const { hasPermission } = useAuth();
+  const canViewClasses = hasPermission(Permissions.ClassView);
+  const all = useQuery({ queryKey: ["classes", "active"], queryFn: () => classesApi.listAll({ isActive: true }), enabled: canViewClasses });
+  const own = useQuery({
+    queryKey: ["attendance-classes"],
+    queryFn: attendanceApi.classes,
+    enabled: !canViewClasses && hasPermission(Permissions.AttendanceTake),
+  });
+  return useMemo(() => {
+    const active = (all.data ?? own.data ?? []).filter((c) => c.isActive && c.studentCount > 0).map((c) => c.code);
+    return [...new Set([...active, ...d.watchlist.map((w) => w.classCode)])].sort((a, b) => a.localeCompare(b, "vi", { numeric: true }));
+  }, [all.data, own.data, d.watchlist]);
+}
+
 function Watchlist({ d, canOpen, onOpen }: { d: DashboardInsights; canOpen: boolean; onOpen: (o: Opened) => void }) {
   const [cls, setCls] = useState("");
   const [sort, setSort] = useState<{ key: WatchKey | ""; dir: 1 | -1 }>({ key: "", dir: 1 });
-  const classCodes = useMemo(() => [...new Set(d.watchlist.map((w) => w.classCode))].sort(), [d.watchlist]);
+  const classCodes = useFilterClassCodes(d);
   const rows = useMemo(() => {
     const list = d.watchlist.filter((w) => !cls || w.classCode === cls);
     if (!sort.key) return list;
@@ -204,7 +235,7 @@ function Watchlist({ d, canOpen, onOpen }: { d: DashboardInsights; canOpen: bool
                   </td>
                   <td>
                     {canOpen ? (
-                      <button type="button" className="dash-btn" onClick={() => onOpen({ classId: w.classroomId, userId: w.studentId, fullName: w.fullName })}>
+                      <button type="button" className="dash-btn" onClick={() => onOpen({ classId: w.classroomId, userId: w.studentId })}>
                         <i className="bi bi-chat-square-text" aria-hidden="true" />
                         Xem nhận xét
                       </button>
@@ -217,7 +248,7 @@ function Watchlist({ d, canOpen, onOpen }: { d: DashboardInsights; canOpen: bool
             ) : (
               <tr>
                 <td colSpan={8} className="muted py-4">
-                  Chưa có học sinh nào được đánh dấu. Vào <Link to="/admin/attendance">Điểm danh</Link> và tick cột "Cần chú ý".
+                  {cls ? `Lớp ${cls} chưa có học sinh nào được đánh dấu.` : "Chưa có học sinh nào được đánh dấu."} Vào <Link to="/admin/attendance">Điểm danh</Link> và tick cột "Cần chú ý".
                 </td>
               </tr>
             )}
@@ -274,8 +305,8 @@ function TopByClass({ d, canOpen, onOpen }: { d: DashboardInsights; canOpen: boo
                             role="button"
                             tabIndex={0}
                             title="Xem nhận xét từng buổi"
-                            onClick={() => onOpen({ classId: c.classroomId, userId: t.studentId, fullName: t.fullName })}
-                            onKeyDown={(e) => e.key === "Enter" && onOpen({ classId: c.classroomId, userId: t.studentId, fullName: t.fullName })}
+                            onClick={() => onOpen({ classId: c.classroomId, userId: t.studentId })}
+                            onKeyDown={(e) => e.key === "Enter" && onOpen({ classId: c.classroomId, userId: t.studentId })}
                           >
                             {t.fullName}
                           </a>
@@ -298,7 +329,7 @@ function TopByClass({ d, canOpen, onOpen }: { d: DashboardInsights; canOpen: boo
   );
 }
 
-function NewStudents({ d }: { d: DashboardInsights }) {
+function NewStudents({ d, onOpen }: { d: DashboardInsights; onOpen: (s: NewStudent) => void }) {
   return (
     <section className="dash-card mt-4">
       <div className="dash-panel-h">
@@ -326,9 +357,9 @@ function NewStudents({ d }: { d: DashboardInsights }) {
                 <tr key={s.studentId}>
                   <td className="stt">{i + 1}</td>
                   <td className="tl">
-                    <Link className="dash-nm" to={`/admin/users/${s.studentId}`} title="Xem thông tin học viên">
+                    <button type="button" className="dash-nm" title="Xem thông tin học viên" onClick={() => onOpen(s)}>
                       {s.fullName}
-                    </Link>
+                    </button>
                     <div className="code">{s.userName}</div>
                   </td>
                   <td>

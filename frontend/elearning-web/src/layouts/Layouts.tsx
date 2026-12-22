@@ -12,6 +12,8 @@ import { useAllClassrooms } from "../hooks/useClassrooms";
 import { RECENT_LIMIT, rememberRecent, useRecent, type RecentItem } from "./recentItems";
 import { QuickSearch, type QuickPage } from "./QuickSearch";
 import { prefetchPages } from "../app/pageLoaders";
+import { useDrawer } from "./useDrawer";
+import { usePortal } from "./usePortal";
 
 /**
  * Logo SClass: khung chữ nhật viền mảnh bao chữ "Class", bên trái là cánh cửa mở (khối xanh) có chữ "S" trắng —
@@ -47,7 +49,8 @@ export function SClassLogo({
   );
 }
 
-function UserMenu() {
+/** `showRole`: ghi thêm vai trò dưới tên (thanh đầu trang của học viên). */
+function UserMenu({ showRole = false }: { showRole?: boolean }) {
   const { t } = useTranslation();
   const { user, logout, hasRole } = useAuth();
   const navigate = useNavigate();
@@ -61,12 +64,17 @@ function UserMenu() {
       title={
         <span className="d-inline-flex align-items-center gap-2 text-white">
           <span className="user-avatar-badge">{firstLetter}</span>
-          <span className="fw-semibold small user-menu-name">{user.fullName}</span>
+          <span className="fw-semibold small user-menu-name" title={user.fullName}>
+            <span className="user-menu-text">{user.fullName}</span>
+            {showRole && hasRole(StudentRole) && <small className="user-menu-role">{t("nav.student")}</small>}
+          </span>
         </span>
       }
       align="end"
       id="user-menu"
       className="sclass-user-nav-dropdown"
+      // Danh sách xổ xuống luôn nền sáng: thanh đầu trang tối làm tên và email không đọc được
+      data-bs-theme="light"
     >
       <div className="px-3 py-2 border-bottom bg-light-subtle">
         <div className="fw-bold text-dark small">{user.fullName}</div>
@@ -163,9 +171,9 @@ const adminNav: AdminNavItem[] = [
   { to: "/admin/categories", label: "nav.categories", icon: "bi-folder2", permission: Permissions.CategoryView, end: true },
   { to: "/admin/question-reports", label: "nav.questionReports", icon: "bi-flag", permission: Permissions.QuestionReportManage },
   { section: "Nhân sự", to: "/admin/payroll", label: "nav.payroll", icon: "bi-cash-stack", permission: Permissions.PayrollManage },
-  { to: "/admin/accounting", label: "nav.accounting", icon: "bi-calculator", permission: Permissions.AccountingManage },
   { to: "/admin/timetable", label: "nav.timetable", icon: "bi-calendar3-week", permission: Permissions.TimetableManage },
   { to: "/admin/my-teaching", label: "nav.myTeaching", icon: "bi-person-badge", permission: STAFF_NAV },
+  { to: "/admin/accounting", label: "nav.accounting", icon: "bi-calculator", permission: Permissions.AccountingManage },
   // Nhóm người dùng đang ẩn (Features.userGroups)
   ...(Features.userGroups ? [{ to: "/admin/groups", label: "nav.groups", icon: "bi-people", permission: Permissions.GroupView } as AdminNavItem] : []),
   {
@@ -253,6 +261,8 @@ function SidebarGroupItem({ item, leaves }: { item: AdminNavItem; leaves: AdminN
 export function AdminLayout() {
   const { t } = useTranslation();
   const { hasPermission, hasRole } = useAuth();
+  usePortal("admin");
+  const drawer = useDrawer();
   // Tải ngầm sẵn các trang quản trị khi trình duyệt rảnh: chuyển trang không phải chờ tải qua mạng
   useEffect(() => prefetchPages("admin"), []);
   // Mục con lọc theo quyền; mục chỉ gom nhóm hiện khi còn ít nhất một mục con
@@ -315,8 +325,19 @@ export function AdminLayout() {
 
   return (
     <>
-      <Navbar bg="dark" data-bs-theme="dark" expand="md" className="mb-0 sclass-navbar shadow-sm">
+      <Navbar bg="dark" data-bs-theme="dark" expand className="mb-0 sclass-navbar shadow-sm" inert={drawer.open}>
         <Container fluid>
+          <button
+            ref={drawer.toggleRef}
+            type="button"
+            className="nav-burger"
+            aria-label={t("nav.openMenu")}
+            aria-expanded={drawer.open}
+            aria-controls="admin-sidebar"
+            onClick={() => drawer.setOpen(true)}
+          >
+            <i className="bi bi-list" aria-hidden="true" />
+          </button>
           <Navbar.Brand as={NavLink} to="/admin" className="sclass-brand d-flex align-items-center">
             <SClassLogo size={36} showTagline={true} lightText={true} />
             <span className="sclass-portal-tag ms-2">{t("nav.admin")}</span>
@@ -324,43 +345,14 @@ export function AdminLayout() {
           <div className="ms-auto ms-lg-4 me-2 me-lg-0">
             <QuickSearch pages={quickPages} />
           </div>
-          <Navbar.Toggle aria-controls="admin-nav" />
-          <Navbar.Collapse id="admin-nav">
-            <Nav className="me-auto d-md-none py-2">
-              {items.map(({ item, leaves }) => {
-                if (leaves.length > 0) {
-                  return (
-                    <NavDropdown key={item.label} title={t(item.label)} id={`mobile-${item.label}`}>
-                      {item.to && (
-                        <NavDropdown.Item as={NavLink} to={item.to} end={item.end}>
-                          {t(item.label)}
-                        </NavDropdown.Item>
-                      )}
-                      {leaves.map((c) => (
-                        <NavDropdown.Item key={c.to} as={NavLink} to={c.to} className={c.muted ? "small text-secondary" : undefined}>
-                          {c.text ?? t(c.label)}
-                        </NavDropdown.Item>
-                      ))}
-                    </NavDropdown>
-                  );
-                }
-                return (
-                  <Nav.Link key={item.to} as={NavLink} to={item.to!} end={item.end} className="d-flex align-items-center gap-2">
-                    <i className={`bi ${item.icon}`} aria-hidden="true" />
-                    <span>{t(item.label)}</span>
-                  </Nav.Link>
-                );
-              })}
-            </Nav>
-            <Nav className="ms-auto">
-              <UserMenu />
-            </Nav>
-          </Navbar.Collapse>
+          <Nav className="ms-lg-auto flex-shrink-0">
+            <UserMenu />
+          </Nav>
         </Container>
       </Navbar>
       <div className="d-flex">
-        {/* Menu trái hiện từ cỡ tablet (iPad, ≥ 768px) giống máy tính; điện thoại dùng menu thu gọn trên thanh đầu trang */}
-        <nav className="admin-sidebar d-none d-md-block border-end" aria-label="Menu quản trị">
+        {/* Từ 1200px menu đứng cố định bên trái; nhỏ hơn (iPad, điện thoại) là ngăn trượt mở bằng nút trên thanh đầu trang */}
+        <nav id="admin-sidebar" ref={drawer.drawerRef} className="admin-sidebar border-end" aria-label="Menu quản trị">
           <Nav className="flex-column" variant="pills">
             {items.map(({ item, leaves, section }) => (
               <Fragment key={item.to ?? item.label}>
@@ -378,7 +370,8 @@ export function AdminLayout() {
             ))}
           </Nav>
         </nav>
-        <main className="flex-grow-1 p-3 min-w-0">
+        {drawer.open && <div className="admin-sidebar-backdrop" aria-hidden="true" onClick={drawer.close} />}
+        <main className="admin-main flex-grow-1 min-w-0" inert={drawer.open}>
           <Outlet />
         </main>
       </div>
@@ -386,49 +379,47 @@ export function AdminLayout() {
   );
 }
 
+/** Bốn mục của cổng học viên: thanh đầu trang trên máy tính, thanh cố định ở đáy trên điện thoại. */
+const studentNav = [
+  { to: "/student/attendance", label: "nav.myAttendance" },
+  { to: "/student/exams", label: "nav.studentExams" },
+  { to: "/student/videos", label: "nav.videos" },
+  { to: "/student/history", label: "nav.history" },
+];
+
 export function StudentLayout() {
   const { t } = useTranslation();
+  usePortal("student");
   // Tải ngầm sẵn phòng thi và các trang học viên khi trình duyệt rảnh
   useEffect(() => prefetchPages("student"), []);
   return (
     <>
-      <Navbar bg="primary" data-bs-theme="dark" expand="md" className="sclass-navbar student-navbar shadow-sm">
-        <Container>
-          <Navbar.Brand as={NavLink} to="/student/attendance" className="sclass-brand d-flex align-items-center">
-            <SClassLogo size={36} showTagline={true} lightText={true} />
-            <span className="sclass-portal-tag ms-2">{t("nav.student")}</span>
-          </Navbar.Brand>
-          <Navbar.Toggle aria-controls="student-nav" />
-          <Navbar.Collapse id="student-nav">
-            <Nav className="student-main-nav">
-              <Nav.Link as={NavLink} to="/student/attendance" className="text-nowrap">
-                {t("nav.myAttendance")}
-              </Nav.Link>
-              <Nav.Link as={NavLink} to="/student/exams" className="text-nowrap">
-                {t("nav.studentExams")}
-              </Nav.Link>
-              <Nav.Link as={NavLink} to="/student/videos" className="text-nowrap">
-                {t("nav.videos", "Video bài giảng")}
-              </Nav.Link>
-              <Nav.Link as={NavLink} to="/student/history" className="text-nowrap">
-                {t("nav.history")}
-              </Nav.Link>
-            </Nav>
-            <Nav>
-              <UserMenu />
-            </Nav>
-          </Navbar.Collapse>
-        </Container>
-      </Navbar>
-      <Container as="main" className="py-4">
+      <header className="student-header">
+        <Link to="/student/attendance" className="sclass-brand">
+          <SClassLogo size={36} showTagline={true} lightText={true} />
+        </Link>
+        <span className="sclass-portal-tag">{t("nav.student")}</span>
+        <nav className="student-nav" aria-label={t("nav.studentMenu")}>
+          {studentNav.map((item) => (
+            <NavLink key={item.to} to={item.to}>
+              {t(item.label)}
+            </NavLink>
+          ))}
+        </nav>
+        <Nav className="student-header-user">
+          <UserMenu showRole />
+        </Nav>
+      </header>
+      <main className="student-main">
         <Outlet />
-      </Container>
+      </main>
     </>
   );
 }
 
-/** Layout cho trang làm bài: không có menu để học viên tập trung. */
+/** Layout cho trang làm bài và xem bài giảng: không có menu để người học tập trung. */
 export function PlayerLayout() {
+  usePortal(useLocation().pathname.startsWith("/admin") ? "admin" : "student");
   return (
     <main>
       <Outlet />

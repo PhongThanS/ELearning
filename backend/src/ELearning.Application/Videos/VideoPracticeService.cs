@@ -40,10 +40,9 @@ internal sealed class VideoPracticeService(
             .Select(s => s.ClassroomId)
             .ToListAsync(ct);
 
-        // Chỉ video học viên được xem (đang bật; bài chung hoặc gán cho lớp của học viên) — khác thì 404 (quy tắc 10)
-        var video = await db.VideoLessons.AsNoTracking()
-            .Where(v => v.Id == videoId && v.IsActive
-                && (!v.Classrooms.Any() || v.Classrooms.Any(c => myClassroomIds.Contains(c.ClassroomId))))
+        // Chỉ video học viên được xem — khác thì 404 (quy tắc 10)
+        var video = await db.VideosVisibleToStudent(userId)
+            .Where(v => v.Id == videoId)
             .Select(v => new { v.Id, HasExam = v.PracticeExams.Any(p => p.ExamId == request.ExamId) })
             .SingleOrDefaultAsync(ct);
         if (video is null)

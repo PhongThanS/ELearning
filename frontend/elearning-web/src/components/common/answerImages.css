@@ -1,0 +1,154 @@
+/* Ảnh bài làm câu tự luận (D-80), theo khối .ex-up / .ex-imgs của file thiết kế cổng học viên. */
+.answer-upload {
+  margin-top: 1rem;
+  padding: 1.6rem 1rem;
+  text-align: center;
+  background: #f5f9ff;
+  border: 2px dashed #93c5fd;
+  border-radius: 14px;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.answer-upload.is-dragging {
+  background: #e0edff;
+  border-color: var(--bs-primary);
+}
+
+.answer-upload-icon {
+  font-size: 2rem;
+  line-height: 1;
+  color: var(--bs-primary);
+}
+
+.answer-upload-title {
+  margin: 0.5rem 0 0.25rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.answer-upload-text {
+  margin-bottom: 0.9rem;
+  font-size: 0.875rem;
+  color: var(--bs-secondary-color);
+}
+
+.answer-upload-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+.answer-upload-actions label {
+  cursor: pointer;
+}
+
+.answer-upload-actions label:focus-within {
+  outline: 3px solid rgba(var(--bs-primary-rgb), 0.4);
+  outline-offset: 2px;
+}
+
+.answer-upload-actions label.disabled {
+  cursor: default;
+}
+
+.answer-images {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.9rem;
+}
+
+.answer-image {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  background: var(--bs-tertiary-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: 10px;
+}
+
+.answer-image.is-failed {
+  border-color: var(--bs-danger);
+}
+
+.answer-image-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: zoom-in;
+}
+
+.answer-image img {
+  display: block;
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+}
+
+.answer-image-blank {
+  display: grid;
+  place-items: center;
+  height: 150px;
+  font-size: 2rem;
+  color: var(--bs-secondary-color);
+}
+
+.answer-image.is-uploading img {
+  opacity: 0.45;
+}
+
+.answer-image figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.75rem;
+  color: var(--bs-secondary-color);
+}
+
+.answer-image-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  line-height: 1;
+  color: #fff;
+  background: rgba(15, 23, 42, 0.75);
+  border: 0;
+  border-radius: 50%;
+}
+
+.answer-image-move button {
+  padding: 0 0.3rem;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+
+.answer-image-move button:disabled {
+  opacity: 0.35;
+}
+
+.answer-upload-info {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+  font-size: 0.8125rem;
+  color: var(--bs-secondary-color);
+}
+
+.answer-image-zoom {
+  text-align: center;
+}
+
+.answer-image-zoom img {
+  max-width: 100%;
+}

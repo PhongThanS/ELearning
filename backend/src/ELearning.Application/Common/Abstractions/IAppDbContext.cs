@@ -62,6 +62,10 @@ public interface IAppDbContext
 
     DbSet<AttemptEvent> AttemptEvents { get; }
 
+    DbSet<AttemptAnswerImage> AttemptAnswerImages { get; }
+
+    DbSet<SubmissionEmail> SubmissionEmails { get; }
+
     DbSet<ExamResult> ExamResults { get; }
 
     DbSet<ExamResultHistory> ExamResultHistory { get; }

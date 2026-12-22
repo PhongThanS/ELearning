@@ -8,7 +8,7 @@ public sealed record MyReport(Guid Id, int QuestionOrder, string Reason, string?
 public sealed record ReportedQuestion(
     Guid ExamQuestionId, Guid ExamId, Guid ExamVersionId, string ExamCode, string ExamName, int VersionNumber, int QuestionOrder,
     string ContentPreview, string QuestionType, Guid? SourceQuestionId, bool IsVoided, int ReportCount, int OpenCount,
-    DateTime LastReportedAt, List<string> Reasons);
+    DateTime LastReportedAt, List<string> Reasons, int ResolvedCount = 0);
 
 public sealed record ReportedPage(List<ReportedQuestion> Items, int Page, int PageSize, int TotalCount);
 
@@ -96,5 +96,46 @@ public class QuestionReportTests(ApiFactory factory)
         reopened.Data!.Changed.Should().Be(1);
         var (_, again) = await kit.Admin.GetJsonAsync<ReportedPage>($"/api/question-reports?status=OPEN&examId={exam.Id}");
         again.Data!.Items.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Resolved_count_tells_fixed_questions_from_questions_without_error()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var exam = await kit.CreatePublishedExamAsync();
+        var (first, _, _) = await kit.CreateStudentAsync();
+        var (second, _, _) = await kit.CreateStudentAsync();
+
+        // Câu 1: đã sửa; câu 2: không lỗi; câu 3: một báo lỗi đã sửa, sau đó một báo lỗi khác được kết luận không lỗi
+        await ReportAsync(first, 1, 2, 3);
+        await ResolveAsync(1, "RESOLVED");
+        await ResolveAsync(2, "REJECTED");
+        await ResolveAsync(3, "RESOLVED");
+        await ReportAsync(second, 3);
+        var (_, waiting) = await kit.Admin.GetJsonAsync<ReportedPage>($"/api/question-reports?examId={exam.Id}");
+        await ResolveAsync(3, "REJECTED");
+        var (_, page) = await kit.Admin.GetJsonAsync<ReportedPage>($"/api/question-reports?examId={exam.Id}");
+
+        waiting.Data!.Items.Single(r => r.QuestionOrder == 3).OpenCount.Should().Be(1);
+        page.Data!.Items.OrderBy(r => r.QuestionOrder).Select(r => (r.ReportCount, r.OpenCount, r.ResolvedCount))
+            .Should().Equal((1, 0, 1), (1, 0, 0), (2, 0, 1));
+
+        async Task ReportAsync(HttpClient student, params int[] orders)
+        {
+            var attempt = await AttemptTestKit.StartAsync(student, exam.Id);
+            await student.PostJsonAsync<object>($"/api/student/attempts/{attempt.AttemptId}/submit");
+            foreach (var questionOrder in orders)
+            {
+                (await student.PostJsonAsync<MyReport>($"/api/student/attempts/{attempt.AttemptId}/question-reports", new { questionOrder, reason = "TYPO" }))
+                    .Response.StatusCode.Should().Be(HttpStatusCode.OK);
+            }
+        }
+
+        async Task ResolveAsync(int questionOrder, string status)
+        {
+            var (_, open) = await kit.Admin.GetJsonAsync<ReportedPage>($"/api/question-reports?status=OPEN&examId={exam.Id}");
+            var id = open.Data!.Items.Single(r => r.QuestionOrder == questionOrder).ExamQuestionId;
+            await kit.Admin.PostJsonAsync<ResolveResult>($"/api/question-reports/{id}/resolve", new { status });
+        }
     }
 }

@@ -9,8 +9,9 @@
   "Jwt": { "Issuer": "ELearning", "Audience": "ELearning.Web", "AccessTokenMinutes": 15, "RefreshTokenDays": 7, "SessionMaxHours": 12 },
   "Auth": { "AllowSelfRegistration": false, "LockoutMaxFailedAttempts": 5, "LockoutMinutes": 15, "RefreshReuseGraceSeconds": 30 },
   "Exam": { "SubmitGraceSeconds": 30, "ExpirationSweepIntervalSeconds": 60, "ExpirationSweepBatchSize": 100 },
-  "App": { "BusinessTimeZone": "Asia/Ho_Chi_Minh", "PublicOrigin": "https://elearning.example.vn" },
+  "App": { "BusinessTimeZone": "Asia/Ho_Chi_Minh", "PublicOrigin": "https://elearning.example.vn", "CombinedCommentFrom": "2026-12-22" },
   "Media": { "RootPath": "media", "MaxBytes": 2097152, "LinkLifetimeHours": 6 },
+  "Email": { "Mode": "OFF", "Port": "587", "Security": "STARTTLS", "FromName": "SClass" },
   "Monitoring": { "ErrorRateWindowMinutes": 5, "ErrorRatePercent": 1, "ErrorRateMinRequests": 50, "OverdueAttemptMinutes": 5, "SnapshotIntervalSeconds": 60 },
   "RateLimits": { },
   "Seed": { "AdminUserName": "admin", "AdminEmail": "admin@elearning.local" },
@@ -158,6 +159,49 @@ docker compose up -d --build
 - **Docker Desktop (Windows / Mac) chuyển tiếp cổng qua proxy**, nên mọi client hiện ra cùng một IP gateway (`172.28.0.1`) → rate limit theo IP gom chung. Chỉ dùng để chạy thử; máy chủ Linux (Docker Engine) giữ nguyên IP thật của client.
 - CI (`docker.yml`) dựng cả stack này trên mỗi thay đổi liên quan: kiểm tra file compose, build image, `/health/ready`, header CSP, `/health/alerts` bị chặn từ ngoài, một vòng `monitor`, và 4 kịch bản k6 ở chế độ smoke.
 - Image `postgres:17-alpine`; không có giới hạn dung lượng theo license như SQL Server Express.
+
+### 5.4 Mốc ghép nhận xét riêng và nhận xét nhóm (D-77)
+
+`App:CombinedCommentFrom` (biến `App__CombinedCommentFrom`; trong `.env` của Docker Compose là `COMBINED_COMMENT_FROM`, dạng `yyyy-MM-dd`): từ **ngày học** này, báo cáo và tin Zalo in cả nhận xét riêng lẫn nhận xét nhóm. Buổi trước mốc giữ cách cũ.
+
+Lần đầu deploy bản có D-77, trên **từng** môi trường:
+
+1. Đặt mốc bằng **ngày deploy**, không dựa vào giá trị mặc định 2026-12-22.
+2. Trước khi deploy, chạy câu dưới đây. Có dòng nào nghĩa là đã có buổi từ ngày đó trở đi với nhận xét riêng đang ẩn: đặt mốc là ngày sau ngày học lớn nhất tìm thấy.
+
+```sql
+SELECT s."SessionDate", count(*)
+FROM "AttendanceRecords" r JOIN "AttendanceSessions" s ON s."Id" = r."SessionId"
+WHERE r."Level" IS NOT NULL AND r."Note" IS NOT NULL AND s."SessionDate" >= DATE '<ngày deploy>'
+GROUP BY s."SessionDate" ORDER BY s."SessionDate";
+```
+
+Đã dùng rồi thì **không lùi mốc về trước**: nhận xét riêng cũ đang ẩn sẽ hiện ra cho phụ huynh.
+
+### 5.5 Email bài nộp cho giáo viên chủ nhiệm (D-80)
+
+Mặc định **tắt**. Quy tắc gửi: `02` mục 2.4. Cấu hình trong `.env`, rồi chạy `docker compose up -d api`:
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `EMAIL_MODE` | `OFF` | `OFF` không gửi; `LOG` chạy thử, chỉ ghi log; `SMTP` gửi thật |
+| `SMTP_HOST` | trống | Máy chủ gửi, ví dụ `smtp.example.com` |
+| `SMTP_PORT` | `587` | |
+| `SMTP_SECURITY` | `STARTTLS` | `STARTTLS` (thường cổng 587), `SSL` (thường cổng 465), `NONE` (chỉ trong mạng nội bộ) |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | trống | Mật khẩu có `$` hoặc `#` thì đặt trong nháy đơn. Không commit, không gửi qua chat |
+| `SMTP_FROM`, `SMTP_FROM_NAME` | trống, `SClass` | Địa chỉ và tên người gửi |
+
+Các bước bật lần đầu:
+
+1. Kiểm tra email của **mọi** giáo viên chủ nhiệm: hệ thống không xác minh địa chỉ, sai thì bài và ảnh của học sinh tới nhầm người.
+2. Đặt `EMAIL_MODE=LOG`, nộp thử một bài, tìm dòng "Email bài nộp (chỉ ghi log)" trong `docker compose logs api`.
+3. Điền `SMTP_*`, đặt `EMAIL_MODE=SMTP`, nộp thử một bài mới. Bài nộp trong lúc `OFF` ở 24 giờ gần nhất **cũng được gửi** khi bật; bài đã ghi `LOG_ONLY` thì không tự gửi.
+
+- Thiếu hoặc sai cấu hình: API vẫn chạy, nộp bài không bị ảnh hưởng; email coi như `OFF`, log có cảnh báo nêu tên biến sai (không kèm giá trị).
+- Theo dõi: cột "Email giáo viên" ở tab Lượt thi, hoặc `SELECT "Status", "ErrorCode", count(*) FROM "SubmissionEmails" GROUP BY 1, 2;`
+- `Email__WorkerEnabled=false` tắt job trên một instance. Nhiều instance chạy cùng lúc vẫn không gửi trùng.
+
+**Ảnh bài làm** nằm ở `MEDIA_DIR/answers/`, sao lưu cùng `MEDIA_DIR`. Khác ảnh đề, đây là dữ liệu riêng tư: hạn chế quyền đọc thư mục này và bản sao lưu. `media-sync.sh` chỉ thêm, không xóa, nên ảnh của tài khoản đã xóa (D-41) vẫn còn trong bản sao lưu cho tới khi dọn tay. Nginx có location riêng 11 MB cho đường tải ảnh bài làm.
 
 ## 6. Backup và khôi phục
 

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using ELearning.Application.Admin;
 using ELearning.Application.Audit;
+using ELearning.Application.Common;
 using ELearning.Application.Common.Abstractions;
 using ELearning.Domain.Enums;
 using ELearning.Domain.Identity;
@@ -463,7 +464,7 @@ internal sealed class PayrollService(
     {
         var staff = await db.Users.AsNoTracking()
             .Where(u => u.IsActive && u.AnonymizedAt == null && StaffQuery().Contains(u.Id))
-            .OrderBy(u => u.FullName)
+            .OrderBy(u => EF.Functions.Collate(u.FullName, VietnameseText.Collation))
             .Select(u => new { u.Id, u.UserName, u.FullName })
             .Take(500)
             .ToListAsync(ct);
@@ -526,7 +527,7 @@ internal sealed class PayrollService(
             .Union(db.TimesheetMonths.Where(m => m.Year == year && m.Month == month).Select(m => m.TeacherId));
         var users = await db.Users.AsNoTracking()
             .Where(u => (u.IsActive && u.AnonymizedAt == null && StaffQuery().Contains(u.Id)) || withData.Contains(u.Id))
-            .OrderBy(u => u.FullName)
+            .OrderBy(u => EF.Functions.Collate(u.FullName, VietnameseText.Collation))
             .Select(u => new { u.Id, u.UserName, u.FullName, u.IsActive })
             .Take(500)
             .ToListAsync(ct);

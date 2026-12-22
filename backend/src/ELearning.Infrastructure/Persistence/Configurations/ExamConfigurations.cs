@@ -55,6 +55,9 @@ internal sealed class ExamVersionConfiguration : IEntityTypeConfiguration<ExamVe
         builder.ConfigureEntity("ExamVersions");
         builder.Property(v => v.PassPercentage).HasColumnType(ConfigurationExtensions.SqlPercentage);
         builder.Ignore(v => v.FixedQuestions);
+        // DEFAULT 'NONE' cho mọi phiên bản có trước D-80; enum không có giá trị 0 nên giá trị thật luôn được ghi
+        builder.Property(v => v.EssayGradingMode).HasMaxLength(20)
+            .HasDefaultValue(EssayGradingMode.None).HasSentinel((EssayGradingMode)0);
 
         builder.HasIndex(v => new { v.ExamId, v.VersionNumber }).IsUnique().HasDatabaseName("UQ_ExamVersions_Number");
 
@@ -76,7 +79,9 @@ internal sealed class ExamVersionConfiguration : IEntityTypeConfiguration<ExamVe
             t.HasEnumCheck<ExamVersionStatus>("CK_ExamVersions_Status", "Status");
             t.HasEnumCheck<ScoreVisibility>("CK_ExamVersions_ScoreVisibility", "ScoreVisibility");
             t.HasEnumCheck<ReviewPolicy>("CK_ExamVersions_ReviewPolicy", "ReviewPolicy");
-            t.HasCheckConstraint("CK_ExamVersions_Duration", "\"DurationMinutes\" BETWEEN 1 AND 600");
+            t.HasEnumCheck<EssayGradingMode>("CK_ExamVersions_EssayGradingMode", "EssayGradingMode");
+            // 0 = không giới hạn thời gian làm bài
+            t.HasCheckConstraint("CK_ExamVersions_Duration", "\"DurationMinutes\" BETWEEN 0 AND 600");
             t.HasCheckConstraint("CK_ExamVersions_Pass", "\"PassPercentage\" BETWEEN 0 AND 100");
         });
     }
@@ -172,6 +177,7 @@ internal sealed class ExamAssignmentConfiguration : IEntityTypeConfiguration<Exa
     public void Configure(EntityTypeBuilder<ExamAssignment> builder)
     {
         builder.ConfigureEntity("ExamAssignments");
+        builder.Property(a => a.Note).HasMaxLength(ExamAssignment.MaxNoteLength);
         builder.HasOne<UserGroup>().WithMany().HasForeignKey(a => a.GroupId).HasConstraintName("FK_ExamAssignments_Group");
         builder.HasUserReference(a => a.UserId, "FK_ExamAssignments_User");
         builder.HasOne<Classroom>().WithMany().HasForeignKey(a => a.ClassroomId).HasConstraintName("FK_ExamAssignments_Classroom");
@@ -193,9 +199,11 @@ internal sealed class ExamAssignmentConfiguration : IEntityTypeConfiguration<Exa
             t.HasCheckConstraint(
                 "CK_ExamAssignments_Target",
                 "(CASE WHEN \"GroupId\" IS NULL THEN 0 ELSE 1 END + CASE WHEN \"UserId\" IS NULL THEN 0 ELSE 1 END + CASE WHEN \"ClassroomId\" IS NULL THEN 0 ELSE 1 END) = 1");
-            // D-65: chính sách xem lại riêng chỉ đặt được cho dòng gán lớp
+            // D-65, D-78: giờ đóng và chính sách xem lại riêng chỉ có ở dòng lớp / học viên; ghi chú chỉ ở dòng học viên
             t.HasEnumCheck<ReviewPolicy>("CK_ExamAssignments_ReviewPolicy", "ReviewPolicy");
-            t.HasCheckConstraint("CK_ExamAssignments_ReviewPolicyClassroom", "\"ReviewPolicy\" IS NULL OR \"ClassroomId\" IS NOT NULL");
+            t.HasCheckConstraint(
+                "CK_ExamAssignments_GroupSettings", "\"GroupId\" IS NULL OR (\"CloseAt\" IS NULL AND \"ReviewPolicy\" IS NULL)");
+            t.HasCheckConstraint("CK_ExamAssignments_NoteUser", "\"Note\" IS NULL OR \"UserId\" IS NOT NULL");
         });
     }
 }

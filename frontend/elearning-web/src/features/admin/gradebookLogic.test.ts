@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ClassGradebookStudent } from "../../types/api";
-import { cellAverage, filterStudents, score, sessionLabel, sortStudents } from "./gradebookLogic";
+import { cellAverage, filterStudents, score, sessionLabel, sortStudents, topRank } from "./gradebookLogic";
 
 const student = (over: Partial<ClassGradebookStudent>): ClassGradebookStudent => ({
   userId: "u",
@@ -33,6 +33,16 @@ describe("bảng điểm lớp (D-74)", () => {
     expect(score(9.333)).toBe("9,33");
     expect(score(8, true)).toBe("8,00");
     expect(score(null)).toBe("—");
+  });
+
+  it("AC-120: hạng trống do đồng hạng ở trên khác với lớp chưa đủ người có hạng", () => {
+    const ranked = (...ranks: (number | null)[]) => ranks.map((rank, i) => student({ userId: String(i), rank }));
+    expect(topRank(ranked(1, 1, 3), 1).winners).toHaveLength(2);
+    expect(topRank(ranked(1, 1, 3), 2)).toEqual({ winners: [], tied: true });
+    expect(topRank(ranked(1, 1, 3), 3)).toMatchObject({ winners: [{ userId: "2" }], tied: false });
+    expect(topRank(ranked(1, 1, 1), 3)).toEqual({ winners: [], tied: true });
+    expect(topRank(ranked(1, 2, null), 3)).toEqual({ winners: [], tied: false });
+    expect(topRank(ranked(null), 1)).toEqual({ winners: [], tied: false });
   });
 
   it("lọc và xếp theo hạng (chưa có hạng xuống cuối)", () => {

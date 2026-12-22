@@ -1,3 +1,4 @@
+using ELearning.Application.AnswerImages;
 using ELearning.Application.Audit;
 using ELearning.Application.Common;
 using ELearning.Application.Common.Abstractions;
@@ -38,13 +39,6 @@ public interface IExamService
 
     Task<Result<ExamDetailDto>> SetReviewPolicyAsync(Guid id, SetReviewPolicyRequest request, CancellationToken ct);
 
-    Task<Result<AssignmentsDto>> SetClassroomReviewPolicyAsync(
-        Guid id, Guid classroomId, SetClassroomReviewPolicyRequest request, CancellationToken ct);
-
-    Task<Result<AssignmentsDto>> GetAssignmentsAsync(Guid id, CancellationToken ct);
-
-    Task<Result<AssignmentsDto>> SetAssignmentsAsync(Guid id, SetAssignmentsRequest request, CancellationToken ct);
-
     Task<Result<UserOverrideDto>> SetUserOverrideAsync(Guid id, Guid userId, SetUserOverrideRequest request, CancellationToken ct);
 
     Task<Result<PagedResult<UserOverrideListItemDto>>> ListUserOverridesAsync(Guid id, PageRequest query, CancellationToken ct);
@@ -66,6 +60,7 @@ internal sealed class ExamService(
     ICurrentUser currentUser,
     TimeProvider time,
     IEnumerable<IExamAttemptCloser> attemptClosers,
+    IAnswerImageStore answerImages,
     IValidator<CreateExamRequest> createValidator,
     IValidator<UpdateExamRequest> updateValidator) : IExamService
 {
@@ -165,7 +160,9 @@ internal sealed class ExamService(
 
         var settings = new VersionSettings(
             request.DurationMinutes, request.PassPercentage, request.ScoreVisibility, request.ReviewPolicy, request.ShuffleQuestions, request.ShuffleOptions,
-            request.HintsEnabled, request.MaxHints);
+            request.HintsEnabled, request.MaxHints,
+            // Đề tính điểm tạo mới mặc định có giáo viên chấm tự luận; đề luyện luôn NONE (Exam.Create, D-80)
+            request.EssayGradingMode ?? EssayGradingMode.Manual);
         var exam = Exam.Create(code, request.ToDetails(), settings, currentUser.RequiredUserId, Now);
         db.Exams.Add(exam);
         audit.Write(AuditActions.ExamCreated, nameof(Exam), exam.Id, newValue: new { exam.Code, exam.Name });
@@ -278,10 +275,27 @@ internal sealed class ExamService(
                 $"Đề thi này đã có học sinh làm ({attemptCount} lượt thi). Nếu xóa, toàn bộ kết quả của học sinh đó cũng bị xóa hết.");
         }
 
+        var imageKeys = new List<string>();
         await db.InTransactionAsync(async () =>
         {
             if (attemptCount > 0)
             {
+                imageKeys = await db.Database.SqlQuery<string>($"""
+                    SELECT i."StorageKey" AS "Value" FROM "AttemptAnswerImages" i
+                    JOIN "AttemptAnswers" aa ON aa."Id" = i."AttemptAnswerId"
+                    JOIN "AttemptQuestions" aq ON aq."Id" = aa."AttemptQuestionId"
+                    JOIN "ExamAttempts" a ON a."Id" = aq."AttemptId" WHERE a."ExamId" = {id}
+                    """).ToListAsync(ct);
+                // Ảnh bài làm và email báo bài nộp (D-80)
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    DELETE FROM "AttemptAnswerImages" WHERE "AttemptAnswerId" IN (
+                        SELECT aa."Id" FROM "AttemptAnswers" aa
+                        JOIN "AttemptQuestions" aq ON aq."Id" = aa."AttemptQuestionId"
+                        JOIN "ExamAttempts" a ON a."Id" = aq."AttemptId" WHERE a."ExamId" = {id})
+                    """, ct);
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    DELETE FROM "SubmissionEmails" WHERE "AttemptId" IN (SELECT "Id" FROM "ExamAttempts" WHERE "ExamId" = {id})
+                    """, ct);
                 // Xóa theo thứ tự phụ thuộc FK: câu trả lời → câu hỏi lượt thi → kết quả → lượt thi
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     DELETE FROM "AttemptAnswerOptions" WHERE "AttemptAnswerId" IN (
@@ -323,6 +337,8 @@ internal sealed class ExamService(
             await db.SaveChangesAsync(ct);
             return true;
         }, ct);
+        // Xóa file sau khi commit: xóa trước mà transaction hỏng thì mất ảnh của bài vẫn còn
+        imageKeys.ForEach(answerImages.Delete);
         return Result.Success();
     }
 
@@ -519,105 +535,6 @@ internal sealed class ExamService(
         return await ToDetailAsync(exam, ct);
     }
 
-    public async Task<Result<AssignmentsDto>> SetClassroomReviewPolicyAsync(
-        Guid id, Guid classroomId, SetClassroomReviewPolicyRequest request, CancellationToken ct)
-    {
-        if (request.ReviewPolicy is { } policy && !Enum.IsDefined(policy))
-        {
-            return Error.Validation(ErrorCodes.ValidationFailed, "Chính sách xem lại không hợp lệ.", "reviewPolicy");
-        }
-
-        var exam = await db.Exams.Include(e => e.Assignments).SingleOrDefaultAsync(e => e.Id == id, ct);
-        if (exam is null)
-        {
-            return ExamNotFound;
-        }
-
-        var old = exam.Assignments.FirstOrDefault(a => a.ClassroomId == classroomId)?.ReviewPolicy;
-        if (!exam.SetClassroomReviewPolicy(classroomId, request.ReviewPolicy))
-        {
-            return Error.NotFound(ErrorCodes.ClassroomNotFound, "Lớp chưa được gán đề này.");
-        }
-
-        if (old != request.ReviewPolicy)
-        {
-            audit.Write(
-                AuditActions.ExamUpdated,
-                nameof(Exam),
-                exam.Id,
-                new { ClassroomId = classroomId, ReviewPolicy = old?.ToString() },
-                new { ClassroomId = classroomId, ReviewPolicy = request.ReviewPolicy?.ToString() });
-            await db.SaveChangesAsync(ct);
-        }
-
-        return await ToAssignmentsAsync(exam, ct);
-    }
-
-    public async Task<Result<AssignmentsDto>> GetAssignmentsAsync(Guid id, CancellationToken ct)
-    {
-        var exam = await db.Exams.AsNoTracking().Include(e => e.Assignments).SingleOrDefaultAsync(e => e.Id == id, ct);
-        return exam is null ? ExamNotFound : await ToAssignmentsAsync(exam, ct);
-    }
-
-    public async Task<Result<AssignmentsDto>> SetAssignmentsAsync(Guid id, SetAssignmentsRequest request, CancellationToken ct)
-    {
-        var groupIds = request.GroupIds?.Distinct().ToList() ?? [];
-        var userIds = request.UserIds?.Distinct().ToList() ?? [];
-        var classroomIds = request.ClassroomIds?.Distinct().ToList() ?? [];
-        if (groupIds.Count + userIds.Count + classroomIds.Count > 1000)
-        {
-            return Error.Validation(ErrorCodes.ValidationFailed, "Tối đa 1000 lớp, nhóm và người được gán.", "userIds");
-        }
-
-        var exam = await db.Exams.Include(e => e.Assignments).SingleOrDefaultAsync(e => e.Id == id, ct);
-        if (exam is null)
-        {
-            return ExamNotFound;
-        }
-
-        if (await db.UserGroups.CountAsync(g => groupIds.Contains(g.Id), ct) != groupIds.Count)
-        {
-            return Error.Validation(ErrorCodes.ValidationFailed, "Có nhóm không tồn tại.", "groupIds");
-        }
-
-        if (await db.Users.CountAsync(u => userIds.Contains(u.Id), ct) != userIds.Count)
-        {
-            return Error.Validation(ErrorCodes.ValidationFailed, "Có người dùng không tồn tại.", "userIds");
-        }
-
-        if (await db.Classrooms.CountAsync(c => classroomIds.Contains(c.Id), ct) != classroomIds.Count)
-        {
-            return Error.Validation(ErrorCodes.ValidationFailed, "Có lớp học không tồn tại.", "classroomIds");
-        }
-
-        if (request.AccessMode is { } requested && !Enum.IsDefined(requested))
-        {
-            return Error.Validation(ErrorCodes.ValidationFailed, "Chế độ người được thi không hợp lệ.", "accessMode");
-        }
-
-        var accessMode = request.AccessMode ?? exam.AccessMode;
-        if (exam.Status != ExamStatus.Draft && accessMode == AccessMode.Assigned && groupIds.Count + userIds.Count + classroomIds.Count == 0)
-        {
-            return Error.Business("NO_ASSIGNMENTS", "Đề đã publish ở chế độ giới hạn người thi phải được gán cho ít nhất một lớp, nhóm hoặc người.");
-        }
-
-        var changed = exam.SetAssignments(groupIds, userIds, currentUser.RequiredUserId, Now, classroomIds);
-        if (accessMode != exam.AccessMode)
-        {
-            audit.Write(AuditActions.ExamUpdated, nameof(Exam), exam.Id, new { exam.AccessMode }, new { AccessMode = accessMode });
-            exam.ChangeAccessMode(accessMode, currentUser.RequiredUserId, Now);
-            changed = true;
-        }
-
-        if (changed)
-        {
-            audit.Write(AuditActions.ExamAssignmentsChanged, nameof(Exam), exam.Id, newValue: new { GroupIds = groupIds, UserIds = userIds, ClassroomIds = classroomIds });
-            await db.SaveChangesAsync(ct);
-        }
-
-        return await ToAssignmentsAsync(exam, ct);
-    }
-
     public async Task<Result<UserOverrideDto>> SetUserOverrideAsync(
         Guid id, Guid userId, SetUserOverrideRequest request, CancellationToken ct)
     {
@@ -768,24 +685,6 @@ internal sealed class ExamService(
             $"Không đổi được chuyên đề: đề đang có {string.Join(" và ", parts)} không thuộc chuyên đề đã chọn. Gỡ chúng khỏi đề (hoặc để trống chuyên đề) rồi thử lại.");
     }
 
-    private async Task<AssignmentsDto> ToAssignmentsAsync(Exam exam, CancellationToken ct)
-    {
-        var groupIds = exam.Assignments.Where(a => a.GroupId != null).Select(a => a.GroupId!.Value).ToList();
-        var userIds = exam.Assignments.Where(a => a.UserId != null).Select(a => a.UserId!.Value).ToList();
-        var groups = await db.UserGroups.AsNoTracking().Where(g => groupIds.Contains(g.Id))
-            .OrderBy(g => g.Code)
-            .Select(g => new AssignedGroupDto(g.Id, g.Code, g.Name, g.Members.Count)).ToListAsync(ct);
-        var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id))
-            .OrderBy(u => u.UserName)
-            .Select(u => new AssignedUserDto(u.Id, u.UserName, u.FullName)).ToListAsync(ct);
-        var classroomIds = exam.Assignments.Where(a => a.ClassroomId != null).Select(a => a.ClassroomId!.Value).ToList();
-        var classrooms = await db.Classrooms.AsNoTracking().Where(c => classroomIds.Contains(c.Id)).OrderBy(c => c.Code)
-            .Select(c => new AssignedClassroomDto(c.Id, c.Code, c.Name, c.SchoolYear, c.Students.Count)).ToListAsync(ct);
-        var policies = exam.Assignments.Where(a => a.ClassroomId != null).ToDictionary(a => a.ClassroomId!.Value, a => a.ReviewPolicy);
-        classrooms = classrooms.ConvertAll(c => c with { ReviewPolicy = policies[c.Id] });
-        return new AssignmentsDto(exam.AccessMode, groups, users, classrooms);
-    }
-
     internal async Task<ExamDetailDto> ToDetailAsync(Exam exam, CancellationToken ct)
     {
         var versions = await db.ExamVersions.AsNoTracking().Where(v => v.ExamId == exam.Id)
@@ -795,11 +694,12 @@ internal sealed class ExamService(
                 v.VersionNumber,
                 v.Status,
                 v.Questions.Count(q => q.PoolRuleId == null) + (v.PoolRules.Sum(r => (int?)r.DrawCount) ?? 0),
-                (v.Questions.Where(q => q.PoolRuleId == null && q.QuestionType != QuestionType.Essay).Sum(q => (decimal?)q.Score) ?? 0) + (v.PoolRules.Sum(r => (decimal?)(r.DrawCount * r.ScorePerQuestion)) ?? 0),
+                (v.Questions.Where(q => q.PoolRuleId == null && (v.EssayGradingMode == EssayGradingMode.Manual || q.QuestionType != QuestionType.Essay)).Sum(q => (decimal?)q.Score) ?? 0) + (v.PoolRules.Sum(r => (decimal?)(r.DrawCount * r.ScorePerQuestion)) ?? 0),
                 v.PublishedAt,
                 v.ArchivedAt,
                 v.CreatedAt,
-                v.ReviewPolicy))
+                v.ReviewPolicy,
+                v.EssayGradingMode))
             .ToListAsync(ct);
         var assignmentCount = await db.ExamAssignments.CountAsync(a => a.ExamId == exam.Id, ct);
         var hasAttempts = await db.ExamAttempts.AnyAsync(a => a.ExamId == exam.Id, ct);

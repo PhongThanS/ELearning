@@ -2,9 +2,9 @@ import { useState } from "react";
 import { Alert, Badge, Button, Card, Col, Form, Modal, Row, Table } from "react-bootstrap";
 import { Link, useNavigate, useParams } from "react-router";
 import { useBackState } from "../../components/common/BackLink";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { groupsApi, rolesApi, usersApi } from "../../services/api";
+import { classesApi, groupsApi, rolesApi, usersApi } from "../../services/api";
 import { toApiError } from "../../services/apiClient";
 import { ConfirmDialog, ErrorAlert, Loading } from "../../components/common/Feedback";
 import { useToast } from "../../components/common/toast";
@@ -25,10 +25,13 @@ import type { Group, GroupMember, UserListItem, UserWithPassword } from "../../t
 
 // ======================= Người dùng =======================
 
+/** Nhãn vai trò ở danh sách người dùng: mã vai trò, riêng trợ giảng ghi tiếng Việt như bộ lọc. */
+const roleLabel = (code: string) => (code === "TEACHING_ASSISTANT" ? "TRỢ GIẢNG" : code);
+
 export function UsersPage() {
   const { t } = useTranslation();
   const { hasPermission, user: me } = useAuth();
-  const list = useListQuery({ sortBy: "userName", sortDir: "asc" });
+  const list = useListQuery({ sortBy: "fullName", sortDir: "asc" });
   const query = useQuery({ queryKey: ["users", list.params], queryFn: () => usersApi.list(list.params) });
   // Khóa hàng loạt (D-40): id → tên các tài khoản đang được tích (giữ qua các trang / bộ lọc)
   const canBulk = hasPermission(Permissions.UserUpdate);
@@ -98,12 +101,12 @@ export function UsersPage() {
       // Họ tên (bấm để mở) + tên đăng nhập bên dưới
       key: "user",
       header: "Người dùng",
-      sortKey: "userName",
+      sortKey: "fullName",
       render: (u) => <NameCell to={`/admin/users/${u.id}`} name={u.fullName || u.userName} code={u.userName} />,
     },
     { key: "email", header: t("auth.email"), sortKey: "email", render: (u) => u.email },
     {
-      // Lớp học viên đang học / lớp giáo viên chủ nhiệm; bấm để mở lớp
+      // Lớp học viên đang học / lớp giáo viên chủ nhiệm: ghi mã lớp, rê chuột thấy tên, bấm để mở lớp
       key: "classes",
       header: "Lớp học",
       className: "cell-min-10",
@@ -112,19 +115,17 @@ export function UsersPage() {
           <div className="d-flex flex-wrap gap-1">
             {u.classes.map((c) =>
               canViewClasses ? (
-                <Link key={c.id} to={`/admin/classes/${c.id}`} className="cell-tag text-decoration-none" title={c.code}>
-                  {c.name}
+                <Link key={c.id} to={`/admin/classes/${c.id}`} className="cell-tag text-decoration-none" title={c.name}>
+                  {c.code}
                 </Link>
               ) : (
-                <span key={c.id} className="cell-tag" title={c.code}>
-                  {c.name}
+                <span key={c.id} className="cell-tag" title={c.name}>
+                  {c.code}
                 </span>
               ),
             )}
           </div>
-        ) : (
-          <span className="text-secondary">—</span>
-        ),
+        ) : null,
     },
     {
       key: "roles",
@@ -132,7 +133,7 @@ export function UsersPage() {
       render: (u) => (
         <div className="d-flex flex-wrap gap-1">
           {u.roles.map((r) => (
-            <span key={r} className="cell-tag">{r}</span>
+            <span key={r} className="cell-tag">{roleLabel(r)}</span>
           ))}
         </div>
       ),
@@ -236,7 +237,7 @@ export function UsersPage() {
         onPage={list.setPage}
         onRetry={() => void query.refetch()}
       />
-      <CreateUserModal show={creating} onHide={() => setCreating(false)} onCreated={setCreated} />
+      {creating && <CreateUserModal onHide={() => setCreating(false)} onCreated={setCreated} />}
       <TemporaryPasswordModal result={created} onHide={() => setCreated(null)} />
     </>
   );
@@ -318,8 +319,8 @@ function RegistrationSettingCard() {
         <p className="small text-secondary mb-0">
           {isAllowed ? (
             <span>
-              <i className="bi bi-info-circle text-primary me-1" />
-              Học sinh có thể truy cập trang <strong>/register</strong> để tự đăng ký tài khoản và đăng nhập làm bài ngay.
+              <i className="bi bi-info-circle text-success me-1" />
+              Học sinh có thể tự tạo tài khoản ở trang đăng nhập.
             </span>
           ) : (
             <span>
@@ -333,27 +334,57 @@ function RegistrationSettingCard() {
   );
 }
 
-function CreateUserModal({ show, onHide, onCreated }: { show: boolean; onHide: () => void; onCreated: (r: UserWithPassword) => void }) {
+const NEW_USER_FIELDS = [
+  { name: "fullName", placeholder: "VD: Nguyễn Văn An" },
+  { name: "userName", placeholder: "VD: 10.N.V.An" },
+  { name: "email", placeholder: "VD: hocvien@example.com" },
+] as const;
+
+/**
+ * Tạo tài khoản và (với học viên) xếp luôn vào lớp: hai lệnh API riêng. Tài khoản đã tạo mà xếp lớp lỗi thì hộp thoại giữ lại
+ * tài khoản đó, bấm Lưu chỉ xếp lớp lại chứ không tạo thêm; đóng hộp thoại vẫn hiện mật khẩu tạm.
+ */
+function CreateUserModal({ onHide, onCreated }: { onHide: () => void; onCreated: (r: UserWithPassword) => void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const { hasPermission } = useAuth();
   const [form, setForm] = useState({ userName: "", email: "", fullName: "", password: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const roles = useQuery({ queryKey: ["roles"], queryFn: rolesApi.list, enabled: show });
+  const roles = useQuery({ queryKey: ["roles"], queryFn: rolesApi.list });
   const [roleIds, setRoleIds] = useState<string[]>([]);
+  const canAssignClass = hasPermission(Permissions.ClassManage);
+  const classrooms = useAllClassrooms(canAssignClass);
+  const [classId, setClassId] = useState("");
+  const [account, setAccount] = useState<UserWithPassword | null>(null);
+  // Không chọn vai trò = STUDENT (mặc định của API); chỉ học viên xếp được vào lớp
+  const isStudent = roleIds.length === 0 || (roles.data ?? []).some((r) => r.code === "STUDENT" && roleIds.includes(r.id));
+  const showClass = canAssignClass && isStudent;
+
+  const close = (created: UserWithPassword | null) => {
+    if (created) onCreated(created);
+    onHide();
+  };
   const mutation = useMutation({
-    mutationFn: () => usersApi.create({ ...form, password: form.password || null, roleIds }),
-    onSuccess: (result) => {
-      void queryClient.invalidateQueries({ queryKey: ["users"] });
-      onCreated(result);
-      onHide();
-      setForm({ userName: "", email: "", fullName: "", password: "" });
-      setRoleIds([]);
+    mutationFn: async () => {
+      let created = account;
+      if (!created) {
+        created = await usersApi.create({ ...form, password: form.password || null, roleIds });
+        setAccount(created);
+        void queryClient.invalidateQueries({ queryKey: ["users"] });
+      }
+      if (showClass && classId) {
+        await classesApi.addStudents(classId, [created.user.id]);
+        void queryClient.invalidateQueries({ queryKey: ["users"] });
+        void queryClient.invalidateQueries({ queryKey: ["classes"] });
+      }
+      return created;
     },
+    onSuccess: close,
     onError: (e) => setErrors(toApiError(e).fieldErrors()),
   });
 
   return (
-    <Modal show={show} onHide={onHide} centered>
+    <Modal show onHide={() => !mutation.isPending && close(account)} centered>
       <Form
         onSubmit={(e) => {
           e.preventDefault();
@@ -362,51 +393,74 @@ function CreateUserModal({ show, onHide, onCreated }: { show: boolean; onHide: (
         }}
       >
         <Modal.Header closeButton>
-          <Modal.Title as="h2" className="h5">Tạo người dùng</Modal.Title>
+          <Modal.Title as="h2" className="h5">{t("userForm.title")}</Modal.Title>
         </Modal.Header>
         <Modal.Body>
-          {mutation.error && <Alert variant="danger">{describeError(mutation.error)}</Alert>}
-          {(["userName", "email", "fullName"] as const).map((name) => (
-            <Form.Group className="mb-3" controlId={`new-user-${name}`} key={name}>
-              <Form.Label>{name === "userName" ? t("auth.userNameOnly") : name === "email" ? t("auth.email") : t("auth.fullName")} *</Form.Label>
-              <Form.Control
-                value={form[name]}
-                isInvalid={!!errors[name]}
-                placeholder={
-                  name === "userName"
-                    ? "VD: nguyen_van_a, giaovien01"
-                    : name === "email"
-                      ? "VD: giaovien@example.com"
-                      : "VD: Nguyễn Văn An"
-                }
-                onChange={(e) => setForm({ ...form, [name]: e.target.value })}
-                required
-              />
-              <Form.Control.Feedback type="invalid">{errors[name]}</Form.Control.Feedback>
-            </Form.Group>
-          ))}
-          <Form.Group className="mb-3" controlId="new-user-password">
-            <Form.Label>{t("auth.password")}</Form.Label>
-            <Form.Control type="password" autoComplete="new-password" value={form.password} isInvalid={!!errors.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-            <Form.Text>Để trống để hệ thống sinh mật khẩu tạm; người dùng phải đổi ở lần đăng nhập đầu.</Form.Text>
-            <Form.Control.Feedback type="invalid">{errors.password}</Form.Control.Feedback>
-          </Form.Group>
-          <fieldset>
-            <legend className="form-label fs-6">{t("nav.roles")} (mặc định STUDENT)</legend>
-            {roles.data?.map((r) => (
-              <Form.Check
-                key={r.id}
-                id={`new-user-role-${r.id}`}
-                label={`${r.code} — ${r.name}`}
-                checked={roleIds.includes(r.id)}
-                onChange={(e) => setRoleIds(e.target.checked ? [...roleIds, r.id] : roleIds.filter((id) => id !== r.id))}
-              />
+          {mutation.error &&
+            (account ? (
+              <Alert variant="warning">
+                <Trans
+                  i18nKey="userForm.classFailed"
+                  values={{ userName: account.user.userName, error: describeError(mutation.error) }}
+                  components={{ strong: <strong /> }}
+                />
+              </Alert>
+            ) : (
+              <Alert variant="danger">{describeError(mutation.error)}</Alert>
             ))}
+          {/* Tài khoản đã tạo thì chỉ còn sửa được lớp */}
+          <fieldset disabled={!!account}>
+            {NEW_USER_FIELDS.map(({ name, placeholder }) => (
+              <Form.Group className="mb-3" controlId={`new-user-${name}`} key={name}>
+                <Form.Label>{name === "userName" ? t("auth.userNameOnly") : name === "email" ? t("auth.email") : t("userForm.fullName")} *</Form.Label>
+                <Form.Control
+                  value={form[name]}
+                  isInvalid={!!errors[name]}
+                  placeholder={placeholder}
+                  onChange={(e) => setForm({ ...form, [name]: e.target.value })}
+                  required
+                />
+                <Form.Control.Feedback type="invalid">{errors[name]}</Form.Control.Feedback>
+              </Form.Group>
+            ))}
+            <Form.Group className="mb-3" controlId="new-user-password">
+              <Form.Label>{t("auth.password")}</Form.Label>
+              <Form.Control type="password" autoComplete="new-password" value={form.password} isInvalid={!!errors.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+              <Form.Text>{t("userForm.passwordHint")}</Form.Text>
+              <Form.Control.Feedback type="invalid">{errors.password}</Form.Control.Feedback>
+            </Form.Group>
+            <fieldset className="mb-3">
+              <legend className="form-label fs-6">{t("userForm.roles")}</legend>
+              {roles.data?.map((r) => (
+                <Form.Check
+                  key={r.id}
+                  id={`new-user-role-${r.id}`}
+                  label={`${roleLabel(r.code)} — ${r.name}`}
+                  checked={roleIds.includes(r.id)}
+                  onChange={(e) => setRoleIds(e.target.checked ? [...roleIds, r.id] : roleIds.filter((id) => id !== r.id))}
+                />
+              ))}
+            </fieldset>
           </fieldset>
+          {showClass && (
+            <Form.Group controlId="new-user-class">
+              <Form.Label>{t("userForm.classroom")}</Form.Label>
+              <SearchableSelect
+                id="new-user-class"
+                value={classId}
+                onChange={setClassId}
+                options={(classrooms.data ?? []).filter((c) => c.isActive).map((c) => ({ value: c.id, label: c.name, code: c.code }))}
+                placeholder={t("userForm.noClass")}
+                searchPlaceholder={t("userForm.searchClass")}
+                loading={classrooms.isLoading}
+                clearable
+              />
+            </Form.Group>
+          )}
         </Modal.Body>
         <Modal.Footer>
-          <Button variant="secondary" onClick={onHide}>{t("common.cancel")}</Button>
-          <Button type="submit" disabled={mutation.isPending}>{t("common.create")}</Button>
+          <Button variant="secondary" disabled={mutation.isPending} onClick={() => close(account)}>{account ? t("userForm.close") : t("common.cancel")}</Button>
+          <Button type="submit" disabled={mutation.isPending}>{t("common.save")}</Button>
         </Modal.Footer>
       </Form>
     </Modal>
@@ -1297,21 +1351,20 @@ export function RolesPage() {
             {editing && (
               <>
                 <Form.Group className="mb-3" controlId="role-code">
-                  <Form.Label>{t("common.code")} *</Form.Label>
+                  <Form.Label>{t("roleForm.code")} *</Form.Label>
                   <Form.Control
                     value={editing.code}
                     required
                     disabled={!!editing.id}
-                    placeholder="VD: TEACHER, EXAM_REVIEWER"
+                    placeholder="VD: KE_TOAN"
                     onChange={(e) => setEditing({ ...editing, code: e.target.value })}
                   />
                 </Form.Group>
                 <Form.Group className="mb-3" controlId="role-name">
-                  <Form.Label>{t("common.name")} *</Form.Label>
+                  <Form.Label>{t("roleForm.name")} *</Form.Label>
                   <Form.Control
                     value={editing.name}
                     required
-                    placeholder="VD: Giáo viên bộ môn"
                     onChange={(e) => setEditing({ ...editing, name: e.target.value })}
                   />
                 </Form.Group>
@@ -1324,7 +1377,7 @@ export function RolesPage() {
           </Modal.Body>
           <Modal.Footer>
             <Button variant="secondary" onClick={() => setEditing(null)}>{t("common.cancel")}</Button>
-            <Button type="submit" disabled={change.isPending}>{editing?.id ? t("common.save") : t("common.create")}</Button>
+            <Button type="submit" disabled={change.isPending}>{t("common.save")}</Button>
           </Modal.Footer>
         </Form>
       </Modal>

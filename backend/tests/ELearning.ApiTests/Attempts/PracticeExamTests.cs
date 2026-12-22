@@ -34,8 +34,8 @@ public class PracticeExamTests(ApiFactory factory)
             submit.StatusCode.Should().Be(HttpStatusCode.OK);
         }
 
-        var (_, list) = await student.GetJsonAsync<Paged<StudentExamKindItem>>("/api/student/exams");
-        list.Data!.Items.Should().ContainSingle(e => e.ExamId == exam.Id).Which.Should().Match<StudentExamKindItem>(e =>
+        var list = await AttemptTestKit.AllStudentExamsAsync<StudentExamKindItem>(student);
+        list.Should().ContainSingle(e => e.ExamId == exam.Id).Which.Should().Match<StudentExamKindItem>(e =>
             e.Kind == "PRACTICE" && e.MaxAttempts == 0 && e.DurationMinutes == 0 && e.RemainingAttempts == 1 && e.Availability == "AVAILABLE");
     }
 

@@ -22,6 +22,13 @@ public class AttemptDomainTests
     }
 
     [Fact]
+    public void Expiry_is_capped_by_the_students_own_close_time()
+    {
+        NewAttempt(duration: 60, endAt: Now.AddMinutes(40), closeAt: Now.AddMinutes(12)).ExpiredAt.Should().Be(Now.AddMinutes(12));
+        NewAttempt(duration: 60, closeAt: Now.AddMinutes(90)).ExpiredAt.Should().Be(Now.AddMinutes(60));
+    }
+
+    [Fact]
     public void Grace_period_boundaries()
     {
         var attempt = NewAttempt(duration: 1);
@@ -127,6 +134,34 @@ public class AttemptDomainTests
             .ReviewAvailableAt.Should().BeNull();
     }
 
+    [Theory]
+    [InlineData(ReviewPolicy.AfterExamEnd, -1, false, true, null)]
+    [InlineData(ReviewPolicy.AfterExamEnd, -1, true, false, null)]
+    [InlineData(ReviewPolicy.AfterExamEnd, 30, false, false, 30)]
+    [InlineData(ReviewPolicy.AfterExamEnd, null, false, false, null)]
+    [InlineData(ReviewPolicy.AfterLastAttempt, -1, true, false, null)]
+    [InlineData(ReviewPolicy.AfterSubmit, null, true, true, null)]
+    public void Review_after_end_waits_for_last_close_and_running_attempts(
+        ReviewPolicy policy, int? lastCloseMinutes, bool inProgress, bool available, int? availableMinutes)
+    {
+        var window = new ReviewWindow(lastCloseMinutes is { } m ? Now.AddMinutes(m) : null, inProgress);
+
+        var result = ResultPolicy.EvaluateAny(
+            AttemptStatus.Submitted, ScoreVisibility.Immediate, [policy], Now.AddMinutes(-5), window, usedAttempts: 1, allowedAttempts: 2, Now);
+
+        result.ReviewAvailable.Should().Be(available);
+        result.ReviewAvailableAt.Should().Be(availableMinutes is { } at ? Now.AddMinutes(at) : null);
+    }
+
+    [Fact]
+    public void Review_available_at_is_the_later_of_score_time_and_last_close()
+    {
+        ResultPolicy.EvaluateAny(
+                AttemptStatus.Submitted, ScoreVisibility.AfterExamEnd, [ReviewPolicy.AfterExamEnd], Now.AddMinutes(60),
+                new ReviewWindow(Now.AddMinutes(10), false), 1, 1, Now)
+            .ReviewAvailableAt.Should().Be(Now.AddMinutes(60));
+    }
+
     [Fact]
     public void Shuffle_keeps_every_question_inside_its_own_part()
     {
@@ -217,7 +252,7 @@ public class AttemptDomainTests
     public void Slow_threshold_follows_question_type_and_level(QuestionType type, QuestionDifficulty? difficulty, int? expected) =>
         QuestionTimeLimits.SlowThresholdSeconds(type, difficulty).Should().Be(expected);
 
-    private static ExamAttempt NewAttempt(int duration, DateTime? endAt = null)
+    private static ExamAttempt NewAttempt(int duration, DateTime? endAt = null, DateTime? closeAt = null)
     {
         var exam = Exam.Create(
             "EX",
@@ -235,6 +270,6 @@ public class AttemptDomainTests
             Now).WithId();
         version.AddQuestion(question, null, Now)!.WithId();
         version.Publish(Admin, Now);
-        return ExamAttempt.Start(exam, version, Guid.NewGuid(), 1, Now, null, null);
+        return ExamAttempt.Start(exam, version, Guid.NewGuid(), 1, Now, null, null, closeAt: closeAt);
     }
 }

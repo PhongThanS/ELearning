@@ -9,7 +9,7 @@ namespace ELearning.Api.Controllers;
 
 /// <summary>Đề thi, phiên bản, câu hỏi trong phiên bản, gán đề (docs/05-api.md mục 6.4–6.5).</summary>
 [Route("api/exams")]
-public sealed class ExamsController(IExamService exams, IExamVersionService versions) : ApiControllerBase
+public sealed class ExamsController(IExamService exams, IExamVersionService versions, IExamAssignmentService assignments) : ApiControllerBase
 {
     [HttpGet]
     [HasPermission(Permissions.ExamView)]
@@ -85,18 +85,60 @@ public sealed class ExamsController(IExamService exams, IExamVersionService vers
     [ProducesResponseType<ApiResponse<AssignmentsDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> SetClassroomReviewPolicy(
         Guid id, Guid classroomId, SetClassroomReviewPolicyRequest request, CancellationToken ct) =>
-        ToResponse(await exams.SetClassroomReviewPolicyAsync(id, classroomId, request, ct));
+        ToResponse(await assignments.SetClassroomReviewPolicyAsync(id, classroomId, request, ct));
 
     [HttpGet("{id:guid}/assignments")]
     [HasPermission(Permissions.ExamView)]
     [ProducesResponseType<ApiResponse<AssignmentsDto>>(StatusCodes.Status200OK)]
-    public async Task<ActionResult> GetAssignments(Guid id, CancellationToken ct) => ToResponse(await exams.GetAssignmentsAsync(id, ct));
+    public async Task<ActionResult> GetAssignments(Guid id, CancellationToken ct) => ToResponse(await assignments.GetAsync(id, ct));
 
     [HttpPut("{id:guid}/assignments")]
     [HasPermission(Permissions.ExamAssign)]
     [ProducesResponseType<ApiResponse<AssignmentsDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> SetAssignments(Guid id, SetAssignmentsRequest request, CancellationToken ct) =>
-        ToResponse(await exams.SetAssignmentsAsync(id, request, ct));
+        ToResponse(await assignments.SetAsync(id, request, ct));
+
+    [HttpPatch("{id:guid}/assignments/access-mode")]
+    [HasPermission(Permissions.ExamAssign)]
+    [ProducesResponseType<ApiResponse<AssignmentsDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> SetAccessMode(Guid id, SetAccessModeRequest request, CancellationToken ct) =>
+        ToResponse(await assignments.SetAccessModeAsync(id, request, ct));
+
+    [HttpPost("{id:guid}/assignments/classrooms/{classroomId:guid}")]
+    [HasPermission(Permissions.ExamAssign)]
+    [ProducesResponseType<ApiResponse<AssignmentsDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> AssignClassroom(Guid id, Guid classroomId, CancellationToken ct) =>
+        ToResponse(await assignments.AssignClassroomAsync(id, classroomId, ct));
+
+    [HttpDelete("{id:guid}/assignments/classrooms/{classroomId:guid}")]
+    [HasPermission(Permissions.ExamAssign)]
+    [ProducesResponseType<ApiResponse<AssignmentsDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> UnassignClassroom(Guid id, Guid classroomId, CancellationToken ct) =>
+        ToResponse(await assignments.UnassignClassroomAsync(id, classroomId, ct));
+
+    [HttpPatch("{id:guid}/assignments/classrooms/{classroomId:guid}")]
+    [HasPermission(Permissions.ExamUpdate)]
+    [ProducesResponseType<ApiResponse<AssignmentsDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> UpdateAssignedClassroom(Guid id, Guid classroomId, UpdateAssignedClassroomRequest request, CancellationToken ct) =>
+        ToResponse(await assignments.UpdateClassroomAsync(id, classroomId, request, ct));
+
+    [HttpPost("{id:guid}/assignments/users/{userId:guid}")]
+    [HasPermission(Permissions.ExamAssign)]
+    [ProducesResponseType<ApiResponse<AssignmentsDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> AssignUser(Guid id, Guid userId, CancellationToken ct) =>
+        ToResponse(await assignments.AssignUserAsync(id, userId, ct));
+
+    [HttpDelete("{id:guid}/assignments/users/{userId:guid}")]
+    [HasPermission(Permissions.ExamAssign)]
+    [ProducesResponseType<ApiResponse<AssignmentsDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> UnassignUser(Guid id, Guid userId, CancellationToken ct) =>
+        ToResponse(await assignments.UnassignUserAsync(id, userId, ct));
+
+    [HttpPatch("{id:guid}/assignments/users/{userId:guid}")]
+    [HasPermission(Permissions.ExamUpdate)]
+    [ProducesResponseType<ApiResponse<AssignmentsDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> UpdateAssignedUser(Guid id, Guid userId, UpdateAssignedUserRequest request, CancellationToken ct) =>
+        ToResponse(await assignments.UpdateUserAsync(id, userId, request, ct));
 
     [HttpGet("{id:guid}/user-overrides")]
     [HasPermission(Permissions.ExamView)]
@@ -122,6 +164,13 @@ public sealed class ExamsController(IExamService exams, IExamVersionService vers
     [ProducesResponseType<ApiResponse<VersionDetailDto>>(StatusCodes.Status201Created)]
     public async Task<ActionResult> CreateVersion(Guid id, CreateVersionRequest request, CancellationToken ct) =>
         ToResponse(await versions.CreateAsync(id, request, ct), StatusCodes.Status201Created);
+
+    /// <summary>Sửa chữ của phiên bản đang dùng: tạo bản nháp mới (D-79).</summary>
+    [HttpPost("{id:guid}/versions/{versionId:guid}/content-revisions")]
+    [HasPermission(Permissions.ExamUpdate)]
+    [ProducesResponseType<ApiResponse<VersionDetailDto>>(StatusCodes.Status201Created)]
+    public async Task<ActionResult> ReviseContent(Guid id, Guid versionId, ReviseContentRequest request, CancellationToken ct) =>
+        ToResponse(await versions.ReviseContentAsync(id, versionId, request, ct), StatusCodes.Status201Created);
 
     [HttpGet("{id:guid}/versions/{versionId:guid}")]
     [HasPermission(Permissions.ExamView)]

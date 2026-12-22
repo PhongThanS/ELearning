@@ -1,4 +1,5 @@
 using ELearning.Application.Admin;
+using ELearning.Application.AnswerImages;
 using ELearning.Application.Attempts;
 using ELearning.Application.Audit;
 using ELearning.Application.Auth;
@@ -40,6 +41,7 @@ public static class DependencyInjection
         services.AddScoped<IVideoImportService, VideoImportService>();
         services.AddScoped<IExamMarkdownImportService, ExamMarkdownImportService>();
         services.AddScoped<IExamService, ExamService>();
+        services.AddScoped<IExamAssignmentService, ExamAssignmentService>();
         services.AddScoped<IExamVersionService, ExamVersionService>();
         services.AddScoped<IPracticeRoomService, PracticeRoomService>();
         services.AddScoped<IVideoService, VideoService>();
@@ -74,6 +76,12 @@ public static class DependencyInjection
 
         services.AddSingleton<MediaLinks>();
         services.AddScoped<IMediaService, MediaService>();
+        services.AddSingleton<AnswerImageLinks>();
+        services.AddScoped<IAnswerImageService, AnswerImageService>();
+        services.AddScoped<ELearning.Application.Submissions.SubmissionLoader>();
+        services.AddScoped<ELearning.Application.Submissions.SubmissionEmailComposer>();
+        services.AddScoped<ELearning.Application.Submissions.ISubmissionFileService, ELearning.Application.Submissions.SubmissionFileService>();
+        services.AddScoped<ELearning.Application.Submissions.ISubmissionEmailService, ELearning.Application.Submissions.SubmissionEmailService>();
 
         // IMeterFactory do host đăng ký (AddMetrics)
         services.AddSingleton<OperationalMetrics>();

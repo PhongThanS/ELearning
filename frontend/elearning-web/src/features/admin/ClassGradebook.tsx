@@ -1,15 +1,16 @@
 import { useMemo, useState } from "react";
-import { Button, Form, Modal, Spinner } from "react-bootstrap";
+import { Button, Form } from "react-bootstrap";
+import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { attendanceApi } from "../../services/api";
 import { ErrorAlert, Loading } from "../../components/common/Feedback";
 import { useToast } from "../../components/common/toast";
 import { formatScoreValue, parseScore } from "../attendance/attendanceLogic";
 import {
-  canvasToBlob,
-  copyImage,
-  downloadImage,
-} from "../attendance/dailyReport";
+  ReportFrame,
+  RowMarkButton,
+} from "../../components/report/ReportFrame";
+import { useRowRange } from "../../components/report/rowRange";
 import type {
   ClassGradebook as Gradebook,
   ClassGradebookCell,
@@ -26,7 +27,9 @@ import {
   renderMonthReport,
   score,
   sessionLabel,
+  shortDate,
   sortStudents,
+  topRank,
 } from "./gradebookLogic";
 import "./gradebook.css";
 
@@ -134,7 +137,7 @@ export function ClassGradebook({ classId }: { classId: string }) {
         <div className="cl-card">
           <div className="cl-head">
             <h2>
-              Bảng điểm lớp {book.classroomCode} · tháng {book.month}/
+              Bảng điểm lớp {book.classroomName} · tháng {book.month}/
               {book.year}
             </h2>
             <span className="badge text-primary-emphasis bg-primary-subtle">
@@ -358,8 +361,8 @@ function FinalScoreInput({
 }
 
 /**
- * Báo cáo tháng (theo file thiết kế): xem trước bảng, chọn đoạn dòng (bấm "Chọn" lần 1 = dòng đầu, lần 2 = dòng cuối)
- * để chụp từng phần, chụp toàn bộ hoặc tải PNG.
+ * Báo cáo tháng (theo file thiết kế): ba thẻ hạng và bảng điểm từng buổi trong khung báo cáo dùng chung;
+ * chọn đoạn dòng để chụp từng phần (xem trước rồi mới chụp), chụp toàn bộ hoặc tải PNG.
  */
 function MonthReportModal({
   book,
@@ -368,73 +371,43 @@ function MonthReportModal({
   book: Gradebook;
   onHide: () => void;
 }) {
-  const toast = useToast();
+  const { t } = useTranslation();
+  const selection = useRowRange();
   const [byRank, setByRank] = useState(true);
   const [showFinal, setShowFinal] = useState(true);
-  const [range, setRange] = useState<{ a: number | null; b: number | null }>({
-    a: null,
-    b: null,
-  });
-  const [busy, setBusy] = useState<string | null>(null);
   const rows = useMemo(
     () => sortStudents(book.students, byRank),
     [book.students, byRank],
   );
-  const { a, b } = range;
-  const inRange = (i: number) =>
-    a !== null && (b === null ? i === a : i >= a && i <= b);
-  const mark = (i: number) =>
-    setRange(({ a: pa, b: pb }) => {
-      if (pa === null || pb !== null) return { a: i, b: null };
-      if (i === pa) return { a: null, b: null };
-      return i < pa ? { a: i, b: pa } : { a: pa, b: i };
-    });
-  const base = `bao-cao-thang-${book.classroomCode}-${book.month}-${book.year}`;
-
-  const capture = async (part: boolean, mode: "copy" | "download") => {
-    const id = `${mode}-${part}`;
-    setBusy(id);
-    try {
-      const selected =
-        part && a !== null && b !== null ? rows.slice(a, b + 1) : rows;
-      const blob = await canvasToBlob(
-        await renderMonthReport(book, selected, { showFinal }),
-      );
-      const name = `${base}${part && a !== null && b !== null ? `-dong-${a + 1}-${b + 1}` : ""}.png`;
-      if (mode === "copy" && (await copyImage(blob))) {
-        toast.success(
-          "Đã chép ảnh vào bộ nhớ tạm: mở Zalo và nhấn Ctrl+V để gửi.",
-        );
-      } else {
-        downloadImage(blob, name);
-        if (mode === "copy")
-          toast.info("Trình duyệt không cho chép ảnh, đã tải ảnh về máy.");
-      }
-    } catch (e) {
-      toast.error(e);
-    } finally {
-      setBusy(null);
-    }
+  const texts = {
+    tiedText: t("monthReport.tiedAbove"),
+    noRankText: t("monthReport.noRank"),
   };
-  const top = (k: number) => book.students.filter((s) => s.rank === k);
 
   return (
-    <Modal show onHide={onHide} size="xl" centered scrollable>
-      <Modal.Header closeButton>
-        <Modal.Title as="h2" className="h5">
-          <i className="bi bi-file-earmark-bar-graph me-2" aria-hidden="true" />
-          Báo cáo tháng
-        </Modal.Title>
-      </Modal.Header>
-      <Modal.Body className="bg-body-tertiary">
-        <div className="d-flex flex-wrap gap-3 mb-2">
+    <ReportFrame
+      title="Báo cáo tháng"
+      onHide={onHide}
+      selection={selection}
+      rowCount={rows.length}
+      captureDisabled={rows.length === 0}
+      fileName={`bao-cao-thang-${book.classroomCode}-${book.month}-${book.year}`}
+      render={(range) =>
+        renderMonthReport(
+          book,
+          range ? rows.slice(range.from, range.to + 1) : rows,
+          { showFinal, ...texts },
+        )
+      }
+      options={
+        <>
           <Form.Check
             id="mr-rank"
             label="Xếp theo hạng"
             checked={byRank}
             onChange={(e) => {
               setByRank(e.target.checked);
-              setRange({ a: null, b: null });
+              selection.clear();
             }}
           />
           <Form.Check
@@ -443,95 +416,87 @@ function MonthReportModal({
             checked={showFinal}
             onChange={(e) => setShowFinal(e.target.checked)}
           />
-        </div>
-        <div className="small text-secondary mb-2 d-flex flex-wrap gap-2 align-items-center">
-          <span>
-            <i className="bi bi-hand-index me-1" aria-hidden="true" />
-            Bấm ô <b>Chọn</b> ở cột cuối: lần 1 đánh dấu dòng bắt đầu, lần 2
-            đánh dấu dòng kết thúc, rồi bấm <b>Chụp đoạn đã chọn</b>.
-          </span>
-          {a !== null && (
-            <span className="ms-auto fw-semibold text-body">
-              {b !== null
-                ? `Đã chọn dòng ${a + 1} → ${b + 1}`
-                : `Đã chọn dòng ${a + 1}, chọn tiếp dòng kết thúc`}
-              <Button
-                size="sm"
-                variant="link"
-                onClick={() => setRange({ a: null, b: null })}
-              >
-                Bỏ chọn
-              </Button>
-            </span>
-          )}
-        </div>
-        <div className="bg-white rounded border p-3">
-          <div className="text-center mb-3">
-            <div className="h5 fw-bold mb-1" style={{ color: "#0c2363" }}>
+        </>
+      }
+    >
+      {({ preview }) => (
+        <>
+          <div className="gr-title">
+            <h2>
               BÁO CÁO HỌC TẬP THÁNG {book.month}/{book.year}
-            </div>
-            <div className="small text-secondary">
-              Lớp {book.classroomCode} · {book.sessions.length} buổi học ·{" "}
+            </h2>
+            <div>
+              Lớp {book.classroomName} · {book.sessions.length} buổi học ·{" "}
               {book.students.length} học sinh ·{" "}
               <b style={{ color: "#0c2363" }}>
                 Điểm TB lớp: {score(book.classAverage, true)}
               </b>
             </div>
           </div>
-          <div className="row g-2 mb-3">
-            {[1, 2, 3].map((k) => (
-              <div key={k} className="col-md-4">
-                <div className="border rounded p-2 d-flex align-items-center gap-2 h-100">
-                  <span className={`cl-rank r${k}`}>{k}</span>
-                  <div className="flex-grow-1 min-w-0">
-                    <div className="small text-secondary fw-bold">TOP {k}</div>
-                    <div className="fw-bold text-truncate">
-                      {top(k)
-                        .map((s) => s.fullName)
-                        .join(", ") || "—"}
-                    </div>
+          <div className="mr-top">
+            {[1, 2, 3].map((k) => {
+              const { winners, tied } = topRank(book.students, k);
+              return (
+                <div key={k} className={`mr-top-i t${k}`}>
+                  <span className="md">{k}</span>
+                  <div className="tx">
+                    <div className="lb">TOP {k}</div>
+                    {winners.length ? (
+                      <div className="nm">
+                        {winners.map((s) => s.fullName).join(", ")}
+                      </div>
+                    ) : (
+                      <div className="nm none">
+                        {tied ? texts.tiedText : texts.noRankText}
+                      </div>
+                    )}
                   </div>
-                  <b style={{ color: "#0c2363" }}>
-                    {top(k).length ? score(top(k)[0]!.monthScore, true) : "—"}
-                  </b>
+                  <div className="sc">
+                    {winners.length ? score(winners[0]!.monthScore, true) : "—"}
+                    <small>ĐIỂM THÁNG</small>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
-          <div className="cl-wrap">
-            <table className="cl-t">
-              <thead>
-                <tr>
-                  <th className="nm">HỌ VÀ TÊN</th>
-                  {book.sessions.map((s) => (
-                    <th key={s.sessionDate}>
-                      {sessionLabel(s.sessionDate).split(" ")[1]}
-                    </th>
-                  ))}
-                  <th>ĐIỂM TB BUỔI</th>
-                  {showFinal && <th>ĐIỂM KT THÁNG</th>}
-                  <th>ĐIỂM THÁNG</th>
-                  <th>XẾP HẠNG</th>
-                  <th style={{ width: 60 }}>CHỌN</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r, i) => (
+          <table className="rpt-t gr-t mr-t">
+            <thead>
+              <tr>
+                <th className="mr-nm">HỌ VÀ TÊN</th>
+                {book.sessions.map((s) => (
+                  <th key={s.sessionDate} className="mr-d">
+                    {shortDate(s.sessionDate)}
+                  </th>
+                ))}
+                <th className="mr-s">ĐIỂM TB BUỔI</th>
+                {showFinal && <th className="mr-s">ĐIỂM KT THÁNG</th>}
+                <th className="mr-s">ĐIỂM THÁNG</th>
+                <th className="mr-s">XẾP HẠNG</th>
+                {!preview && (
+                  <th style={{ width: 70 }}>
+                    {t("report.select").toUpperCase()}
+                  </th>
+                )}
+              </tr>
+            </thead>
+            <tbody>
+              {(preview ? rows.slice(preview.from, preview.to + 1) : rows).map(
+                (r, i) => (
                   <tr
                     key={r.userId}
-                    className={inRange(i) ? "table-warning" : ""}
+                    className={
+                      !preview && selection.contains(i) ? "gr-sel" : undefined
+                    }
                   >
-                    <td className="nm">
+                    <td className="l">
                       <b>{r.fullName}</b>
                     </td>
-                    {r.cells.map((c, j) => {
-                      const v = cellAverage(c);
-                      return (
-                        <td key={j} className={isAbsent(c) ? "absent" : low(v)}>
-                          {isAbsent(c) ? "V" : score(v)}
-                        </td>
-                      );
-                    })}
+                    {r.cells.map((c, j) => (
+                      <SessionScore
+                        key={book.sessions[j]?.sessionDate ?? j}
+                        cell={c}
+                      />
+                    ))}
                     <td>
                       <b>{score(r.sessionAverage, true)}</b>
                     </td>
@@ -548,7 +513,7 @@ function MonthReportModal({
                     <td>
                       {r.rank ? (
                         <span
-                          className={`cl-rank ${r.rank <= 3 ? `r${r.rank}` : ""}`}
+                          className={`mr-rank ${r.rank <= 3 ? `r${r.rank}` : ""}`}
                         >
                           {r.rank}
                         </span>
@@ -556,83 +521,37 @@ function MonthReportModal({
                         "—"
                       )}
                     </td>
-                    <td>
-                      <Button
-                        size="sm"
-                        variant={
-                          i === a
-                            ? "primary"
-                            : i === b
-                              ? "success"
-                              : "outline-secondary"
-                        }
-                        title="Đánh dấu dòng bắt đầu (1) và kết thúc (2)"
-                        aria-label={`Chọn dòng ${i + 1}`}
-                        onClick={() => mark(i)}
-                      >
-                        {i === a ? (
-                          "1"
-                        ) : i === b ? (
-                          "2"
-                        ) : (
-                          <i className="bi bi-plus" aria-hidden="true" />
-                        )}
-                      </Button>
-                    </td>
+                    {!preview && (
+                      <td>
+                        <RowMarkButton selection={selection} row={i} />
+                      </td>
+                    )}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                ),
+              )}
+            </tbody>
+          </table>
           <div className="small text-secondary fst-italic mt-2">
             Điểm từng buổi = (KTĐG + BTVN) / 2 · V = vắng · Điểm tháng = (Điểm
             TB buổi + Điểm KT tháng) / 2; chưa có KT tháng thì Điểm tháng = Điểm
             TB buổi và xếp sau các bạn đã có KT tháng.
           </div>
-        </div>
-      </Modal.Body>
-      <Modal.Footer>
-        <span className="small text-secondary me-auto">
-          Ảnh được chép vào bộ nhớ tạm: mở Zalo và nhấn Ctrl+V để gửi.
-        </span>
-        <Button
-          variant="outline-secondary"
-          disabled={busy !== null}
-          onClick={() => void capture(false, "download")}
-        >
-          {busy === "download-false" ? (
-            <Spinner size="sm" />
-          ) : (
-            <i className="bi bi-download me-1" aria-hidden="true" />
-          )}
-          Tải ảnh PNG
-        </Button>
-        <Button
-          variant="outline-primary"
-          disabled={busy !== null || a === null || b === null}
-          onClick={() => void capture(true, "copy")}
-        >
-          {busy === "copy-true" ? (
-            <Spinner size="sm" />
-          ) : (
-            <i className="bi bi-crop me-1" aria-hidden="true" />
-          )}
-          Chụp đoạn đã chọn
-          {a !== null && b !== null ? ` (${a + 1} → ${b + 1})` : ""}
-        </Button>
-        <Button
-          variant="success"
-          disabled={busy !== null}
-          onClick={() => void capture(false, "copy")}
-        >
-          {busy === "copy-false" ? (
-            <Spinner size="sm" />
-          ) : (
-            <i className="bi bi-camera me-1" aria-hidden="true" />
-          )}
-          Chụp toàn bộ
-        </Button>
-      </Modal.Footer>
-    </Modal>
+        </>
+      )}
+    </ReportFrame>
+  );
+}
+
+/** Ô điểm một buổi trong báo cáo tháng: "V" khi vắng, "—" khi chưa có điểm. */
+function SessionScore({ cell }: { cell: ClassGradebookCell | null }) {
+  if (isAbsent(cell))
+    return (
+      <td>
+        <span className="mr-v">V</span>
+      </td>
+    );
+  const value = cellAverage(cell);
+  return (
+    <td className={value === null ? "mr-e" : low(value)}>{score(value)}</td>
   );
 }

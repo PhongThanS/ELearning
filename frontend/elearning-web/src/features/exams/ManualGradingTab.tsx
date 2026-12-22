@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminApi } from "../../services/api";
 import { ErrorAlert, Loading } from "../../components/common/Feedback";
 import { Pager } from "../../components/common/DataTable";
+import { AnswerImageGallery } from "../../components/common/AnswerImageGallery";
 import { MarkdownView } from "../../components/common/MarkdownView";
 import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import { useToast } from "../../components/common/toast";
@@ -66,7 +67,7 @@ function GradeCard({ examId, item }: { examId: string; item: ManualGradingItem }
   const [score, setScore] = useState(item.manualScore == null ? "" : String(item.manualScore));
   const [comment, setComment] = useState(item.manualComment ?? "");
   const value = Number(score.replace(",", "."));
-  const valid = score.trim() !== "" && !Number.isNaN(value) && value >= 0 && value <= item.maxScore && (value * 4) % 1 === 0;
+  const valid = score.trim() !== "" && !Number.isNaN(value) && value >= 0 && value <= item.maxScore && (value === item.maxScore || (value * 4) % 1 === 0);
   const scoreId = `score-${item.attemptQuestionId}`;
   const commentId = `comment-${item.attemptQuestionId}`;
 
@@ -80,6 +81,7 @@ function GradeCard({ examId, item }: { examId: string; item: ManualGradingItem }
       );
       void queryClient.invalidateQueries({ queryKey: ["manual-grading", examId] });
       void queryClient.invalidateQueries({ queryKey: ["results", examId] });
+      void queryClient.invalidateQueries({ queryKey: ["attempts", examId] });
     },
     onError: (e) => toast.error(e),
   });
@@ -108,7 +110,10 @@ function GradeCard({ examId, item }: { examId: string; item: ManualGradingItem }
             <MarkdownView content={item.explanation} media={item.media} />
           </details>
         )}
-        <div className="border rounded p-2 mb-2 bg-body-tertiary" style={{ whiteSpace: "pre-wrap" }}>{item.answerText}</div>
+        {item.answerText && <div className="border rounded p-2 mb-2 bg-body-tertiary" style={{ whiteSpace: "pre-wrap" }}>{item.answerText}</div>}
+        <div className="mb-2">
+          <AnswerImageGallery images={item.images} />
+        </div>
         <Form
           onSubmit={(e) => {
             e.preventDefault();
@@ -120,7 +125,7 @@ function GradeCard({ examId, item }: { examId: string; item: ManualGradingItem }
               <Form.Label htmlFor={scoreId} className="small mb-0">Điểm (tối đa {formatNumber(item.maxScore)})</Form.Label>
               <Form.Control id={scoreId} size="sm" inputMode="decimal" value={score} isInvalid={score !== "" && !valid}
                 onChange={(e) => setScore(e.target.value)} />
-              <Form.Control.Feedback type="invalid">Từ 0 đến {formatNumber(item.maxScore)}, bội số của 0,25.</Form.Control.Feedback>
+              <Form.Control.Feedback type="invalid">Từ 0 đến {formatNumber(item.maxScore)}, bội số của 0,25 hoặc đúng điểm tối đa.</Form.Control.Feedback>
             </Col>
             <Col sm={7}>
               <Form.Label htmlFor={commentId} className="small mb-0">Nhận xét (học viên thấy khi được xem lại bài)</Form.Label>

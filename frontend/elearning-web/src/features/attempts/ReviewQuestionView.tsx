@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
+import { AnswerImageGallery } from "../../components/common/AnswerImageGallery";
 import { MarkdownView } from "../../components/common/MarkdownView";
 import { QuestionTimeBadge } from "../../components/common/QuestionTimeBadge";
 import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
@@ -8,8 +10,11 @@ import { formatAnswerNumber, formatNumber, optionLabel } from "../../utils/forma
 
 type Status = "is-correct" | "is-wrong" | "is-voided" | "is-essay";
 
-/** Trạng thái hiển thị của câu. Câu tự luận không tính điểm (D-70): không đúng / sai. */
-export function reviewStatus(q: { isVoided: boolean; isCorrect: boolean | null; type?: string }): Status {
+/**
+ * Trạng thái hiển thị của câu. Câu tự luận không có đúng / sai: không tính điểm (D-70) hoặc giáo viên chấm (D-80, maxScore > 0).
+ */
+export function reviewStatus(q: { isVoided: boolean; isCorrect: boolean | null; type?: string; maxScore?: number }): Status {
+  if (q.type === "ESSAY" && q.isVoided && (q.maxScore ?? 0) > 0) return "is-voided";
   if (q.type === "ESSAY" || (q.isCorrect === null && !q.isVoided)) return "is-essay";
   return q.isVoided ? "is-voided" : q.isCorrect ? "is-correct" : "is-wrong";
 }
@@ -47,7 +52,7 @@ export function ReviewQuestionView({
         <span className="review-item-no">Câu {q.order}</span>
         <span className={`review-item-status ${status}`}>
           {status === "is-essay"
-            ? t("result.essayNoScore")
+            ? essayLabel(q, t)
             : status === "is-voided"
               ? t("result.voided")
               : status === "is-correct"
@@ -84,7 +89,7 @@ export function ReviewQuestionView({
       {q.manualComment && (
         <div className="review-note">
           <div className="review-note-title">{t("result.graderComment")}</div>
-          <div className="text-break">{q.manualComment}</div>
+          <div className="text-break" style={{ whiteSpace: "pre-wrap" }}>{q.manualComment}</div>
         </div>
       )}
 
@@ -98,6 +103,12 @@ export function ReviewQuestionView({
       {footer}
     </article>
   );
+}
+
+/** Đề không chấm tay: maxScore = 0; score null = giáo viên chưa chấm. */
+function essayLabel(q: ReviewItem, t: TFunction): string {
+  if (q.maxScore === 0) return t("result.essayNoScore");
+  return q.score === null ? t("result.essayPending") : t("result.essayScore", { score: formatNumber(q.score), max: formatNumber(q.maxScore) });
 }
 
 /** Chọn một / nhiều đáp án: mỗi phương án một dòng, nhãn bên phải cho phương án đã chọn và đáp án đúng. */
@@ -178,7 +189,8 @@ function TextAnswerReview({ q }: { q: ReviewItem }) {
       <div>
         <dt>{t("result.studentAnswer")}</dt>
         <dd className="text-break fw-normal" style={{ whiteSpace: "pre-wrap" }}>
-          {q.answerText?.trim() || <span className="text-secondary fst-italic fw-normal">{t("result.blank")}</span>}
+          {q.answerText?.trim() || (!q.images?.length && <span className="text-secondary fst-italic fw-normal">{t("result.blank")}</span>)}
+          <AnswerImageGallery images={q.images} />
         </dd>
       </div>
     </dl>

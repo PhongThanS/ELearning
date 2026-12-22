@@ -115,9 +115,12 @@ internal sealed class ClassScoreReportService(
             var items = results
                 .Where(r => r.UserId == student.Id)
                 .GroupBy(r => r.ExamId)
-                .Select(g =>
+                .Select(all =>
                 {
-                    var exam = examById[g.Key];
+                    var exam = examById[all.Key];
+                    // Có lượt đã có điểm thì không lấy lượt còn chờ chấm tự luận (điểm đang tạm tính, D-80)
+                    var scored = all.Where(r => r.PendingManualCount == 0).ToList();
+                    var g = scored.Count > 0 ? scored : [.. all];
                     // Làm lại nhiều lần trong tháng: lấy theo chính sách tính điểm của đề (cao nhất / lần cuối)
                     var chosen = exam.RetakeScoringPolicy == RetakeScoringPolicy.Highest
                         ? g.OrderByDescending(r => r.MaxScore > 0 ? r.TotalScore / r.MaxScore : 0).ThenByDescending(r => r.SubmittedAt).First()

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Badge, Button, Card, Col, Form, InputGroup, ListGroup, Modal, Row, Tab, Tabs } from "react-bootstrap";
 import { SearchableSelect, type SearchableOption } from "../../components/common/SearchableSelect";
-import { Link, useParams } from "react-router";
+import { useLocation, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { examsApi, questionsApi } from "../../services/api";
@@ -11,13 +11,16 @@ import { describeError } from "../../utils/errors";
 import { Pager, PageHeader, SearchBox } from "../../components/common/DataTable";
 import { MarkdownView } from "../../components/common/MarkdownView";
 import { MediaUrls } from "../../components/common/MediaUrls";
+import { BackLink } from "../../components/common/BackLink";
+import { AnswerKeyFields } from "./AnswerKeyFields";
+import { buildKey, initialKey, type AnswerKeyError } from "./answerKey";
 import { useListQuery } from "../../hooks/useListQuery";
 import { formatAnswerNumber, formatNumber, markdownExcerpt } from "../../utils/format";
 import { Permissions } from "../../constants/permissions";
 import { useAuth } from "../auth/useAuth";
 import { QuestionCard } from "../attempts/ExamPlayerPage";
 import { useActiveCategories } from "../../hooks/useCategories";
-import { VersionSettingsFields } from "./ExamPages";
+import { VersionSettingsFields, type VersionSettingsValue } from "./ExamPages";
 import { AutosaveIndicator, useAutoSave } from "../../components/common/autosave";
 import { PoolRulesCard } from "./PoolRulesCard";
 import { RandomMatrixModal } from "./RandomMatrixModal";
@@ -56,14 +59,14 @@ export function VersionBuilderPage() {
 
   return (
     <>
-      <Link to={`/admin/exams/${id}`} className="small">← {exam.data.name}</Link>
+      <BackLink to={`/admin/exams/${id}`} label={exam.data.name} />
       <PageHeader title={`Phiên bản ${v.versionNumber} — ${exam.data.code}`}>
         {exam.data.categoryName && (
           <Badge bg="primary-subtle" text="primary" className="border border-primary-subtle me-1">{exam.data.categoryName}</Badge>
         )}
         <Badge bg={draft ? "secondary" : v.status === "PUBLISHED" ? "success" : "dark"}>{t(`enums.versionStatus.${v.status}`)}</Badge>{" "}
         <span className="small text-secondary">
-          {v.questionCount} câu · {formatNumber(v.maxScore)} điểm · {v.durationMinutes} phút
+          {v.questionCount} câu · {formatNumber(v.maxScore)} điểm · {v.durationMinutes > 0 ? `${v.durationMinutes} phút` : t("assignedExams.unlimited")}
         </span>
       </PageHeader>
       {!draft && (
@@ -120,7 +123,7 @@ export function VersionBuilderPage() {
         </Tab>
         {draft && hasPermission(Permissions.ExamPublish) && (
           <Tab eventKey="publish" title="Publish">
-            <PublishTab examId={id} versionId={versionId} onPublished={setVersion} />
+            <PublishTab examId={id} versionId={versionId} replacing={exam.data.publishedVersionId !== null} onPublished={setVersion} />
           </Tab>
         )}
       </Tabs>
@@ -486,6 +489,11 @@ function SelectedQuestions({
   const [keyEditing, setKeyEditing] = useState<VersionQuestion | null>(null);
   const [voiding, setVoiding] = useState<VersionQuestion | null>(null);
   const changedCount = questions.filter((q) => q.sourceChanged).length;
+  // Mở từ trang "Câu hỏi bị báo lỗi": cuộn tới đúng câu
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash.startsWith("#cau-")) document.getElementById(hash.slice(1))?.scrollIntoView({ block: "center" });
+  }, [hash]);
 
   const move = (index: number, delta: number) => {
     const ids = questions.map((q) => q.id);
@@ -504,7 +512,7 @@ function SelectedQuestions({
       )}
       {questions.length === 0 && <p className="text-secondary">Chưa có câu hỏi.</p>}
       {questions.map((q, index) => (
-        <Card key={q.id} className="mb-2">
+        <Card key={q.id} id={`cau-${q.id}`} className={`mb-2 ${hash === `#cau-${q.id}` ? "question-target" : ""}`}>
           <Card.Body className="py-2">
             <div className="d-flex justify-content-between align-items-start gap-2">
               <div className="small">
@@ -592,14 +600,20 @@ function AnswerKeyModal(props: { examId: string; version: VersionDetail; questio
 }
 
 function AnswerKeyForm({ examId, version, question, onHide }: { examId: string; version: VersionDetail; question: VersionQuestion; onHide: () => void }) {
-  const [codes, setCodes] = useState<string[]>(() => question.options.filter((o) => o.isCorrect).map((o) => o.optionCode));
-  const [accepted, setAccepted] = useState(() => question.acceptedAnswers.join("\n"));
-  const [number, setNumber] = useState(() => question.correctAnswerNumber?.toString() ?? "");
-  const [tolerance, setTolerance] = useState(() => question.numericTolerance?.toString() ?? "0");
+  const { t } = useTranslation();
+  const [key, setKey] = useState(() => initialKey(question));
+  const [error, setError] = useState<AnswerKeyError | null>(null);
   const [reason, setReason] = useState("");
   const regrade = useRegrade(examId, version, onHide);
 
-  const single = question.questionType !== "MULTIPLE_CHOICE";
+  const submit = () => {
+    const next = buildKey(question, key);
+    if ("error" in next) {
+      setError(next.error);
+      return;
+    }
+    regrade.mutate(() => examsApi.correctAnswerKey(examId, version.id, question.id, { ...next.body, reason: reason.trim() }));
+  };
 
   return (
     <Modal show onHide={onHide} centered>
@@ -608,41 +622,18 @@ function AnswerKeyForm({ examId, version, question, onHide }: { examId: string; 
       </Modal.Header>
       <Modal.Body>
         {regrade.error && <Alert variant="danger">{describeError(regrade.error)}</Alert>}
-        <MarkdownView content={question.content} format={question.contentFormat} media={version.media} />
-        {question.questionType === "FILL_IN" ? (
-          question.answerDataType === "NUMBER" ? (
-            <Row className="g-2">
-              <Col>
-                <Form.Label htmlFor="ak-number">Đáp án</Form.Label>
-                <Form.Control id="ak-number" type="number" step="any" value={number} onChange={(e) => setNumber(e.target.value)} />
-              </Col>
-              <Col>
-                <Form.Label htmlFor="ak-tol">Sai số</Form.Label>
-                <Form.Control id="ak-tol" type="number" min={0} step="any" value={tolerance} onChange={(e) => setTolerance(e.target.value)} />
-              </Col>
-            </Row>
-          ) : (
-            <Form.Group controlId="ak-accepted">
-              <Form.Label>Đáp án chấp nhận (mỗi dòng một đáp án)</Form.Label>
-              <Form.Control as="textarea" rows={3} value={accepted} onChange={(e) => setAccepted(e.target.value)} />
-            </Form.Group>
-          )
-        ) : (
-          <fieldset>
-            <legend className="form-label fs-6">Đáp án đúng</legend>
-            {question.options.map((o) => (
-              <Form.Check
-                key={o.optionCode}
-                id={`ak-${o.optionCode}`}
-                type={single ? "radio" : "checkbox"}
-                name="ak-options"
-                label={<>{o.optionCode}. <MarkdownView content={o.content} inline media={version.media} /></>}
-                checked={codes.includes(o.optionCode)}
-                onChange={(e) => setCodes(single ? [o.optionCode] : e.target.checked ? [...codes, o.optionCode] : codes.filter((c) => c !== o.optionCode))}
-              />
-            ))}
-          </fieldset>
-        )}
+        <MediaUrls value={version.media}>
+          <MarkdownView content={question.content} format={question.contentFormat} />
+          <AnswerKeyFields
+            question={question}
+            value={key}
+            onChange={(next) => {
+              setKey(next);
+              setError(null);
+            }}
+          />
+        </MediaUrls>
+        {error && <div className="small text-danger mt-1" role="alert">{t(`answerEdit.errors.${error}`)}</div>}
         <Form.Group className="mt-3" controlId="ak-reason">
           <Form.Label>Lý do *</Form.Label>
           <Form.Control as="textarea" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -651,21 +642,7 @@ function AnswerKeyForm({ examId, version, question, onHide }: { examId: string; 
       </Modal.Body>
       <Modal.Footer>
         <Button variant="secondary" onClick={onHide}>Hủy</Button>
-        <Button
-          disabled={!reason.trim() || regrade.isPending}
-          onClick={() =>
-            regrade.mutate(() =>
-              examsApi.correctAnswerKey(examId, version.id, question.id, {
-                reason: reason.trim(),
-                ...(question.questionType === "FILL_IN"
-                  ? question.answerDataType === "NUMBER"
-                    ? { correctAnswerNumber: Number(number), numericTolerance: Number(tolerance) }
-                    : { acceptedAnswers: accepted.split("\n").map((a) => a.trim()).filter(Boolean) }
-                  : { correctOptionCodes: codes }),
-              }),
-            )
-          }
-        >
+        <Button disabled={!reason.trim() || regrade.isPending} onClick={submit}>
           Lưu và chấm lại
         </Button>
       </Modal.Footer>
@@ -706,7 +683,7 @@ function SettingsTab({
   onSaved: (v: VersionDetail) => void;
   practice?: boolean;
 }) {
-  const [value, setValue] = useState({
+  const [value, setValue] = useState<VersionSettingsValue>({
     durationMinutes: version.durationMinutes,
     passPercentage: version.passPercentage,
     scoreVisibility: version.scoreVisibility,
@@ -715,6 +692,7 @@ function SettingsTab({
     shuffleOptions: version.shuffleOptions,
     hintsEnabled: version.hintsEnabled,
     maxHints: version.maxHints,
+    essayGradingMode: version.essayGradingMode ?? "NONE",
   });
   const versionRef = useRef(version);
   useEffect(() => {
@@ -794,7 +772,8 @@ function PreviewTab({ examId, versionId }: { examId: string; versionId: string }
   );
 }
 
-function PublishTab({ examId, versionId, onPublished }: { examId: string; versionId: string; onPublished: (v: VersionDetail) => void }) {
+function PublishTab({ examId, versionId, replacing, onPublished }: { examId: string; versionId: string; /** Đề đang có phiên bản được dùng. */ replacing: boolean; onPublished: (v: VersionDetail) => void }) {
+  const { t } = useTranslation();
   const toast = useToast();
   const [validation, setValidation] = useState<PublishValidation | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -835,7 +814,7 @@ function PublishTab({ examId, versionId, onPublished }: { examId: string; versio
       <ConfirmDialog
         show={confirm}
         title="Publish phiên bản"
-        body="Phiên bản đang dùng (nếu có) sẽ chuyển sang lưu trữ; lượt thi đang làm trên phiên bản cũ vẫn tiếp tục bình thường."
+        body={`Phiên bản đang dùng (nếu có) sẽ chuyển sang lưu trữ; lượt thi đang làm trên phiên bản cũ vẫn tiếp tục bình thường.${replacing ? ` ${t("answerEdit.retakeWarning")}` : ""}`}
         busy={publish.isPending}
         onCancel={() => setConfirm(false)}
         onConfirm={() => publish.mutate()}

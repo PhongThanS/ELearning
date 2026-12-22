@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  commentParts,
   formatReportDate,
   formatReportScore,
   mergeCommentCells,
@@ -8,6 +7,7 @@ import {
   reportColumns,
   sortReportRows,
   splitVietnameseName,
+  wrap,
   type DailyReportRow,
 } from "./dailyReport";
 
@@ -47,41 +47,57 @@ describe("báo cáo học tập ngày", () => {
     expect(sortReportRows(rows).map((r) => r.firstName)).toEqual(["Dung", "Linh", "Phúc", "Bình"]);
   });
 
-  it("nhận xét: chỉ một loại thì ghi thẳng, có cả hai thì tách chung / riêng", () => {
-    expect(commentParts({ groupComment: "Nhóm làm tốt", ownComment: "" })).toEqual([{ text: "Nhóm làm tốt" }]);
-    expect(commentParts({ groupComment: " ", ownComment: "Thiếu bài 2" })).toEqual([{ text: "Thiếu bài 2" }]);
-    expect(commentParts({ groupComment: "Nhóm làm tốt", ownComment: "Thiếu bài 2" })).toEqual([
-      { label: "Nhận xét chung:", text: "Nhóm làm tốt" },
-      { label: "Nhận xét riêng:", text: "Thiếu bài 2" },
+  const own = (name: string, text: string) => ({ name: `Nguyễn ${name}`, text });
+
+  it("AC-117c: cả nhóm chung một ô, nhận xét riêng kèm tên từng em rồi tới nhận xét chung", () => {
+    const rows = [row("A", 1, "Tốt", ""), row("B", 1, "Tốt", "Cần cẩn thận"), row("C", 1, " Tốt ", "Thiếu bài 2"), row("D", 2, "Khá", "")];
+    expect(mergeCommentCells(rows)).toEqual([
+      { rowSpan: 3, items: [own("B", "Cần cẩn thận"), own("C", "Thiếu bài 2"), { text: "Tốt" }] },
+      null,
+      null,
+      { rowSpan: 1, items: [{ text: "Khá" }] },
     ]);
-    expect(commentParts({ groupComment: "", ownComment: "" })).toEqual([]);
   });
 
-  it("gộp ô nhận xét chung cho học sinh liền nhau cùng nhóm, không có nhận xét riêng", () => {
-    const rows = [
-      row("A", 1, "Tốt", ""),
-      row("B", 1, "Tốt", ""),
-      row("C", 1, "Tốt", "Cần cẩn thận"),
-      row("D", 2, "Khá", ""),
-      row("E", null, "", ""),
-      row("F", null, "", ""),
-    ];
-    const cells = mergeCommentCells(rows);
-    expect(cells.map((c) => c?.rowSpan ?? 0)).toEqual([2, 0, 1, 1, 1, 1]);
-    expect(cells[0]!.parts).toEqual([{ text: "Tốt" }]);
-    expect(cells[2]!.parts.map((p) => p.label)).toEqual(["Nhận xét chung:", "Nhận xét riêng:"]);
+  it("AC-117c: không ai có nhận xét riêng thì ô chung chỉ có nhận xét nhóm", () => {
+    expect(mergeCommentCells([row("A", 1, "Tốt", ""), row("B", 1, "Tốt", " ")])).toEqual([{ rowSpan: 2, items: [{ text: "Tốt" }] }, null]);
   });
 
-  it("xếp theo nhóm để gộp được ô: trong nhóm, học sinh không có nhận xét riêng đứng trước, rồi theo điểm", () => {
+  it("AC-117c: nhóm chưa có nhận xét chung và học sinh chưa phân nhóm thì không gộp, mỗi em nhận xét riêng", () => {
+    const rows = [row("A", 1, "", "Riêng A"), row("B", 1, " ", ""), row("C", null, "", "Riêng C"), row("D", null, "", "")];
+    expect(mergeCommentCells(rows)).toEqual([
+      { rowSpan: 1, items: [{ text: "Riêng A" }] },
+      { rowSpan: 1, items: [] },
+      { rowSpan: 1, items: [{ text: "Riêng C" }] },
+      { rowSpan: 1, items: [] },
+    ]);
+  });
+
+  it("AC-117c: chụp một đoạn thì ô chỉ nêu tên các em trong đoạn", () => {
+    const rows = [row("A", 1, "Tốt", "Riêng A"), row("B", 1, "Tốt", "Riêng B"), row("C", 1, "Tốt", "Riêng C")];
+    expect(mergeCommentCells(rows.slice(1))).toEqual([{ rowSpan: 2, items: [own("B", "Riêng B"), own("C", "Riêng C"), { text: "Tốt" }] }, null]);
+  });
+
+  it("xếp theo nhóm rồi theo điểm; học sinh có nhận xét riêng không bị đẩy xuống cuối nhóm", () => {
     const rows = [
-      row("Riêng", 1, "Tốt", "Có ý riêng", 10),
       row("KhôngNhóm", null, "", "", 10),
       row("Nhóm2", 2, "Khá", "", 9),
       row("Chung8", 1, "Tốt", "", 8),
+      row("Riêng", 1, "Tốt", "Có ý riêng", 10),
       row("Chung9", 1, "Tốt", "", 9),
     ];
-    expect(orderReportRows(rows, true).map((r) => r.key)).toEqual(["Chung9", "Chung8", "Riêng", "Nhóm2", "KhôngNhóm"]);
-    expect(mergeCommentCells(orderReportRows(rows, true)).map((c) => c?.rowSpan ?? 0)).toEqual([2, 0, 1, 1, 1]);
+    expect(orderReportRows(rows, true).map((r) => r.key)).toEqual(["Riêng", "Chung9", "Chung8", "Nhóm2", "KhôngNhóm"]);
+    expect(mergeCommentCells(orderReportRows(rows, true)).map((c) => c?.rowSpan ?? 0)).toEqual([3, 0, 0, 1, 1]);
+    expect(orderReportRows(rows, false).map((r) => r.key)).toEqual(["Chung8", "Riêng", "Chung9", "Nhóm2", "KhôngNhóm"]);
+  });
+
+  it("ngắt dòng: phần đầu dòng đã có chữ (tên in đậm) thì dòng thứ nhất ngắn lại", () => {
+    // Mỗi ký tự rộng 1
+    const ctx = { measureText: (t: string) => ({ width: t.length }) } as unknown as CanvasRenderingContext2D;
+    expect(wrap(ctx, "aaa bbb ccc", 7)).toEqual(["aaa bbb", "ccc"]);
+    expect(wrap(ctx, "aaa bbb ccc", 7, 4)).toEqual(["aaa", "bbb ccc"]);
+    expect(wrap(ctx, "aaaaa bb", 7, 4)).toEqual(["", "aaaaa", "bb"]);
+    expect(wrap(ctx, "abcdefghij", 7, 4)).toEqual(["", "abcdefg", "hij"]);
   });
 });
 

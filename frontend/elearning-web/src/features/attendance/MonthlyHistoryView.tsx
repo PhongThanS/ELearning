@@ -101,10 +101,10 @@ function StatTile({ label, value, sub, variant }: { label: string; value: string
 }
 
 /** Biểu đồ điểm BTVN từng buổi với dải màu ≥ 8 / 6,5 / 5 / < 5. */
-function ScoreChart({ history }: { history: AttendanceStudentHistory }) {
+export function ScoreChart({ history }: { history: AttendanceStudentHistory }) {
   const width = 720;
   const height = 220;
-  const pad = { left: 32, right: 16, top: 12, bottom: 28 };
+  const pad = { left: 32, right: 16, top: 22, bottom: 28 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
   const n = history.items.length;

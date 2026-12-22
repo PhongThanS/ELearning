@@ -90,10 +90,23 @@ export const monthLabel = (month: string) => {
   return `${m}/${y}`;
 };
 
+/**
+ * Thẻ TOP k của báo cáo tháng. `tied`: hạng k trống vì đồng hạng ở trên (1, 1, 3 thì hạng 2 trống);
+ * còn lại là lớp chưa đủ k người được xếp hạng.
+ */
+export function topRank(students: ClassGradebookStudent[], rank: number) {
+  const winners = students.filter((s) => s.rank === rank);
+  const above = students.filter((s) => s.rank != null && s.rank < rank).length;
+  return { winners, tied: winners.length === 0 && above >= rank };
+}
+
 // ======================= Ảnh báo cáo tháng =======================
 
 export interface MonthReportOptions {
   showFinal: boolean;
+  /** Chữ trên thẻ hạng không có ai: do đồng hạng ở trên / chưa đủ người có hạng. */
+  tiedText: string;
+  noRankText: string;
 }
 
 const FONT = '"Be Vietnam Pro", "Segoe UI", system-ui, sans-serif';
@@ -170,7 +183,7 @@ export async function renderMonthReport(
     NAVY,
   );
   text(
-    `Lớp ${book.classroomCode} · ${book.sessions.length} buổi học · ${book.students.length} học sinh · Điểm TB lớp: ${score(book.classAverage, true)}`,
+    `Lớp ${book.classroomName} · ${book.sessions.length} buổi học · ${book.students.length} học sinh · Điểm TB lớp: ${score(book.classAverage, true)}`,
     width / 2,
     y + 50,
     "500 14px",
@@ -181,7 +194,7 @@ export async function renderMonthReport(
   // Top 3 (đồng hạng ghép tên)
   const boxW = (tableW - 24) / 3;
   [1, 2, 3].forEach((k, i) => {
-    const winners = book.students.filter((s) => s.rank === k);
+    const { winners, tied } = topRank(book.students, k);
     const x = left + i * (boxW + 12);
     const medal = MEDALS[i]!;
     ctx.fillStyle = medal.bg;
@@ -197,8 +210,11 @@ export async function renderMonthReport(
     ctx.fill();
     text(String(k), x + 28, y + topH / 2 + 1, "800 16px", "#ffffff");
     text(`TOP ${k}`, x + 54, y + 20, "700 11px", medal.text, "left");
-    const names = winners.map((w) => w.fullName).join(", ") || "Không có";
-    ctx.font = `700 14px ${FONT}`;
+    const names =
+      winners.map((w) => w.fullName).join(", ") ||
+      (tied ? options.tiedText : options.noRankText);
+    const nameFont = winners.length ? "700 14px" : "500 12.5px";
+    ctx.font = `${nameFont} ${FONT}`;
     let shown = names;
     while (ctx.measureText(shown).width > boxW - 150 && shown.length > 4)
       shown = `${shown.slice(0, -2)}…`;
@@ -206,7 +222,7 @@ export async function renderMonthReport(
       shown,
       x + 54,
       y + 42,
-      "700 14px",
+      nameFont,
       winners.length ? "#0f172a" : "#64748b",
       "left",
     );

@@ -1,79 +1,92 @@
 import { useState } from "react";
-import { Card, Form } from "react-bootstrap";
+import { Card } from "react-bootstrap";
+import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { studentApi } from "../../services/api";
 import { Empty, ErrorAlert, Loading } from "../../components/common/Feedback";
-import { PageHeader } from "../../components/common/DataTable";
+import { useAuth } from "../auth/useAuth";
 import { vnDate } from "./attendanceLogic";
 import { CategoryScoreCard } from "../attempts/CategoryScoreCard";
 import { ExamScoreTable, MonthScoreSummary, StudyDiary } from "../student/StudentPortal";
+import { monthLabel, recentMonths } from "../student/studentPortalLogic";
+
+/** Số tháng chọn được ở đầu trang. */
+const MONTHS = 24;
 
 /** Trang mặc định của học sinh: điểm danh + điểm BTVN theo tháng của chính mình (giống cửa sổ lịch sử bên giáo viên). */
 export function StudentAttendancePage() {
+  const { t } = useTranslation();
+  const { user } = useAuth();
   const classes = useQuery({
     queryKey: ["student-classes"],
     queryFn: studentApi.classes,
   });
   const [picked, setPicked] = useState("");
-  const [month, setMonth] = useState(() => vnDate().slice(0, 7));
+  const current = vnDate().slice(0, 7);
+  const [month, setMonth] = useState(current);
   const items = classes.data ?? [];
   const classId = picked || items[0]?.id || "";
-  const validMonth = /^\d{4}-\d{2}$/.test(month);
 
   const history = useQuery({
     queryKey: ["student-attendance", classId, month],
     queryFn: () => studentApi.attendance(classId, month),
-    enabled: classId !== "" && validMonth,
+    enabled: classId !== "",
   });
 
   return (
     <>
-      {/* Tháng và lớp ở đầu trang như file thiết kế (D-75): áp cho cả thẻ Điểm tháng, nhật ký và bảng điểm theo đề */}
-      <PageHeader
-        title="Thông tin"
-        actions={
-          items.length > 0 && (
-            <div className="d-flex flex-wrap gap-3 align-items-center">
+      {/* Tháng, lớp và học sinh ở đầu trang như file thiết kế (D-75): áp cho thẻ Điểm tháng, nhật ký và bảng điểm theo đề */}
+      <div className="sp-ph">
+        <h1>
+          <i className="bi bi-people" aria-hidden="true" />
+          {t("studentPortal.info")}
+        </h1>
+        <div className="sp-filters">
+          <label className="sp-chip">
+            <i className="bi bi-calendar3" aria-hidden="true" />
+            <select aria-label={t("studentPortal.monthFilter")} value={month} onChange={(e) => setMonth(e.target.value)}>
+              {recentMonths(current, MONTHS).map((m) => (
+                <option key={m} value={m}>{monthLabel(m)}</option>
+              ))}
+            </select>
+          </label>
+          {items.length > 0 && (
+            <label className="sp-chip">
+              <i className="bi bi-tag" aria-hidden="true" />
+              <span>{t("studentPortal.classLabel")}</span>
               {items.length > 1 ? (
-                <div className="d-flex gap-2 align-items-center">
-                  <Form.Label htmlFor="my-attendance-class" className="mb-0 small fw-semibold">
-                    Lớp
-                  </Form.Label>
-                  <Form.Select id="my-attendance-class" size="sm" value={classId} onChange={(e) => setPicked(e.target.value)} style={{ width: 240 }}>
-                    {items.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} ({c.code})
-                      </option>
-                    ))}
-                  </Form.Select>
-                </div>
+                <select aria-label={t("studentPortal.classFilter")} value={classId} onChange={(e) => setPicked(e.target.value)}>
+                  {items.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
               ) : (
-                <span className="small text-secondary">{items[0]!.name}</span>
+                <b>{items[0]!.name}</b>
               )}
-              <div className="d-flex gap-2 align-items-center">
-                <Form.Label htmlFor="my-attendance-month" className="mb-0 small fw-semibold">
-                  Tháng
-                </Form.Label>
-                <Form.Control id="my-attendance-month" type="month" size="sm" value={month} onChange={(e) => setMonth(e.target.value)} style={{ width: 170 }} />
-              </div>
+            </label>
+          )}
+          {user && (
+            <div className="sp-chip">
+              <span>{t("studentPortal.studentLabel")} <b>{user.fullName}</b> • {t("studentPortal.idLabel")} <b>{user.userName}</b></span>
             </div>
-          )
-        }
-      />
+          )}
+        </div>
+      </div>
       {classes.isLoading && <Loading />}
       {classes.error && <ErrorAlert error={classes.error} onRetry={() => void classes.refetch()} />}
       {classes.data && items.length === 0 && <Empty text="Bạn chưa được xếp vào lớp nào." />}
-      {items.length > 0 && validMonth && <MonthScoreSummary classId={classId} month={month} />}
+      {items.length > 0 && <MonthScoreSummary classId={classId} month={month} />}
       {items.length > 0 && (
-        <Card>
-          <Card.Body>
+        <>
+          <h2 className="sp-sec">{t("studentPortal.activity")}</h2>
+          <Card className="sp-panel">
             {history.isLoading && <Loading />}
             {history.error && <ErrorAlert error={history.error} onRetry={() => void history.refetch()} />}
             {history.data && <StudyDiary history={history.data} classId={classId} month={month} />}
-          </Card.Body>
-        </Card>
+          </Card>
+        </>
       )}
-      {validMonth && <ExamScoreTable month={month} />}
+      <ExamScoreTable month={month} />
       <CategoryScoreCard />
     </>
   );

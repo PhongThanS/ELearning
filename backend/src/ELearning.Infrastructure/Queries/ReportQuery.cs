@@ -32,7 +32,7 @@ internal sealed class ReportQuery(ELearningDbContext db) : IReportQuery
                 (SELECT COUNT(*)::int FROM "ExamAttempts" WHERE "Status" = 'IN_PROGRESS') AS InProgressAttempts,
                 (SELECT CAST(AVG(r."Percentage") AS decimal(5,2)) FROM "ExamResults" r
                     JOIN "ExamAttempts" a ON a."Id" = r."AttemptId"
-                    WHERE r."SubmittedAt" >= @since AND a."Status" IN {FinishedStatuses}) AS AveragePercentage30Days,
+                    WHERE r."SubmittedAt" >= @since AND r."PendingManualCount" = 0 AND a."Status" IN {FinishedStatuses}) AS AveragePercentage30Days,
                 (SELECT CAST(100.0 * SUM(CASE WHEN r."Passed" = TRUE THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0) AS decimal(5,2))
                     FROM "ExamResults" r JOIN "ExamAttempts" a ON a."Id" = r."AttemptId"
                     WHERE r."SubmittedAt" >= @since AND r."Passed" IS NOT NULL AND a."Status" IN {FinishedStatuses}) AS PassRate30Days

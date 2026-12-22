@@ -30,6 +30,7 @@ public sealed class ELearningDbContext(DbContextOptions<ELearningDbContext> opti
         typeof(AttendanceStatus), typeof(HomeworkStatus), typeof(ZaloMessageKind), typeof(ZaloMessageStatus),
         typeof(QuestionReportReason), typeof(QuestionReportStatus),
         typeof(TimesheetSheet), typeof(SchoolLevel), typeof(LedgerKind),
+        typeof(EssayGradingMode), typeof(SubmissionEmailStatus),
     ];
 
     public DbSet<User> Users => Set<User>();
@@ -75,6 +76,10 @@ public sealed class ELearningDbContext(DbContextOptions<ELearningDbContext> opti
     public DbSet<AttemptAnswer> AttemptAnswers => Set<AttemptAnswer>();
 
     public DbSet<AttemptEvent> AttemptEvents => Set<AttemptEvent>();
+
+    public DbSet<AttemptAnswerImage> AttemptAnswerImages => Set<AttemptAnswerImage>();
+
+    public DbSet<SubmissionEmail> SubmissionEmails => Set<SubmissionEmail>();
 
     public DbSet<ExamResult> ExamResults => Set<ExamResult>();
 

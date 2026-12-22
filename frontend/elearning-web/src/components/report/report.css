@@ -1,0 +1,54 @@
+/* Khung báo cáo dùng chung (D-76) — nền xanh đậm như thanh trên cùng. Bảng trong khung dùng class rpt-t gr-t, dòng đang chọn gr-sel. */
+.rpt-dialog { max-width: min(1140px, calc(100% - 40px)); }
+.rpt-box.modal-content { background: #f8fafc; border: 0; border-radius: 12px !important; max-height: 94vh; overflow: hidden; box-shadow: 0 25px 60px rgba(0, 0, 0, 0.3); }
+.rpt-top.modal-header { background: linear-gradient(90deg, #07153b, #0c2363 45%, #143b87); color: #fff; border-bottom: 3px solid #00d2ff; border-radius: 0; padding: 12px 16px; }
+.rpt-top .modal-title { color: #fff; font-size: 19px; font-weight: 700; }
+.rpt-body.modal-body { background: #f8fafc; padding: 14px 14px 18px; }
+.rpt-opts { display: flex; flex-wrap: wrap; gap: 6px 28px; font-size: 16px; color: #334155; }
+.rpt-opts .form-check { margin: 0; min-height: 0; }
+.rpt-opts .form-check-input { width: 18px; height: 18px; margin-top: 0.2em; }
+.rpt-hint { text-align: right; font-size: 14px; color: #64748b; margin: 8px 0 6px; }
+.rpt-paper { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; margin-top: 16px; padding: 36px 42px; overflow-x: auto; }
+.rpt-foot.modal-footer { gap: 8px; padding: 12px 16px; border-top: 1px solid #e2e8f0; background: #f8fafc; color: #475569; font-size: 14.5px; border-radius: 0; }
+.rpt-foot > * { margin: 0; }
+.rpt-btn { padding: 8px 20px; font-size: 15px; }
+
+.gr-title { text-align: center; }
+.gr-title h2 { color: #0c2363; font-weight: 800; font-size: 26px; margin: 0; }
+.gr-title div { color: #64748b; font-size: 16px; }
+.rpt-t { width: 100%; border-collapse: collapse; }
+.rpt-t td, .rpt-t th { vertical-align: middle; text-align: center; }
+.rpt-t .l { text-align: left; }
+.gr-t { border: 1px solid #c9d3ea; table-layout: fixed; }
+.gr-t th { background: #0c2363; color: #fff; font-weight: 700; font-size: 15px; padding: 14px 10px; border: 1px solid #143b87; }
+.gr-t td { border: 1px solid #c9d3ea; padding: 10px; font-size: 16px; }
+.gr-t tbody tr:nth-child(even) td:not(.note) { background: #eef2fb; }
+.gr-t td.note { font-size: 15.5px; line-height: 1.55; background: #fff; white-space: pre-line; }
+.gr-t tbody tr.gr-sel td { background: #fff8db !important; }
+
+.gr-mk { width: 32px; height: 32px; border-radius: 50%; border: 1.5px dashed #94a3b8; background: #fff; color: #94a3b8; font-weight: 800; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+button.gr-mk:hover { border-color: #143b87; color: #143b87; }
+.gr-mk.a, .gr-mk.b, button.gr-mk.a:hover, button.gr-mk.b:hover { border: 0; background: #0c2363; color: #fff; }
+.gr-mk.b, button.gr-mk.b:hover { background: #00a8cc; }
+.gr-mk.sm { width: 20px; height: 20px; font-size: 11.5px; vertical-align: middle; }
+
+.gr-selbar, .gr-prevbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; padding: 8px 12px; border: 1px solid #c9d3ea; background: #eef2fb; color: #0c2363; font-size: 14px; border-radius: 8px; }
+.gr-prevbar { background: #0c2363; color: #fff; border-color: #0c2363; }
+.btn.gr-go, .btn.gr-go:disabled { background: #0c2363; border-color: #0c2363; color: #fff; }
+.btn.gr-go:hover, .btn.gr-go:focus-visible { background: #143b87; border-color: #143b87; color: #fff; }
+.btn.gr-part { background: #fff; border: 1.5px solid #0c2363; color: #0c2363; }
+.btn.gr-part:hover, .btn.gr-part:focus-visible { background: #eef2fb; color: #0c2363; }
+.btn.gr-part:disabled { background: #fff; opacity: 0.45; border-color: #94a3b8; color: #64748b; }
+
+@media (max-width: 767.98px) {
+  .rpt-dialog { max-width: none; margin: 6px; }
+  .rpt-box.modal-content { max-height: calc(100dvh - 12px); }
+  .rpt-top .modal-title { font-size: 16px; }
+  .rpt-opts { gap: 8px 14px; }
+  .rpt-paper { padding: 12px; }
+  /* Bảng rộng cuộn trong khung giấy, không cuộn cả hộp thoại */
+  .rpt-paper .rpt-t { min-width: 900px; }
+  .rpt-foot.modal-footer { font-size: 13px; padding: 10px; }
+  .rpt-foot > span { flex: 1 1 100%; }
+  .rpt-foot .btn { flex: 1 1 0; font-size: 13px; padding: 8px 6px; }
+}

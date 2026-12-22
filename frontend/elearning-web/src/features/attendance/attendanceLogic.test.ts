@@ -10,6 +10,7 @@ import {
   parseScore,
   phoneDigits,
   scoreVariant,
+  studentComment,
   vnDate,
 } from "./attendanceLogic";
 
@@ -43,6 +44,22 @@ describe("attendanceLogic — điểm danh", () => {
     expect(appendNote(null, "Có tiến bộ")).toBe("Có tiến bộ.");
     expect(appendNote("Có tiến bộ.", "Có tiến bộ")).toBe("Có tiến bộ.");
     expect(appendNote("Tốt", "Có tiến bộ")).toBe("Tốt. Có tiến bộ.");
+  });
+
+  it("nhận xét của từng em (D-77): riêng rồi tới nhóm, mỗi phần một dòng, thiếu phần nào bỏ phần đó", () => {
+    const levels = ["Nhóm một tốt", " ", null, null, null];
+    // Buổi mới
+    expect(studentComment({ level: 1, note: " Riêng " }, levels, true)).toBe("Riêng\nNhóm một tốt");
+    expect(studentComment({ level: 1, note: null }, levels, true)).toBe("Nhóm một tốt");
+    expect(studentComment({ level: 2, note: "Riêng" }, levels, true)).toBe("Riêng");
+    expect(studentComment({ level: 1, note: "Riêng" }, levels, true, " ")).toBe("Riêng Nhóm một tốt");
+    // Buổi cũ: nhận xét riêng của em đã chọn nhóm vẫn ẩn, kể cả khi nhóm chưa có nhận xét chung
+    expect(studentComment({ level: 1, note: "Riêng" }, levels, false)).toBe("Nhóm một tốt");
+    expect(studentComment({ level: 2, note: "Riêng" }, levels, false)).toBeNull();
+    // Chưa chọn nhóm: không đổi ở cả hai loại buổi
+    expect(studentComment({ level: null, note: "Riêng" }, levels, false)).toBe("Riêng");
+    expect(studentComment({ level: null, note: "Riêng" }, levels, true)).toBe("Riêng");
+    expect(studentComment({ level: null, note: " " }, levels, true)).toBeNull();
   });
 
   it("số điện thoại cho link Zalo", () => {

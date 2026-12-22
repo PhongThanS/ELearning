@@ -361,7 +361,7 @@ CREATE TABLE ExamVersions (
     VersionNumber    INT            NOT NULL,
     Status           VARCHAR(30)    NOT NULL
         CONSTRAINT CK_ExamVersions_Status CHECK (Status IN ('DRAFT','PUBLISHED','ARCHIVED')),
-    DurationMinutes  INT            NOT NULL CONSTRAINT CK_ExamVersions_Duration CHECK (DurationMinutes BETWEEN 1 AND 600),
+    DurationMinutes  INT            NOT NULL CONSTRAINT CK_ExamVersions_Duration CHECK (DurationMinutes BETWEEN 0 AND 600), -- 0 = không giới hạn
     PassPercentage   DECIMAL(5,2)   NULL CONSTRAINT CK_ExamVersions_Pass CHECK (PassPercentage BETWEEN 0 AND 100),
     ScoreVisibility  VARCHAR(30)    NOT NULL CONSTRAINT DF_ExamVersions_ScoreVisibility DEFAULT 'IMMEDIATE'
         CONSTRAINT CK_ExamVersions_ScoreVisibility CHECK (ScoreVisibility IN ('IMMEDIATE','AFTER_EXAM_END','HIDDEN')),
@@ -371,6 +371,8 @@ CREATE TABLE ExamVersions (
     ShuffleOptions   BIT            NOT NULL CONSTRAINT DF_ExamVersions_ShuffleO DEFAULT 0,   -- sau MVP
     HintsEnabled     BOOLEAN        NOT NULL DEFAULT TRUE,  -- D-62
     MaxHints         INT            NULL,      -- D-62: null = hiện hết
+    EssayGradingMode VARCHAR(20)    NOT NULL DEFAULT 'NONE'  -- D-80: giáo viên chấm tự luận hay không; dữ liệu cũ và đề luyện là NONE
+        CONSTRAINT CK_ExamVersions_EssayGradingMode CHECK (EssayGradingMode IN ('NONE','MANUAL')),
     QuestionCount    INT            NULL,      -- tính lúc publish
     MaxScore         DECIMAL(10,2)  NULL,      -- tính lúc publish
     PublishedAt      DATETIME2(3)   NULL,
@@ -456,9 +458,13 @@ CREATE TABLE ExamAssignments (                     -- D-10
     CreatedBy UNIQUEIDENTIFIER NOT NULL CONSTRAINT FK_ExamAssignments_CreatedBy REFERENCES Users(Id),
     CreatedAt DATETIME2(3)     NOT NULL CONSTRAINT DF_ExamAssignments_CreatedAt DEFAULT SYSUTCDATETIME(),
     ClassroomId UNIQUEIDENTIFIER NULL CONSTRAINT FK_ExamAssignments_Classroom REFERENCES Classrooms(Id),   -- D-28
-    ReviewPolicy VARCHAR(40)   NULL,      -- D-65: chính sách xem lại riêng của lớp; NULL = theo ExamVersions.ReviewPolicy (migration ClassroomReviewPolicy)
+    ReviewPolicy VARCHAR(40)   NULL,      -- D-65, D-78: chính sách xem lại riêng của lớp / học viên; NULL = theo lớp, không có thì theo ExamVersions.ReviewPolicy
+    CloseAt   DATETIME2(3)     NULL,      -- D-78: giờ đóng riêng, không muộn hơn Exams.EndAt; NULL = theo lớp / theo đề (migration ExamAssignmentSettings)
+    Note      NVARCHAR(500)    NULL,      -- D-78: ghi chú, chỉ dòng gán học viên
+    RowVersion ROWVERSION      NOT NULL,  -- D-78: hai người sửa cùng dòng thì người sau nhận 409 (dòng cũ lấy từ Id khi migrate)
     CONSTRAINT CK_ExamAssignments_ReviewPolicy CHECK (ReviewPolicy IN ('NEVER','AFTER_SUBMIT','AFTER_EXAM_END','AFTER_LAST_ATTEMPT')),
-    CONSTRAINT CK_ExamAssignments_ReviewPolicyClassroom CHECK (ReviewPolicy IS NULL OR ClassroomId IS NOT NULL),
+    CONSTRAINT CK_ExamAssignments_GroupSettings CHECK (GroupId IS NULL OR (CloseAt IS NULL AND ReviewPolicy IS NULL)),
+    CONSTRAINT CK_ExamAssignments_NoteUser CHECK (Note IS NULL OR UserId IS NOT NULL),
     -- đúng một trong GroupId / UserId / ClassroomId khác NULL
     CONSTRAINT CK_ExamAssignments_Target CHECK (
         (CASE WHEN GroupId IS NULL THEN 0 ELSE 1 END) + (CASE WHEN UserId IS NULL THEN 0 ELSE 1 END)

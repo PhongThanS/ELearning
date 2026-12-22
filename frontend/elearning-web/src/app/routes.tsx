@@ -119,7 +119,8 @@ export const routes: RouteObject[] = [
           { path: "exams/:id", element: guard(Permissions.ExamView, page(exams, "ExamDetailPage")) },
           { path: "exams/:id/preview", element: guard(Permissions.ExamView, page(examPreview, "ExamPreviewPage")) },
           { path: "exams/:id/versions/:versionId", element: guard(Permissions.ExamView, page(builder, "VersionBuilderPage")) },
-          { path: "exams/:id/results", element: guard(Permissions.ResultView, page(results, "ExamResultsPage")) },
+          // Từng tab trong trang tự kiểm tra quyền riêng, API cũng chặn theo quyền đó
+          { path: "exams/:id/results", element: guard(Permissions.ExamView, page(results, "ExamResultsPage")) },
           { path: "attempts/:attemptId", element: guard(Permissions.AttemptView, page(results, "AttemptAdminPage")) },
           { path: "question-reports", element: guard(Permissions.QuestionReportManage, page(questionReports, "QuestionReportsPage")) },
           { path: "practice-room", element: guard(Permissions.PracticeRoomManage, page(practiceRoom, "PracticeRoomAdminPage")) },

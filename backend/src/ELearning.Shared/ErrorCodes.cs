@@ -9,6 +9,7 @@ public static class ErrorCodes
     public const string MediaFileRequired = "MEDIA_FILE_REQUIRED";
     public const string MediaTooLarge = "MEDIA_TOO_LARGE";
     public const string MediaTypeNotAllowed = "MEDIA_TYPE_NOT_ALLOWED";
+    public const string TooManyAnswerImages = "TOO_MANY_ANSWER_IMAGES";
     public const string MethodNotAllowed = "METHOD_NOT_ALLOWED";
 
     // 401
@@ -65,6 +66,12 @@ public static class ErrorCodes
     public const string InvalidStateTransition = "INVALID_STATE_TRANSITION";
     public const string ResultNotAvailable = "RESULT_NOT_AVAILABLE";
     public const string HintLimitReached = "HINT_LIMIT_REACHED";
+    public const string EssayNotGraded = "ESSAY_NOT_GRADED";
+    public const string NotEssayQuestion = "NOT_ESSAY_QUESTION";
+    public const string AnswerEmpty = "ANSWER_EMPTY";
+    public const string EmailNotEnabled = "EMAIL_NOT_ENABLED";
+    public const string EmailNoRecipient = "EMAIL_NO_RECIPIENT";
+    public const string EmailResendNotAllowed = "EMAIL_RESEND_NOT_ALLOWED";
     public const string PracticeNotAvailable = "PRACTICE_NOT_AVAILABLE";
     public const string PracticeTopicUnknown = "PRACTICE_TOPIC_UNKNOWN";
     public const string PracticeNoQuestions = "PRACTICE_NO_QUESTIONS";

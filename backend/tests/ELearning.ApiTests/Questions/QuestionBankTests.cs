@@ -147,6 +147,28 @@ public class QuestionBankTests(ApiFactory factory)
             },
             "TRUE_FALSE_INVALID"
         },
+        // Trước đây thiếu mã mệnh đề làm API trả 500 (BUG-A01)
+        {
+            new { content = "Mệnh đề không có mã", questionType = "TRUE_FALSE", options = new[] { new { content = "Ý a", isCorrect = true } } },
+            "OPTION_CODE_REQUIRED"
+        },
+        {
+            new
+            {
+                content = "Một mệnh đề có mã null",
+                questionType = "TRUE_FALSE",
+                options = new object[]
+                {
+                    new { optionCode = "A", content = "Ý a", isCorrect = true },
+                    new { optionCode = (string?)null, content = "Ý b", isCorrect = false },
+                },
+            },
+            "OPTION_CODE_REQUIRED"
+        },
+        {
+            new { content = "Mã trống", questionType = "TRUE_FALSE", options = new[] { new { optionCode = " ", content = "Ý a", isCorrect = true } } },
+            "OPTION_CODE_REQUIRED"
+        },
         { new { content = "Điền", questionType = "FILL_IN", answerDataType = "TEXT", acceptedAnswers = Array.Empty<string>() }, "ACCEPTED_ANSWERS_COUNT_INVALID" },
         { new { content = "Điền", questionType = "FILL_IN", answerDataType = "TEXT", acceptedAnswers = new[] { "Hà Nội", " hà  nội " } }, "ACCEPTED_ANSWER_DUPLICATE" },
         { new { content = "Số", questionType = "FILL_IN", answerDataType = "NUMBER" }, "CORRECT_NUMBER_REQUIRED" },

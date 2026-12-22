@@ -56,3 +56,14 @@
 .top-t2 .top-n{display:inline-flex;width:22px;height:22px;border-radius:50%;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:800;margin-right:8px;vertical-align:-1px;flex-shrink:0}
 .top-t2 .top-tb{font-size:12px;color:#94a3b8;margin:2px 0 0 30px}.top-t2 .top-tb b{color:#0f766e}
 .top-n.n4,.top-n.n5{background:#94a3b8}
+button.dash-nm{border:0;background:none;padding:0;text-align:left}
+/* Popup Thông tin học viên (D-76) */
+.si-paper{overflow:hidden;border:0}
+.si-paper .modal-header{background:linear-gradient(90deg,#07153b,#143b87);border-bottom:3px solid #00d2ff}
+.si-paper .modal-title{color:#fff;font-weight:700}
+.si-head{display:flex;gap:14px;align-items:center;margin-bottom:14px}.si-head h3{font-size:20px;font-weight:800;color:#0c2363;margin:0}.si-head .code{color:#64748b;font-family:ui-monospace,monospace;font-size:13px}
+.si-av{width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#143b87,#2563eb);color:#fff;font-size:24px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.si-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.si-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.si-grid div{border:1px solid #e5e9f0;border-radius:8px;padding:8px 12px;background:#f8fafc;min-width:0}
+.si-grid div>span{display:block;font-size:12px;color:#64748b}.si-grid b{font-size:14px;color:#0f172a;word-break:break-word}
+@media(max-width:575.98px){.si-grid{grid-template-columns:1fr}}

@@ -16,9 +16,12 @@ public sealed record GradingQuestion(
     bool CaseSensitive,
     bool IgnoreAccent,
     bool PartialScoring = false,
-    IReadOnlyList<string>? AllOptionCodes = null)
+    IReadOnlyList<string>? AllOptionCodes = null,
+    EssayGradingMode EssayGrading = EssayGradingMode.None)
 {
-    public static GradingQuestion From(ExamQuestion q) => new(
+    /// <param name="q">Snapshot câu hỏi (D-01).</param>
+    /// <param name="essayGrading">Chế độ chấm tự luận của phiên bản chứa câu (D-80).</param>
+    public static GradingQuestion From(ExamQuestion q, EssayGradingMode essayGrading) => new(
         q.QuestionType,
         q.AnswerDataType,
         q.Score,
@@ -30,16 +33,22 @@ public sealed record GradingQuestion(
         q.CaseSensitive,
         q.IgnoreAccent,
         q.PartialScoring,
-        q.Options.OrderBy(o => o.DisplayOrder).Select(o => o.OptionCode).ToList());
+        q.Options.OrderBy(o => o.DisplayOrder).Select(o => o.OptionCode).ToList(),
+        essayGrading);
+
+    /// <summary>Câu tự luận của phiên bản không chấm tay: không tính điểm (D-70).</summary>
+    public bool IsUngradedEssay => QuestionType == QuestionType.Essay && EssayGrading != EssayGradingMode.Manual;
 }
 
 /// <summary>Câu trả lời của học viên cho một câu.</summary>
 /// <param name="ManualScore">Điểm chấm tay (câu tự luận); null = chưa chấm.</param>
-public sealed record StudentAnswer(IReadOnlyCollection<string> SelectedOptionCodes, string? AnswerText, decimal? AnswerNumber, decimal? ManualScore = null)
+/// <param name="ImageCount">Số ảnh bài làm đính kèm câu tự luận (D-80); có ảnh là đã trả lời.</param>
+public sealed record StudentAnswer(
+    IReadOnlyCollection<string> SelectedOptionCodes, string? AnswerText, decimal? AnswerNumber, decimal? ManualScore = null, int ImageCount = 0)
 {
     public static readonly StudentAnswer Empty = new([], null, null);
 
-    public bool IsAnswered => SelectedOptionCodes.Count > 0 || !string.IsNullOrWhiteSpace(AnswerText);
+    public bool IsAnswered => SelectedOptionCodes.Count > 0 || !string.IsNullOrWhiteSpace(AnswerText) || ImageCount > 0;
 }
 
 /// <param name="NeedsManualGrading">Câu tự luận có trả lời nhưng chưa được chấm tay: tạm tính 0 điểm.</param>
@@ -212,9 +221,24 @@ public sealed class EssayGrader : IQuestionGrader
 {
     public QuestionType Type => QuestionType.Essay;
 
-    public GradingResult Grade(GradingQuestion question, StudentAnswer answer) => Ungraded;
-
     public static readonly GradingResult Ungraded = new(false, 0m, 0m);
+
+    public GradingResult Grade(GradingQuestion question, StudentAnswer answer)
+    {
+        if (question.IsUngradedEssay)
+        {
+            return Ungraded;
+        }
+
+        if (!answer.IsAnswered)
+        {
+            return GradingResult.Wrong(question.Score);
+        }
+
+        return answer.ManualScore is { } manual
+            ? new GradingResult(manual >= question.Score, Math.Min(manual, question.Score), question.Score)
+            : new GradingResult(false, 0m, question.Score, NeedsManualGrading: true);
+    }
 }
 
 /// <summary>Câu điền: TEXT so sánh sau chuẩn hóa với một trong các đáp án chấp nhận; NUMBER so theo sai số.</summary>
@@ -269,8 +293,8 @@ public sealed class GradingEngine
         new([new SingleChoiceGrader(), new MultipleChoiceGrader(), new TrueFalseGrader(), new FillInGrader(), new EssayGrader()]);
 
     public GradingResult Grade(GradingQuestion question, StudentAnswer answer) =>
-        // Tự luận không tính điểm kể cả khi bị hủy (D-70)
-        question.QuestionType == QuestionType.Essay ? EssayGrader.Ungraded
+        // Tự luận không chấm tay thì không tính điểm, kể cả khi bị hủy (D-70)
+        question.IsUngradedEssay ? EssayGrader.Ungraded
         : question.IsVoided ? GradingResult.Correct(question.Score)
         : _graders[question.QuestionType].Grade(question, answer);
 }

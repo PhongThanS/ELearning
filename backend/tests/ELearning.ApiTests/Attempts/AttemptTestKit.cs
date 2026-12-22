@@ -66,6 +66,24 @@ internal sealed class AttemptTestKit(ApiFactory factory, HttpClient admin)
         return (client, created.Data!.User.Id, userName);
     }
 
+    /// <summary>
+    /// Mọi đề học viên thấy, đọc hết các trang: các test dùng chung database nên tổng số đề công khai có thể vượt một trang (100).
+    /// </summary>
+    public static async Task<List<T>> AllStudentExamsAsync<T>(HttpClient student)
+    {
+        var items = new List<T>();
+        for (var page = 1; ; page++)
+        {
+            var (response, body) = await student.GetJsonAsync<Paged<T>>($"/api/student/exams?pageSize=100&page={page}");
+            response.StatusCode.Should().Be(HttpStatusCode.OK);
+            items.AddRange(body.Data!.Items);
+            if (page >= body.Data.TotalPages)
+            {
+                return items;
+            }
+        }
+    }
+
     public async Task<ExamDetail> CreatePublishedExamAsync(
         int maxAttempts = 1,
         string reviewPolicy = "AFTER_SUBMIT",
@@ -77,9 +95,13 @@ internal sealed class AttemptTestKit(ApiFactory factory, HttpClient admin)
         decimal passPercentage = 60,
         Guid[]? assignClassroomIds = null,
         IReadOnlyList<object>? extraQuestions = null,
-        string kind = "GRADED")
+        string kind = "GRADED",
+        string? essayGradingMode = null,
+        IReadOnlyList<object>? questions = null,
+        string name = "Đề làm bài")
     {
-        var questionIds = new List<Guid>
+        // questions: thay hẳn 5 câu mặc định
+        var questionIds = questions is not null ? new List<Guid>() : new List<Guid>
         {
             await CreateQuestionAsync(new
             {
@@ -118,7 +140,7 @@ internal sealed class AttemptTestKit(ApiFactory factory, HttpClient admin)
             }),
         };
 
-        foreach (var extra in extraQuestions ?? [])
+        foreach (var extra in (questions ?? []).Concat(extraQuestions ?? []))
         {
             questionIds.Add(await CreateQuestionAsync(extra));
         }
@@ -126,7 +148,7 @@ internal sealed class AttemptTestKit(ApiFactory factory, HttpClient admin)
         var (createResponse, exam) = await admin.PostJsonAsync<ExamDetail>("/api/exams", new
         {
             code = ApiClientExtensions.UniqueName("AT-"),
-            name = "Đề làm bài",
+            name,
             maxAttempts,
             accessMode,
             durationMinutes,
@@ -135,6 +157,7 @@ internal sealed class AttemptTestKit(ApiFactory factory, HttpClient admin)
             scoreVisibility,
             endAt,
             kind,
+            essayGradingMode,
             // Các test điểm chính thức dùng đồng hồ giả nên cố định theo điểm cao nhất
             retakeScoringPolicy = "HIGHEST",
         });

@@ -44,12 +44,13 @@ export function ErrorAlert({ error, onRetry }: { error: unknown; onRetry?: () =>
   );
 }
 
-export function Empty({ text }: { text?: string }) {
+/** `icon`: lớp Bootstrap Icons, ví dụ "bi-check2-circle". */
+export function Empty({ text, icon = "bi-inbox" }: { text?: string; icon?: string }) {
   const { t } = useTranslation();
   return (
     <div className="sclass-empty">
       <span className="sclass-empty-icon" aria-hidden="true">
-        <i className="bi bi-inbox" />
+        <i className={`bi ${icon}`} />
       </span>
       <p className="text-secondary mb-0">{text ?? t("common.noData")}</p>
     </div>

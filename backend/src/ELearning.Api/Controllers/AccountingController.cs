@@ -18,6 +18,18 @@ public sealed class AccountingController(IAccountingService accounting) : ApiCon
     public async Task<ActionResult> Overview([FromQuery] int year, [FromQuery] int month, CancellationToken ct) =>
         ToResponse(await accounting.GetOverviewAsync(year, month, ct));
 
+    /// <summary>File Excel của tháng, mỗi tab một sheet (D-76).</summary>
+    [HttpGet("export")]
+    [HasPermission(Permissions.AccountingManage)]
+    [ProducesResponseType<FileContentResult>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> Export([FromQuery] int year, [FromQuery] int month, CancellationToken ct)
+    {
+        var result = await accounting.ExportAsync(year, month, ct);
+        return result.IsSuccess
+            ? File(result.Value.Content, result.Value.ContentType, result.Value.FileName)
+            : Failure(result);
+    }
+
     [HttpGet("students/{studentId:guid}/history")]
     [HasPermission(Permissions.AccountingManage)]
     [ProducesResponseType<ApiResponse<TuitionHistoryDto>>(StatusCodes.Status200OK)]

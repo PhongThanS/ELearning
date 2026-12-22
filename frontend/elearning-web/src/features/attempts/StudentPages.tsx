@@ -1,15 +1,15 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Alert, Badge, Button, Card, Col, ListGroup, ProgressBar, Row, Table } from "react-bootstrap";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { studentApi } from "../../services/api";
 import { ConfirmDialog, Empty, ErrorAlert, Loading } from "../../components/common/Feedback";
 import { describeError } from "../../utils/errors";
 import { availabilityVariant } from "../../constants/ui";
 import { MarkdownView } from "../../components/common/MarkdownView";
 import { MediaUrls } from "../../components/common/MediaUrls";
-import { Pager, SearchBox } from "../../components/common/DataTable";
+import { Pager } from "../../components/common/DataTable";
 import { InfiniteSentinel } from "../../components/common/InfiniteScroll";
 import { formatDateRange, formatDateTime, formatDuration, formatNumber, formatScore } from "../../utils/format";
 import {
@@ -19,12 +19,16 @@ import {
   useMyQuestionReports,
 } from "../questionReports/StudentQuestionReports";
 import type { ExamAvailability, ExamKind, StudentExamDetail, StudentExamItem, StudentPracticeSection } from "../../types/api";
+import { SubmittedCard } from "./SubmittedCard";
 import { ReviewQuestionView, reviewStatus } from "./ReviewQuestionView";
 import { AttemptFeedbackCard } from "./AttemptFeedbackCard";
-import { AssignedExamsCard, PracticeLeaderboard } from "../student/StudentPortal";
+import { AssignedExamsCard } from "../student/AssignedExams";
+import { PracticeLeaderboard } from "../student/StudentPortal";
+import { LiveSearch, SpBadge } from "../student/StudentUi";
+import { refreshExamLists } from "../student/studentQueries";
 import { evaluateScore, score10, sortHistory, type HistorySort } from "../student/studentPortalLogic";
 
-export { AssignedExamsPage } from "../student/StudentPortal";
+export { AssignedExamsPage } from "../student/AssignedExams";
 
 /** Màu nhấn cố định theo đề (cùng đề luôn cùng màu), xem .accent-* trong theme.scss. */
 const EXAM_ACCENTS = ["indigo", "sky", "teal", "violet", "orange", "pink", "green", "amber"];
@@ -72,13 +76,11 @@ export function StudentExamsPage() {
       {sections.isLoading && <Loading />}
       {sections.data && list.length === 0 && <Empty text={t("student.noSections")} />}
       {list.length > 0 && (
-        <div className="d-flex flex-wrap gap-3 align-items-center mb-4">
-          <div style={{ maxWidth: 420, width: "100%" }}>
-            <SearchBox value={keyword} onSearch={setKeyword} placeholder={t("student.searchExams")} />
-          </div>
+        <div className="sp-searchbar">
+          <LiveSearch value={keyword} onSearch={setKeyword} placeholder={t("student.searchExams")} />
           {!keyword.trim() && (
-            <div className="d-flex flex-wrap gap-2" role="group" aria-label="Lọc mục Phòng luyện">
-              {[{ id: "", name: "Tất cả" }, ...roots].map((r) => (
+            <div className="sp-pills" role="group" aria-label={t("student.filterSections")}>
+              {[{ id: "", name: t("common.all") }, ...roots].map((r) => (
                 <button
                   key={r.id || "all"}
                   type="button"
@@ -101,27 +103,20 @@ export function StudentExamsPage() {
           <ExamGrid items={search.data?.items ?? []} busy={search.isFetching} />
         </>
       ) : (
-        // Ô to, khoảng cách đều; hàng cuối thiếu ô thì canh giữa cho cân
-        <Row xs={1} md={2} lg={3} className="g-4 justify-content-center section-grid">
+        <div className="sp-grid3">
           {roots
             .filter((section) => !chip || section.id === chip)
             .map((section) => (
-              <Col key={section.id}>
-                <SectionCard section={section} subsections={list.filter((s) => s.parentId === section.id)} />
-              </Col>
+              <SectionCard key={section.id} section={section} subsections={list.filter((s) => s.parentId === section.id)} />
             ))}
-          {!chip && (
-            <Col>
-              <AssignedExamsCard />
-            </Col>
-          )}
-        </Row>
+          {!chip && <AssignedExamsCard />}
+        </div>
       )}
     </>
   );
 }
 
-/** Ô một mục gốc: tên, mô tả, số đề (gồm mục con), số mục con; cả ô bấm được để mở danh sách đề của mục. */
+/** Ô một mục (file thiết kế, D-76): tên, nhãn gộp số đề và số mục con, tiến độ. Không có nút: cả ô là một liên kết. */
 function SectionCard({
   section,
   subsections,
@@ -139,47 +134,39 @@ function SectionCard({
   const done = (section.doneCount ?? 0) + subsections.reduce((sum, c) => sum + (c.doneCount ?? 0), 0);
   const percent = total > 0 ? Math.floor((done * 100) / total) : 0;
   return (
-    <Card className={`h-100 exam-card section-card accent-${examAccent(section.id)} ${empty ? "is-empty" : ""}`}>
-      <Card.Body className="d-flex flex-column">
-        <div className="mb-3">
-          <div>
-            <Card.Title as="h2" className="section-card-title">{section.name}</Card.Title>
-            {empty ? (
-              <Badge bg="secondary">{t("student.sectionEmpty")}</Badge>
-            ) : (
-              <Badge bg="success">{t("student.sectionExamCount", { count: total })}</Badge>
-            )}
+    <Card className={`h-100 sp-subj accent-${examAccent(section.id)}`}>
+      <h2>{section.name}</h2>
+      <SpBadge tone={empty ? "gray" : percent >= 50 ? "green" : percent > 0 ? "orange" : "purple"}>
+        {t("student.sectionExams", { count: total })}{children > 0 && ` • ${t("student.sectionChildCount", { count: children })}`}
+      </SpBadge>
+      {section.description && <p className="section-card-desc">{section.description}</p>}
+      {empty ? (
+        <span className="sp-empty">{t("student.sectionNoExam")}</span>
+      ) : (
+        <div className="sp-prog">
+          <div className="sp-prog-h">
+            <span>{t("student.progress")}</span>
+            <span>
+              {t("student.progressValue", { done, total, percent })}
+            </span>
+          </div>
+          <div
+            className={`sp-bar ${percent >= 50 ? "is-high" : ""}`}
+            role="progressbar"
+            aria-label={t("student.progressOf", { name: section.name })}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent}
+          >
+            <i style={{ width: `${percent}%` }} />
           </div>
         </div>
-        <ul className="list-unstyled small text-secondary mb-3 d-grid gap-1">
-          {section.description && <li className="section-card-desc">{section.description}</li>}
-          {children > 0 && (
-            <li>
-              <i className="bi bi-diagram-2 me-2" aria-hidden="true" />
-              {t("student.sectionChildCount", { count: children })}
-            </li>
-          )}
-        </ul>
-        {!empty && (
-          <div className="sp-prog mb-3">
-            <div className="d-flex justify-content-between small mb-1">
-              <span>Tiến độ:</span>
-              <span>
-                {done}/{total} đề ({percent}%)
-              </span>
-            </div>
-            <ProgressBar now={percent} variant={percent >= 50 ? "success" : "warning"} style={{ height: 8 }} aria-label={`Tiến độ ${section.name}`} />
-          </div>
-        )}
-        <Link
-          to={to ?? `/student/exams/sections/${section.id}`}
-          className={`btn btn-sm mt-auto stretched-link ${empty ? "btn-outline-secondary" : "btn-primary"}`}
-          aria-label={t("student.openSection", { name: section.name })}
-        >
-          {t(children > 0 ? "student.viewSubsections" : "student.viewExams")}
-          <i className="bi bi-arrow-right ms-1" aria-hidden="true" />
-        </Link>
-      </Card.Body>
+      )}
+      <Link
+        to={to ?? `/student/exams/sections/${section.id}`}
+        className="sp-subj-link"
+        aria-label={t("student.openSection", { name: section.name })}
+      />
     </Card>
   );
 }
@@ -228,7 +215,11 @@ export function StudentPracticeSectionPage() {
   const go = (next: { keyword?: string; page?: number }) => {
     const k = next.keyword ?? keyword;
     const p = next.page ?? page;
-    setParams({ ...(ownOnly ? { own: "1" } : {}), ...(k ? { q: k } : {}), ...(p > 1 ? { page: String(p) } : {}) });
+    // Từ khóa đổi theo từng lần gõ: không thêm mỗi lần một mục vào lịch sử trình duyệt
+    setParams(
+      { ...(ownOnly ? { own: "1" } : {}), ...(k ? { q: k } : {}), ...(p > 1 ? { page: String(p) } : {}) },
+      { replace: next.keyword !== undefined },
+    );
   };
 
   // Quay lại: "Đề chung" → trang mục; mục con → mục cha; mục gốc → Phòng luyện
@@ -259,22 +250,18 @@ export function StudentPracticeSectionPage() {
             </div>
           </section>
           {showChildren ? (
-            <Row xs={1} md={2} lg={3} className="g-4 justify-content-center section-grid">
+            <div className="sp-grid3">
               {section.examCount > 0 && (
-                <Col>
-                  <SectionCard
-                    section={{ ...section, name: t("student.sectionGeneral"), description: null }}
-                    subsections={[]}
-                    to={`/student/exams/sections/${section.id}?own=1`}
-                  />
-                </Col>
+                <SectionCard
+                  section={{ ...section, name: t("student.sectionGeneral"), description: null }}
+                  subsections={[]}
+                  to={`/student/exams/sections/${section.id}?own=1`}
+                />
               )}
               {children.map((c) => (
-                <Col key={c.id}>
-                  <SectionCard section={c} subsections={[]} />
-                </Col>
+                <SectionCard key={c.id} section={c} subsections={[]} />
               ))}
-            </Row>
+            </div>
           ) : (
             <SectionExamList sectionId={sectionId} keyword={keyword} page={page} onKeyword={(k) => go({ keyword: k, page: 1 })} onPage={(p) => go({ page: p })} />
           )}
@@ -303,10 +290,8 @@ function SectionExamList({
   const items = query.data?.items ?? [];
   return (
     <>
-      <div className="d-flex justify-content-end mb-3">
-        <div style={{ maxWidth: 360, width: "100%" }}>
-          <SearchBox value={keyword} onSearch={onKeyword} placeholder={t("student.searchExams")} />
-        </div>
+      <div className="sp-searchbar">
+        <LiveSearch value={keyword} onSearch={onKeyword} placeholder={t("student.searchExams")} />
       </div>
       {query.error && <ErrorAlert error={query.error} onRetry={() => void query.refetch()} />}
       {query.isLoading && <Loading />}
@@ -343,7 +328,7 @@ function ExamCard({ exam }: { exam: StudentExamItem }) {
           <li>
             <i className="bi bi-stopwatch me-2" aria-hidden="true" />
             {exam.durationMinutes === 0
-              ? "Không giới hạn thời gian (Đề luyện tập)"
+              ? t(exam.kind === "PRACTICE" ? "student.unlimitedTimePractice" : "student.unlimitedTime")
               : t("student.duration", { minutes: exam.durationMinutes })} · {t("student.questions", { count: exam.questionCount })}
           </li>
           {(exam.startAt || exam.endAt) && (
@@ -483,12 +468,16 @@ export function StudentExamDetailPage() {
   const { t } = useTranslation();
   const { examId = "" } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [confirm, setConfirm] = useState(false);
   const [openedAt] = useState(() => Date.now());
   const query = useQuery({ queryKey: ["student-exam", examId], queryFn: () => studentApi.exam(examId) });
   const start = useMutation({
     mutationFn: () => studentApi.start(examId),
-    onSuccess: (attempt) => navigate(`/student/attempts/${attempt.attemptId}`),
+    onSuccess: (attempt) => {
+      refreshExamLists(queryClient);
+      navigate(`/student/attempts/${attempt.attemptId}`);
+    },
   });
 
   if (query.error) {
@@ -515,7 +504,7 @@ export function StudentExamDetailPage() {
               <ListGroup variant="flush" className="mt-2">
                 <ListGroup.Item>
                   {exam.durationMinutes === 0
-                    ? "Thời lượng: Không giới hạn (Đề luyện tập tự do)"
+                    ? t(exam.kind === "PRACTICE" ? "student.durationUnlimitedPractice" : "student.durationUnlimited")
                     : t("student.duration", { minutes: exam.durationMinutes })}
                 </ListGroup.Item>
                 <ListGroup.Item>{t("student.questions", { count: exam.questionCount })} · {formatNumber(exam.maxScore)} điểm</ListGroup.Item>
@@ -578,10 +567,10 @@ export function StudentExamDetailPage() {
               <tbody>
                 {exam.attempts.map((a) => (
                   <tr key={a.attemptId}>
-                    <td data-label="Lượt" className="fw-semibold">{a.attemptNumber}</td>
+                    <td data-label={t("studentPortal.attempt")} className="fw-semibold">{a.attemptNumber}</td>
                     <td data-label={t("common.status")}>{t(`enums.attemptStatus.${a.status}`)}</td>
-                    <td data-label="Bắt đầu">{formatDateTime(a.startedAt)}</td>
-                    <td data-label="Nộp bài">{formatDateTime(a.submittedAt)}</td>
+                    <td data-label={t("studentPortal.startedAt")}>{formatDateTime(a.startedAt)}</td>
+                    <td data-label={t("studentPortal.submittedAt")}>{formatDateTime(a.submittedAt)}</td>
                     <td data-label={t("result.score")}>{a.scoreVisible ? formatScore(a.totalScore, a.maxScore) : a.pendingManualGrading ? <Badge bg="warning" text="dark">{t("result.grading")}</Badge> : "—"}</td>
                     <td>
                       {a.status === "SUBMITTED" || a.status === "AUTO_SUBMITTED" ? (
@@ -710,6 +699,8 @@ export function ResultPage() {
         </Card.Body>
       </Card>
 
+      {canReport && <SubmittedCard result={r} />}
+
       {r.reviewAvailable && r.questions && (
         <AttemptFeedbackCard
           questions={r.questions.map((q) => ({
@@ -717,7 +708,7 @@ export function ResultPage() {
             // Tự luận không tính điểm (D-70): không xếp vào câu đúng / sai
             isCorrect: q.type === "ESSAY" ? null : q.isCorrect,
             isVoided: q.isVoided,
-            answered: q.selectedOptions.length > 0 || !!q.answerText?.trim(),
+            answered: q.selectedOptions.length > 0 || !!q.answerText?.trim() || !!q.images?.length,
             timeSpentSeconds: q.timeSpentSeconds,
             slowThresholdSeconds: q.slowThresholdSeconds,
           }))}
@@ -795,7 +786,7 @@ function PracticeSimilarButton({ attemptId, questionId }: { attemptId: string; q
 }
 
 /** Tạo một đề luyện gồm 5 câu tương tự cho mỗi câu sai của lượt thi rồi vào làm ngay (D-68). */
-export function PracticeAttemptButton({ attemptId }: { attemptId: string }) {
+export function PracticeAttemptButton({ attemptId, className = "sp-btn-act btn-outline-primary", icon = "bi-gear" }: { attemptId: string; className?: string; icon?: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const practice = useMutation({
@@ -807,9 +798,9 @@ export function PracticeAttemptButton({ attemptId }: { attemptId: string }) {
   });
 
   return (
-    <div className="mt-1">
-      <Button size="sm" variant="outline-primary" disabled={practice.isPending} onClick={() => practice.mutate()}>
-        <i className="bi bi-bullseye me-1" aria-hidden="true" />
+    <div>
+      <Button variant="light" className={className} disabled={practice.isPending} onClick={() => practice.mutate()}>
+        <i className={`bi ${icon} me-1`} aria-hidden="true" />
         {t(practice.isPending ? "result.practiceCreating" : "student.practiceWrong")}
       </Button>
       {practice.error && <div className="small text-danger mt-1">{describeError(practice.error)}</div>}
@@ -822,7 +813,7 @@ export function HistoryPage() {
   const { t } = useTranslation();
   return (
     <>
-      <h1 className="h4 mb-3">{t("nav.history")}</h1>
+      <h1 className="visually-hidden">{t("nav.history")}</h1>
       <HistoryCard kind="GRADED" title="Đề chấm điểm" icon="bi-file-earmark-text text-primary" unit="đề thi" />
       <HistoryCard kind="PRACTICE" title="Đề luyện" icon="bi-pencil-square text-warning" unit="đề luyện" />
     </>
@@ -845,92 +836,88 @@ function HistoryCard({ kind, title, icon, unit }: { kind: ExamKind; title: strin
   const toggle = (key: HistorySort["key"]) =>
     setSort((cur) => (cur?.key !== key ? { key, desc: true } : cur.desc ? { key, desc: false } : null));
   const arrow = (key: HistorySort["key"]) => (sort?.key !== key ? "↕" : sort.desc ? "↓" : "↑");
-  const ariaSort = (key: HistorySort["key"]) => (sort?.key !== key ? "none" : sort.desc ? "descending" : "ascending");
+  const sortHeader = (key: HistorySort["key"], label: ReactNode) => (
+    <th className="text-center" aria-sort={sort?.key !== key ? "none" : sort.desc ? "descending" : "ascending"}>
+      <button type="button" className="sp-sort" onClick={() => toggle(key)}>
+        {label} <span aria-hidden="true">{arrow(key)}</span>
+      </button>
+    </th>
+  );
 
   return (
-    <Card className="mb-4">
-      <Card.Body>
-        <div className="d-flex align-items-center gap-2 mb-3">
-          <i className={`bi ${icon} fs-5`} aria-hidden="true" />
-          <h2 className="h5 mb-0">{title}</h2>
-          {total != null && <Badge bg="secondary-subtle" text="dark">{total} {unit}</Badge>}
-        </div>
-        {query.error && <ErrorAlert error={query.error} />}
-        {query.isLoading && <Loading />}
-        {query.data && items.length === 0 && <Empty />}
-        {items.length > 0 && (
-          <div className="table-responsive table-stack">
-            <Table size="sm" hover className="align-middle mb-0">
-              <thead>
-                <tr>
-                  <th>Đề thi</th>
-                  <th>Lượt</th>
-                  <th>Bắt đầu</th>
-                  <th>Nộp bài</th>
-                  <th aria-sort={ariaSort("score")}>
-                    <button type="button" className="btn btn-link p-0 fw-semibold text-reset text-decoration-none" onClick={() => toggle("score")}>
-                      {t("result.score")} <span className="text-secondary">{arrow("score")}</span>
-                    </button>
-                  </th>
-                  <th aria-sort={ariaSort("evaluation")}>
-                    <button type="button" className="btn btn-link p-0 fw-semibold text-reset text-decoration-none" onClick={() => toggle("evaluation")}>
-                      Đánh giá <span className="text-secondary">{arrow("evaluation")}</span>
-                    </button>
-                  </th>
-                  <th className="text-center">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((h) => (
-                  <tr key={h.attemptId}>
-                    <td data-label="Đề thi" className="fw-semibold">{h.examName}</td>
-                    <td data-label="Lượt">{h.attemptNumber}</td>
-                    <td data-label="Bắt đầu">{formatDateTime(h.startedAt)}</td>
-                    <td data-label="Nộp bài">{h.status === "CANCELLED" ? t("enums.attemptStatus.CANCELLED") : formatDateTime(h.submittedAt)}</td>
-                    <td data-label={t("result.score")}>
-                      {h.scoreVisible ? formatScore(h.totalScore, h.maxScore) : h.pendingManualGrading ? <Badge bg="warning" text="dark">{t("result.grading")}</Badge> : "—"}
-                    </td>
-                    <td data-label="Đánh giá">
-                      <HistoryEvaluation status={h.status} score={score10(h)} />
-                    </td>
-                    <td className="text-center">
+    <Card className="sp-hist">
+      <div className="sp-panel-h">
+        <i className={`bi ${icon}`} aria-hidden="true" />
+        <h2>{title}</h2>
+        {total != null && <SpBadge tone="gray">{total} {unit}</SpBadge>}
+      </div>
+      {query.error && <ErrorAlert error={query.error} onRetry={() => void query.refetch()} />}
+      {query.isLoading && <Loading />}
+      {query.data && items.length === 0 && <Empty />}
+      {items.length > 0 && (
+        // Mỗi khung cuộn riêng, tiêu đề cột dính trên; tabIndex để cuộn được bằng bàn phím
+        <div className="table-card table-stack sp-scroll" tabIndex={0} role="region" aria-label={title}>
+          <Table hover className="align-middle mb-0 sp-table">
+            <thead>
+              <tr>
+                <th>{t("studentPortal.exam")}</th>
+                <th className="text-center">{t("studentPortal.attempt")}</th>
+                <th className="text-center">{t("studentPortal.startedAt")}</th>
+                <th className="text-center">{t("studentPortal.submittedAt")}</th>
+                {sortHeader("score", t("result.score"))}
+                {sortHeader("evaluation", t("studentPortal.evaluation"))}
+                <th className="text-center">{t("studentPortal.actions")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((h) => (
+                <tr key={h.attemptId}>
+                  <td data-label={t("studentPortal.exam")} className="sp-cell-title">{h.examName}</td>
+                  <td data-label={t("studentPortal.attempt")} className="text-center">{h.attemptNumber}</td>
+                  <td data-label={t("studentPortal.startedAt")} className="text-center">{formatDateTime(h.startedAt)}</td>
+                  <td data-label={t("studentPortal.submittedAt")} className="text-center">{h.status === "CANCELLED" ? t("enums.attemptStatus.CANCELLED") : formatDateTime(h.submittedAt)}</td>
+                  <td data-label={t("result.score")} className="text-center">
+                    {h.scoreVisible ? formatScore(h.totalScore, h.maxScore) : h.pendingManualGrading ? <SpBadge tone="orange">{t("result.grading")}</SpBadge> : "—"}
+                  </td>
+                  <td data-label={t("studentPortal.evaluation")} className="text-center">
+                    <HistoryEvaluation status={h.status} score={score10(h)} />
+                  </td>
+                  <td className="text-center">
+                    <div className="sp-act">
                       {h.status === "IN_PROGRESS" ? (
-                        <Link to={`/student/attempts/${h.attemptId}`} className="btn btn-sm btn-warning">{t("student.continue")}</Link>
+                        <Link to={`/student/attempts/${h.attemptId}`} className="btn sp-btn-act sp-btn-orange">{t("student.continue")}</Link>
                       ) : h.status !== "CANCELLED" ? (
-                        <Link to={`/student/results/${h.attemptId}`} className="btn btn-sm btn-outline-primary">{t("student.viewResult")}</Link>
+                        <Link to={`/student/results/${h.attemptId}`} className="sp-act-link">{t("student.viewResult")}</Link>
                       ) : null}
                       {(h.status === "SUBMITTED" || h.status === "AUTO_SUBMITTED") && h.scoreVisible && (h.percentage ?? 100) < 100 && (
                         <PracticeAttemptButton attemptId={h.attemptId} />
                       )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          </div>
-        )}
-        {query.hasNextPage && (
-          <div className="text-center mt-3">
-            <Button size="sm" variant="outline-secondary" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
-              {query.isFetchingNextPage ? t("common.loading") : `Xem thêm (${loaded.length}/${total ?? "…"})`}
-            </Button>
-          </div>
-        )}
-      </Card.Body>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </div>
+      )}
+      {query.hasNextPage && (
+        <div className="text-center mt-3">
+          <Button size="sm" variant="outline-secondary" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+            {query.isFetchingNextPage ? t("common.loading") : t("studentPortal.loadMore", { loaded: loaded.length, total: total ?? "…" })}
+          </Button>
+        </div>
+      )}
     </Card>
   );
 }
 
 /** Cột Đánh giá của lịch sử thi (D-75): Đang làm, hoặc nhãn theo điểm thang 10 khi được xem điểm. */
 function HistoryEvaluation({ status, score }: { status: string; score: number | null }) {
-  if (status === "IN_PROGRESS") return <Badge bg="info">Đang làm</Badge>;
+  const { t } = useTranslation();
+  if (status === "IN_PROGRESS") return <SpBadge tone="orange" dot>{t("assignedExams.doing")}</SpBadge>;
   if (score == null) return <>—</>;
   const ev = evaluateScore(score);
-  return (
-    <Badge bg={ev.variant} text={ev.variant === "warning" ? "dark" : undefined}>
-      {ev.label}
-    </Badge>
-  );
+  return <SpBadge tone={ev.tone} dot>{ev.label}</SpBadge>;
 }
 
 /** Nhãn loại đề cho học viên (D-33). */

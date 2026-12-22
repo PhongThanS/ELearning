@@ -233,7 +233,12 @@ internal sealed class PersonalPracticeService(
             .Where(q => !db.ExamQuestions.Any(eq => eq.SourceQuestionId == q.Id
                 && db.ExamVersions.Any(v => v.Id == eq.ExamVersionId && v.Status != ExamVersionStatus.Archived
                     && db.Exams.Any(e => e.Id == v.ExamId && e.Kind == ExamKind.Graded
-                        && (e.Status == ExamStatus.Draft || (e.Status == ExamStatus.Published && (e.EndAt == null || e.EndAt > now)))))));
+                        && (e.Status == ExamStatus.Draft || (e.Status == ExamStatus.Published && (e.EndAt == null || e.EndAt > now)))))))
+            // Đóng đề không dừng lượt đang làm: còn người đang làm thì câu của đề (mọi phiên bản) vẫn chưa được lộ (D-78)
+            .Where(q => !db.ExamQuestions.Any(eq => eq.SourceQuestionId == q.Id
+                && db.ExamVersions.Any(v => v.Id == eq.ExamVersionId
+                    && db.Exams.Any(e => e.Id == v.ExamId && e.Kind == ExamKind.Graded)
+                    && db.ExamAttempts.Any(a => a.ExamId == v.ExamId && a.Status == AttemptStatus.InProgress))));
         query = tags.Length > 0
             ? query.Where(q => q.Tags.Any(t => tags.Contains(t.Tag)))
             : query.Where(q => q.CategoryId == categoryId);

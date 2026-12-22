@@ -107,6 +107,8 @@ Application/
 ├── Grading/
 ├── Admin/            # Thao tác trên lượt thi, kết quả, export, sửa đáp án / chấm lại, chấm tay, dashboard, audit log
 ├── Media/            # Ảnh câu hỏi, ký URL (D-27)
+├── AnswerImages/     # Ảnh bài làm tự luận, ký URL riêng (D-80)
+├── Submissions/      # File bài làm .md, soạn và xếp hàng email bài nộp cho giáo viên (D-80)
 ├── Videos/           # Kho video bài giảng
 ├── Monitoring/       # OperationalMetrics (meter ELearning), AlertRules, đếm lượt quá hạn (D-26)
 ├── Audit/
@@ -133,8 +135,10 @@ Infrastructure/
 ├── Security/                # TokenService, PasswordHasher, UserAccessService (cache quyền)
 ├── Services/                # RegistrationSettingService (bật / tắt tự đăng ký)
 ├── Media/                   # FileSystemMediaStore
+├── AnswerImages/            # FileSystemAnswerImageStore: Media:RootPath/answers (D-80)
+├── Email/                   # SmtpEmailSender (MailKit, D-80)
 ├── Videos/                  # YoutubeOEmbedClient
-├── BackgroundJobs/          # AttemptExpirationWorker, MonitoringSnapshotWorker
+├── BackgroundJobs/          # AttemptExpirationWorker, MonitoringSnapshotWorker, SubmissionEmailWorker
 └── Excel/                   # ResultExporter, AttendanceExporter, workbook import câu hỏi / tài khoản
 ```
 Không có thư mục `Repositories/`: service dùng `IAppDbContext` trực tiếp (D-23); thao tác cần SQL riêng nằm sau interface nhỏ (`IAttemptLock`, `ICodeGenerator`, `IReportQuery`).
@@ -162,6 +166,8 @@ Không viết hàng trăm lệnh `.Has...()` trong `OnModelCreating`; dùng `App
 | `IAuditService` | Ghi audit trong cùng transaction với thao tác | |
 | `IClassroomService`, `IAttendanceService` | Lớp học; điểm danh & BTVN theo buổi (D-28, D-31) | |
 | `IMediaService`, `IVideoService` | Ảnh câu hỏi (D-27); kho video bài giảng | |
+| `IAnswerImageService` | Thêm, xóa, sắp thứ tự ảnh bài làm; mở ảnh theo URL đã ký (D-80) | Đổi ảnh của lượt đã nộp |
+| `ISubmissionEmailService`, `ISubmissionFileService` | Email bài nộp cho giáo viên chủ nhiệm; file bài làm của học sinh (D-80) | Chạy trong lúc nộp bài; đưa đáp án cho người không có `Attempt.View` |
 | `IQuestionImportService`, `IExamMarkdownImportService`, `IUserImportService` | Import câu hỏi / đề / tài khoản từ file | Bỏ qua validator của chức năng tạo lẻ |
 
 Tên trong bảng là vai trò; tên interface thực tế có thể khác đôi chút (ví dụ `ICategoryService`, `IAdminAttemptService`, `IResultAdminService`). Xem `Application/DependencyInjection.cs` để có danh sách đăng ký đầy đủ.
@@ -183,11 +189,11 @@ public interface IGradingService
 public sealed record GradingResult(bool IsCorrect, decimal Score, decimal MaxScore);
 ```
 
-- Có 4 implementation: `SingleChoiceGrader`, `MultipleChoiceGrader`, `TrueFalseGrader`, `FillInGrader` (bên trong xử lý cả `TEXT` và `NUMBER`).
+- Có 5 implementation: `SingleChoiceGrader`, `MultipleChoiceGrader`, `TrueFalseGrader`, `FillInGrader` (bên trong xử lý cả `TEXT` và `NUMBER`) và `EssayGrader` (đọc điểm giáo viên đã chấm; theo `EssayGradingMode` của phiên bản, D-80).
 - `GradingService` chọn grader theo một `Dictionary<QuestionType, IQuestionGrader>` được dựng từ DI. Loại chưa có grader → ném exception khi khởi động (fail fast).
 - Câu bị hủy (`IsVoided`) được xử lý **trước** khi gọi grader: điểm tối đa, `IsCorrect = true`.
 - `GradingQuestion` được dựng từ `ExamQuestions` (D-01), không bao giờ dựng từ `Questions`.
-- Thêm câu tự luận sau này: thêm strategy hoặc luồng chấm tay mới. **Không** gộp thành một `switch` khổng lồ.
+- Thêm loại câu mới: thêm strategy. **Không** gộp thành một `switch` khổng lồ.
 
 ```csharp
 public sealed class MultipleChoiceGrader : IQuestionGrader

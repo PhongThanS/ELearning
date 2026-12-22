@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Badge, Button, ButtonGroup, Card, Col, Form, Modal, Row, Spinner, Table } from "react-bootstrap";
+import { Badge, Button, ButtonGroup, Card, Col, Dropdown, Form, Modal, Row, Spinner, Table } from "react-bootstrap";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
 import { attendanceApi } from "../../services/api";
-import { MonthlyHistoryView } from "./MonthlyHistoryView";
-import { MonthlyImageButton } from "./MonthlyImageButton";
 import { DailyReportModal } from "./DailyReportModal";
 import { AttendanceReportModal } from "./AttendanceReportModal";
+import { MonthlyReportDialog } from "./MonthlyReportDialog";
 import { ZaloBroadcastModal } from "./ZaloBroadcastModal";
 import { ZaloPerParentModal } from "./ZaloPerParentModal";
 import { Features } from "../../constants/features";
@@ -15,12 +14,12 @@ import type { AttendanceEntry, AttendanceSession, AttendanceStudent, StudentCont
 import { Permissions } from "../../constants/permissions";
 import { useAuth } from "../auth/useAuth";
 import { useToast } from "../../components/common/toast";
+import { AutoGrowTextarea } from "../../components/common/AutoGrowTextarea";
 import { ConfirmDialog, Empty, ErrorAlert, Loading } from "../../components/common/Feedback";
 import { PageHeader } from "../../components/common/DataTable";
 import { normalizeVietnamese } from "../../components/common/SearchableSelect";
-import { formatDateOnly, formatDateTime } from "../../utils/format";
+import { formatDateOnly } from "../../utils/format";
 import {
-  buildMonthlyReport,
   buildZaloReport,
   computeStats,
   formatScoreValue,
@@ -31,14 +30,16 @@ import {
   scoreVariant,
   statusOptions,
   stepScore,
+  studentComment,
   vnDate,
   type AttendanceFilter,
   LEVELS,
 } from "./attendanceLogic";
+import "./attendance.css";
 
 const AUTOSAVE_DELAY_MS = 800;
 
-/** Sao chép văn bản (báo cáo Zalo, tổng kết tháng). */
+/** Sao chép văn bản (báo cáo Zalo). */
 function useCopy() {
   const toast = useToast();
   return async (text: string, done: string) => {
@@ -110,63 +111,42 @@ export function AttendancePage() {
 
   return (
     <>
-      <div className="mb-3">
-        <div className="d-flex align-items-center gap-2 flex-wrap">
-          <h1 className="h3 fw-bold mb-0">Điểm danh &amp; BTVN</h1>
-          <Badge pill bg="primary-subtle" text="primary-emphasis">
-            SClass EduCheck Pro
-          </Badge>
+      <h1 className="visually-hidden">Điểm danh &amp; BTVN</h1>
+      <div className="att-pick">
+        <span className="att-lbl">Lớp</span>
+        <div className="cls" role="group" aria-label="Chọn lớp">
+          {classes.data.map((c) => (
+            <Button
+              key={c.id}
+              size="sm"
+              variant={c.id === classId ? "dark" : "light"}
+              aria-pressed={c.id === classId}
+              title={[c.schoolYear, `${c.studentCount} HS`, c.homeroomTeacherName && `GVCN: ${c.homeroomTeacherName}`].filter(Boolean).join(" · ")}
+              onClick={() => go({ class: c.id })}
+            >
+              {c.name}
+            </Button>
+          ))}
         </div>
-        <div className="text-secondary small">Điểm danh, chấm BTVN, phân loại theo nhóm và xuất báo cáo gửi phụ huynh — tự động lưu khi thay đổi.</div>
+        <span className="att-sep" />
+        <label className="att-lbl" htmlFor="attendance-date">
+          Ngày học
+        </label>
+        <div className="dt">
+          <Button size="sm" variant="outline-secondary" onClick={() => go({ date: vnDate(-1, date) })} aria-label="Ngày trước">
+            <i className="bi bi-chevron-left" />
+          </Button>
+          <Form.Control id="attendance-date" type="date" size="sm" value={date} max={today} onChange={(e) => e.target.value && go({ date: e.target.value })} />
+          <Button size="sm" variant="outline-secondary" disabled={date >= today} onClick={() => go({ date: vnDate(1, date) })} aria-label="Ngày sau">
+            <i className="bi bi-chevron-right" />
+          </Button>
+          {date !== today && (
+            <Button size="sm" variant="link" onClick={() => go({ date: today })}>
+              Hôm nay
+            </Button>
+          )}
+        </div>
       </div>
-
-      <Card className="mb-3 filter-bar rounded-4">
-        <Card.Body className="d-flex flex-wrap gap-3 align-items-end justify-content-between">
-          <Form.Group>
-            <Form.Label className="small fw-bold text-uppercase text-secondary mb-2">Lớp học</Form.Label>
-            <div className="d-flex flex-wrap gap-2">
-              {classes.data.map((c) => (
-                <Button
-                  key={c.id}
-                  size="sm"
-                  className="rounded-3 fw-bold px-3"
-                  variant={c.id === classId ? "dark" : "light"}
-                  title={[c.schoolYear, `${c.studentCount} HS`, c.homeroomTeacherName && `GVCN: ${c.homeroomTeacherName}`].filter(Boolean).join(" · ")}
-                  onClick={() => go({ class: c.id })}
-                >
-                  {c.name}
-                </Button>
-              ))}
-            </div>
-          </Form.Group>
-          <Form.Group>
-            <Form.Label className="small fw-bold text-uppercase text-secondary mb-2" htmlFor="attendance-date">
-              Ngày học
-            </Form.Label>
-            <div className="d-flex gap-1">
-              <Button variant="outline-secondary" onClick={() => go({ date: vnDate(-1, date) })} aria-label="Ngày trước">
-                <i className="bi bi-chevron-left" />
-              </Button>
-              <Form.Control
-                id="attendance-date"
-                type="date"
-                value={date}
-                max={today}
-                onChange={(e) => e.target.value && go({ date: e.target.value })}
-                style={{ width: 170 }}
-              />
-              <Button variant="outline-secondary" disabled={date >= today} onClick={() => go({ date: vnDate(1, date) })} aria-label="Ngày sau">
-                <i className="bi bi-chevron-right" />
-              </Button>
-              {date !== today && (
-                <Button variant="link" onClick={() => go({ date: today })}>
-                  Hôm nay
-                </Button>
-              )}
-            </div>
-          </Form.Group>
-        </Card.Body>
-      </Card>
 
       {session.isLoading && <Loading />}
       {session.error && <ErrorAlert error={session.error} onRetry={() => void session.refetch()} />}
@@ -180,6 +160,8 @@ type SaveState = { kind: "idle" } | { kind: "pending" } | { kind: "saving" } | {
 type SortMode = "order" | "scoreDesc" | "group";
 
 const WEEKDAYS = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+
+const savedTimeFormatter = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", hour12: false });
 
 /** "Thứ Ba, 01/12/2026" từ ngày yyyy-MM-dd. */
 function vnLongDate(iso: string): string {
@@ -223,6 +205,8 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
   const [showReport, setShowReport] = useState(false);
   const [showAttendanceReport, setShowAttendanceReport] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  // Hạn nộp và Chú ý (D-51) nằm trong phần mở thêm, tự mở khi buổi đang có dữ liệu
+  const [showExtra, setShowExtra] = useState(Boolean(initial.homeworkDeadline?.trim() || initial.parentNote?.trim()));
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -267,6 +251,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
       });
       setSaveState({ kind: "saved", at: result.updatedAt });
       void queryClient.invalidateQueries({ queryKey: ["attendance-history"] });
+      void queryClient.invalidateQueries({ queryKey: ["gradebook", classId] });
     } catch (error) {
       ids.forEach((id) => pending.current.ids.add(id));
       pending.current.notes ||= notesChanged;
@@ -337,8 +322,8 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
 
   const entries = students.map((s) => rows[s.studentId]!);
   const levelCounts = LEVELS.map((l) => students.filter((s) => s.inClass && rows[s.studentId]!.level === l).length);
-  // Nhận xét đưa lên báo cáo / tin Zalo: đã chọn nhóm thì dùng nhận xét chung của nhóm, chưa thì nhận xét riêng
-  const reportComment = (e: AttendanceEntry) => (e.level ? notes.levelComments[e.level - 1]?.trim() || null : e.note?.trim() || null);
+  // Buổi mới (D-77): học sinh đã chọn nhóm vẫn có nhận xét riêng. Server quyết định, ở đây chỉ đọc cờ.
+  const combines = initial.combinesComments;
   const stats = computeStats(entries);
   const homework = homeworkSummary(entries);
   const order = useMemo(() => new Map(students.map((s, i) => [s.studentId, i + 1])), [students]);
@@ -488,11 +473,11 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
       label: "Sĩ số",
       value: `${stats.attended}/${stats.total}`,
       sub: stats.online > 0 ? `Trực tiếp: ${stats.present + stats.late} • Online: ${stats.online}` : "Tham gia buổi học",
-      color: "secondary",
+      color: "#334155",
     },
-    { filter: "LATE", label: "Đi muộn", value: String(stats.late), sub: "Học sinh vào muộn", color: "warning" },
-    { filter: "EXCUSED", label: "Vắng có phép", value: String(stats.excused), sub: "Phụ huynh đã xin phép", color: "info" },
-    { filter: "UNEXCUSED", label: "Vắng không phép", value: String(stats.unexcused), sub: "Cần liên hệ phụ huynh", color: "danger" },
+    { filter: "LATE", label: "Đi muộn", value: String(stats.late), sub: "Học sinh vào muộn", color: "#d97706" },
+    { filter: "EXCUSED", label: "Vắng có phép", value: String(stats.excused), sub: "Phụ huynh đã xin phép", color: "#0284c7" },
+    { filter: "UNEXCUSED", label: "Vắng không phép", value: String(stats.unexcused), sub: "Cần liên hệ phụ huynh", color: "#e11d48" },
   ];
 
   const filterPills: { value: AttendanceFilter; label: string }[] = [
@@ -507,113 +492,102 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
 
   return (
     <>
-      {/* KHỐI 1: tiêu đề buổi + thao tác nhanh + thống kê + nội dung buổi học */}
-      <Card className="mb-3 rounded-4">
+      {/* KHỐI 1: tiêu đề buổi, ba nút chính, thống kê, nội dung buổi học */}
+      <Card className="mb-3 att-card">
         <Card.Body>
           <div className="d-flex flex-wrap gap-2 align-items-center justify-content-between">
             <div className="d-flex flex-wrap align-items-center gap-2">
               <h2 className="h5 fw-bold mb-0">{initial.classroomName}</h2>
               <span className="text-secondary">•</span>
               <span className="fw-semibold text-secondary">{vnLongDate(date)}</span>
-              {(stats.total - stats.unmarked) > 0 ? (
-                <Badge pill bg="success-subtle" text="success-emphasis">
-                  Đã điểm danh {(stats.total - stats.unmarked)}/{stats.total} HS
-                </Badge>
-              ) : (
-                <Badge pill bg="secondary-subtle" text="secondary-emphasis">
-                  Chưa có dữ liệu buổi này
-                </Badge>
-              )}
               <SaveIndicator state={saveState} onRetry={() => void flush()} />
             </div>
             <div className="d-flex flex-wrap gap-2">
-              <Button size="sm" variant="success" className="rounded-3 fw-semibold" onClick={() => markAll("status")}>
-                <i className="bi bi-check2-all me-1" />
-                Tất cả có mặt
-              </Button>
-              <Button size="sm" variant="outline-success" className="rounded-3 fw-bold" onClick={() => setShowAttendanceReport(true)}>
-                <i className="bi bi-pin-angle me-1" />
+              <Button size="sm" variant="outline-success" className="fw-bold" onClick={() => setShowAttendanceReport(true)}>
+                <i className="bi bi-pin-angle me-1" aria-hidden="true" />
                 Báo cáo điểm danh
               </Button>
-              <Button size="sm" variant="outline-primary" className="rounded-3 fw-bold" onClick={() => setShowReport(true)}>
-                <i className="bi bi-file-earmark-image me-1" />
+              <Button size="sm" variant="outline-primary" className="fw-bold" onClick={() => setShowReport(true)}>
+                <i className="bi bi-file-earmark-image me-1" aria-hidden="true" />
                 Báo cáo học tập (Gộp nhóm)
               </Button>
-              <Button size="sm" variant="info" className="rounded-3 fw-semibold text-white" onClick={() => setShowZalo(true)}>
-                <i className="bi bi-send me-1" />
-                Báo cáo Zalo PH
+              <Button size="sm" variant="outline-danger" onClick={() => setConfirmReset(true)}>
+                <i className="bi bi-arrow-counterclockwise me-1" aria-hidden="true" />
+                Làm mới ngày này
               </Button>
-              <Button size="sm" variant="success" className="rounded-3 fw-semibold" disabled={exporting} onClick={() => void exportExcel()}>
-                {exporting ? <Spinner size="sm" className="me-1" /> : <i className="bi bi-file-earmark-excel me-1" />}
-                Xuất Excel
-              </Button>
+              <Dropdown align="end">
+                <Dropdown.Toggle size="sm" variant="outline-secondary" id="attendance-more">
+                  {exporting && <Spinner size="sm" className="me-1" />}
+                  {t("attendancePage.moreActions")}
+                </Dropdown.Toggle>
+                <Dropdown.Menu>
+                  <Dropdown.Item as="button" type="button" onClick={() => markAll("status")}>
+                    <i className="bi bi-check2-all me-2" aria-hidden="true" />
+                    Tất cả có mặt
+                  </Dropdown.Item>
+                  <Dropdown.Item as="button" type="button" onClick={() => markAll("homeworkStatus")}>
+                    <i className="bi bi-journal-check me-2" aria-hidden="true" />
+                    100% Đạt BTVN
+                  </Dropdown.Item>
+                  <Dropdown.Divider />
+                  <Dropdown.Item as="button" type="button" onClick={() => setShowZalo(true)}>
+                    <i className="bi bi-send me-2" aria-hidden="true" />
+                    Báo cáo Zalo PH
+                  </Dropdown.Item>
+                  {Features.zaloPerParent && (
+                    <Dropdown.Item as="button" type="button" onClick={() => setShowPerParent(true)} title="Nhắn riêng từng phụ huynh qua Zalo (miễn phí)">
+                      <i className="bi bi-chat-dots me-2" aria-hidden="true" />
+                      Nhắn từng PH
+                    </Dropdown.Item>
+                  )}
+                  {hasPermission(Permissions.ZaloSend) && (
+                    <Dropdown.Item
+                      as="button"
+                      type="button"
+                      // Chờ lưu xong để tin gửi đi dùng đúng điểm danh, điểm và nội dung buổi học vừa nhập
+                      disabled={saveState.kind === "pending" || saveState.kind === "saving" || saveState.kind === "error"}
+                      onClick={() => void flush().then(() => setShowAutoZalo(true))}
+                    >
+                      <i className="bi bi-send-check me-2" aria-hidden="true" />
+                      {t("zalo.open")}
+                    </Dropdown.Item>
+                  )}
+                  <Dropdown.Divider />
+                  <Dropdown.Item as="button" type="button" disabled={exporting} onClick={() => void exportExcel()}>
+                    <i className="bi bi-file-earmark-excel me-2" aria-hidden="true" />
+                    Xuất Excel
+                  </Dropdown.Item>
+                  {hasPermission(Permissions.ClassManage) && (
+                    <Dropdown.Item as={Link} to={`/admin/classes/${classId}`}>
+                      <i className="bi bi-person-plus me-2" aria-hidden="true" />
+                      Thêm học sinh
+                    </Dropdown.Item>
+                  )}
+                  <Dropdown.Item as="button" type="button" onClick={() => setShowShortcuts(true)}>
+                    <i className="bi bi-keyboard me-2" aria-hidden="true" />
+                    Phím tắt
+                  </Dropdown.Item>
+                </Dropdown.Menu>
+              </Dropdown>
             </div>
           </div>
 
-          <div className="d-flex flex-wrap gap-2 mt-2">
-            <Button size="sm" variant="outline-primary" className="rounded-3" onClick={() => markAll("homeworkStatus")}>
-              <i className="bi bi-journal-check me-1" />
-              100% Đạt BTVN
-            </Button>
-            {Features.zaloPerParent && (
-              <Button size="sm" variant="outline-info" className="rounded-3" onClick={() => setShowPerParent(true)} title="Nhắn riêng từng phụ huynh qua Zalo (miễn phí)">
-                <i className="bi bi-chat-dots me-1" />
-                Nhắn từng PH
-              </Button>
-            )}
-            {hasPermission(Permissions.ZaloSend) && (
-              <Button
-                size="sm"
-                variant="success"
-                className="rounded-3"
-                // Chờ lưu xong để tin gửi đi dùng đúng điểm danh, điểm và nội dung buổi học vừa nhập
-                disabled={saveState.kind === "pending" || saveState.kind === "saving" || saveState.kind === "error"}
-                onClick={() => void flush().then(() => setShowAutoZalo(true))}
-              >
-                <i className="bi bi-send-check me-1" />
-                {t("zalo.open")}
-              </Button>
-            )}
-            {hasPermission(Permissions.ClassManage) && (
-              <Link className="btn btn-sm btn-outline-secondary rounded-3" to={`/admin/classes/${classId}`}>
-                <i className="bi bi-person-plus me-1" />
-                Thêm học sinh
-              </Link>
-            )}
-            <Button size="sm" variant="outline-danger" className="rounded-3" onClick={() => setConfirmReset(true)}>
-              <i className="bi bi-arrow-counterclockwise me-1" />
-              Làm mới ngày này
-            </Button>
-            <Button size="sm" variant="outline-secondary" className="rounded-3" onClick={() => setShowShortcuts(true)}>
-              <i className="bi bi-keyboard me-1" />
-              Phím tắt
-            </Button>
+          {/* Thống kê một thanh chia 4 (bấm để lọc) */}
+          <div className="att-stats mt-3">
+            {statCards.map((c) => (
+              <button key={c.filter} type="button" className={`att-stat ${filter === c.filter ? "on" : ""}`} aria-pressed={filter === c.filter} onClick={() => setFilter(c.filter)}>
+                <span className="l">{c.label}</span>
+                <span className="v" style={{ color: c.color }}>
+                  {c.value}
+                </span>
+                <span className="s">{c.sub}</span>
+              </button>
+            ))}
           </div>
 
-          {/* 4 thẻ thống kê (bấm để lọc) */}
-          <Row xs={2} lg={4} className="g-2 mt-1">
-            {statCards.map((c) => (
-              <Col key={c.filter}>
-                <Card
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setFilter(c.filter)}
-                  onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setFilter(c.filter)}
-                  className={`h-100 rounded-4 attendance-stat border-${c.color} ${filter === c.filter ? `bg-${c.color}-subtle is-active` : ""}`}
-                >
-                  <Card.Body className="py-2">
-                    <div className={`small text-${c.color}-emphasis fw-bold`}>{c.label}</div>
-                    <div className="fs-4 fw-bold">{c.value}</div>
-                    <div className="small text-secondary">{c.sub}</div>
-                  </Card.Body>
-                </Card>
-              </Col>
-            ))}
-          </Row>
-
           {/* Thông tin buổi học (lưu tự động) */}
-          <Row className="g-2 mt-2 pt-3 border-top">
-            <Col md={6} lg={3}>
+          <Row className="g-2 mt-2">
+            <Col md={6}>
               <Form.Group controlId="attendance-topic">
                 <Form.Label className="small fw-bold mb-1">Nội dung buổi học</Form.Label>
                 <Form.Control
@@ -625,9 +599,9 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                 />
               </Form.Group>
             </Col>
-            <Col md={6} lg={3}>
+            <Col md={6}>
               <Form.Group controlId="attendance-next-homework">
-                <Form.Label className="small fw-bold mb-1">BTVN giao về nhà</Form.Label>
+                <Form.Label className="small fw-bold mb-1">BTVN</Form.Label>
                 <Form.Control
                   size="sm"
                   value={notes.nextHomework}
@@ -637,42 +611,49 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                 />
               </Form.Group>
             </Col>
-            <Col md={6} lg={3}>
-              <Form.Group controlId="attendance-deadline">
-                <Form.Label className="small fw-bold mb-1">Hạn nộp BTVN</Form.Label>
-                <Form.Control
-                  size="sm"
-                  value={notes.deadline}
-                  maxLength={200}
-                  placeholder="VD: 18h30 Thứ 7 tuần sau"
-                  onChange={(e) => updateNotes({ deadline: e.target.value })}
-                />
-              </Form.Group>
-            </Col>
-            <Col md={6} lg={3}>
-              <Form.Group controlId="attendance-parent-note">
-                <Form.Label className="small fw-bold mb-1">Chú ý gửi phụ huynh</Form.Label>
-                <Form.Control
-                  size="sm"
-                  value={notes.parentNote}
-                  maxLength={1000}
-                  placeholder="Ghi chú chung cho phụ huynh (nếu có)"
-                  onChange={(e) => updateNotes({ parentNote: e.target.value })}
-                />
-              </Form.Group>
-            </Col>
+            {showExtra && (
+              <>
+                <Col md={6}>
+                  <Form.Group controlId="attendance-deadline">
+                    <Form.Label className="small fw-bold mb-1">Hạn nộp BTVN</Form.Label>
+                    <Form.Control
+                      size="sm"
+                      value={notes.deadline}
+                      maxLength={200}
+                      placeholder="VD: 18h30 Thứ 7 tuần sau"
+                      onChange={(e) => updateNotes({ deadline: e.target.value })}
+                    />
+                  </Form.Group>
+                </Col>
+                <Col md={6}>
+                  <Form.Group controlId="attendance-parent-note">
+                    <Form.Label className="small fw-bold mb-1">Chú ý gửi phụ huynh</Form.Label>
+                    <Form.Control
+                      size="sm"
+                      value={notes.parentNote}
+                      maxLength={1000}
+                      placeholder="Ghi chú chung cho phụ huynh (nếu có)"
+                      onChange={(e) => updateNotes({ parentNote: e.target.value })}
+                    />
+                  </Form.Group>
+                </Col>
+              </>
+            )}
           </Row>
+          <Button size="sm" variant="link" className="p-0 mt-2" aria-expanded={showExtra} onClick={() => setShowExtra((v) => !v)}>
+            <i className={`bi ${showExtra ? "bi-chevron-up" : "bi-plus-lg"} me-1`} aria-hidden="true" />
+            {t(showExtra ? "attendancePage.hideExtra" : "attendancePage.showExtra")}
+          </Button>
         </Card.Body>
       </Card>
 
       {/* KHỐI 2: bảng điểm danh, BTVN & phân loại */}
-      <Card className="data-card mb-3 rounded-4 overflow-hidden">
+      <Card className="data-card mb-3 overflow-hidden">
         <Card.Header className="data-card-header d-flex flex-wrap gap-2 align-items-center">
           <Form.Control
             ref={searchRef}
             size="sm"
             type="search"
-            className="rounded-pill"
             placeholder="Tìm học sinh, phụ huynh, SĐT… (phím /)"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -684,7 +665,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
               <Button
                 key={p.value}
                 size="sm"
-                className="rounded-pill filter-pill"
+                className="filter-pill"
                 variant={filter === p.value ? "dark" : "outline-secondary"}
                 onClick={() => setFilter(p.value)}
               >
@@ -692,7 +673,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
               </Button>
             ))}
           </div>
-          <Form.Select size="sm" value={sort} onChange={(e) => setSort(e.target.value as SortMode)} style={{ width: "auto" }} className="ms-auto rounded-3" aria-label="Sắp xếp">
+          <Form.Select size="sm" value={sort} onChange={(e) => setSort(e.target.value as SortMode)} style={{ width: "auto" }} className="ms-auto" aria-label="Sắp xếp">
             <option value="order">Theo STT</option>
             <option value="scoreDesc">Điểm cao → thấp</option>
             <option value="group">Theo phân loại nhóm</option>
@@ -731,9 +712,9 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                 </th>
                 <th style={{ width: 260, minWidth: 224 }}>Học sinh</th>
                 <th style={{ width: 175 }}>Điểm danh</th>
-                <th style={{ width: 130 }}>Điểm KTĐG</th>
+                <th style={{ width: 150 }}>Điểm KTĐG</th>
                 <th style={{ width: 130 }}>Điểm BTVN</th>
-                <th className="text-center" style={{ width: 163, minWidth: 163 }}>Phân loại</th>
+                <th className="text-center" style={{ width: 104, minWidth: 104 }}>Phân loại</th>
                 <th className="text-center" style={{ width: 110 }} title="Đưa học sinh vào danh sách Cần chú ý ở trang Tổng quan">
                   Cần chú ý
                 </th>
@@ -859,8 +840,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                         value={r.level ?? ""}
                         aria-label={`Phân loại ${s.fullName}`}
                         title={r.level ? `Nhóm ${r.level}` : "Chưa phân loại"}
-                        style={{ width: 120 }}
-                        className="mx-auto"
+                        className="att-grp"
                         onChange={(e) => update({ [s.studentId]: { level: e.target.value ? Number(e.target.value) : null } })}
                       >
                         <option value="">—</option>
@@ -875,12 +855,10 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                       {s.inClass && <AttentionToggle classId={classId} student={s} />}
                     </td>
                     <td data-label="Nhận xét">
-                      {r.level ? (
-                        // Đã chọn nhóm: dùng nhận xét chung của nhóm, không nhập nhận xét riêng
-                        <Form.Control
-                          as="textarea"
+                      {r.level && !combines ? (
+                        // Buổi cũ, đã chọn nhóm (D-55): dùng nhận xét chung của nhóm, không nhập nhận xét riêng
+                        <AutoGrowTextarea
                           rows={2}
-                          size="sm"
                           disabled
                           value={notes.levelComments[r.level - 1] ?? ""}
                           placeholder={`Dùng nhận xét chung của Nhóm ${r.level}`}
@@ -888,10 +866,8 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                           aria-label={`Nhận xét ${s.fullName} (theo Nhóm ${r.level})`}
                         />
                       ) : (
-                        <Form.Control
-                          as="textarea"
+                        <AutoGrowTextarea
                           rows={2}
-                          size="sm"
                           maxLength={5000}
                           value={r.note ?? ""}
                           placeholder="Nhận xét…"
@@ -909,7 +885,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
       </Card>
 
       {/* KHỐI 3: nhận xét chung từng nhóm */}
-      <Card className="mb-3 rounded-4">
+      <Card className="mb-3">
         <Card.Body>
           <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-3 border-bottom">
             <div>
@@ -921,7 +897,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                 Nội dung nhận xét chung tự động gắn vào cột nhận xét của từng nhóm khi bấm <strong>“Báo cáo học tập”</strong>.
               </div>
             </div>
-            <Button size="sm" variant="primary" className="rounded-3 fw-bold" onClick={() => setShowReport(true)}>
+            <Button size="sm" variant="primary" className="fw-bold" onClick={() => setShowReport(true)}>
               <i className="bi bi-file-earmark-image me-1" />
               Xem trước Báo cáo gộp nhóm
             </Button>
@@ -931,7 +907,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
               const members = students.filter((s) => s.inClass && rows[s.studentId]!.level === l);
               return (
                 <Col key={l}>
-                  <div className="rounded-4 border p-3 h-100 bg-body-tertiary">
+                  <div className="rounded-3 border p-3 h-100 bg-body-tertiary">
                     <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
                       <div className="d-flex align-items-center gap-2">
                         <Badge pill bg="primary-subtle" text="primary-emphasis" className="border">
@@ -945,10 +921,8 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
                         </span>
                       )}
                     </div>
-                    <Form.Control
-                      as="textarea"
+                    <AutoGrowTextarea
                       rows={2}
-                      size="sm"
                       maxLength={5000}
                       value={notes.levelComments[l - 1] ?? ""}
                       placeholder={`Nhập nhận xét chung cho toàn bộ Nhóm ${l}…`}
@@ -988,9 +962,9 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
           status: rows[s.studentId]!.status,
           homeworkScore: rows[s.studentId]!.homeworkScore,
           assessmentScore: rows[s.studentId]!.assessmentScore ?? null,
-          // Đã chọn nhóm: chỉ nhận xét chung của nhóm (gộp chung một ô với cả nhóm); chưa chọn: nhận xét riêng
+          // Nhận xét riêng của học sinh đã chọn nhóm chỉ in ở buổi mới (D-77); buổi cũ chỉ in nhận xét chung của nhóm
           groupComment: rows[s.studentId]!.level ? notes.levelComments[rows[s.studentId]!.level! - 1] || null : null,
-          note: rows[s.studentId]!.level ? null : rows[s.studentId]!.note,
+          note: rows[s.studentId]!.level && !combines ? null : rows[s.studentId]!.note,
           level: rows[s.studentId]!.level ?? null,
         }))}
       />
@@ -1002,7 +976,8 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
         date={date}
         notes={notes}
         onNotes={updateNotes}
-        students={students.map((s) => ({ ...rows[s.studentId]!, note: reportComment(rows[s.studentId]!), fullName: s.fullName }))}
+        // Tin chung cả lớp: mỗi học sinh một dòng nên hai phần nhận xét cách nhau bằng dấu cách
+        students={students.map((s) => ({ ...rows[s.studentId]!, note: studentComment(rows[s.studentId]!, notes.levelComments, combines, " "), fullName: s.fullName }))}
         onCopy={(text) => void copy(text, "Đã sao chép tin nhắn Zalo.")}
       />
 
@@ -1011,7 +986,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
         onHide={() => setShowPerParent(false)}
         classId={classId}
         context={{ className: initial.classroomName, date, topic: notes.topic, nextHomework: notes.nextHomework }}
-        students={students.map((s) => ({ ...s, ...rows[s.studentId]!, note: reportComment(rows[s.studentId]!) }))}
+        students={students.map((s) => ({ ...s, ...rows[s.studentId]!, note: studentComment(rows[s.studentId]!, notes.levelComments, combines) }))}
       />
 
       {hasPermission(Permissions.ZaloSend) && (
@@ -1039,7 +1014,15 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
         }
       />
 
-      <HistoryModal student={historyFor} classId={classId} month={date.slice(0, 7)} onHide={() => setHistoryFor(null)} onCopy={(t) => void copy(t, "Đã sao chép tổng kết tháng.")} />
+      {historyFor && (
+        <MonthlyReportDialog
+          classId={classId}
+          studentId={historyFor.studentId}
+          initialMonth={date.slice(0, 7)}
+          toolbar={<ContactLinks phone={historyFor.parentPhone} />}
+          onHide={() => setHistoryFor(null)}
+        />
+      )}
 
       <ConfirmDialog
         show={confirmReset}
@@ -1074,7 +1057,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
               Điểm nhận cả dấu phẩy, tối đa 2 chữ số thập phân <kbd>7,25</kbd>
             </li>
             <li className="d-flex justify-content-between">
-              Lọc nhanh theo trạng thái <span className="text-secondary">bấm vào thẻ thống kê</span>
+              Lọc nhanh theo trạng thái <span className="text-secondary">bấm vào ô thống kê</span>
             </li>
             <li className="d-flex justify-content-between">
               Bỏ điểm danh <span className="text-secondary">bấm lại nút đang chọn</span>
@@ -1087,6 +1070,7 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
 }
 
 function SaveIndicator({ state, onRetry }: { state: SaveState; onRetry: () => void }) {
+  const { t } = useTranslation();
   switch (state.kind) {
     case "pending":
     case "saving":
@@ -1098,10 +1082,12 @@ function SaveIndicator({ state, onRetry }: { state: SaveState; onRetry: () => vo
       );
     case "saved":
       return (
-        <span className="small text-success">
-          <i className="bi bi-cloud-check me-1" />
-          Đã lưu tự động · {formatDateTime(state.at)}
-        </span>
+        <>
+          <Badge bg="success-subtle" text="success-emphasis">
+            {t("attendancePage.saved")}
+          </Badge>
+          <span className="small text-secondary">{t("attendancePage.autoSavedAt", { time: savedTimeFormatter.format(new Date(state.at)) })}</span>
+        </>
       );
     case "error":
       return (
@@ -1114,7 +1100,11 @@ function SaveIndicator({ state, onRetry }: { state: SaveState; onRetry: () => vo
         </span>
       );
     default:
-      return <span className="small text-secondary">Chưa có dữ liệu buổi này</span>;
+      return (
+        <Badge bg="secondary-subtle" text="secondary-emphasis">
+          Chưa có dữ liệu buổi này
+        </Badge>
+      );
   }
 }
 
@@ -1295,61 +1285,6 @@ function ContactModal({
           {busy && <Spinner size="sm" className="me-1" />}
           Lưu
         </Button>
-      </Modal.Footer>
-    </Modal>
-  );
-}
-
-function HistoryModal({
-  student,
-  classId,
-  month: initialMonth,
-  onHide,
-  onCopy,
-}: {
-  student: AttendanceStudent | null;
-  classId: string;
-  month: string;
-  onHide: () => void;
-  onCopy: (text: string) => void;
-}) {
-  const [month, setMonth] = useState(initialMonth);
-  const history = useQuery({
-    queryKey: ["attendance-history", classId, student?.studentId, month],
-    queryFn: () => attendanceApi.history(classId, student!.studentId, month),
-    enabled: student !== null && /^\d{4}-\d{2}$/.test(month),
-  });
-  const data = history.data;
-
-  return (
-    <Modal show={student !== null} onHide={onHide} onShow={() => setMonth(initialMonth)} size="xl" centered scrollable>
-      <Modal.Header closeButton>
-        <Modal.Title as="h2" className="h5">
-          <i className="bi bi-graph-up me-2" />
-          {student?.fullName} — điểm BTVN theo tháng
-          <ContactLinks phone={student?.parentPhone ?? null} />
-        </Modal.Title>
-      </Modal.Header>
-      <Modal.Body>
-        <div className="d-flex flex-wrap gap-2 align-items-center mb-3">
-          <Form.Label htmlFor="history-month" className="mb-0 small fw-semibold">
-            Tháng
-          </Form.Label>
-          <Form.Control id="history-month" type="month" size="sm" value={month} onChange={(e) => setMonth(e.target.value)} style={{ width: 170 }} />
-        </div>
-        {history.isLoading && <Loading />}
-        {history.error && <ErrorAlert error={history.error} onRetry={() => void history.refetch()} />}
-        {data && <MonthlyHistoryView history={data} />}
-      </Modal.Body>
-      <Modal.Footer>
-        <Button variant="secondary" onClick={onHide}>
-          Đóng
-        </Button>
-        <Button disabled={!data} onClick={() => data && onCopy(buildMonthlyReport(data))}>
-          <i className="bi bi-clipboard me-1" />
-          Sao chép tổng kết tháng
-        </Button>
-        <MonthlyImageButton history={data} />
       </Modal.Footer>
     </Modal>
   );

@@ -1,3 +1,5 @@
+using System.Globalization;
+using ELearning.Application.AnswerImages;
 using ELearning.Application.Audit;
 using ELearning.Application.Common;
 using ELearning.Application.Common.Abstractions;
@@ -52,7 +54,7 @@ public interface IAttemptService
     /// true: quản trị / giáo viên xem lịch sử của học sinh (trang chi tiết tài khoản): hiện điểm bất kể chính sách hiển thị
     /// dành cho học sinh và hiện mọi lượt của đề luyện; false: học sinh tự xem.
     /// </param>
-    Task<PagedResult<StudentHistoryItemDto>> HistoryAsync(Guid userId, StudentHistoryQuery query, CancellationToken ct, bool staffView = false);
+    Task<Result<PagedResult<StudentHistoryItemDto>>> HistoryAsync(Guid userId, StudentHistoryQuery query, CancellationToken ct, bool staffView = false);
 }
 
 /// <summary>Lượt thi của học viên (docs/02-nghiep-vu.md mục 5–7, docs/05-api.md mục 6.7).</summary>
@@ -64,7 +66,9 @@ internal sealed class AttemptService(
     ICurrentUser currentUser,
     TimeProvider time,
     MediaLinks mediaLinks,
+    AnswerImageLinks imageLinks,
     IOptions<ExamOptions> examOptions,
+    IOptions<AppOptions> appOptions,
     IValidator<SaveAnswersRequest> saveValidator,
     IValidator<RecordEventsRequest> eventsValidator) : IAttemptService
 {
@@ -86,7 +90,8 @@ internal sealed class AttemptService(
         if (!string.IsNullOrWhiteSpace(query.Keyword))
         {
             var kw = Like.Contains(query.Keyword);
-            exams = exams.Where(e => EF.Functions.ILike(e.Code, kw) || EF.Functions.ILike(e.Name, kw));
+            exams = exams.Where(e => EF.Functions.ILike(e.Code, kw) || EF.Functions.ILike(e.Name, kw)
+                || db.QuestionCategories.Any(c => c.Id == e.CategoryId && EF.Functions.ILike(c.Name, kw)));
         }
 
         if (query.ClassroomId is { } classroomId)
@@ -94,6 +99,11 @@ internal sealed class AttemptService(
             // Lọc theo lớp chỉ khi học viên thuộc lớp đó (không để lộ đề gán cho lớp khác)
             var member = await db.ClassroomStudents.AnyAsync(s => s.UserId == userId && s.ClassroomId == classroomId, ct);
             exams = member ? exams.Where(e => e.Assignments.Any(a => a.ClassroomId == classroomId)) : exams.Where(_ => false);
+        }
+
+        if (query.Kind is { } kind)
+        {
+            exams = exams.Where(e => e.Kind == kind);
         }
 
         if (query.InPracticeRoom)
@@ -116,20 +126,29 @@ internal sealed class AttemptService(
             ? exams.OrderBy(e => db.PracticeSectionExams
                 .Where(l => l.SectionId == orderSectionId && l.ExamId == e.Id).Select(l => l.SortOrder).FirstOrDefault())
                 .ThenBy(e => e.Id)
-            : exams.OrderBy(e => e.StartAt == null ? 1 : 0).ThenByDescending(e => e.StartAt).ThenBy(e => e.Name);
+            : exams.OrderBy(e => e.StartAt == null ? 1 : 0).ThenByDescending(e => e.StartAt).ThenBy(e => e.Name).ThenBy(e => e.Id);
         var page = await ordered
             .Skip(query.Skip).Take(query.PageSize)
             .ToListAsync(ct);
 
-        var states = await LoadUserExamStatesAsync(userId, page.Select(e => e.Id).ToList(), ct);
+        var examIds = page.Select(e => e.Id).ToList();
+        var states = await LoadUserExamStatesAsync(userId, examIds, ct);
+        var assignments = await LoadAssignmentInfoAsync(userId, examIds, ct);
+        var categoryIds = page.Where(e => e.CategoryId != null).Select(e => e.CategoryId!.Value).Distinct().ToList();
+        var categoryNames = await db.QuestionCategories.AsNoTracking()
+            .Where(c => categoryIds.Contains(c.Id))
+            .ToDictionaryAsync(c => c.Id, c => c.Name, ct);
         var items = page.Select(e =>
         {
             var state = states[e.Id];
+            var assignment = assignments.GetValueOrDefault(e.Id);
             // Đề luyện (D-33): không tính giờ (0 phút) và không giới hạn lượt (MaxAttempts = 0)
             return new StudentExamListItemDto(
-                e.Id, e.Code, e.Name, e.StartAt, e.EndAt, e.IsPractice ? 0 : state.Version.DurationMinutes, state.Version.QuestionCount ?? 0,
+                e.Id, e.Code, e.Name, e.StartAt, state.CloseAt, e.IsPractice ? 0 : state.Version.DurationMinutes, state.Version.QuestionCount ?? 0,
                 e.IsPractice ? 0 : state.Allowed, state.Used, Math.Max(0, state.Allowed - state.Used), state.InProgressId,
-                state.OfficialScore, state.Availability, state.LatestAttemptId, state.Version.Id, e.Kind);
+                state.OfficialScore, state.Availability, state.LatestAttemptId, state.Version.Id, e.Kind,
+                e.CategoryId is { } categoryId ? categoryNames.GetValueOrDefault(categoryId) : null, state.OfficialMaxScore,
+                assignment?.ByName, assignment?.At);
         }).ToList();
 
         return new PagedResult<StudentExamListItemDto>(items, query.Page, query.PageSize, total);
@@ -189,7 +208,7 @@ internal sealed class AttemptService(
         }).ToList();
 
         return new StudentExamDetailDto(
-            exam.Id, exam.Code, exam.Name, exam.Description, exam.Instructions, exam.StartAt, exam.EndAt,
+            exam.Id, exam.Code, exam.Name, exam.Description, exam.Instructions, exam.StartAt, state.CloseAt,
             exam.IsPractice ? 0 : state.Version.DurationMinutes, state.Version.QuestionCount ?? 0, state.Version.MaxScore ?? 0, state.Version.PassPercentage,
             exam.IsPractice ? 0 : state.Allowed, state.Used, Math.Max(0, state.Allowed - state.Used), state.InProgressId, state.OfficialScore,
             state.Availability, summaries, exam.Kind);
@@ -233,7 +252,7 @@ internal sealed class AttemptService(
         var nextNumber = (await db.ExamAttempts.Where(a => a.ExamId == examId && a.UserId == userId)
             .MaxAsync(a => (int?)a.AttemptNumber, ct) ?? 0) + 1;
 
-        var attempt = ExamAttempt.Start(exam, version, userId, nextNumber, Now, currentUser.IpAddress, currentUser.UserAgent);
+        var attempt = ExamAttempt.Start(exam, version, userId, nextNumber, Now, currentUser.IpAddress, currentUser.UserAgent, closeAt: state.CloseAt);
         db.ExamAttempts.Add(attempt);
         audit.Write(AuditActions.AttemptStarted, nameof(ExamAttempt), attempt.Id, newValue: new { examId, attempt.AttemptNumber });
         try
@@ -478,8 +497,11 @@ internal sealed class AttemptService(
         var result = await db.ExamResults.AsNoTracking().SingleOrDefaultAsync(r => r.AttemptId == attemptId, ct);
         var state = (await LoadUserExamStatesAsync(userId, [exam.Id], ct))[exam.Id];
         var reviewPolicies = await ReviewPoliciesAsync(userId, exam.Id, version.ReviewPolicy, ct);
+        // "Xem sau khi đóng đề" chờ mọi lớp / học viên hết giờ và không còn ai đang làm (D-78)
+        var window = new ReviewWindow(
+            await ExamCloseTimes.LastAsync(db, exam, ct), await ExamCloseTimes.CountInProgressAsync(db, exam.Id, ct) > 0);
         var visibility = ResultPolicy.EvaluateAny(
-            attempt.Status, version.ScoreVisibility, reviewPolicies, exam.EndAt, state.Used, state.Allowed, Now);
+            attempt.Status, version.ScoreVisibility, reviewPolicies, exam.EndAt, window, state.Used, state.Allowed, Now);
         // Còn câu tự luận chờ chấm tay: chưa công bố điểm và chưa cho xem lại (điểm đang là tạm tính)
         var pending = result is { PendingManualCount: > 0 };
         var show = visibility.ScoreVisible && result is not null && !pending;
@@ -487,8 +509,11 @@ internal sealed class AttemptService(
         IReadOnlyList<ReviewQuestionDto>? review = null;
         if (visibility.ReviewAvailable && result is not null && !pending)
         {
-            review = await BuildReviewAsync(attempt, HintsAllowed(exam, version), ct);
+            review = await BuildReviewAsync(attempt, version, HintsAllowed(exam, version), ct);
         }
+
+        // Phần tự động chấm không phải chờ giáo viên: hiện ngay khi chính sách cho xem điểm (D-80)
+        var auto = visibility.ScoreVisible && result is not null ? await AutoScoreAsync(attempt, ct) : null;
 
         return new StudentResultDto(
             attempt.Id,
@@ -505,7 +530,7 @@ internal sealed class AttemptService(
             show ? result!.MaxScore : null,
             show ? result!.Percentage : null,
             show ? result!.CorrectCount : null,
-            // Không gồm câu tự luận (không tính điểm, D-70); chưa có kết quả thì theo số câu của lượt
+            // Không gồm câu tự luận khi đề không chấm tay (D-70); chưa có kết quả thì theo số câu của lượt
             result?.TotalQuestion ?? attempt.QuestionCount,
             show ? result!.Passed : null,
             review is not null,
@@ -515,15 +540,39 @@ internal sealed class AttemptService(
             // Chỉ ký ảnh của nội dung đang được trả về: chưa cho xem lại thì không có ảnh giải thích nào (D-27)
             review is null
                 ? MediaLinks.EmptyMap
-                : mediaLinks.For(review.SelectMany(q => (IEnumerable<string?>)[q.Content, q.Explanation, q.TheoryBasis, .. q.Options.Select(o => o.Content)])));
+                : mediaLinks.For(review.SelectMany(q => (IEnumerable<string?>)[q.Content, q.Explanation, q.TheoryBasis, .. q.Options.Select(o => o.Content)])),
+            auto?.Score,
+            auto?.MaxScore);
+    }
+
+    private sealed record AutoScore(decimal Score, decimal MaxScore);
+
+    /// <summary>Điểm các câu hệ thống tự chấm (mọi loại trừ tự luận), đọc từ điểm đã chấm trên snapshot.</summary>
+    private async Task<AutoScore> AutoScoreAsync(ExamAttempt attempt, CancellationToken ct)
+    {
+        var maxScores = await db.ExamQuestions.AsNoTracking()
+            .Where(q => q.ExamVersionId == attempt.ExamVersionId && q.QuestionType != QuestionType.Essay)
+            .Select(q => new { q.Id, q.Score })
+            .ToDictionaryAsync(q => q.Id, q => q.Score, ct);
+        var auto = attempt.Questions.Where(q => maxScores.ContainsKey(q.ExamQuestionId)).ToList();
+        return new AutoScore(auto.Sum(q => q.Answer.Score ?? 0m), auto.Sum(q => maxScores[q.ExamQuestionId]));
     }
 
     /// <summary>
-    /// Chính sách xem lại áp dụng cho học viên (D-65): theo các lớp được gán đề mà học viên đang thuộc (lớp đang hoạt
+    /// Chính sách xem lại áp dụng cho học viên (D-65, D-78): dòng gán trực tiếp có đặt riêng thì chỉ theo dòng đó; không thì theo các lớp được gán đề mà học viên đang thuộc (lớp đang hoạt
     /// động, lớp không đặt riêng thì theo đề). Không thuộc lớp nào được gán thì theo đề.
     /// </summary>
     private async Task<List<ReviewPolicy>> ReviewPoliciesAsync(Guid userId, Guid examId, ReviewPolicy examPolicy, CancellationToken ct)
     {
+        var direct = await db.ExamAssignments.AsNoTracking()
+            .Where(a => a.ExamId == examId && a.UserId == userId)
+            .Select(a => a.ReviewPolicy)
+            .SingleOrDefaultAsync(ct);
+        if (direct is { } own)
+        {
+            return [own];
+        }
+
         var classPolicies = await db.ExamAssignments.AsNoTracking()
             .Where(a => a.ExamId == examId && a.ClassroomId != null
                 && db.ClassroomStudents.Any(s => s.ClassroomId == a.ClassroomId && s.UserId == userId)
@@ -586,13 +635,27 @@ internal sealed class AttemptService(
         });
     }
 
-    public async Task<PagedResult<StudentHistoryItemDto>> HistoryAsync(Guid userId, StudentHistoryQuery query, CancellationToken ct, bool staffView = false)
+    public async Task<Result<PagedResult<StudentHistoryItemDto>>> HistoryAsync(Guid userId, StudentHistoryQuery query, CancellationToken ct, bool staffView = false)
     {
         var attempts = db.ExamAttempts.AsNoTracking()
             .Where(a => a.UserId == userId && !(a.Status == AttemptStatus.Cancelled && a.CancelledBy == userId));
         if (query.Kind is { } kind)
         {
             attempts = attempts.Where(a => db.Exams.Any(e => e.Id == a.ExamId && e.Kind == kind));
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Month))
+        {
+            if (!DateTime.TryParseExact(query.Month.Trim(), "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var month) || month.Year < 2000)
+            {
+                return Error.Validation(ErrorCodes.ValidationFailed, "Tháng không hợp lệ (định dạng yyyy-MM).", "month");
+            }
+
+            // Ranh giới tháng theo giờ nghiệp vụ. Lọc trước khi gộp lượt luyện: mỗi tháng giữ lượt luyện cuối của tháng đó
+            var zone = TimeZoneInfo.FindSystemTimeZoneById(appOptions.Value.BusinessTimeZone);
+            var fromUtc = TimeZoneInfo.ConvertTimeToUtc(month, zone);
+            var toUtc = TimeZoneInfo.ConvertTimeToUtc(month.AddMonths(1), zone);
+            attempts = attempts.Where(a => a.SubmittedAt >= fromUtc && a.SubmittedAt < toUtc);
         }
 
         // Đề luyện cho làm lại không giới hạn: chỉ hiện lượt đã kết thúc gần nhất (giữ lượt đang làm nếu có)
@@ -607,7 +670,7 @@ internal sealed class AttemptService(
 
         var total = await attempts.CountAsync(ct);
         var rows = await attempts
-            .OrderByDescending(a => a.StartedAt)
+            .OrderByDescending(a => a.StartedAt).ThenBy(a => a.Id)
             .Skip(query.Skip).Take(query.PageSize)
             .Select(a => new
             {
@@ -711,12 +774,8 @@ internal sealed class AttemptService(
     /// </summary>
     private IQueryable<Exam> AccessibleExams(Guid userId)
     {
-        var groupIds = db.UserGroupMembers
-            .Where(m => m.UserId == userId && db.UserGroups.Any(g => g.Id == m.GroupId && g.IsActive))
-            .Select(m => (Guid?)m.GroupId);
-        var classroomIds = db.ClassroomStudents
-            .Where(s => s.UserId == userId && db.Classrooms.Any(c => c.Id == s.ClassroomId && c.IsActive))
-            .Select(s => (Guid?)s.ClassroomId);
+        var groupIds = ActiveGroupIds(userId);
+        var classroomIds = ActiveClassroomIds(userId);
         return db.Exams.AsNoTracking().Where(e =>
             e.Status != ExamStatus.Draft
             && (e.OwnerUserId == userId
@@ -724,8 +783,45 @@ internal sealed class AttemptService(
                     || e.Assignments.Any(a => a.UserId == userId || groupIds.Contains(a.GroupId) || classroomIds.Contains(a.ClassroomId))))));
     }
 
+    private IQueryable<Guid?> ActiveGroupIds(Guid userId) => db.UserGroupMembers
+        .Where(m => m.UserId == userId && db.UserGroups.Any(g => g.Id == m.GroupId && g.IsActive))
+        .Select(m => (Guid?)m.GroupId);
+
+    private IQueryable<Guid?> ActiveClassroomIds(Guid userId) => db.ClassroomStudents
+        .Where(s => s.UserId == userId && db.Classrooms.Any(c => c.Id == s.ClassroomId && c.IsActive))
+        .Select(s => (Guid?)s.ClassroomId);
+
+    private sealed record AssignmentInfo(string? ByName, DateTime At);
+
+    /// <summary>
+    /// Người giao và ngày giao của từng đề (D-76): trong các dòng gán đang áp dụng cho học viên, dòng gán trực tiếp được ưu tiên,
+    /// sau đó là dòng mới nhất. Đề không có dòng gán nào áp dụng (đề công khai) thì không có trong kết quả.
+    /// </summary>
+    private async Task<Dictionary<Guid, AssignmentInfo>> LoadAssignmentInfoAsync(
+        Guid userId, IReadOnlyCollection<Guid> examIds, CancellationToken ct)
+    {
+        var groupIds = ActiveGroupIds(userId);
+        var classroomIds = ActiveClassroomIds(userId);
+        var rows = await db.ExamAssignments.AsNoTracking()
+            .Where(a => examIds.Contains(a.ExamId)
+                && (a.UserId == userId || groupIds.Contains(a.GroupId) || classroomIds.Contains(a.ClassroomId)))
+            .Select(a => new
+            {
+                a.ExamId,
+                Direct = a.UserId != null,
+                a.CreatedAt,
+                ByName = db.Users.Where(u => u.Id == a.CreatedBy).Select(u => u.FullName).FirstOrDefault(),
+            })
+            .ToListAsync(ct);
+        return rows.GroupBy(a => a.ExamId).ToDictionary(
+            g => g.Key,
+            g => g.OrderByDescending(a => a.Direct).ThenByDescending(a => a.CreatedAt)
+                .Select(a => new AssignmentInfo(a.ByName, a.CreatedAt)).First());
+    }
+
     private sealed record UserExamState(
-        ExamVersion Version, int Allowed, int Used, Guid? InProgressId, decimal? OfficialScore, ExamAvailability Availability, Guid? LatestAttemptId);
+        ExamVersion Version, int Allowed, int Used, Guid? InProgressId, decimal? OfficialScore, decimal? OfficialMaxScore,
+        ExamAvailability Availability, Guid? LatestAttemptId, DateTime? CloseAt);
 
     private async Task<Dictionary<Guid, UserExamState>> LoadUserExamStatesAsync(
         Guid userId, IReadOnlyCollection<Guid> examIds, CancellationToken ct)
@@ -744,8 +840,9 @@ internal sealed class AttemptService(
         var results = await db.ExamResults.AsNoTracking()
             .Where(r => examIds.Contains(r.ExamId) && r.UserId == userId
                 && db.ExamAttempts.Any(a => a.Id == r.AttemptId && a.Status != AttemptStatus.Cancelled))
-            .Select(r => new { r.ExamId, r.TotalScore, r.SubmittedAt, r.PendingManualCount })
+            .Select(r => new { r.ExamId, r.TotalScore, r.MaxScore, r.SubmittedAt, r.PendingManualCount })
             .ToListAsync(ct);
+        var closeTimes = await ExamCloseTimes.ForStudentAsync(db, userId, exams, ct);
 
         var now = Now;
         var states = new Dictionary<Guid, UserExamState>();
@@ -763,13 +860,13 @@ internal sealed class AttemptService(
             var allowed = exam.IsPractice ? used + 1 : exam.MaxAttempts + extras.GetValueOrDefault(exam.Id);
             var inProgress = mine.FirstOrDefault(a => a.ExamVersionId == version.Id && a.Status == AttemptStatus.InProgress)?.Id;
             var latestAttemptId = mine
-                .Where(a => a.Status == AttemptStatus.Submitted)
+                .Where(a => a.Status is AttemptStatus.Submitted or AttemptStatus.AutoSubmitted)
                 .OrderByDescending(a => a.SubmittedAt)
                 .FirstOrDefault()?.Id;
 
             var availability = inProgress is not null ? ExamAvailability.InProgress
                 : exam.Status == ExamStatus.Closed ? ExamAvailability.Closed
-                : exam.EndAt is { } end && now >= end ? ExamAvailability.Ended
+                : closeTimes[exam.Id] is { } end && now >= end ? ExamAvailability.Ended
                 : exam.StartAt is { } start && now < start ? ExamAvailability.NotStarted
                 : used >= allowed ? ExamAvailability.NoAttemptsLeft
                 : ExamAvailability.Available;
@@ -779,11 +876,13 @@ internal sealed class AttemptService(
             var examResults = results.Where(r => r.ExamId == exam.Id && r.PendingManualCount == 0).ToList();
             var scoreVisible = version.ScoreVisibility == ScoreVisibility.Immediate
                 || (version.ScoreVisibility == ScoreVisibility.AfterExamEnd && exam.EndAt is { } e && e <= now);
-            decimal? official = !scoreVisible || examResults.Count == 0 ? null
-                : exam.RetakeScoringPolicy == RetakeScoringPolicy.Highest ? examResults.Max(r => r.TotalScore)
-                : examResults.OrderByDescending(r => r.SubmittedAt).First().TotalScore;
+            var official = !scoreVisible ? null
+                : exam.RetakeScoringPolicy == RetakeScoringPolicy.Highest
+                    ? examResults.OrderByDescending(r => r.TotalScore).ThenByDescending(r => r.SubmittedAt).FirstOrDefault()
+                    : examResults.OrderByDescending(r => r.SubmittedAt).FirstOrDefault();
 
-            states[exam.Id] = new UserExamState(version, allowed, used, inProgress, official, availability, latestAttemptId);
+            states[exam.Id] = new UserExamState(
+                version, allowed, used, inProgress, official?.TotalScore, official?.MaxScore, availability, latestAttemptId, closeTimes[exam.Id]);
         }
 
         return states;
@@ -806,9 +905,11 @@ internal sealed class AttemptService(
             .Where(q => q.ExamVersionId == attempt.ExamVersionId)
             .ToDictionaryAsync(q => q.Id, ct);
 
+        var images = await imageLinks.LoadAsync(db, QuestionsWithImages(attempt), ct);
         var questions = attempt.Questions.OrderBy(q => q.QuestionOrder).Select(q =>
         {
-            var player = ExamVersionService.ToPlayerQuestion(snapshot[q.ExamQuestionId], q.Id, q.QuestionOrder, q.OptionOrder);
+            var player = ExamVersionService.ToPlayerQuestion(
+                snapshot[q.ExamQuestionId], q.Id, q.QuestionOrder, q.OptionOrder, version.EssayGradingMode);
             var answer = q.Answer;
             // Đang làm bài: gợi ý chỉ trả cho câu đã bấm mở (D-63), kể cả khi không giới hạn số câu
             var theory = snapshot[q.ExamQuestionId].TheoryBasis;
@@ -831,7 +932,8 @@ internal sealed class AttemptService(
                 player.ExpectedLength,
                 opened ? theory : null,
                 hasHint && !opened,
-                q.TimeSpentSeconds);
+                q.TimeSpentSeconds,
+                images[q.Id].ToList());
         }).ToList();
 
         return new AttemptDto(
@@ -842,6 +944,9 @@ internal sealed class AttemptService(
             hintsAllowed ? version.MaxHints : null,
             attempt.HintsUsed);
     }
+
+    private static List<Guid> QuestionsWithImages(ExamAttempt attempt) =>
+        attempt.Questions.Where(q => q.Answer.ImageCount > 0).Select(q => q.Id).ToList();
 
     /// <summary>Kiểm tra dạng câu trả lời theo loại câu (INVALID_OPTION / INVALID_ANSWER_SHAPE / INVALID_NUMBER_FORMAT).</summary>
     private static (Error? Error, string? Text, decimal? Number) ValidateShape(ExamQuestion question, SaveAnswerItem item, string field)
@@ -921,18 +1026,20 @@ internal sealed class AttemptService(
             : (Error.Business(ErrorCodes.InvalidOption, "Lựa chọn không thuộc câu hỏi.") with { Field = $"{field}.selectedOptions" }, null, null);
     }
 
-    private async Task<IReadOnlyList<ReviewQuestionDto>> BuildReviewAsync(ExamAttempt attempt, bool hintsAllowed, CancellationToken ct)
+    private async Task<IReadOnlyList<ReviewQuestionDto>> BuildReviewAsync(
+        ExamAttempt attempt, ExamVersion version, bool hintsAllowed, CancellationToken ct)
     {
         var snapshot = await db.ExamQuestions.AsNoTracking()
             .Include(q => q.Options).Include(q => q.AcceptedAnswers)
             .Where(q => q.ExamVersionId == attempt.ExamVersionId)
             .ToDictionaryAsync(q => q.Id, ct);
         var difficulties = await QuestionDifficulties.LoadAsync(db, snapshot.Values, ct);
+        var images = await imageLinks.LoadAsync(db, QuestionsWithImages(attempt), ct);
 
         return attempt.Questions.OrderBy(q => q.QuestionOrder).Select(q =>
         {
             var eq = snapshot[q.ExamQuestionId];
-            var player = ExamVersionService.ToPlayerQuestion(eq, q.Id, q.QuestionOrder, q.OptionOrder);
+            var player = ExamVersionService.ToPlayerQuestion(eq, q.Id, q.QuestionOrder, q.OptionOrder, version.EssayGradingMode);
             return new ReviewQuestionDto(
                 q.Id,
                 q.QuestionOrder,
@@ -940,7 +1047,7 @@ internal sealed class AttemptService(
                 eq.ContentFormat,
                 eq.QuestionType,
                 eq.AnswerDataType,
-                eq.CountedScore,
+                player.Score,
                 player.Options,
                 q.Answer.SelectedOptions.Select(o => o.OptionCode).Order(StringComparer.Ordinal).ToList(),
                 q.Answer.AnswerText,
@@ -955,7 +1062,8 @@ internal sealed class AttemptService(
                 // Xem lại sau khi nộp: hiện hết gợi ý, không tính giới hạn (D-58, D-63)
                 hintsAllowed ? eq.TheoryBasis : null,
                 q.TimeSpentSeconds,
-                QuestionTimeLimits.SlowThresholdSeconds(eq.QuestionType, QuestionDifficulties.Of(difficulties, eq)));
+                QuestionTimeLimits.SlowThresholdSeconds(eq.QuestionType, QuestionDifficulties.Of(difficulties, eq)),
+                images[q.Id].ToList());
         }).ToList();
     }
 }

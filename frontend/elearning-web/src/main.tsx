@@ -16,6 +16,7 @@ import "./styles-exam.css";
 import "./styles-pages.css";
 import "./styles-effects.css";
 import "./styles-clean.css";
+import "./styles-shell.css";
 import "./i18n";
 import { App } from "./app/App";
 

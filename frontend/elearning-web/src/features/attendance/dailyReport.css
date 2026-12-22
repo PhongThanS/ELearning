@@ -1,0 +1,15 @@
+/* Báo cáo học tập ngày (D-76): phần đầu phiếu và ô nhận xét. Khung, bảng, cột CHỌN ở components/report/report.css. */
+.gr-info { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px 24px; margin: 24px 0 22px; font-size: 17px; align-items: start; }
+.gr-info .k { margin: 0; padding: 4px 0; text-align: right; font-weight: 700; font-style: italic; color: #143b87; }
+.gr-ed { width: 100%; padding: 3px 6px; border: 1px dashed transparent; border-radius: 6px; background: transparent; color: #212529; font-weight: 700; font-style: italic; line-height: 1.5; }
+.gr-ed.is-topic { color: #0c2363; }
+.gr-ed::placeholder { color: #94a3b8; font-weight: 500; }
+.gr-ed:hover { border-color: #c9d3ea; }
+.gr-ed:focus { outline: 0; border: 1px solid #143b87; background: #eef2fb; }
+.gr-ul { margin: 0; padding-left: 18px; }
+.gr-ul li { margin-bottom: 4px; }
+.gr-ul li:last-child { margin-bottom: 0; }
+@media (max-width: 767.98px) {
+  .gr-info { grid-template-columns: minmax(0, 1fr); gap: 0; margin: 14px 0; font-size: 15px; }
+  .gr-info .k { text-align: left; }
+}

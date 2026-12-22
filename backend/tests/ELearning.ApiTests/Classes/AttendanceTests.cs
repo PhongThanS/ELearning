@@ -15,7 +15,8 @@ public sealed record RenamedContact(Guid StudentId, string? FullName);
 
 public sealed record AttendanceSessionView(
     Guid ClassroomId, DateOnly SessionDate, bool Saved, string? Topic, string? NextHomework, List<AttendanceStudentItem> Students,
-    List<string?>? LevelComments = null, string? HomeworkDeadline = null, string? ParentNote = null);
+    List<string?>? LevelComments = null, string? HomeworkDeadline = null, string? ParentNote = null,
+    bool CombinesComments = false);
 
 public sealed record UserClassRef(Guid Id, string Code, string Name);
 
@@ -168,12 +169,12 @@ public class AttendanceTests(ApiFactory factory)
         saved.Data.Students.Single(s => s.StudentId == studentA).Level.Should().Be(1);
         saved.Data.Students.Single(s => s.StudentId == studentB).Level.Should().Be(3);
 
-        // Lịch sử theo tháng (D-55): học sinh đã chọn nhóm hiện nhận xét chung của nhóm, kể cả khi còn nhận xét riêng cũ
+        // Lịch sử theo tháng (D-77): học sinh đã chọn nhóm hiện cả nhận xét riêng lẫn nhận xét chung của nhóm
         var month = Today[..7];
         var (_, historyA) = await teacher.GetJsonAsync<AttendanceHistoryView>($"/api/attendance/classes/{classId}/students/{studentA}/history?month={month}");
         var (_, historyB) = await teacher.GetJsonAsync<AttendanceHistoryView>($"/api/attendance/classes/{classId}/students/{studentB}/history?month={month}");
         historyA.Data!.Items.Single(i => i.Status != null).Note.Should().Be("Rất tốt, giữ vững phong độ");
-        historyB.Data!.Items.Single(i => i.Status != null).Note.Should().Be("Cần ôn lại phần quy đồng");
+        historyB.Data!.Items.Single(i => i.Status != null).Note.Should().Be("Thiếu bài 2\nCần ôn lại phần quy đồng");
 
         var (badLevel, badLevelBody) = await teacher.SendJsonAsync<object>(HttpMethod.Put, url, new
         {
@@ -188,6 +189,41 @@ public class AttendanceTests(ApiFactory factory)
         var (_, reset) = await teacher.PostJsonAsync<AttendanceSessionView>($"{url}/reset");
         reset.Data!.LevelComments.Should().OnlyContain(c => c == null);
         reset.Data.Students.Should().OnlyContain(s => s.Level == null);
+    }
+
+    [Fact]
+    public async Task Sessions_before_combined_comment_date_keep_individual_note_hidden()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var (teacher, teacherId) = await CreateTeacherAsync(kit);
+        var (_, grouped, _) = await kit.CreateStudentAsync();
+        var (_, single, _) = await kit.CreateStudentAsync();
+        var classId = await CreateClassAsync(kit, teacherId, grouped, single);
+
+        // Ngày áp dụng mặc định là 2026-12-22 (App:CombinedCommentFrom)
+        foreach (var date in new[] { "2026-12-21", "2026-12-22" })
+        {
+            await teacher.SendJsonAsync<object>(HttpMethod.Put, $"/api/attendance/classes/{classId}/sessions/{date}", new
+            {
+                levelComments = new[] { "Nhận xét nhóm", null, null, null, null },
+                records = new object[]
+                {
+                    new { studentId = grouped, status = "PRESENT", level = 1, note = "Nhận xét riêng" },
+                    new { studentId = single, status = "PRESENT", note = "Chỉ riêng" },
+                },
+            });
+        }
+
+        var (_, before) = await teacher.GetJsonAsync<AttendanceSessionView>($"/api/attendance/classes/{classId}/sessions/2026-12-21");
+        var (_, after) = await teacher.GetJsonAsync<AttendanceSessionView>($"/api/attendance/classes/{classId}/sessions/2026-12-22");
+        var (_, history) = await teacher.GetJsonAsync<AttendanceHistoryView>($"/api/attendance/classes/{classId}/students/{grouped}/history?month=2026-12");
+        var (_, other) = await teacher.GetJsonAsync<AttendanceHistoryView>($"/api/attendance/classes/{classId}/students/{single}/history?month=2026-12");
+
+        before.Data!.CombinesComments.Should().BeFalse();
+        after.Data!.CombinesComments.Should().BeTrue();
+        history.Data!.Items.Single(i => i.SessionDate == new DateOnly(2026, 12, 21)).Note.Should().Be("Nhận xét nhóm");
+        history.Data.Items.Single(i => i.SessionDate == new DateOnly(2026, 12, 22)).Note.Should().Be("Nhận xét riêng\nNhận xét nhóm");
+        other.Data!.Items.Should().OnlyContain(i => i.Note == "Chỉ riêng");
     }
 
     [Fact]

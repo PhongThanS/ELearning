@@ -1,6 +1,10 @@
 import { apiClient, http, request, toApiError } from "./apiClient";
-import type { ClassGradebook,
+import type { AnswerImage,
+  EssayGradingMode,
+  SubmissionEmailStatus,
+  ClassGradebook,
   StudentLeaderboard,
+  ResultMatrix,
   StudentMonthSummary,
   AccountingOverview,
   DashboardInsights,
@@ -9,6 +13,7 @@ import type { ClassGradebook,
   TuitionHistory,
   TuitionLevels,
   TuitionPaymentInput,
+  QuestionContentRevision,
   QuestionDifficulty,
   AccessMode,
   MyPayslip,
@@ -72,6 +77,8 @@ import type { ClassGradebook,
   AdminAttemptDetail,
   AdminAttemptRow,
   AdminResultRow,
+  AssignedClassroomInput,
+  AssignedUserInput,
   Assignments,
   Attempt,
   AttemptEventType,
@@ -325,7 +332,17 @@ export const examsApi = {
   assignments: (id: string) => http.get<Assignments>(`/exams/${id}/assignments`),
   setClassroomReviewPolicy: (id: string, classroomId: string, reviewPolicy: ReviewPolicy | null) =>
     http.patch<Assignments>(`/exams/${id}/classrooms/${classroomId}/review-policy`, { reviewPolicy }),
-  /** accessMode (tùy chọn): đổi luôn chế độ người được thi trong cùng lần lưu. */
+  /** Gán / bỏ gán một dòng (D-78). Gán dòng đã có: 200, giữ nguyên cài đặt. Bỏ dòng cuối của đề đã phát hành: NO_ASSIGNMENTS. */
+  assignClassroom: (id: string, classroomId: string) => http.post<Assignments>(`/exams/${id}/assignments/classrooms/${classroomId}`),
+  unassignClassroom: (id: string, classroomId: string) => http.delete<Assignments>(`/exams/${id}/assignments/classrooms/${classroomId}`),
+  updateAssignedClassroom: (id: string, classroomId: string, body: AssignedClassroomInput) =>
+    http.patch<Assignments>(`/exams/${id}/assignments/classrooms/${classroomId}`, body),
+  assignUser: (id: string, userId: string) => http.post<Assignments>(`/exams/${id}/assignments/users/${userId}`),
+  unassignUser: (id: string, userId: string) => http.delete<Assignments>(`/exams/${id}/assignments/users/${userId}`),
+  updateAssignedUser: (id: string, userId: string, body: AssignedUserInput) =>
+    http.patch<Assignments>(`/exams/${id}/assignments/users/${userId}`, body),
+  setAccessMode: (id: string, accessMode: AccessMode) => http.patch<Assignments>(`/exams/${id}/assignments/access-mode`, { accessMode }),
+  /** Ghi đè cả danh sách gán: chỉ dùng lúc vừa tạo đề. accessMode (tùy chọn): đổi luôn chế độ người được thi trong cùng lần lưu. */
   setAssignments: (id: string, next: { groupIds: string[]; userIds: string[]; classroomIds: string[]; accessMode?: AccessMode }) =>
     http.put<Assignments>(`/exams/${id}/assignments`, next),
   userOverrides: (id: string, q: Query) => http.get<Paged<UserOverride>>(`/exams/${id}/user-overrides`, q),
@@ -335,7 +352,10 @@ export const examsApi = {
 
   createVersion: (id: string, copyFromVersionId?: string) => http.post<VersionDetail>(`/exams/${id}/versions`, { copyFromVersionId }),
   version: (id: string, versionId: string) => http.get<VersionDetail>(`/exams/${id}/versions/${versionId}`),
-  updateVersion: (id: string, versionId: string, body: { durationMinutes: number; passPercentage: number | null; scoreVisibility: string; reviewPolicy: string; shuffleQuestions: boolean; shuffleOptions: boolean; rowVersion: string }) =>
+  /** Sửa chữ của phiên bản đang phát hành: tạo bản nháp mới mang chữ đã sửa và trả về bản nháp đó (D-79). */
+  reviseContent: (id: string, versionId: string, questions: QuestionContentRevision[]) =>
+    http.post<VersionDetail>(`/exams/${id}/versions/${versionId}/content-revisions`, { questions }),
+  updateVersion: (id: string, versionId: string, body: { durationMinutes: number; passPercentage: number | null; scoreVisibility: string; reviewPolicy: string; shuffleQuestions: boolean; shuffleOptions: boolean; essayGradingMode?: EssayGradingMode; rowVersion: string }) =>
     http.put<VersionDetail>(`/exams/${id}/versions/${versionId}`, body),
   deleteVersion: (id: string, versionId: string) => http.delete<void>(`/exams/${id}/versions/${versionId}`),
   addPoolRule: (id: string, versionId: string, body: PoolRuleInput) =>
@@ -386,6 +406,18 @@ export const studentApi = {
     http.post<{ updated: number }>(`/student/attempts/${id}/question-times`, { items }),
   submit: (id: string) => http.post<StudentResult>(`/student/attempts/${id}/submit`),
   result: (id: string) => http.get<StudentResult>(`/student/attempts/${id}/result`),
+  /** Ảnh bài làm câu tự luận (D-80); mỗi lệnh trả lại toàn bộ ảnh của câu. */
+  uploadAnswerImage: (id: string, questionId: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<AnswerImage[]>({ method: "POST", url: `/student/attempts/${id}/questions/${questionId}/images`, data: form, timeout: 120_000 });
+  },
+  deleteAnswerImage: (id: string, questionId: string, imageId: string) =>
+    http.delete<AnswerImage[]>(`/student/attempts/${id}/questions/${questionId}/images/${imageId}`),
+  reorderAnswerImages: (id: string, questionId: string, imageIds: string[]) =>
+    http.put<AnswerImage[]>(`/student/attempts/${id}/questions/${questionId}/images/order`, { imageIds }),
+  /** File .md bài làm của chính học sinh, không có đáp án hay điểm từng câu. */
+  submissionFile: (id: string) => downloadFile(`/student/results/${id}/submission-file`, undefined, "bai-lam.md"),
   openHint: (id: string, questionId: string) => http.post<OpenedHint>(`/student/attempts/${id}/questions/${questionId}/hint`),
   createPractice: (id: string, questionId: string) => http.post<PersonalPractice>(`/student/attempts/${id}/questions/${questionId}/practice`),
   createAttemptPractice: (id: string) => http.post<PersonalPractice>(`/student/attempts/${id}/practice`),
@@ -409,12 +441,20 @@ export const adminApi = {
   forceSubmit: (id: string, reason: string) => http.post<AdminAttemptDetail>(`/admin/attempts/${id}/force-submit`, { reason }),
   cancel: (id: string, reason: string) => http.post<AdminAttemptDetail>(`/admin/attempts/${id}/cancel`, { reason }),
   results: (examId: string, q: Query) => http.get<Paged<AdminResultRow>>(`/admin/exams/${examId}/results`, q),
+  resultMatrix: (
+    examId: string,
+    q: { versionId?: string; sortBy?: "totalScore" | "userName"; sortDir?: "asc" | "desc"; page?: number; pageSize?: number },
+  ) => http.get<ResultMatrix>(`/admin/exams/${examId}/results/matrix`, q),
   questionStats: (examId: string, versionId?: string) =>
     http.get<QuestionStat[]>("/admin/reports/question-statistics", { examId, versionId }),
   auditLogs: (q: Query) => http.get<Paged<AuditLog>>("/admin/audit-logs", q),
   manualGrading: (examId: string, q: Query) => http.get<Paged<ManualGradingItem>>(`/admin/exams/${examId}/manual-grading`, q),
   manualGrade: (attemptId: string, attemptQuestionId: string, score: number, comment: string | null) =>
     http.post<ManualGradeResult>(`/admin/attempts/${attemptId}/questions/${attemptQuestionId}/manual-grade`, { score, comment }),
+
+  /** Gửi lại email bài nộp cho giáo viên chủ nhiệm hiện tại (D-80). */
+  resendSubmissionEmail: (attemptId: string) =>
+    http.post<{ emailStatus: SubmissionEmailStatus; queuedCount: number }>(`/admin/attempts/${attemptId}/submission-email/resend`),
 
   exportResults: (examId: string, official: boolean) =>
     downloadFile(`/admin/exams/${examId}/results/export`, { official }, "ket-qua.xlsx"),
@@ -599,5 +639,7 @@ export const accountingApi = {
   updatePayment: (studentId: string, year: number, month: number, view: { year: number; month: number }, body: TuitionPaymentInput) =>
     http.put<TuitionHistory>(`/accounting/students/${studentId}/payments/${year}/${month}?viewYear=${view.year}&viewMonth=${view.month}`, body),
   saveLevels: (body: TuitionLevels) => http.put<TuitionLevels>("/accounting/levels", body),
+  export: (year: number, month: number) =>
+    downloadFile("/accounting/export", { year, month }, `ke-toan-${year}-${String(month).padStart(2, "0")}.xlsx`),
   createLedger: (body: { date: string; kind: LedgerKind; content: string; amount: number }) => http.post<LedgerEntry>("/accounting/ledger", body),
 };

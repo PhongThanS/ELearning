@@ -178,6 +178,11 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("GradedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("ImageCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.Property<bool>("IsAnswered")
                         .HasColumnType("boolean");
 
@@ -217,7 +222,58 @@ namespace ELearning.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ManualGradedBy");
 
-                    b.ToTable("AttemptAnswers", (string)null);
+                    b.ToTable("AttemptAnswers", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AttemptAnswers_ImageCount", "\"ImageCount\" BETWEEN 0 AND 10");
+                        });
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Attempts.AttemptAnswerImage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AttemptAnswerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SizeBytes")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id")
+                        .HasName("PK_AttemptAnswerImages");
+
+                    b.HasIndex("AttemptAnswerId")
+                        .HasDatabaseName("IX_AttemptAnswerImages_Answer");
+
+                    b.HasIndex("StorageKey")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_AttemptAnswerImages_StorageKey");
+
+                    b.ToTable("AttemptAnswerImages", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AttemptAnswerImages_ContentType", "\"ContentType\" IN ('image/jpeg','image/png')");
+
+                            t.HasCheckConstraint("CK_AttemptAnswerImages_Size", "\"SizeBytes\" > 0");
+                        });
                 });
 
             modelBuilder.Entity("ELearning.Domain.Attempts.AttemptAnswerOption", b =>
@@ -436,6 +492,62 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_ExamAttempts_Submitted", "(\"Status\" IN ('SUBMITTED','AUTO_SUBMITTED') AND \"SubmittedAt\" IS NOT NULL AND \"SubmitReason\" IS NOT NULL) OR (\"Status\" IN ('IN_PROGRESS','CANCELLED'))");
 
                             t.HasCheckConstraint("CK_ExamAttempts_Time", "\"ExpiredAt\" > \"StartedAt\"");
+                        });
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Attempts.SubmissionEmail", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AttemptId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(50)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime?>("NextTryAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("RecipientUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("Tries")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id")
+                        .HasName("PK_SubmissionEmails");
+
+                    b.HasIndex("NextTryAt")
+                        .HasDatabaseName("IX_SubmissionEmails_Queue")
+                        .HasFilter("\"Status\" IN ('PENDING','SENDING')");
+
+                    b.HasIndex("RecipientUserId");
+
+                    b.HasIndex("AttemptId", "RecipientUserId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_SubmissionEmails_Attempt_Recipient");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("AttemptId", "RecipientUserId"), false);
+
+                    b.ToTable("SubmissionEmails", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SubmissionEmails_Status", "\"Status\" IN ('PENDING','SENDING','SENT','FAILED','SKIPPED')");
                         });
                 });
 
@@ -1034,6 +1146,9 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ClassroomId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("CloseAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1046,10 +1161,19 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("GroupId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<string>("ReviewPolicy")
                         .HasMaxLength(40)
                         .IsUnicode(false)
                         .HasColumnType("character varying(40)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("bytea");
 
                     b.Property<Guid?>("UserId")
                         .HasColumnType("uuid");
@@ -1088,9 +1212,11 @@ namespace ELearning.Infrastructure.Persistence.Migrations
 
                     b.ToTable("ExamAssignments", null, t =>
                         {
-                            t.HasCheckConstraint("CK_ExamAssignments_ReviewPolicy", "\"ReviewPolicy\" IN ('NEVER','AFTER_SUBMIT','AFTER_EXAM_END','AFTER_LAST_ATTEMPT')");
+                            t.HasCheckConstraint("CK_ExamAssignments_GroupSettings", "\"GroupId\" IS NULL OR (\"CloseAt\" IS NULL AND \"ReviewPolicy\" IS NULL)");
 
-                            t.HasCheckConstraint("CK_ExamAssignments_ReviewPolicyClassroom", "\"ReviewPolicy\" IS NULL OR \"ClassroomId\" IS NOT NULL");
+                            t.HasCheckConstraint("CK_ExamAssignments_NoteUser", "\"Note\" IS NULL OR \"UserId\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_ExamAssignments_ReviewPolicy", "\"ReviewPolicy\" IN ('NEVER','AFTER_SUBMIT','AFTER_EXAM_END','AFTER_LAST_ATTEMPT')");
 
                             t.HasCheckConstraint("CK_ExamAssignments_Target", "(CASE WHEN \"GroupId\" IS NULL THEN 0 ELSE 1 END + CASE WHEN \"UserId\" IS NULL THEN 0 ELSE 1 END + CASE WHEN \"ClassroomId\" IS NULL THEN 0 ELSE 1 END) = 1");
                         });
@@ -1378,6 +1504,14 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.Property<int>("DurationMinutes")
                         .HasColumnType("integer");
 
+                    b.Property<string>("EssayGradingMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("NONE");
+
                     b.Property<Guid>("ExamId")
                         .HasColumnType("uuid");
 
@@ -1457,7 +1591,9 @@ namespace ELearning.Infrastructure.Persistence.Migrations
 
                     b.ToTable("ExamVersions", null, t =>
                         {
-                            t.HasCheckConstraint("CK_ExamVersions_Duration", "\"DurationMinutes\" BETWEEN 1 AND 600");
+                            t.HasCheckConstraint("CK_ExamVersions_Duration", "\"DurationMinutes\" BETWEEN 0 AND 600");
+
+                            t.HasCheckConstraint("CK_ExamVersions_EssayGradingMode", "\"EssayGradingMode\" IN ('NONE','MANUAL')");
 
                             t.HasCheckConstraint("CK_ExamVersions_Pass", "\"PassPercentage\" BETWEEN 0 AND 100");
 
@@ -2981,6 +3117,16 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .HasConstraintName("FK_AttemptAnswers_ManualGradedBy");
                 });
 
+            modelBuilder.Entity("ELearning.Domain.Attempts.AttemptAnswerImage", b =>
+                {
+                    b.HasOne("ELearning.Domain.Attempts.AttemptAnswer", null)
+                        .WithMany()
+                        .HasForeignKey("AttemptAnswerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_AttemptAnswerImages_Answer");
+                });
+
             modelBuilder.Entity("ELearning.Domain.Attempts.AttemptAnswerOption", b =>
                 {
                     b.HasOne("ELearning.Domain.Attempts.AttemptAnswer", null)
@@ -3046,6 +3192,22 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_ExamAttempts_User");
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Attempts.SubmissionEmail", b =>
+                {
+                    b.HasOne("ELearning.Domain.Attempts.ExamAttempt", null)
+                        .WithMany()
+                        .HasForeignKey("AttemptId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SubmissionEmails_Attempt");
+
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_SubmissionEmails_Recipient");
                 });
 
             modelBuilder.Entity("ELearning.Domain.Attendance.AttendanceRecord", b =>

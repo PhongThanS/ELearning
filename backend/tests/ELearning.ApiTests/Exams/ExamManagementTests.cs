@@ -1,5 +1,6 @@
 using System.Net;
 using ELearning.ApiTests.Admin;
+using ELearning.ApiTests.Attempts;
 using ELearning.ApiTests.Questions;
 
 namespace ELearning.ApiTests.Exams;
@@ -28,6 +29,32 @@ public sealed record PublishValidation(bool IsValid, List<PublishIssue> Issues);
 [Collection(ApiCollection.Name)]
 public class ExamManagementTests(ApiFactory factory)
 {
+    /// <summary>BUG-C02: 0 phút = không giới hạn thời gian; trước đây ràng buộc trong database chặn và trả 500.</summary>
+    [Fact]
+    public async Task Graded_exam_without_time_limit_is_only_bounded_by_its_closing_time()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var endAt = factory.Time.GetUtcNow().UtcDateTime.AddDays(3);
+        var exam = await kit.CreatePublishedExamAsync(durationMinutes: 0, endAt: endAt);
+        var (student, _, _) = await kit.CreateStudentAsync();
+
+        var attempt = await AttemptTestKit.StartAsync(student, exam.Id);
+
+        attempt.ExpiredAt.Should().BeCloseTo(endAt, TimeSpan.FromSeconds(1));
+        (await kit.Admin.GetJsonAsync<VersionDetail>($"/api/exams/{exam.Id}/versions/{exam.PublishedVersionId}")).Body.Data!
+            .DurationMinutes.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(601)]
+    public async Task Duration_outside_the_allowed_range_is_a_validation_error(int durationMinutes)
+    {
+        var admin = await AdminAsync();
+        var (response, _) = await admin.PostJsonAsync<ExamDetail>("/api/exams", new { code = ApiClientExtensions.UniqueName("DUR-"), name = "Đề", durationMinutes });
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
     [Fact]
     public async Task Create_exam_starts_as_draft_with_version_one()
     {

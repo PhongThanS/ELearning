@@ -176,3 +176,62 @@
 .pr-slot-tag { flex-shrink: 0; font-size: 0.58rem; font-weight: 700; color: #475467; background: #fff; border: 1px solid #e4e7ec; border-radius: 0.25rem; padding: 0 0.2rem; }
 .pr-tt-head { padding: 0.5rem 0.75rem; border-bottom: 1px solid #eaecf0; display: flex; flex-direction: column; gap: 0.4rem; }
 .pr-tt-head-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+
+/* Lịch dạy & lương của tôi: phiếu lương, các ngày có ca dạy, lịch dạy (theo file thiết kế sclass_quan_tri) */
+.my { color: #0f172a; }
+.my-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.my-top h2 { font-size: 15px; font-weight: 800; letter-spacing: 0.06em; color: #0c2363; margin: 0; }
+.my-month { display: flex; align-items: center; gap: 6px; background: #fff; border: 1px solid #e5e9f0; border-radius: 10px; padding: 4px 10px; }
+.my-month select { border: 0; background: transparent; font-weight: 700; font-size: 14px; cursor: pointer; color: #0c2363; }
+.my-sum { display: grid; grid-template-columns: repeat(4, 1fr); background: #fff; border: 1px solid #e5e9f0; border-radius: 10px; margin-bottom: 16px; overflow: hidden; }
+.my-cell { display: flex; align-items: center; gap: 12px; padding: 13px 18px; border-left: 1px solid #e5e9f0; min-width: 0; }
+.my-cell:first-child { border-left: 0; }
+.my-cell .ic { width: 38px; height: 38px; border-radius: 9px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+.my-cell .tone-indigo { background: #e0e7ff; }
+.my-cell .l { font-size: 12.5px; color: #64748b; }
+.my-cell .v { font-size: 21px; font-weight: 800; line-height: 1.2; }
+.my-cell .v.is-net { color: #15803d; }
+.my-cell .s { font-size: 12px; color: #94a3b8; }
+.my-card { background: #fff; border: 1px solid #e5e9f0; border-radius: 10px; padding: 16px 18px; height: 100%; }
+.my-card.my-schedule { height: auto; margin-bottom: 1rem; }
+.my-h { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.my-h h3 { font-size: 15px; font-weight: 800; letter-spacing: 0.05em; color: #0c2363; margin: 0; }
+.my-h > i { color: #143b87; font-size: 18px; }
+.pl-t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; border: 1px solid #dfe4ee; border-radius: 8px; overflow: hidden; }
+.pl-t th { background: #0c2363; color: #fff; font-weight: 700; font-size: 12.5px; letter-spacing: 0.03em; padding: 10px 12px; text-transform: uppercase; }
+.pl-t td { padding: 11px 12px; border-top: 1px solid #e9edf3; }
+.pl-t tbody tr:nth-child(even) td { background: #f7f9fc; }
+.pl-t .c { text-align: center; }
+.pl-t .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pl-t .it { font-weight: 600; }
+.pl-t .it small { display: block; font-weight: 400; color: #94a3b8; font-size: 12px; }
+.pl-t .neg { color: #dc2626; }
+.pl-t .pos { color: #16a34a; }
+.pl-t tfoot td { background: #eef3ff; border-top: 2px solid #0c2363; font-weight: 800; font-size: 15px; color: #0c2363; }
+.pl-t tfoot .r { color: #15803d; font-size: 17px; }
+.pl-note { font-size: 12.5px; color: #64748b; margin-top: 10px; }
+.dy-list { display: flex; flex-direction: column; gap: 8px; max-height: 430px; overflow: auto; }
+.dy { display: flex; align-items: center; gap: 12px; border: 1px solid #e9edf3; border-radius: 8px; padding: 8px 12px; }
+.dy-d { width: 46px; text-align: center; border-radius: 7px; background: #eef3ff; color: #0c2363; padding: 4px 0; flex-shrink: 0; }
+.dy-d b { display: block; font-size: 18px; line-height: 1.1; }
+.dy-d span { font-size: 11px; font-weight: 600; color: #64748b; }
+.dy-i { flex: 1; min-width: 0; font-size: 13.5px; }
+.dy-i b { color: #0f172a; }
+.dy-i div { color: #64748b; font-size: 12.5px; }
+.dy-b { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 10px; white-space: nowrap; }
+.dy-b.main { background: #dbeafe; color: #1d4ed8; }
+.dy-b.tc { background: #fef3c7; color: #b45309; }
+@media (max-width: 900px) { .my-sum { grid-template-columns: repeat(2, 1fr); } .my-cell:nth-child(3) { border-left: 0; } .my-cell:nth-child(n + 3) { border-top: 1px solid #e5e9f0; } }
+@media (max-width: 767.98px) {
+  .my-cell { padding: 10px 12px; gap: 8px; }
+  .my-cell .ic { display: none; }
+  .my-cell .v { font-size: 17px; }
+  .my-card { padding: 12px; }
+  .pl-t { font-size: 13px; }
+  .pl-t th, .pl-t td { padding: 8px; }
+  .pl-t th { font-size: 11px; }
+  .dy-list { max-height: none; }
+  /* 7 cột không đọc được ở màn hẹp: lưới cuộn ngang trong khung, không làm rộng trang (BUG-A04) */
+  .my-schedule .pr-tt { overflow-x: auto; }
+  .my-schedule .pr-tt .table { min-width: 720px; }
+}

@@ -29,6 +29,7 @@ public interface IAnswerKeyService
 /// </summary>
 internal sealed class AnswerKeyService(
     IAppDbContext db,
+    IAttemptLock attemptLock,
     IGradingService grading,
     IAuditService audit,
     ICurrentUser currentUser,
@@ -134,22 +135,35 @@ internal sealed class AnswerKeyService(
             return Error.Business(ErrorCodes.InvalidStateTransition, "Bản nháp được sửa trực tiếp; chấm lại chỉ áp dụng cho phiên bản đã publish.");
         }
 
-        var question = await db.ExamQuestions.Include(q => q.Options).Include(q => q.AcceptedAnswers)
-            .SingleOrDefaultAsync(q => q.Id == examQuestionId && q.ExamVersionId == versionId, ct);
-        if (question is null)
+        // Bước 1: đổi đáp án + ghi lịch sử sửa (một transaction). Khóa riêng chờ các lượt đang nộp / chấm theo đáp án cũ ghi xong
+        // nên bước 2 thấy đủ các lượt đó; lượt nộp sau đọc đáp án mới. Câu hỏi đọc sau khi khóa nên hủy trùng bị từ chối.
+        var correction = await db.InTransactionAsync(
+            async () =>
+            {
+                db.ChangeTracker.Clear();
+                await attemptLock.LockAnswerKeyAsync(versionId, exclusive: true, ct);
+                var question = await db.ExamQuestions.Include(q => q.Options).Include(q => q.AcceptedAnswers)
+                    .SingleOrDefaultAsync(q => q.Id == examQuestionId && q.ExamVersionId == versionId, ct);
+                if (question is null)
+                {
+                    return null;
+                }
+
+                var oldKey = JsonSerializer.Serialize(question.AnswerKeySnapshot(), Json);
+                change(question);
+                var created = AnswerKeyCorrection.Create(
+                    question.Id, type, oldKey, JsonSerializer.Serialize(question.AnswerKeySnapshot(), Json), reason,
+                    currentUser.RequiredUserId, time.GetUtcNow().UtcDateTime);
+                db.AnswerKeyCorrections.Add(created);
+                audit.Write(auditAction, nameof(ExamQuestion), question.Id, created.OldKeyJson, created.NewKeyJson, reason);
+                await db.SaveChangesAsync(ct);
+                return created;
+            },
+            ct);
+        if (correction is null)
         {
             return Error.NotFound(ErrorCodes.QuestionNotFound, "Câu hỏi không thuộc phiên bản này.");
         }
-
-        // Bước 1: đổi đáp án + ghi lịch sử sửa (một transaction)
-        var oldKey = JsonSerializer.Serialize(question.AnswerKeySnapshot(), Json);
-        change(question);
-        var correction = Domain.Exams.AnswerKeyCorrection.Create(
-            question.Id, type, oldKey, JsonSerializer.Serialize(question.AnswerKeySnapshot(), Json), reason,
-            currentUser.RequiredUserId, time.GetUtcNow().UtcDateTime);
-        db.AnswerKeyCorrections.Add(correction);
-        audit.Write(auditAction, nameof(ExamQuestion), question.Id, correction.OldKeyJson, correction.NewKeyJson, reason);
-        await db.SaveChangesAsync(ct);
 
         // Bước 2: chấm lại theo lô, mỗi lô một transaction (docs/02-nghiep-vu.md mục 8)
         var attemptIds = await db.ExamResults.AsNoTracking()
@@ -165,6 +179,12 @@ internal sealed class AnswerKeyService(
             changed += await db.InTransactionAsync(
                 async () =>
                 {
+                    // Khóa như nộp bài / chấm tay (D-21): chấm lại không ghi đè điểm chấm tay vừa lưu cùng lúc (D-80)
+                    foreach (var attemptId in batch.Order())
+                    {
+                        await attemptLock.LockAsync(attemptId, ct);
+                    }
+
                     var attempts = await db.ExamAttempts
                         .Include(a => a.Questions).ThenInclude(q => q.Answer).ThenInclude(a => a.SelectedOptions)
                         .Where(a => batch.Contains(a.Id))

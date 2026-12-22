@@ -45,11 +45,11 @@ public class PersonalPracticeTests(ApiFactory factory)
         // Người khác không thấy đề; đề không lọt vào danh sách của quản trị và của chủ đề
         var (foreign, _) = await other.PostJsonAsync<object>($"/api/student/exams/{created.Data.ExamId}/start");
         var (foreignAttempt, _) = await other.PostJsonAsync<object>(url);
-        var (_, mine) = await student.GetJsonAsync<Paged<StudentExamItem>>("/api/student/exams?pageSize=100");
+        var mine = await AttemptTestKit.AllStudentExamsAsync<StudentExamItem>(student);
         var (_, admin) = await kit.Admin.GetJsonAsync<Paged<StudentExamItem>>($"/api/exams?keyword={tag}");
         foreign.StatusCode.Should().Be(HttpStatusCode.NotFound);
         foreignAttempt.StatusCode.Should().Be(HttpStatusCode.NotFound);
-        mine.Data!.Items.Should().NotContain(e => e.ExamId == created.Data.ExamId);
+        mine.Should().NotContain(e => e.ExamId == created.Data.ExamId);
         admin.Data!.Items.Should().BeEmpty();
     }
 

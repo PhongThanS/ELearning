@@ -1,6 +1,7 @@
 using ELearning.Application.Audit;
 using ELearning.Application.Common;
 using ELearning.Application.Common.Abstractions;
+using ELearning.Application.Exams;
 using ELearning.Domain.Classes;
 using ELearning.Domain.Enums;
 using ELearning.Domain.Identity;
@@ -369,7 +370,7 @@ internal sealed class ClassroomService(
         }
 
         var total = await students.CountAsync(ct);
-        var items = await students.OrderBy(x => x.u.FullName).ThenBy(x => x.u.UserName).Skip(query.Skip).Take(query.PageSize)
+        var items = await students.OrderBy(x => EF.Functions.Collate(x.u.FullName, VietnameseText.Collation)).ThenBy(x => x.u.UserName).Skip(query.Skip).Take(query.PageSize)
             .Select(x => new ClassroomStudentDto(x.u.Id, x.u.UserName, x.u.FullName, x.u.Email, x.u.IsActive, x.s.JoinedAt))
             .ToListAsync(ct);
         return new PagedResult<ClassroomStudentDto>(items, query.Page, query.PageSize, total);
@@ -485,6 +486,8 @@ internal sealed class ClassroomService(
             .OrderByDescending(r => r.SubmittedAt)
             .ToListAsync(ct);
 
+        var closeTimes = await ExamCloseTimes.ForStudentAsync(db, userId, assignedExams, ct);
+
         var examItems = new List<StudentClassExamItemDto>();
 
         foreach (var exam in assignedExams)
@@ -508,20 +511,22 @@ internal sealed class ClassroomService(
 
             if (isSubmitted)
             {
+                // Bài còn câu tự luận chờ chấm chưa có điểm chính thức (D-80)
+                var scored = examResults.Where(r => r.PendingManualCount == 0).ToList();
                 var best = exam.RetakeScoringPolicy == RetakeScoringPolicy.Highest
-                    ? examResults.OrderByDescending(r => r.TotalScore).First()
-                    : examResults.First();
+                    ? scored.OrderByDescending(r => r.TotalScore).FirstOrDefault()
+                    : scored.FirstOrDefault();
 
-                officialScore = best.TotalScore;
-                percentage = best.Percentage;
-                passed = best.Passed;
-                latestAttemptId = best.AttemptId;
+                officialScore = best?.TotalScore;
+                percentage = best?.Percentage;
+                passed = best?.Passed;
+                latestAttemptId = (best ?? examResults[0]).AttemptId;
             }
 
             string statusText;
             if (isSubmitted)
             {
-                statusText = passed == true ? "Đã làm (Đạt)" : "Đã làm (Chưa đạt)";
+                statusText = officialScore is null ? "Đã làm (Chờ chấm tự luận)" : passed == true ? "Đã làm (Đạt)" : "Đã làm (Chưa đạt)";
             }
             else if (isInProgress)
             {
@@ -537,7 +542,7 @@ internal sealed class ClassroomService(
                 exam.Code,
                 exam.Name,
                 exam.StartAt,
-                exam.EndAt,
+                closeTimes[exam.Id],
                 durationMinutes,
                 questionCount,
                 exam.MaxAttempts,

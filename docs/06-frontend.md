@@ -20,6 +20,7 @@ Học viên  (/student/*)
 /student/attendance           điểm danh & BTVN theo tháng của tôi (trang mặc định, D-31)
 /student/exams                "Phòng luyện" (D-49): mỗi mục gốc là một ô (tên, mô tả, số đề gồm cả mục con, số mục con); bấm ô mở trang của mục. Ô tìm kiếm tìm đề trong toàn Phòng luyện.
 /student/exams/sections/:sectionId  trang một mục: có mục con thì hiện lưới ô mục con (cùng kiểu ô mục gốc) + ô "Đề chung" nếu mục có đề đặt thẳng vào (?own=1); mục không có mục con / "Đề chung" thì lưới đề 9 đề / trang (?page=), tìm kiếm (?q=)
+/student/exams/assigned       các đề được giao: thống kê, tìm, lọc theo trạng thái (docs/02 mục 5.2e)
 /student/exams/:examId        chi tiết đề, hướng dẫn, nút Bắt đầu / Tiếp tục
 /student/attempts/:attemptId  exam player (PlayerLayout, không có menu)
 /student/results/:attemptId   kết quả / xem lại bài
@@ -47,7 +48,7 @@ Quản trị  (/admin/*)
 /admin/exams       /admin/exams/:id           danh sách đề (tạo đề bằng hộp thoại); chi tiết đề gồm version, gán đề, lượt thi
 /admin/exams/:id/preview                      xem trước version đang publish
 /admin/exams/:id/versions/:versionId          exam builder
-/admin/exams/:id/results                      kết quả, chấm tự luận
+/admin/exams/:id/results?tab=                 kết quả, lượt thi (attempts), thống kê câu hỏi (stats), sửa nội dung (content); xem mục 3.4
 /admin/attempts/:attemptId                    chi tiết lượt thi, sự kiện, thao tác admin
 /admin/audit-logs
 ```
@@ -108,7 +109,7 @@ ExamBuilder
 ├── Bước 2  QuestionPicker     tìm trong ngân hàng, lọc, chọn nhiều → thêm
 │           SelectedQuestionList  sắp xếp kéo thả, sửa điểm, xóa, cảnh báo "câu gốc đã thay đổi", đồng bộ
 ├── Bước 3  ExamSettings       thời lượng, % đạt, ScoreVisibility, ReviewPolicy
-├── Bước 4  AccessSettings     PUBLIC / ASSIGNED, chọn nhóm / người
+├── Bước 4  AccessSettings     PUBLIC / ASSIGNED, bảng Lớp được gán và Người được gán
 ├── Bước 5  ExamPreview        render bằng đúng component ExamPlayer ở chế độ preview (không lưu, không tính giờ)
 └── Bước 6  PublishDialog      gọi /validate, hiển thị toàn bộ lỗi kèm liên kết tới bước tương ứng, xác nhận publish
 ```
@@ -117,9 +118,32 @@ ExamBuilder
   hộp thoại gọi `validate` trước, chỉ cho xác nhận khi hợp lệ, báo version PUBLISHED hiện tại sẽ chuyển ARCHIVED);
   version PUBLISHED → "Đóng" khi đề `PUBLISHED`, "Mở lại" khi đề `CLOSED` (`Exam.Close`; đóng / mở là trạng thái của đề).
   Version ARCHIVED không có thao tác. Publish khi đề đang `CLOSED` không tự mở lại đề.
-- Version PUBLISHED / ARCHIVED chỉ ở chế độ đọc, trừ thao tác "Sửa đáp án / Hủy câu" (cần permission `Exam.Regrade`, có hộp thoại nhập lý do, hiển thị số lượt bị ảnh hưởng trước khi xác nhận).
+- **Giáo viên chấm tự luận** (công tắc ở form tạo đề và tab Cấu hình, D-80): mặc định bật với đề tính điểm; ẩn ở đề luyện; khóa sau khi phát hành.
+- **Gán đề** (`AssignmentTables.tsx`, trang chi tiết đề, D-78): hai bảng "Lớp được gán" và "Người được gán". Mỗi thay đổi lưu ngay cho đúng dòng đó, không có nút Lưu chung, không ảnh hưởng dòng khác.
+  - Lớp: giờ đóng đề, quyền xem lời giải. Học viên: thêm ghi chú. Để trống = theo lớp, rồi theo đề. Gán / bỏ gán cần `Exam.Assign`; sửa cài đặt của dòng cần `Exam.Update`.
+  - Gửi `rowVersion` của **dòng gán**. Gặp 409 thì báo và tải lại, không ghi đè giá trị người khác vừa đặt.
+  - Ở mức xem lại "Sau khi đề đóng" có dòng cho biết đáp án mở từ lúc nào, hoặc lý do chưa mở (còn dòng không có giờ đóng, còn lượt đang làm). Cho thi tiếp khi mọi giờ đóng đã qua thì phải xác nhận.
+  - Đề `PUBLIC` dùng giờ đóng chung nên khóa ô giờ riêng. Nhóm đã gán chỉ hiện thành ghi chú.
+- Version PUBLISHED / ARCHIVED chỉ ở chế độ đọc, trừ tab "Sửa nội dung" (mục 3.4) và thao tác "Sửa đáp án / Hủy câu" (cần permission `Exam.Regrade`, có hộp thoại nhập lý do, hiển thị số lượt bị ảnh hưởng trước khi xác nhận).
 
 ### 3.4 Kết quả và lượt thi
+- Trang `/admin/exams/:id/results` có 5 tab, mỗi tab chỉ hiện khi có quyền. Mở thẳng một tab bằng `?tab=`; thiếu tham số hoặc không có quyền với tab đó thì mở tab đầu tiên tài khoản được xem.
+
+  | Tab | `?tab=` | Quyền |
+  |---|---|---|
+  | Kết quả | (không cần) | `Result.View` |
+  | Lượt thi | `attempts` | `Attempt.View` |
+  | Chấm tự luận | `essays` | `Attempt.Grade`; không có ở đề luyện (D-80) |
+  | Thống kê câu hỏi | `stats` | `Result.View` (bảng học sinh × câu), `Report.View` (bảng tỉ lệ) |
+  | Sửa nội dung | `content` | `Exam.View` để xem; quyền sửa ở dưới |
+
+- **Sửa nội dung** (`EditContentTab.tsx`):
+  - Sửa đáp án, hủy câu (`Exam.Regrade`): hỏi lý do một lần, lưu lần lượt từng câu, có hiệu lực và chấm lại ngay trên phiên bản đang chọn (D-11). Câu lỗi giữ nhãn "Đã sửa"; câu đã lưu không gửi lại.
+  - Sửa chữ (`Exam.Update`): tạo một bản nháp mới, phiên bản đang dùng giữ nguyên; học viên chỉ thấy sau khi phát hành (D-79). Phần đáp án được lưu trước, phần chữ sau.
+  - Khóa sửa chữ và ghi rõ lý do khi: không có quyền, phiên bản đã lưu trữ, có xáo trộn, có câu bốc ngẫu nhiên. Đề đã có bản nháp thì báo trước khi lưu, chưa ghi gì.
+- **Chấm tự luận** (`ManualGradingTab.tsx`, D-80): lọc chờ chấm / đã chấm, xem đề, đáp án mẫu, chữ và ảnh của học sinh, nhập điểm và nhận xét. Tên tab có số bài đang chờ. Liên kết trong email mở thẳng `?tab=essays`.
+- Tab Lượt thi có cột "Email giáo viên" (`SubmissionEmailCell.tsx`): trạng thái, lý do lỗi, nút "Gửi lại" khi gửi lỗi hoặc chưa gửi (`Attempt.Grade`).
+- Bảng học sinh × câu: câu tự luận được một phần điểm hiện số điểm, trọn điểm là ✓, 0 điểm là ✗; đề không chấm tay hiện "TL".
 - Bảng kết quả: lọc, chuyển giữa "điểm chính thức" và "tất cả lượt", export Excel.
 - Chi tiết lượt thi:
   - Từng câu với câu trả lời, đáp án đúng, điểm.
@@ -186,7 +210,8 @@ ExamPlayer
 │   ├── ExamTimer
 │   └── SaveStatusIndicator      (Đã lưu / Đang lưu / Chưa lưu – mất kết nối)
 ├── QuestionPanel
-│   └── AnswerInput → SingleChoiceInput | MultipleChoiceInput | TrueFalseInput | FillInInput
+│   ├── AnswerInput → SingleChoiceInput | MultipleChoiceInput | TrueFalseInput | FillInInput
+│   └── AnswerImageField         (ảnh bài làm của câu tự luận, D-80)
 ├── QuestionNavigator
 ├── MarkForReviewToggle
 └── SubmitExamDialog             (liệt kê câu chưa trả lời và câu đánh dấu xem lại)
@@ -254,7 +279,11 @@ type ExamPlayerState = {
   - Lưu nốt mọi câu còn trong hàng đợi.
   - Gọi `submit` và vô hiệu hóa nút.
   - Lỗi mạng thì thử lại. `submit` là idempotent nên an toàn khi gọi lặp.
-- `beforeunload` cảnh báo khi còn câu chưa lưu.
+- `beforeunload` cảnh báo khi còn câu chưa lưu hoặc ảnh chưa tải lên.
+- **Ảnh bài làm (D-80):** `useAnswerImages` đặt ở `Player` nên chuyển câu vẫn tải tiếp; các thao tác ảnh chạy lần lượt để giữ thứ tự trang. Mỗi ảnh được thu nhỏ và xuất lại JPEG (`utils/answerImage.ts`) trước khi gửi. Đọc ảnh và hiện ảnh nhỏ bằng `data:`, không dùng `blob:` vì CSP chặn. Ảnh HEIC mà trình duyệt không đọc được thì báo chọn ảnh JPG.
+  - Còn ảnh đang tải hoặc lỗi: nút "Nộp bài" trong hộp xác nhận bị khóa; học sinh thử lại, hoặc chọn "Nộp không kèm ảnh này".
+  - Hết giờ: chờ ảnh đang tải trong thời gian ngắn rồi nộp; ảnh không kịp thì báo số ảnh bị thiếu.
+- Hộp nộp bài của đề chấm tay ghi "Phần tự luận sẽ được giáo viên chấm."; không nhắc tới email.
 
 ### 4.7 Sự kiện lượt thi
 - Lắng nghe:
@@ -275,6 +304,7 @@ type ExamPlayerState = {
 
 ### 4.8 Kết quả học viên
 - Điểm, điểm tối đa, phần trăm, số câu đúng / tổng, thời gian làm bài, thời điểm nộp, Đạt / Không đạt (nếu có cấu hình).
+- Khối "Đã nộp bài" (`SubmittedCard.tsx`, D-80): điểm phần tự động chấm (khi được xem điểm), "Tự luận chờ giáo viên chấm", nút "Tải bài làm của tôi (.md)".
 - Nếu điểm bị ẩn: "Đã nộp bài. Điểm sẽ được công bố lúc …" (dùng `reviewAvailableAt` hoặc `endAt`).
 - Nếu được xem lại: từng câu với lựa chọn của học viên, đáp án đúng, giải thích.
 
@@ -307,6 +337,15 @@ type ExamPlayerState = {
 - **Markdown:** một component `MarkdownView` duy nhất dùng `react-markdown` + `remark-gfm` + `remark-math` / `rehype-katex` (công thức LaTeX `$…$`), không có `rehype-raw`. Liên kết mở tab mới với `rel="noopener noreferrer"`. Code block dùng font monospace, cuộn ngang được.
 - **Ảnh (D-27):** `MarkdownView` chỉ hiển thị `![mô tả](media:<id>)` bằng URL trong bảng `media` của DTO (cung cấp qua `<MediaUrls value={dto.media}>` hoặc prop `media`); ảnh không có trong bảng hiện "(ảnh không hiển thị được)" và không tải gì; ảnh ngoài (`http…`) bị bỏ. Ảnh co theo chiều rộng khung (màn hình 360 px), lựa chọn đáp án hiển thị ảnh inline tối đa 10rem. Trình soạn câu hỏi có nút "Chèn ảnh" cho đề bài, từng lựa chọn và phần giải thích; tab Xem trước hiển thị cả lựa chọn và giải thích. Ảnh mới chọn là **ảnh chờ lưu** (`features/questions/pendingImages.ts`): xem trước bằng data URL (CSP đã cho `img-src data:`), có danh sách "Ảnh đã chọn — chưa lưu lên máy chủ" với nút Bỏ; bấm Lưu thì tải lên các ảnh còn dùng, thay mã tạm bằng id thật, rồi lưu câu hỏi (02-nghiep-vu mục 1.4).
 - **Giao diện (theme):** Bootstrap 5 biên dịch từ Sass (`src/theme.scss`) + `src/styles.css`. Giữ màu nhận diện SClass (navy `#0c2363`, cyan `#00d2ff`, đỏ ở khẩu hiệu) cho logo, thanh trên, nút chính; thêm mảng **pastel** (vàng chanh, tím nhạt, xanh trời, hồng…) cho nền loang, ô icon, đầu thẻ — tham khảo phong cách landing page giáo dục (bản cập nhật 2026-11). Màu nhấn theo khu chức năng: `.accent-blue|indigo|violet|pink|sky|teal|green|amber|orange` (đặt `--accent`, `--accent-soft`, `--accent-strong`). **Font:** tiêu đề, số liệu, nút, menu dùng **Be Vietnam Pro**; nội dung đọc (câu hỏi, bảng, form) giữ **Arial**. Font và **Bootstrap Icons** đóng gói trong bản build (không tải từ CDN nên CSP không đổi). Thành phần dùng chung: `page-title` (tiêu đề trang có gạch màu), `sclass-hero` / `page-hero` (banner navy có quầng cyan + hình nổi), `stat-card` + `stat-icon` (thẻ số liệu, icon trên nền màu nhạt), `exam-card` + `exam-card-band` (thẻ đề / lớp có mảng pastel phía trên, icon nổi ở mép), `section-title` + `section-title-icon`. Bố cục: admin có sidebar trắng, icon trong ô màu nhạt, mục đang chọn nền navy; Tổng quan có banner chào theo giờ + nút đi nhanh theo quyền; học viên có thanh điều hướng navy, banner chào, thẻ đề có thanh tiến độ lượt thi; trang đăng nhập / đăng ký: nền pastel loang, giới thiệu (tiêu đề có từ tô màu, 3 điểm nổi bật đánh số) bên trái, form bo lớn với nhãn nổi bên phải. Hiệu ứng trôi nhẹ tắt khi người dùng bật giảm chuyển động (`prefers-reduced-motion`). **Trang làm bài và trang kết quả** (`src/styles-exam.css`): thanh trên kính mờ có thanh tiến độ số câu đã trả lời, đồng hồ dạng viên (xanh trời → vàng khi còn ≤ 5 phút → đỏ nhấp nháy khi còn ≤ 1 phút), thẻ câu hỏi có dải màu trên cùng, phương án bấm chỗ nào trong ô cũng chọn, bảng câu dạng lưới (xanh mint: đã trả lời, chấm vàng: đánh dấu xem lại) kèm vòng tròn % đã làm, khối "Nộp bài" cuối trang; trang kết quả có phần đầu theo màu kết quả (xanh: đạt, hồng: chưa đạt, xanh dương: đề không xét đạt / chưa công bố điểm) với vòng tròn %, lời chúc / động viên, 4 thẻ số liệu (điểm, câu đúng, câu chưa đúng, đạt), dãy số câu để nhảy tới và thẻ xem lại có dải màu đúng / sai bên trái. **Video và bảng quản trị** (`src/styles-pages.css`): trang video của học viên dùng banner `sclass-hero` (kèm số bài giảng); thanh lọc `filter-bar`; thẻ video `video-card` nhấc lên khi rê chuột, ảnh phóng nhẹ, nút phát nổi lên, nền khung ảnh navy → tím, lớp tối dần ở đáy ảnh cho nhãn dễ đọc. Bảng `DataTable` / `.table-card`: bỏ sọc, hàng thoáng hơn, rê chuột nền tím nhạt, cột sắp xếp được có icon (`bi-arrow-down-up`, cột đang sắp xếp tô xanh), nhãn trạng thái dạng viên nền nhạt (thay nền đậm), nút thao tác bo góc nền trắng; `SearchBox` có icon kính lúp; phân trang (`Pager`, trang video) hiện tối đa 5 số trang quanh trang hiện tại (`pageWindow`), trang đang chọn nền navy; `Empty` có icon hộp thư trên nền tím nhạt. **Hiệu ứng chung** (`src/styles-effects.css`, áp cho mọi trang): hàng lọc (Row chứa `SearchBox`) và thẻ `.filter-bar` có nền pastel + viền gradient xanh → tím → vàng; ô nhập rê chuột viền tím nhạt, đang gõ viền tím chàm có quầng sáng. **Bảng theo phong cách "Data Table v3"**: tiêu đề cột chữ in hoa nhỏ màu xám tím trên nền `#f4f2ff`; hàng nền trắng chỉ kẻ ngang mảnh; rê chuột nền tím rất nhạt (đổi `--bs-table-bg-state`, không dùng bóng đổ — Bootstrap vẽ nền ô bằng `box-shadow` nên hiệu ứng bóng / chuyển tiếp bóng làm lóe mảng tím ở ô đầu); hàng có ô tích được chọn nền tím nhạt cả hàng (`:has(:checked)`); ô tích vuông bo góc màu tím chàm; mã / tên dạng liên kết màu tím chàm; nhãn trạng thái có chấm màu trước chữ; các hàng hiện mờ dần khi bảng tải / đổi trang / đổi lọc. **Màn hẹp (< 768px)**: `DataTable` (class `table-stack`) đổi mỗi hàng thành một thẻ, mỗi ô ghi tên cột bên trái (`data-label` = tiêu đề cột dạng chữ), ô trống bị ẩn, ô tích / nút thao tác không có nhãn; không còn cuộn ngang. Màn rộng: khung `.table-card` cuộn ngang bên trong khi bảng rộng hơn khung (không được để `overflow: hidden` — cột cuối bị cắt và cả trang tràn ngang); khung là container (`container-type: inline-size`) nên cột phụ `d-xxl-table-cell` / `d-xl-table-cell` ẩn khi **khung bảng** hẹp hơn 1360 / 1000px; khung phải có `position: relative` (chữ ẩn `.visually-hidden` và KaTeX MathML trong ô là `position: absolute`, thiếu khung chứa định vị thì thoát khỏi vùng cuộn và làm trang tràn ngang) (cửa sổ 1400px trừ menu trái 260px chỉ còn ~1140px cho bảng). Nút chính có vệt sáng lướt qua (trừ nút xổ menu); trang Điểm danh: thẻ thống kê nổi khi rê chuột / khi đang lọc, nút lọc đang chọn nền tím chàm, nhóm nút trạng thái bo viên. Khi bật giảm chuyển động: không có vệt sáng.
+
+## 5b. Khung giao diện (D-76)
+
+- **CSS theo khu vực:** `AdminLayout`, `StudentLayout`, `PlayerLayout` gọi `usePortal()` để đặt `<body data-portal="admin|student">`; `styles-shell.css` (nạp sau cùng) chỉ áp trong khu vực đó, kể cả hộp thoại. Trang đăng nhập không đặt nên giữ giao diện riêng.
+- **Quản trị:** từ 1200px menu trái đứng cố định; nhỏ hơn là ngăn trượt rộng 280px mở bằng nút trên thanh đầu (`useDrawer`): đóng khi bấm nền, nhấn Esc, chọn mục; phần còn lại của trang `inert` khi ngăn đang mở. Thẻ, hộp thoại bo 10px; nút, ô nhập 7px. Ô bo tròn (`rounded-pill`) giữ nguyên.
+- **Cổng học viên:** thanh đầu `#0f1e3d` cao 88px dính trên, nội dung rộng tối đa 1880px, chữ Be Vietnam Pro; nội dung câu hỏi (`.md-content`) vẫn Arial. Dưới 760px bốn mục là thanh cố định ở đáy; trang làm bài và xem bài giảng (`PlayerLayout`) không có thanh này.
+- **Khung báo cáo dùng chung** (`components/report/`): `ReportFrame` có đầu trang, tùy chọn, chọn đoạn dòng (`useRowRange`, `RowMarkButton`), xem trước, Tải ảnh PNG, Chụp ảnh gửi Zalo. Màn dùng khung tự vẽ bảng và cung cấp hàm vẽ canvas. Trình duyệt không cho chép ảnh thì báo và tải về máy (`useImageCapture`).
+- **Báo cáo nhận xét tháng** (`features/attendance/MonthlyCommentReport.tsx`): tông `navy` cho quản trị, `teal` cho học viên. Truyền trung bình do server tính nếu có, để khớp thẻ Điểm tháng.
+- **Trang làm bài:** `.player-grid` / `.player-side` (`styles-exam.css`) chia cột theo bề rộng khung chứa, nên trong khung cạnh video và trên điện thoại danh sách câu tự lên trên câu hỏi.
 
 ## 6. Accessibility
 

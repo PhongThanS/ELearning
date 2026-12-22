@@ -1102,7 +1102,7 @@ function QuestionEditor({ id, existing }: { id: string | undefined; existing: Qu
     set({
       questionType: type,
       options: optionsForType(type, form.options),
-      answerDataType: type === "FILL_IN" ? (form.answerDataType ?? "NUMBER") : null,
+      answerDataType: type === "FILL_IN" ? (form.answerDataType ?? existing?.answerDataType ?? "NUMBER") : null,
     });
 
   const submit = () => {
@@ -1304,7 +1304,9 @@ function QuestionEditor({ id, existing }: { id: string | undefined; existing: Qu
               <Card.Body>
                 <h2 className="h6">Đáp án</h2>
                 {err("options") && <Alert variant="danger" className="py-2">{err("options")}</Alert>}
-                {form.questionType === "FILL_IN" ? (
+                {form.questionType === "FILL_IN" && form.answerDataType === "TEXT" ? (
+                  <TextAnswerView form={form} set={set} />
+                ) : form.questionType === "FILL_IN" ? (
                   <FillInEditor form={form} set={set} errors={errors} tryValue={tryValue} setTryValue={setTryValue} />
                 ) : (
                   <>
@@ -1688,6 +1690,28 @@ function OptionsEditor({
   );
 }
 
+/**
+ * Câu điền chữ có sẵn (import, API). Trình soạn chỉ soạn đáp án số, nên đáp án chữ chỉ hiện để xem và được gửi lại nguyên vẹn
+ * khi lưu; chỉ thành đáp án số khi người dùng chủ động đổi (BUG-A07).
+ */
+function TextAnswerView({ form, set }: { form: EditorState; set: (p: Partial<EditorState>) => void }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <FillInPreview form={form} />
+      <Form.Text className="d-block mt-2">{t("questionEditor.textAnswerKept")}</Form.Text>
+      <Button
+        size="sm"
+        variant="outline-secondary"
+        className="mt-2"
+        onClick={() => set({ answerDataType: "NUMBER", correctAnswerNumber: null, acceptedAnswers: [""] })}
+      >
+        {t("questionEditor.switchToNumber")}
+      </Button>
+    </>
+  );
+}
+
 function FillInEditor({
   form,
   set,
@@ -1701,13 +1725,6 @@ function FillInEditor({
   tryValue: string;
   setTryValue: (v: string) => void;
 }) {
-  // Luôn đảm bảo kiểu đáp án là NUMBER
-  useEffect(() => {
-    if (form.answerDataType !== "NUMBER") {
-      set({ answerDataType: "NUMBER" });
-    }
-  }, [form.answerDataType, set]);
-
   const initialVal =
     form.correctAnswerNumber != null
       ? String(form.correctAnswerNumber).replace(".", ",")

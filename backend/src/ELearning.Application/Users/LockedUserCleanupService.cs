@@ -1,3 +1,4 @@
+using ELearning.Application.AnswerImages;
 using ELearning.Application.Audit;
 using ELearning.Application.Common;
 using ELearning.Application.Common.Abstractions;
@@ -23,7 +24,7 @@ public sealed record LockedUserCleanupResult(int Deleted, int Kept);
 
 /// <summary>
 /// Tự động xóa cứng tài khoản bị khóa lâu (D-41, thay D-16 cho riêng trường hợp này). Xóa luôn dữ liệu của chính tài khoản:
-/// lượt thi, câu trả lời, kết quả, lịch sử điểm, điểm danh, liên hệ, thành viên lớp / nhóm, gán đề, vai trò, phiên đăng nhập.
+/// lượt thi, câu trả lời, ảnh bài làm (cả file, D-80), kết quả, lịch sử điểm, điểm danh, liên hệ, thành viên lớp / nhóm, gán đề, vai trò, phiên đăng nhập.
 /// Các cột "người sửa / người hủy / người chấm" của dữ liệu khác trỏ tới tài khoản thì đặt NULL.
 /// Tài khoản là tác giả nội dung (lớp, đề, câu hỏi, chuyên đề, video, buổi điểm danh, ảnh, nhóm, sửa đáp án,
 /// gán đề cho người khác) thì KHÔNG xóa để không mất nội dung chung; ghi cảnh báo để quản trị xử lý tay.
@@ -32,6 +33,7 @@ public sealed record LockedUserCleanupResult(int Deleted, int Kept);
 internal sealed class LockedUserCleanupService(
     IAppDbContext db,
     IAuditService audit,
+    IAnswerImageStore answerImages,
     TimeProvider time,
     IOptions<UserRetentionOptions> options,
     ILogger<LockedUserCleanupService> logger) : ILockedUserCleanupService
@@ -66,9 +68,11 @@ internal sealed class LockedUserCleanupService(
                 continue;
             }
 
+            var imageKeys = new List<string>();
             var removed = await db.InTransactionAsync(
                 async () =>
                 {
+                    imageKeys = await AnswerImageKeysAsync(user.Id, ct);
                     var ok = await HardDeleteAsync(user.Id, ct);
                     if (ok)
                     {
@@ -87,6 +91,8 @@ internal sealed class LockedUserCleanupService(
             if (removed)
             {
                 deleted++;
+                // Sau khi commit: transaction hỏng thì ảnh vẫn còn nguyên
+                imageKeys.ForEach(answerImages.Delete);
                 logger.LogInformation("Đã tự động xóa tài khoản {UserName} ({UserId}) khóa từ {DeactivatedAt}", user.UserName, user.Id, user.DeactivatedAt);
             }
         }
@@ -120,6 +126,15 @@ internal sealed class LockedUserCleanupService(
             ) AS "Value"
             """).SingleAsync(ct);
 
+    private Task<List<string>> AnswerImageKeysAsync(Guid u, CancellationToken ct) =>
+        db.Database.SqlQuery<string>($"""
+            SELECT i."StorageKey" AS "Value" FROM "AttemptAnswerImages" i
+            JOIN "AttemptAnswers" aa ON aa."Id" = i."AttemptAnswerId"
+            JOIN "AttemptQuestions" aq ON aq."Id" = aa."AttemptQuestionId"
+            JOIN "ExamAttempts" a ON a."Id" = aq."AttemptId"
+            WHERE a."UserId" = {u}
+            """).ToListAsync(ct);
+
     /// <summary>Xóa dữ liệu của tài khoản theo thứ tự khóa ngoại (mọi FK là Restrict), rồi xóa tài khoản. Chạy trong transaction.</summary>
     private async Task<bool> HardDeleteAsync(Guid u, CancellationToken ct)
     {
@@ -139,6 +154,18 @@ internal sealed class LockedUserCleanupService(
                 JOIN "AttemptQuestions" aq ON aq."Id" = aa."AttemptQuestionId"
                 JOIN "ExamAttempts" a ON a."Id" = aq."AttemptId"
                 WHERE a."UserId" = {u})
+            """, ct);
+        // Ảnh bài làm (D-80); email báo bài nộp của học viên và các email từng gửi cho tài khoản này (giáo viên)
+        await sql.ExecuteSqlAsync($"""
+            DELETE FROM "AttemptAnswerImages" WHERE "AttemptAnswerId" IN (
+                SELECT aa."Id" FROM "AttemptAnswers" aa
+                JOIN "AttemptQuestions" aq ON aq."Id" = aa."AttemptQuestionId"
+                JOIN "ExamAttempts" a ON a."Id" = aq."AttemptId"
+                WHERE a."UserId" = {u})
+            """, ct);
+        await sql.ExecuteSqlAsync($"""
+            DELETE FROM "SubmissionEmails"
+            WHERE "RecipientUserId" = {u} OR "AttemptId" IN (SELECT "Id" FROM "ExamAttempts" WHERE "UserId" = {u})
             """, ct);
         await sql.ExecuteSqlAsync($"""
             DELETE FROM "AttemptAnswers" WHERE "AttemptQuestionId" IN (

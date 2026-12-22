@@ -13,7 +13,8 @@ public sealed record VersionSettings(
     bool ShuffleQuestions = false,
     bool ShuffleOptions = false,
     bool HintsEnabled = true,
-    int? MaxHints = null);
+    int? MaxHints = null,
+    EssayGradingMode EssayGradingMode = EssayGradingMode.None);
 
 /// <summary>Một lỗi chặn publish; Field để UI dẫn tới đúng bước.</summary>
 public sealed record PublishIssue(string Code, string Message, string? Field = null);
@@ -59,6 +60,9 @@ public sealed class ExamVersion : Entity, IHasRowVersion
     /// <summary>Số câu được mở gợi ý mỗi lượt thi (D-62); null = hiện hết, không cần mở.</summary>
     public int? MaxHints { get; private set; }
 
+    /// <summary>Cách tính điểm câu tự luận (D-80); đề luyện luôn là NONE.</summary>
+    public EssayGradingMode EssayGradingMode { get; private set; } = EssayGradingMode.None;
+
     public int? QuestionCount { get; private set; }
 
     public decimal? MaxScore { get; private set; }
@@ -85,8 +89,8 @@ public sealed class ExamVersion : Entity, IHasRowVersion
     /// <summary>Số câu mỗi lượt thi: câu cố định + số câu bốc của mọi quy tắc pool.</summary>
     public int EffectiveQuestionCount => FixedQuestions.Count() + _poolRules.Sum(r => r.DrawCount);
 
-    /// <summary>Tổng điểm tối đa: câu tự luận cố định không tính điểm (D-70).</summary>
-    public decimal EffectiveMaxScore => FixedQuestions.Sum(q => q.CountedScore) + _poolRules.Sum(r => r.DrawCount * r.ScorePerQuestion);
+    /// <summary>Tổng điểm tối đa: câu tự luận cố định chỉ tính khi giáo viên chấm tay (D-70, D-80).</summary>
+    public decimal EffectiveMaxScore => FixedQuestions.Sum(q => q.CountedScore(EssayGradingMode)) + _poolRules.Sum(r => r.DrawCount * r.ScorePerQuestion);
 
     public IEnumerable<ExamQuestion> PoolCandidates(Guid poolRuleId) => _questions.Where(q => q.PoolRuleId == poolRuleId);
 
@@ -115,7 +119,7 @@ public sealed class ExamVersion : Entity, IHasRowVersion
 
     public bool IsDraft => Status == ExamVersionStatus.Draft;
 
-    public VersionSettings Settings => new(DurationMinutes, PassPercentage, ScoreVisibility, ReviewPolicy, ShuffleQuestions, ShuffleOptions, HintsEnabled, MaxHints);
+    public VersionSettings Settings => new(DurationMinutes, PassPercentage, ScoreVisibility, ReviewPolicy, ShuffleQuestions, ShuffleOptions, HintsEnabled, MaxHints, EssayGradingMode);
 
     public static ExamVersion CreateDraft(Guid examId, int versionNumber, VersionSettings settings, Guid createdBy, DateTime now)
     {
@@ -136,6 +140,40 @@ public sealed class ExamVersion : Entity, IHasRowVersion
     {
         var copy = CreateDraft(examId, versionNumber, Settings, createdBy, now);
         copy.CopyQuestionsFrom(this, now);
+        return copy;
+    }
+
+    /// <summary>
+    /// Sửa được chữ ở tab "Sửa nội dung" (D-79): chỉ khi mọi học viên gặp cùng bộ câu, cùng thứ tự (không xáo, không bốc ngẫu nhiên).
+    /// </summary>
+    public bool HasFixedLayout => !ShuffleQuestions && !ShuffleOptions && _poolRules.Count == 0;
+
+    /// <summary>
+    /// Sửa chữ của version đang publish (D-79): trả về bản nháp mới chép từ version này kèm chữ đã sửa. Version này không đổi (D-03).
+    /// </summary>
+    /// <param name="changes">Chữ mới theo Id câu của version này.</param>
+    public ExamVersion ReviseText(int versionNumber, IReadOnlyDictionary<Guid, QuestionText> changes, Guid by, DateTime now)
+    {
+        if (Status != ExamVersionStatus.Published)
+        {
+            throw new DomainException(DomainErrorCodes.InvalidStateTransition, "Chỉ sửa được chữ của phiên bản đang dùng.");
+        }
+
+        if (!HasFixedLayout)
+        {
+            throw new DomainException(DomainErrorCodes.InvalidExam, "Không sửa được chữ khi đề có xáo câu, xáo đáp án hoặc câu bốc ngẫu nhiên.");
+        }
+
+        var copy = CopyAsDraft(ExamId, versionNumber, by, now);
+        // Bản sao giữ nguyên thứ tự câu nên câu thứ i của bản sao ứng với câu thứ i ở đây
+        foreach (var (source, target) in _questions.OrderBy(q => q.QuestionOrder).Zip(copy._questions))
+        {
+            if (changes.TryGetValue(source.Id, out var text))
+            {
+                target.ReviseText(text);
+            }
+        }
+
         return copy;
     }
 
@@ -204,6 +242,18 @@ public sealed class ExamVersion : Entity, IHasRowVersion
     {
         EnsureDraft();
         ApplySettings(settings);
+    }
+
+    /// <summary>Đề luyện không chấm tay tự luận (D-80): gọi khi đề đổi sang loại PRACTICE.</summary>
+    public void DisableEssayGrading()
+    {
+        if (EssayGradingMode == EssayGradingMode.None)
+        {
+            return;
+        }
+
+        EnsureDraft();
+        EssayGradingMode = EssayGradingMode.None;
     }
 
     /// <summary>Cập nhật chính sách xem lại bài (có thể mở sau khi thi xong).</summary>
@@ -464,5 +514,6 @@ public sealed class ExamVersion : Entity, IHasRowVersion
 
         HintsEnabled = settings.HintsEnabled;
         MaxHints = settings.HintsEnabled ? settings.MaxHints : null;
+        EssayGradingMode = settings.EssayGradingMode;
     }
 }

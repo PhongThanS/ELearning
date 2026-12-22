@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Alert, Badge, Button, ButtonGroup, Card, Form, Modal, Table } from "react-bootstrap";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { questionReportsApi } from "../../services/api";
 import { PageHeader, Pager, SearchBox } from "../../components/common/DataTable";
-import { ErrorAlert, Loading } from "../../components/common/Feedback";
+import { Empty, ErrorAlert, Loading } from "../../components/common/Feedback";
 import { MarkdownView } from "../../components/common/MarkdownView";
 import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import { MediaUrls } from "../../components/common/MediaUrls";
@@ -31,9 +32,20 @@ const FILTERS: { value: StatusFilter; label: string }[] = [
  * Mở một câu để xem đề + đáp án + các báo lỗi, rồi sửa đáp án / hủy câu (trang phiên bản đề) và đánh dấu đã xử lý.
  */
 export function QuestionReportsPage() {
-  const [status, setStatus] = useState<StatusFilter>("OPEN");
-  const [keyword, setKeyword] = useState("");
-  const [page, setPage] = useState(1);
+  const { t } = useTranslation();
+  // Bộ lọc nằm trên URL: mở phiên bản đề để sửa rồi quay lại thì vẫn đúng danh sách đang xem
+  const [params, setParams] = useSearchParams();
+  const status = FILTERS.find((f) => f.value === params.get("status"))?.value ?? "OPEN";
+  const keyword = params.get("keyword") ?? "";
+  const page = Math.max(1, Number.parseInt(params.get("page") ?? "", 10) || 1);
+  const setFilter = (next: { status?: StatusFilter; keyword?: string; page?: number }) => {
+    const value = { status, keyword, page: 1, ...next };
+    const query = new URLSearchParams();
+    if (value.status !== "OPEN") query.set("status", value.status);
+    if (value.keyword) query.set("keyword", value.keyword);
+    if (value.page > 1) query.set("page", String(value.page));
+    setParams(query, { replace: true });
+  };
   const [openId, setOpenId] = useState<string | null>(null);
 
   const query = useQuery({
@@ -57,10 +69,7 @@ export function QuestionReportsPage() {
             <Button
               key={f.value}
               variant={status === f.value ? "primary" : "outline-primary"}
-              onClick={() => {
-                setStatus(f.value);
-                setPage(1);
-              }}
+              onClick={() => setFilter({ status: f.value })}
             >
               {f.label}
             </Button>
@@ -70,10 +79,7 @@ export function QuestionReportsPage() {
           <SearchBox
             value={keyword}
             placeholder="Tìm theo mã / tên đề"
-            onSearch={(v) => {
-              setKeyword(v);
-              setPage(1);
-            }}
+            onSearch={(v) => setFilter({ keyword: v })}
           />
         </div>
       </div>
@@ -83,9 +89,7 @@ export function QuestionReportsPage() {
       ) : !query.data ? (
         <Loading />
       ) : query.data.items.length === 0 ? (
-        <Card body className="text-center text-secondary">
-          {status === "OPEN" ? "Không có câu hỏi nào đang chờ xử lý." : "Không có câu hỏi nào."}
-        </Card>
+        <Empty icon="bi-check2-circle" text={status === "OPEN" ? "Không có câu hỏi nào đang chờ xử lý." : "Không có câu hỏi nào."} />
       ) : (
         <>
           <div className="table-responsive border rounded mb-3">
@@ -102,7 +106,15 @@ export function QuestionReportsPage() {
               </thead>
               <tbody>
                 {query.data.items.map((q) => (
-                  <tr key={q.examQuestionId} role="button" onClick={() => setOpenId(q.examQuestionId)}>
+                  <tr
+                    key={q.examQuestionId}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setOpenId(q.examQuestionId)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && e.target === e.currentTarget) setOpenId(q.examQuestionId);
+                    }}
+                  >
                     <td>
                       <div className="fw-semibold">{q.examName}</div>
                       <div className="small text-secondary font-monospace">
@@ -125,26 +137,26 @@ export function QuestionReportsPage() {
                       </div>
                     </td>
                     <td className="text-center">
-                      {q.openCount > 0 ? (
-                        <Badge bg="warning" text="dark" title="Chờ xử lý / tổng số lượt báo">
-                          {q.openCount} / {q.reportCount}
-                        </Badge>
-                      ) : (
-                        <Badge bg="secondary">{q.reportCount}</Badge>
-                      )}
+                      <Badge bg="secondary">{q.reportCount}</Badge>
                     </td>
                     <td className="small text-nowrap">{formatDateTime(q.lastReportedAt)}</td>
                     <td className="text-end">
-                      <Button size="sm" variant="outline-primary">
-                        Kiểm tra
-                      </Button>
+                      {q.openCount > 0 ? (
+                        <Button size="sm" variant="outline-primary">
+                          {t("questionReport.check")}
+                        </Button>
+                      ) : (
+                        <Badge bg={q.resolvedCount > 0 ? "success" : "secondary"}>
+                          {t(q.resolvedCount > 0 ? "questionReport.fixed" : "questionReport.noError")}
+                        </Badge>
+                      )}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </Table>
           </div>
-          <Pager data={query.data} onPage={setPage} />
+          <Pager data={query.data} onPage={(next) => setFilter({ page: next })} />
         </>
       )}
 
@@ -162,6 +174,7 @@ function ReportedQuestionModal({ examQuestionId, onHide }: { examQuestionId: str
 }
 
 function ReportedQuestionBody({ examQuestionId, onDone }: { examQuestionId: string; onDone: () => void }) {
+  const { t } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
   const { hasPermission } = useAuth();
@@ -203,6 +216,12 @@ function ReportedQuestionBody({ examQuestionId, onDone }: { examQuestionId: stri
 
   const d = query.data;
   const s: ReportedQuestion = d.summary;
+  // Mở đúng phiên bản bị báo lỗi (có thể là bản lưu trữ) và cuộn tới câu đó; nút "←" ở trang phiên bản quay lại đây
+  const fixLink = hasPermission(Permissions.ExamView) && (
+    <Link className="btn btn-outline-primary" to={`/admin/exams/${s.examId}/versions/${s.examVersionId}#cau-${s.examQuestionId}`} state={back}>
+      {t("questionReport.fixAnswer")}
+    </Link>
+  );
   return (
     <>
       <Modal.Header closeButton>
@@ -265,14 +284,9 @@ function ReportedQuestionBody({ examQuestionId, onDone }: { examQuestionId: stri
               <Card.Body className="small">
                 <strong className="d-block mb-2">Sửa lỗi</strong>
                 <ul className="mb-0 ps-3">
-                  {hasPermission(Permissions.ExamView) && (
-                    <li>
-                      <Link to={`/admin/exams/${s.examId}/versions/${s.examVersionId}`} state={back}>
-                        Mở phiên bản đề
-                      </Link>{" "}
-                      để <strong>sửa đáp án</strong> hoặc <strong>hủy câu</strong>: hệ thống chấm lại mọi bài đã nộp.
-                    </li>
-                  )}
+                  <li>
+                    <strong>Sửa đáp án</strong> hoặc <strong>hủy câu</strong> ở phiên bản đề: hệ thống chấm lại mọi bài đã nộp.
+                  </li>
                   {s.sourceQuestionId && hasPermission(Permissions.QuestionView) && (
                     <li>
                       <Link to={`/admin/questions/${s.sourceQuestionId}/edit`} state={back}>
@@ -285,7 +299,10 @@ function ReportedQuestionBody({ examQuestionId, onDone }: { examQuestionId: stri
               </Card.Body>
             </Card>
 
-            <strong className="d-block mb-2">Học sinh báo lỗi ({d.reports.length})</strong>
+            <div className="mb-2">
+              <strong>Học sinh báo lỗi ({d.reports.length})</strong>
+              {s.openCount > 0 && <span className="small text-secondary"> · {s.openCount} chờ xử lý</span>}
+            </div>
             <div className="d-flex flex-column gap-2 mb-3">
               {d.reports.map((r) => (
                 <div key={r.id} className="border rounded p-2 small">
@@ -343,16 +360,20 @@ function ReportedQuestionBody({ examQuestionId, onDone }: { examQuestionId: stri
         {s.openCount > 0 ? (
           <>
             <Button variant="outline-secondary" disabled={resolve.isPending} onClick={() => resolve.mutate("REJECTED")}>
-              Câu không lỗi
+              {t("questionReport.notError")}
             </Button>
+            {fixLink}
             <Button variant="success" disabled={resolve.isPending} onClick={() => resolve.mutate("RESOLVED")}>
-              Đã sửa xong
+              {t("questionReport.markFixed")}
             </Button>
           </>
         ) : (
-          <Button variant="outline-warning" disabled={resolve.isPending} onClick={() => resolve.mutate("OPEN")}>
-            Mở lại để xử lý
-          </Button>
+          <>
+            <Button variant="outline-warning" disabled={resolve.isPending} onClick={() => resolve.mutate("OPEN")}>
+              Mở lại để xử lý
+            </Button>
+            {fixLink}
+          </>
         )}
       </Modal.Footer>
     </>

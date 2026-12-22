@@ -1,6 +1,6 @@
 import type { AttemptStatus, ExamAvailability, ExamStatus } from "../types/api";
 
-export const examStatusVariant: Record<ExamStatus, string> = { DRAFT: "secondary", PUBLISHED: "success", CLOSED: "dark" };
+export const examStatusVariant: Record<ExamStatus, string> = { DRAFT: "secondary", PUBLISHED: "success", CLOSED: "danger" };
 
 export const attemptStatusVariant: Record<AttemptStatus, string> = {
   IN_PROGRESS: "warning",

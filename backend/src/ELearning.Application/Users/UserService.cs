@@ -87,14 +87,14 @@ internal sealed class UserService(
 
         users = (query.SortBy?.ToLowerInvariant(), query.SortDescending) switch
         {
-            ("fullname", false) => users.OrderBy(u => u.FullName),
-            ("fullname", true) => users.OrderByDescending(u => u.FullName),
+            ("fullname", false) => users.OrderBy(u => EF.Functions.Collate(u.FullName, VietnameseText.Collation)).ThenBy(u => u.Id),
+            ("fullname", true) => users.OrderByDescending(u => EF.Functions.Collate(u.FullName, VietnameseText.Collation)).ThenBy(u => u.Id),
             ("email", false) => users.OrderBy(u => u.Email),
             ("email", true) => users.OrderByDescending(u => u.Email),
-            ("createdat", false) => users.OrderBy(u => u.CreatedAt),
-            ("createdat", true) => users.OrderByDescending(u => u.CreatedAt),
-            ("lastloginat", false) => users.OrderBy(u => u.LastLoginAt),
-            ("lastloginat", true) => users.OrderByDescending(u => u.LastLoginAt),
+            ("createdat", false) => users.OrderBy(u => u.CreatedAt).ThenBy(u => u.Id),
+            ("createdat", true) => users.OrderByDescending(u => u.CreatedAt).ThenBy(u => u.Id),
+            ("lastloginat", false) => users.OrderBy(u => u.LastLoginAt).ThenBy(u => u.Id),
+            ("lastloginat", true) => users.OrderByDescending(u => u.LastLoginAt).ThenBy(u => u.Id),
             (_, true) => users.OrderByDescending(u => u.UserName),
             _ => users.OrderBy(u => u.UserName),
         };

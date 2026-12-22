@@ -1,0 +1,134 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { RouterProvider, createMemoryRouter } from "react-router";
+import { ToastProvider } from "../../components/common/Feedback";
+import { adminApi, examsApi } from "../../services/api";
+import type { AdminAnswer, ResultMatrix } from "../../types/api";
+import { answerState, correctAnswerText, formatQuestionTime, studentAnswerText } from "./answerText";
+import { correctRateColor } from "./ResultMatrixTable";
+import { ExamResultsPage } from "./ResultPages";
+
+const auth = vi.hoisted(() => ({ granted: null as string[] | null }));
+vi.mock("../auth/useAuth", () => ({ useAuth: () => ({ hasPermission: (p: string) => auth.granted === null || auth.granted.includes(p) }) }));
+
+const page = <T,>(items: T[]) => ({ items, page: 1, pageSize: 100, totalCount: items.length, totalPages: 1 });
+
+const matrix = {
+  versionId: "v1",
+  versions: [{ versionId: "v1", versionNumber: 1, resultCount: 2 }],
+  questions: [
+    { examQuestionId: "q1", order: 1, type: "SINGLE_CHOICE", isVoided: false, contentPreview: "Câu một", attemptCount: 2, correctCount: 1, averageTimeSeconds: 72 },
+    { examQuestionId: "q2", order: 2, type: "SINGLE_CHOICE", isVoided: true, contentPreview: "Câu hai", attemptCount: 2, correctCount: 2, averageTimeSeconds: 10 },
+    { examQuestionId: "q3", order: 3, type: "ESSAY", isVoided: false, contentPreview: "Câu ba", attemptCount: 1, correctCount: null, averageTimeSeconds: null },
+  ],
+  rows: page([
+    { attemptId: "a1", userId: "u1", userName: "an01", fullName: "Nguyễn An", attemptNumber: 1, submittedAt: "2026-12-20T14:00:00Z", durationSeconds: 600, totalScore: 7.5, maxScore: 10,
+      cells: [{ state: "CORRECT", timeSpentSeconds: 72 }, { state: "CORRECT", timeSpentSeconds: 10 }, { state: "ESSAY", timeSpentSeconds: 0 }] },
+    { attemptId: "a2", userId: "u2", userName: "binh01", fullName: "Trần Bình", attemptNumber: 1, submittedAt: "2026-12-20T14:00:00Z", durationSeconds: 600, totalScore: 5, maxScore: 10,
+      cells: [{ state: "BLANK", timeSpentSeconds: null }, { state: "WRONG", timeSpentSeconds: 9 }, null] },
+  ]),
+} as unknown as ResultMatrix;
+
+function show(url = "/admin/exams/e1/results") {
+  vi.spyOn(examsApi, "get").mockResolvedValue({ id: "e1", code: "DE1", name: "Đề một", retakeScoringPolicy: "HIGHEST", versions: [], publishedVersionId: null, draftVersionId: null } as never);
+  vi.spyOn(examsApi, "answerKeyCorrections").mockResolvedValue([]);
+  vi.spyOn(adminApi, "results").mockResolvedValue(page([]) as never);
+  vi.spyOn(adminApi, "questionStats").mockResolvedValue([]);
+  const load = vi.spyOn(adminApi, "resultMatrix").mockResolvedValue(matrix);
+  const router = createMemoryRouter([{ path: "/admin/exams/:id/results", element: <ExamResultsPage /> }], { initialEntries: [url] });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+  return load;
+}
+
+beforeEach(() => {
+  auth.granted = null;
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe("ExamResultsPage", () => {
+  it.each([
+    [["Report.View", "Exam.View"], "Thống kê câu hỏi"],
+    [["Exam.View"], "Sửa nội dung"],
+    [["Attempt.View", "Exam.View"], "Lượt thi"],
+  ])("tài khoản không có Result.View mở tab đầu tiên được xem: %j", async (granted, title) => {
+    auth.granted = granted;
+    vi.spyOn(adminApi, "attempts").mockResolvedValue(page([]) as never);
+    show();
+    expect(await screen.findByRole("tab", { name: title })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: "Kết quả" })).not.toBeInTheDocument();
+  });
+
+  it("bảng học sinh × câu: ký hiệu, câu hủy, tự luận, câu không gặp, hàng tổng", async () => {
+    show("/admin/exams/e1/results?tab=stats");
+    const table = within(await screen.findByRole("region", { name: "Bảng học sinh theo từng câu" }));
+    const cells = (name: string) => within(table.getByRole("button", { name }).closest("tr")!).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells("Nguyễn An").slice(1, 4)).toEqual(["✓Đúng1:12", "HHủy0:10", "TLTự luận--"]);
+    expect(cells("Trần Bình").slice(1, 4)).toEqual(["–Bỏ trống--", "HHủy0:09", ""]);
+    const total = within(table.getByText("Số học sinh làm đúng").closest("tr")!).getAllByRole("cell").map((c) => c.textContent);
+    expect(total.slice(1, 4)).toEqual(["1/2", "", ""]);
+  });
+
+  it("bấm Điểm để đổi thứ tự trên toàn bộ dữ liệu", async () => {
+    const load = show("/admin/exams/e1/results?tab=stats");
+    await userEvent.click(await screen.findByRole("button", { name: /^Điểm/ }));
+    await waitFor(() => expect(load).toHaveBeenLastCalledWith("e1", expect.objectContaining({ sortBy: "totalScore", sortDir: "asc", page: 1 })));
+  });
+
+  it("không có Attempt.View thì tên học sinh không bấm được", async () => {
+    auth.granted = ["Result.View", "Exam.View"];
+    show("/admin/exams/e1/results?tab=stats");
+    expect(await screen.findByText("Nguyễn An")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nguyễn An" })).not.toBeInTheDocument();
+  });
+
+  it("menu lượt thi theo trạng thái, buộc nộp phải có lý do", async () => {
+    const attempt = { userId: "u1", fullName: "Nguyễn An", userName: "an01", attemptNumber: 1, versionNumber: 1, startedAt: "2026-12-20T14:00:00Z", expiredAt: "2026-12-20T15:00:00Z", timeExtensionMinutes: 0, totalScore: null, maxScore: 10, eventCount: 0, submittedAt: null };
+    vi.spyOn(adminApi, "attempts").mockResolvedValue(page([
+      { ...attempt, attemptId: "a1", status: "IN_PROGRESS" },
+      { ...attempt, attemptId: "a2", fullName: "Trần Bình", status: "CANCELLED" },
+    ]) as never);
+    const force = vi.spyOn(adminApi, "forceSubmit").mockResolvedValue({} as never);
+    show("/admin/exams/e1/results?tab=attempts");
+    await userEvent.click(await screen.findByRole("button", { name: "Thao tác với Trần Bình" }));
+    expect(await screen.findByRole("link", { name: "Xem bài làm" })).toHaveAttribute("href", "/admin/attempts/a2");
+    expect(screen.queryByRole("button", { name: /^(Gia hạn|Buộc nộp|Hủy lượt)$/ })).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: "Thao tác với Nguyễn An" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Buộc nộp" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByRole("textbox"), "Hết giờ");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Xác nhận" }));
+    await waitFor(() => expect(force).toHaveBeenCalledWith("a1", "Hết giờ"));
+  });
+});
+
+describe("bài làm dạng chữ", () => {
+  const answer = (patch: Partial<AdminAnswer>) => ({ type: "SINGLE_CHOICE", isAnswered: true, isCorrect: false, selectedOptions: [], correctOptions: [], acceptedAnswers: [], answerText: null, options: [], ...patch }) as AdminAnswer;
+  const opts = (...codes: string[]) => codes.map((optionCode) => ({ optionCode, content: optionCode, isCorrect: false }));
+
+  it("Đúng / Sai nhiều mệnh đề đọc được cả hai kiểu lưu", () => {
+    const base = { type: "TRUE_FALSE" as const, options: opts("A", "B", "C"), correctOptions: ["B"] };
+    expect(studentAnswerText(answer({ ...base, answerText: '{"A":true,"B":false}' }))).toBe("Đ - S - –");
+    expect(studentAnswerText(answer({ ...base, selectedOptions: ["A"] }))).toBe("Đ - S - S");
+    expect(correctAnswerText(answer(base))).toBe("S - Đ - S");
+    expect(studentAnswerText(answer({ type: "TRUE_FALSE", options: opts("TRUE", "FALSE"), selectedOptions: ["FALSE"] }))).toBe("Sai");
+  });
+
+  it("tự luận không tính đúng sai; bỏ trống khác với sai", () => {
+    expect(answerState(answer({ type: "ESSAY" }))).toBe("essay");
+    expect(answerState(answer({ isAnswered: false }))).toBe("blank");
+    expect(studentAnswerText(answer({ isAnswered: false }))).toBeNull();
+  });
+
+  it("thời gian và ngưỡng màu 60% / 40%", () => {
+    expect([formatQuestionTime(72), formatQuestionTime(0), formatQuestionTime(null)]).toEqual(["1:12", "--", "--"]);
+    expect([correctRateColor(3, 5), correctRateColor(59, 100), correctRateColor(2, 5), correctRateColor(39, 100)]).toEqual(["#16a34a", "#d97706", "#d97706", "#dc2626"]);
+  });
+});

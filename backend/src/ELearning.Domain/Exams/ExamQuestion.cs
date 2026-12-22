@@ -4,6 +4,9 @@ using ELearning.Domain.Questions;
 
 namespace ELearning.Domain.Exams;
 
+/// <summary>Chữ mới của một câu (D-79): đề bài và nội dung các phương án cần đổi, theo mã phương án.</summary>
+public sealed record QuestionText(string Content, IReadOnlyDictionary<string, string> Options);
+
 /// <summary>
 /// Snapshot câu hỏi trong một version (D-01, D-02). Là nguồn duy nhất để chấm điểm;
 /// không bao giờ chấm từ bảng Questions.
@@ -66,8 +69,12 @@ public sealed class ExamQuestion : Entity
 
     public IReadOnlyCollection<ExamQuestionAcceptedAnswer> AcceptedAnswers => _acceptedAnswers;
 
-    /// <summary>Điểm tính vào tổng điểm của đề: câu tự luận không tính điểm (D-70) nên là 0, câu khác là <see cref="Score"/>.</summary>
-    public decimal CountedScore => QuestionType == QuestionType.Essay ? 0m : Score;
+    /// <summary>
+    /// Điểm tính vào tổng điểm của đề: câu tự luận chỉ có điểm khi phiên bản chấm tay (D-80), còn lại là 0 (D-70);
+    /// câu khác là <see cref="Score"/>.
+    /// </summary>
+    public decimal CountedScore(EssayGradingMode essayGrading) =>
+        QuestionType == QuestionType.Essay && essayGrading != EssayGradingMode.Manual ? 0m : Score;
 
     internal static ExamQuestion Snapshot(Guid versionId, Question source, int order, decimal score, DateTime now)
     {
@@ -119,6 +126,30 @@ public sealed class ExamQuestion : Entity
         }
 
         Score = score;
+    }
+
+    /// <summary>Đổi chữ của câu trong bản nháp (D-79); đáp án, loại câu, điểm và thứ tự giữ nguyên.</summary>
+    internal void ReviseText(QuestionText text)
+    {
+        foreach (var (code, content) in text.Options)
+        {
+            var option = _options.Find(o => o.OptionCode == code)
+                ?? throw new DomainException(DomainErrorCodes.InvalidQuestion, "Mã phương án không thuộc câu hỏi.");
+            var cleaned = Grading.AnswerNormalizer.CleanContent(content);
+            if (cleaned.Length == 0)
+            {
+                throw new DomainException(DomainErrorCodes.InvalidQuestion, "Nội dung phương án không được để trống.");
+            }
+
+            option.SetContent(cleaned);
+        }
+
+        Content = Grading.AnswerNormalizer.CleanContent(text.Content);
+        var errors = Questions.Question.Validate(ToData()).ToList();
+        if (errors.Count > 0)
+        {
+            throw new DomainException(DomainErrorCodes.InvalidQuestion, string.Join(" ", errors));
+        }
     }
 
     internal void SetOrder(int order) => QuestionOrder = order;
@@ -265,6 +296,8 @@ public sealed class ExamQuestionOption : Entity
     public int DisplayOrder { get; private set; }
 
     internal void SetCorrect(bool isCorrect) => IsCorrect = isCorrect;
+
+    internal void SetContent(string content) => Content = content;
 }
 
 public sealed class ExamQuestionAcceptedAnswer : Entity

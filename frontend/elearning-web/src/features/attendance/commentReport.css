@@ -1,0 +1,72 @@
+/* Báo cáo nhận xét học tập tháng (D-76): tông navy cho quản trị, tông teal cho cổng học viên */
+.rp-dialog { max-width: min(1300px, calc(100% - 40px)); }
+.rp-dialog-teal { max-width: min(1400px, calc(100% - 48px)); }
+.rp-box.modal-content { background: #fff; border: 0; border-radius: 12px !important; max-height: 94vh; overflow: hidden; box-shadow: 0 25px 60px rgba(0, 0, 0, 0.3); }
+.rp-dialog-teal .rp-box.modal-content { border-radius: 18px !important; }
+.rp-x { position: absolute; top: 14px; right: 14px; z-index: 2; width: 40px; height: 40px; border: 0; border-radius: 10px; background: #f1f5f9; color: #475569; display: flex; align-items: center; justify-content: center; }
+.rp-x:hover { background: #e2e8f0; }
+.rp-x-navy { background: rgba(255, 255, 255, 0.15); color: #fff; }
+.rp-x-navy:hover { background: rgba(255, 255, 255, 0.28); }
+.rp-toolbar { padding: 14px 64px 10px 42px; }
+/* Nút đóng nằm trên nền trắng (có hàng công cụ, đang tải) thì dùng màu xám */
+.rp-box:has(.rp-toolbar) .rp-x-navy,
+.rp-box:not(:has(.rp-report)) .rp-x-navy { background: #f1f5f9; color: #475569; }
+
+.rp-report { font-family: "Be Vietnam Pro", Arial, sans-serif; color: #0f172a; }
+.rp-head { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
+.rp-head h2 { font-size: 28px; font-weight: 700; margin: 0; }
+.rp-head p { font-size: 16px; font-weight: 500; margin: 8px 0 0; }
+.rp-tag { font-weight: 700; font-size: 15px; padding: 10px 20px; border-radius: 10px; white-space: nowrap; color: #fff; }
+.rp-content { padding: 0 42px 28px; }
+.rp-navy .rp-head { padding: 26px 96px 20px 42px; background: linear-gradient(90deg, #07153b, #0c2363 45%, #143b87); border-bottom: 3px solid #00d2ff; }
+.rp-navy .rp-head h2 { color: #fff; }
+.rp-navy .rp-head p { color: #c7d2fe; }
+.rp-navy .rp-tag { background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(0, 210, 255, 0.6); }
+.rp-teal .rp-head { margin: 0 42px; padding: 40px 40px 20px 0; border-bottom: 3px solid #0f766e; }
+.rp-teal .rp-head h2 { font-size: 32px; color: #0f172a; }
+.rp-teal .rp-head p { color: #475569; font-size: 18px; }
+.rp-teal .rp-tag { background: #0f766e; font-size: 17px; }
+
+.rp-pills { display: flex; gap: 10px; flex-wrap: wrap; margin: 20px 0; }
+.rp-pills span { border: 1.5px solid; border-radius: 999px; padding: 6px 16px; font-weight: 700; font-size: 15px; }
+.rp-table-wrap { overflow-x: auto; }
+.rp-t { width: 100%; border-collapse: collapse; }
+.rp-t th { font-weight: 700; font-size: 15px; padding: 13px 16px; text-align: center; }
+.rp-t td { border: 1px solid #e2e8f0; padding: 12px 16px; font-size: 15px; text-align: center; vertical-align: middle; }
+.rp-t th.l, .rp-t td.l { text-align: left; }
+.rp-navy .rp-t { border: 1px solid #c9d3ea; }
+.rp-navy .rp-t th { background: #0c2363; color: #fff; border: 1px solid #143b87; }
+.rp-navy .rp-t tbody tr:nth-child(even) { background: #f3f6fc; }
+.rp-teal .rp-t { border: 1px solid #99f6e4; }
+.rp-teal .rp-t th { background: #f0fdfa; color: #0f766e; border: 1px solid #99f6e4; }
+.rp-teal .rp-t tbody tr:nth-child(even) { background: #fafafa; }
+.rp-t .num { color: #94a3b8; margin-right: 6px; }
+.rp-t .day b { display: block; }
+.rp-t .day span { color: #64748b; font-size: 13px; }
+.rp-t .topic { font-weight: 600; }
+.rp-t .note { line-height: 1.55; color: #1e293b; white-space: pre-line; }
+.rp-t .rp-empty { color: #64748b; padding: 24px; }
+.rp-score { font-weight: 700; font-size: 16px; }
+.rp-score.is-low { color: #e11d48; }
+.rp-att { display: inline-block; border: 1.5px solid; border-radius: 999px; padding: 4px 12px; font-weight: 700; font-size: 13.5px; white-space: nowrap; }
+.rp-foot { border-top: 1px solid #e2e8f0; margin-top: 22px; padding-top: 14px; color: #64748b; font-size: 14px; }
+.rp-actions.modal-footer { gap: 8px; padding: 12px 20px; border-top: 1px solid #e2e8f0; background: #f8fafc; color: #475569; font-size: 14px; }
+.rp-actions > * { margin: 0; }
+
+@media (max-width: 767.98px) {
+  .rp-dialog, .rp-dialog-teal { max-width: none; margin: 6px; }
+  .rp-box.modal-content { max-height: calc(100dvh - 12px); }
+  .rp-content { padding: 0 12px 16px; }
+  .rp-toolbar { padding: 12px 60px 8px 12px; }
+  .rp-head { flex-wrap: wrap; gap: 8px; }
+  .rp-head h2, .rp-teal .rp-head h2 { font-size: 18px; }
+  .rp-head p, .rp-teal .rp-head p { font-size: 13.5px; margin-top: 4px; }
+  .rp-tag, .rp-teal .rp-tag { font-size: 12px; padding: 5px 12px; }
+  .rp-navy .rp-head { padding: 16px 56px 14px 14px; }
+  .rp-teal .rp-head { margin: 0 12px; padding: 16px 48px 12px 0; }
+  .rp-pills { gap: 6px; margin: 12px 0; }
+  .rp-pills span { font-size: 12.5px; padding: 3px 10px; }
+  .rp-t { min-width: 760px; }
+  .rp-actions > span { flex: 1 1 100%; }
+  .rp-actions .btn { flex: 1 1 0; }
+}

@@ -42,6 +42,11 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
                 validation.Errors.Select(e => Error.Validation(e.ErrorCode, e.ErrorMessage, ToCamelCase(e.PropertyName))).ToList(),
                 traceId,
                 ApiResponse.ValidationMessage),
+            // Ký tự NUL (\u0000) trong chuỗi gửi lên: PostgreSQL không lưu được
+            _ when IsInvalidText(exception) => Map(
+                ErrorType.Validation,
+                [Error.Validation(ErrorCodes.ValidationFailed, "Nội dung có ký tự không hợp lệ.")],
+                traceId),
             BadHttpRequestException => Map(
                 ErrorType.Validation, [Error.Validation(ErrorCodes.ValidationFailed, "Request không hợp lệ.")], traceId),
             _ => Map(
@@ -77,6 +82,10 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
     private static bool IsDatabaseError(Exception exception) =>
         exception is DbException or DbUpdateException or RetryLimitExceededException
         || exception.InnerException is DbException;
+
+    private static bool IsInvalidText(Exception exception) =>
+        (exception as PostgresException ?? exception.InnerException as PostgresException)?.SqlState
+            is PostgresErrorCodes.CharacterNotInRepertoire or PostgresErrorCodes.UntranslatableCharacter;
 
     private static string? ToCamelCase(string? name) =>
         string.IsNullOrEmpty(name) ? null : char.ToLowerInvariant(name[0]) + name[1..];

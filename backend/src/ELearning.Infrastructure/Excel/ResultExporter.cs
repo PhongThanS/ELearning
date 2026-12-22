@@ -52,7 +52,7 @@ internal sealed class ResultExporter(IOptions<AppOptions> appOptions) : IResultE
             sheet.Cell(row, 12).Value = r.Percentage / 100m;
             sheet.Cell(row, 13).Value = r.CorrectCount;
             sheet.Cell(row, 14).Value = r.TotalQuestion;
-            sheet.Cell(row, 15).Value = r.Passed switch { true => "Đạt", false => "Không đạt", _ => string.Empty };
+            sheet.Cell(row, 15).Value = r.Passed switch { true => "Đạt", false => "Không đạt", _ => r.PendingManualCount > 0 ? "Chờ chấm tự luận" : string.Empty };
             sheet.Cell(row, 16).Value = r.IsOfficial ? "✓" : string.Empty;
         }
 

@@ -118,6 +118,48 @@ public class ZaloBroadcastTests(ApiFactory factory)
         list.Data.Should().HaveCount(2);
     }
 
+    /// <summary>Tái hiện lỗi: tin tự động gửi nhận xét riêng đang ẩn và thiếu nhận xét nhóm (D-77, AC-117e).</summary>
+    [Theory]
+    [InlineData("2026-12-21", "Nhận xét nhóm 1", "Nhận xét nhóm 1", "-")]
+    [InlineData("2026-12-22", "Riêng của A Nhận xét nhóm 1", "Nhận xét nhóm 1", "Riêng của C")]
+    public async Task Daily_report_note_follows_the_shared_comment_rule(string date, string noteA, string noteB, string noteC)
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var (teacher, teacherId) = await CreateTeacherAsync(kit);
+        var (_, a, _) = await kit.CreateStudentAsync();
+        var (_, b, _) = await kit.CreateStudentAsync();
+        var (_, c, _) = await kit.CreateStudentAsync();
+        var (_, d, _) = await kit.CreateStudentAsync();
+        var classId = await CreateClassAsync(kit, teacherId, a, b, c, d);
+        foreach (var student in new[] { a, b, c, d })
+        {
+            await SetContactAsync(teacher, classId, student, "Phụ huynh", RandomPhone());
+        }
+
+        await teacher.SendJsonAsync<object>(HttpMethod.Put, $"/api/attendance/classes/{classId}/sessions/{date}", new
+        {
+            levelComments = new[] { "Nhận xét nhóm 1", null, null, null, null },
+            records = new object[]
+            {
+                new { studentId = a, status = "PRESENT", level = 1, note = "Riêng của A" },
+                new { studentId = b, status = "PRESENT", level = 1 },
+                new { studentId = c, status = "PRESENT", level = 2, note = "Riêng của C" },
+                new { studentId = d, status = "PRESENT", note = "Riêng của D" },
+            },
+        });
+
+        var (_, preview) = await teacher.PostJsonAsync<ZaloPreviewView>(
+            $"/api/zalo/classes/{classId}/preview", new { kind = "DAILY_REPORT", sessionDate = date });
+
+        // Tham số mẫu ZNS không nhận xuống dòng nên hai phần nối bằng dấu cách (ZaloMessageComposer.Clip)
+        NoteOf(a).Should().Be(noteA);
+        NoteOf(b).Should().Be(noteB);
+        NoteOf(c).Should().Be(noteC);
+        NoteOf(d).Should().Be("Riêng của D");
+
+        string NoteOf(Guid student) => preview.Data!.Recipients.Single(r => r.StudentId == student).Data!["note"];
+    }
+
     [Fact]
     public async Task Failed_message_stays_failed_until_teacher_retries()
     {

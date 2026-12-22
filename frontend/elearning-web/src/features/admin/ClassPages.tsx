@@ -20,6 +20,7 @@ import { StudentProgressPanel } from "./StudentProgressPanel";
 import { ClassScoreReportModal } from "./ClassScoreReportModal";
 import { HomeworkReportModal } from "./HomeworkReportModal";
 import { ClassGradebook } from "./ClassGradebook";
+import { ClassEditModal } from "./ClassEditModal";
 
 interface ClassForm {
   code: string;
@@ -165,7 +166,7 @@ function ClassFormModal({
 
 /**
  * Trang Lớp học (D-74, theo file thiết kế): người điểm danh được thấy bảng điểm theo tháng của lớp chọn ở thanh trên;
- * "Quản lý lớp" mở danh sách lớp (tạo, sửa, khóa lớp). Không có quyền điểm danh thì chỉ có danh sách lớp.
+ * "Chỉnh sửa" mở popup đổi tên / tạo / xóa lớp (AC-118), từ đó sang danh sách lớp đầy đủ. Không có quyền điểm danh thì chỉ có danh sách lớp.
  */
 export function ClassesPage() {
   const { hasPermission } = useAuth();
@@ -184,6 +185,9 @@ export function ClassesPage() {
 }
 
 function GradebookView({ classId, onSelect, onManage }: { classId: string | null; onSelect: (id: string) => void; onManage: () => void }) {
+  const { t } = useTranslation();
+  const { hasPermission } = useAuth();
+  const [editing, setEditing] = useState(false);
   const classes = useQuery({ queryKey: ["attendance-classes"], queryFn: attendanceApi.classes });
   const active = (classes.data ?? []).filter((c) => c.isActive);
   const selected = active.find((c) => c.id === classId) ?? active[0];
@@ -198,23 +202,32 @@ function GradebookView({ classId, onSelect, onManage }: { classId: string | null
               size="sm"
               variant={c.id === selected?.id ? "dark" : "light"}
               className="fw-bold"
-              title={`${c.name} · ${c.studentCount} HS`}
+              title={`${c.code} · ${c.studentCount} HS`}
               aria-pressed={c.id === selected?.id}
               onClick={() => onSelect(c.id)}
             >
-              {c.code}
+              {c.name}
             </Button>
           ))}
         </div>
-        <Button size="sm" className="flex-shrink-0" onClick={onManage}>
-          <i className="bi bi-pencil-square me-1" aria-hidden="true" />
-          Quản lý lớp
-        </Button>
+        {hasPermission(Permissions.ClassManage) ? (
+          <Button size="sm" className="flex-shrink-0" onClick={() => setEditing(true)}>
+            <i className="bi bi-pencil-square me-1" aria-hidden="true" />
+            {t("classEdit.open")}
+          </Button>
+        ) : (
+          hasPermission(Permissions.ClassView) && (
+            <Button size="sm" variant="outline-secondary" className="flex-shrink-0" onClick={onManage}>
+              {t("classEdit.allClasses")}
+            </Button>
+          )
+        )}
       </div>
       {classes.error && <ErrorAlert error={classes.error} onRetry={() => void classes.refetch()} />}
       {classes.isLoading && <Loading />}
       {classes.data && !selected && <Alert variant="info">Chưa có lớp đang hoạt động nào bạn được điểm danh.</Alert>}
       {selected && <ClassGradebook key={selected.id} classId={selected.id} />}
+      {editing && <ClassEditModal onHide={() => setEditing(false)} onAllClasses={onManage} />}
     </>
   );
 }

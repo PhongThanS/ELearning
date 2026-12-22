@@ -141,5 +141,5 @@ public sealed class UsersController(
     [HasPermission(Permissions.UserView)]
     [ProducesResponseType<ApiResponse<PagedResult<StudentHistoryItemDto>>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> History(Guid id, [FromQuery] StudentHistoryQuery query, CancellationToken ct) =>
-        Ok(ApiResponse.Ok(await attempts.HistoryAsync(id, query, ct, staffView: true), TraceId));
+        ToResponse(await attempts.HistoryAsync(id, query, ct, staffView: true));
 }

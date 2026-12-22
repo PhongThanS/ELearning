@@ -128,8 +128,9 @@ function updateAnswer(state: PlayerState, questionId: string, patch: Partial<Ans
 
 export const isUnsaved = (draft: AnswerDraft) => draft.clientSeq > draft.syncedSeq;
 
-export const isAnswered = (draft: AnswerDraft | undefined) =>
-  !!draft && (draft.selectedOptions.length > 0 || (draft.answerText ?? "").trim().length > 0);
+/** imageCount: số ảnh bài làm đã tải lên (câu tự luận, D-80); câu chỉ có ảnh cũng là đã trả lời. */
+export const isAnswered = (draft: AnswerDraft | undefined, imageCount = 0) =>
+  imageCount > 0 || (!!draft && (draft.selectedOptions.length > 0 || (draft.answerText ?? "").trim().length > 0));
 
 /**
  * Các câu cần gửi, dạng body gửi lên API (tối đa 50 mỗi lô).

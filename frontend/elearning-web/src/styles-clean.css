@@ -4,7 +4,7 @@
      không vệt sáng chạy trên nút, không hàng bảng hiện dần, nền trang một màu.
    - Màu: navy là màu chính duy nhất (nút chính, mục đang chọn, ô tích); còn lại là các sắc xám.
      Màu xanh lá / đỏ / vàng chỉ dùng cho trạng thái. Tiêu đề cột không in hoa, không tím.
-   Nạp sau cùng trong main.tsx. Muốn về giao diện cũ: bỏ dòng import file này.
+   Nạp trước styles-shell.css trong main.tsx. Muốn về giao diện cũ: bỏ dòng import file này.
    Không đụng trang đăng nhập (giữ nền pastel giới thiệu).
    ========================================================================== */
 
@@ -63,54 +63,6 @@ body {
   --side-accent: #93c5fd;
 }
 
-/* ---------- Tab chính: chữ to, dàn đều thanh menu, ngăn nhau bằng dấu | ---------- */
-.student-main-nav {
-  flex-grow: 1;
-  margin: 0 1.5rem;
-}
-.student-main-nav .nav-link {
-  position: relative;
-  flex: 1 1 auto;
-  text-align: center;
-  font-size: 1.1rem;
-  font-weight: 600;
-  color: #e2e8f0;
-}
-.student-main-nav .nav-link + .nav-link::before {
-  content: "|";
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  font-weight: 400;
-  color: rgba(255, 255, 255, 0.4);
-  pointer-events: none;
-}
-.student-main-nav .nav-link:hover,
-.student-main-nav .nav-link:focus-visible {
-  color: #ffffff;
-}
-.student-main-nav .nav-link.active {
-  color: #ffffff;
-  font-weight: 700;
-  text-decoration: underline;
-  text-decoration-color: #38bdf8;
-  text-decoration-thickness: 3px;
-  text-underline-offset: 0.5rem;
-}
-/* Menu thu gọn (dưới xl): các mục xếp dọc, không cần dấu ngăn */
-@media (max-width: 1199.98px) {
-  .student-main-nav {
-    margin: 0.75rem 0;
-  }
-  .student-main-nav .nav-link {
-    text-align: left;
-  }
-  .student-main-nav .nav-link + .nav-link::before {
-    display: none;
-  }
-}
-
 /* Nav của Bootstrap cho xuống dòng (flex-wrap): ở cột dọc, nhãn dài làm khung mục con rộng hơn menu */
 .admin-sidebar > .nav {
   flex-wrap: nowrap;
@@ -140,14 +92,9 @@ body {
 .stat-card:hover,
 .exam-card:hover,
 .video-card:hover,
-.attendance-stat:hover,
 .auth-feature:hover {
   transform: none;
   box-shadow: var(--clean-shadow) !important;
-}
-.attendance-stat.is-active {
-  transform: none;
-  box-shadow: 0 0 0 2px var(--clean-brand);
 }
 .video-card:hover .video-thumbnail-wrap img {
   transform: none;
@@ -239,6 +186,13 @@ body {
 .btn-primary:not(.dropdown-toggle)::after,
 .btn-success:not(.dropdown-toggle)::after {
   display: none;
+}
+/* Nền #15803d: chữ đen mặc định của Bootstrap chỉ đạt tương phản 4,2:1, chữ trắng 5:1 */
+.btn-success.btn-cta {
+  --bs-btn-color: #fff;
+  --bs-btn-hover-color: #fff;
+  --bs-btn-active-color: #fff;
+  --bs-btn-disabled-color: #fff;
 }
 .btn-success.btn-cta,
 .btn-success.btn-cta:hover {

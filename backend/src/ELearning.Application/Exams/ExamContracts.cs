@@ -46,7 +46,8 @@ public sealed record VersionSummaryDto(
     DateTime? PublishedAt,
     DateTime? ArchivedAt,
     DateTime CreatedAt,
-    ReviewPolicy? ReviewPolicy = null);
+    ReviewPolicy? ReviewPolicy = null,
+    EssayGradingMode EssayGradingMode = EssayGradingMode.None);
 
 public sealed record ExamDetailDto(
     Guid Id,
@@ -230,7 +231,8 @@ public sealed record VersionDetailDto(
     IReadOnlyList<VersionQuestionDto> Questions,
     string RowVersion,
     IReadOnlyList<PoolRuleDto> PoolRules,
-    IReadOnlyDictionary<string, string>? Media = null);
+    IReadOnlyDictionary<string, string>? Media = null,
+    EssayGradingMode EssayGradingMode = EssayGradingMode.None);
 
 public sealed record PublishValidationDto(bool IsValid, IReadOnlyList<PublishIssue> Issues);
 
@@ -262,13 +264,34 @@ public sealed record ExamPreviewDto(
 
 public sealed record AssignedGroupDto(Guid Id, string Code, string Name, int MemberCount);
 
-public sealed record AssignedUserDto(Guid Id, string UserName, string FullName);
+/// <summary>
+/// <c>ClassCodes</c>: mã các lớp đang hoạt động của học viên. <c>CloseAt</c>, <c>ReviewPolicy</c> null = theo lớp / theo đề (D-78).
+/// </summary>
+public sealed record AssignedUserDto(
+    Guid Id,
+    string UserName,
+    string FullName,
+    IReadOnlyList<string> ClassCodes,
+    DateTime? CloseAt,
+    ReviewPolicy? ReviewPolicy,
+    string? Note,
+    string RowVersion);
 
+/// <summary><c>RowVersion</c> là của dòng gán, không phải của lớp.</summary>
 public sealed record AssignedClassroomDto(
-    Guid Id, string Code, string Name, string? SchoolYear, int StudentCount, ReviewPolicy? ReviewPolicy = null);
+    Guid Id, string Code, string Name, string? SchoolYear, int StudentCount, ReviewPolicy? ReviewPolicy, DateTime? CloseAt, string RowVersion);
 
+/// <summary>
+/// <c>LastCloseAt</c>: giờ đóng cuối của đề, null = còn dòng không có giờ đóng. <c>InProgressCount</c>: số lượt đang làm ở mọi phiên bản.
+/// "Xem sau khi đóng đề" mở khi giờ đóng cuối đã qua và không còn lượt đang làm (D-78).
+/// </summary>
 public sealed record AssignmentsDto(
-    AccessMode AccessMode, IReadOnlyList<AssignedGroupDto> Groups, IReadOnlyList<AssignedUserDto> Users, IReadOnlyList<AssignedClassroomDto> Classrooms);
+    AccessMode AccessMode,
+    IReadOnlyList<AssignedGroupDto> Groups,
+    IReadOnlyList<AssignedUserDto> Users,
+    IReadOnlyList<AssignedClassroomDto> Classrooms,
+    DateTime? LastCloseAt,
+    int InProgressCount);
 
 public sealed record UserOverrideDto(Guid ExamId, Guid UserId, int ExtraAttempts, string? Note, DateTime UpdatedAt);
 
@@ -329,12 +352,24 @@ public sealed record CreateExamRequest : ExamDetailsInput
     public bool HintsEnabled { get; init; } = true;
 
     public int? MaxHints { get; init; }
+
+    /// <summary>Cách tính điểm câu tự luận (D-80); null = MANUAL với đề tính điểm. Đề luyện luôn là NONE.</summary>
+    public EssayGradingMode? EssayGradingMode { get; init; }
 }
 
 public sealed record SetReviewPolicyRequest(ReviewPolicy ReviewPolicy);
 
 /// <summary>Chính sách xem lại riêng của một lớp được gán đề (D-65); null = theo đề.</summary>
 public sealed record SetClassroomReviewPolicyRequest(ReviewPolicy? ReviewPolicy);
+
+/// <summary>Cài đặt riêng của lớp được gán (D-78): gửi đủ mọi trường, null = theo đề.</summary>
+public sealed record UpdateAssignedClassroomRequest(DateTime? CloseAt, ReviewPolicy? ReviewPolicy, string? RowVersion);
+
+/// <summary>Cài đặt riêng của học viên được gán trực tiếp (D-78): gửi đủ mọi trường, null = theo lớp / theo đề.</summary>
+public sealed record UpdateAssignedUserRequest(DateTime? CloseAt, ReviewPolicy? ReviewPolicy, string? Note, string? RowVersion);
+
+/// <summary>Đổi "Người được thi" mà không đụng danh sách gán (D-78).</summary>
+public sealed record SetAccessModeRequest(AccessMode? AccessMode);
 
 public sealed record UpdateExamRequest : ExamDetailsInput
 {
@@ -353,9 +388,18 @@ public sealed record UpdateVersionRequest(
     bool ShuffleQuestions = false,
     bool ShuffleOptions = false,
     bool HintsEnabled = true,
-    int? MaxHints = null);
+    int? MaxHints = null,
+    EssayGradingMode? EssayGradingMode = null);
 
 public sealed record CreateVersionRequest(Guid? CopyFromVersionId);
+
+/// <summary>Sửa chữ của phiên bản đang dùng (D-79): tạo bản nháp mới, phiên bản đang dùng giữ nguyên.</summary>
+public sealed record ReviseContentRequest(IReadOnlyList<QuestionRevisionInput?>? Questions);
+
+/// <summary><c>Content</c> luôn gửi đủ; phương án không gửi thì giữ chữ cũ.</summary>
+public sealed record QuestionRevisionInput(Guid ExamQuestionId, string? Content, IReadOnlyList<OptionRevisionInput?>? Options);
+
+public sealed record OptionRevisionInput(string? OptionCode, string? Content);
 
 public sealed record AddVersionQuestionsRequest(IReadOnlyList<Guid> QuestionIds, decimal? Score);
 
@@ -434,6 +478,7 @@ internal sealed class CreateExamRequestValidator : AbstractValidator<CreateExamR
         ExamRules.AddSettingsRules(this, r => r.DurationMinutes, r => r.PassPercentage);
         RuleFor(r => r.ScoreVisibility).IsInEnum();
         RuleFor(r => r.ReviewPolicy).IsInEnum();
+        RuleFor(r => r.EssayGradingMode).IsInEnum();
     }
 }
 
@@ -455,6 +500,7 @@ internal sealed class UpdateVersionRequestValidator : AbstractValidator<UpdateVe
         ExamRules.AddSettingsRules(this, r => r.DurationMinutes, r => r.PassPercentage);
         RuleFor(r => r.ScoreVisibility).IsInEnum();
         RuleFor(r => r.ReviewPolicy).IsInEnum();
+        RuleFor(r => r.EssayGradingMode).IsInEnum();
         RuleFor(r => r.RowVersion).NotEmpty().WithErrorCode("ROWVERSION_REQUIRED").WithMessage("Thiếu rowVersion.");
     }
 }

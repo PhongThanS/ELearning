@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Card, Col, Form, Nav, Row, Table } from "react-bootstrap";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Alert, Button, Card, Form } from "react-bootstrap";
+import { useTranslation } from "react-i18next";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { payrollApi, timetableApi } from "../../services/api";
-import { PageHeader } from "../../components/common/DataTable";
 import { ErrorAlert, Loading } from "../../components/common/Feedback";
 import { useToast } from "../../components/common/toast";
 import { toApiError } from "../../services/apiClient";
 import type { MyPayslip, Payslip, TimesheetSheet } from "../../types/api";
 import {
+  businessToday,
   currentYearMonth,
   displayCell,
   formatShifts,
@@ -18,131 +19,183 @@ import {
   weekdayShort,
   type YearMonth,
 } from "./payrollShared";
-import { MonthPicker, StatCard, TimetableGrid, WeekPicker } from "./PayrollWidgets";
-import { PayslipBreakdown, SaveBadge } from "./PayrollPage";
+import { signedVnd, taughtRows, weeksOfMonth } from "./myTeaching";
+import { MonthPicker, TimetableGrid, WeekPicker } from "./PayrollWidgets";
+import { SaveBadge } from "./PayrollPage";
 
-/** Giáo viên / trợ giảng xem phiếu lương tháng và lịch dạy của chính mình (D-57). */
+/** Giáo viên / trợ giảng xem phiếu lương tháng và lịch dạy của chính mình trên một trang (D-57). */
 export function MyTeachingPage() {
-  const [tab, setTab] = useState<"payslip" | "timetable">("payslip");
-  return (
-    <>
-      <PageHeader title="Lịch dạy & lương của tôi" />
-      <Nav variant="tabs" activeKey={tab} onSelect={(k) => setTab(k === "timetable" ? "timetable" : "payslip")} className="mb-3">
-        <Nav.Item>
-          <Nav.Link eventKey="payslip">
-            <i className="bi bi-receipt me-1" aria-hidden="true" />
-            Phiếu lương
-          </Nav.Link>
-        </Nav.Item>
-        <Nav.Item>
-          <Nav.Link eventKey="timetable">
-            <i className="bi bi-calendar3-week me-1" aria-hidden="true" />
-            Lịch dạy
-          </Nav.Link>
-        </Nav.Item>
-      </Nav>
-      {tab === "payslip" ? <MyPayslip /> : <MyTimetable />}
-    </>
-  );
-}
-
-function MyPayslip() {
+  const { t } = useTranslation();
   const [ym, setYm] = useState<YearMonth>(currentYearMonth);
   const query = useQuery({ queryKey: ["my-payslip", ym.year, ym.month], queryFn: () => payrollApi.mine(ym.year, ym.month), retry: false });
+  const data = query.data;
 
-  if (query.error && toApiError(query.error).status === 403) {
-    return <Alert variant="info">Tài khoản của bạn chưa có vai trò Giáo viên / Trợ giảng nên chưa có bảng lương.</Alert>;
-  }
-
-  const p = query.data?.payslip;
   return (
-    <>
-      <div className="d-flex justify-content-end mb-3">
-        <MonthPicker value={ym} onChange={setYm} />
-      </div>
-      {query.error ? (
-        <ErrorAlert error={query.error} onRetry={() => void query.refetch()} />
-      ) : !query.data || !p ? (
-        <Loading />
-      ) : query.data.canEdit ? (
-        <>
-          <PayslipStats p={p} />
-          {/* key theo tháng: đổi tháng thì bảng và ghi chú nạp lại từ server */}
-          <MyTimesheetGrid key={`grid-${ym.year}-${ym.month}`} ym={ym} data={query.data} />
-          <MyNoteCard key={`note-${ym.year}-${ym.month}`} ym={ym} note={p.note} />
-          <Card className="border-0 shadow-sm">
-            <Card.Body>
-              <h2 className="h6 mb-3">Bảng lương tháng {ym.month}/{ym.year}</h2>
-              <PayslipBreakdown p={p} />
-            </Card.Body>
-          </Card>
-        </>
+    <div className="my">
+      {query.error && toApiError(query.error).status === 403 ? (
+        <Alert variant="info">{t("myPay.noPayroll")}</Alert>
       ) : (
         <>
-          <PayslipStats p={p} />
-          <Row className="g-3">
-            <Col lg={6}>
-              <Card className="border-0 shadow-sm h-100">
-                <Card.Body>
-                  <h2 className="h6 mb-3">Bảng lương tháng {ym.month}/{ym.year}</h2>
-                  <PayslipBreakdown p={p} />
-                  {p.note && <div className="small text-secondary mt-2">Ghi chú: {p.note}</div>}
-                </Card.Body>
-              </Card>
-            </Col>
-            <Col lg={6}>
-              <Card className="border-0 shadow-sm h-100">
-                <Card.Body>
-                  <h2 className="h6 mb-3">Các ngày có ca dạy</h2>
-                  {query.data.days.length === 0 ? (
-                    <div className="text-secondary small">Tháng này chưa có ngày nào được chấm công.</div>
-                  ) : (
-                    <Table size="sm" bordered className="mb-0 small">
-                      <thead className="table-light">
-                        <tr>
-                          <th>Ngày</th>
-                          <th className="text-center">THCS</th>
-                          <th className="text-center">THPT</th>
-                          <th className="text-center">Tăng cường</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {query.data.days.map((d) => (
-                          <tr key={d.date}>
-                            <td>
-                              {weekdayShort(d.date)}, {d.date.slice(8)}/{d.date.slice(5, 7)}
-                            </td>
-                            <td className="text-center">{d.thcs ? displayCell(d.thcs) : ""}</td>
-                            <td className="text-center">{d.thpt ? displayCell(d.thpt) : ""}</td>
-                            <td className="text-center">{d.tc ? displayCell(d.tc) : ""}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </Table>
-                  )}
-                </Card.Body>
-              </Card>
-            </Col>
-          </Row>
+          <div className="my-top">
+            <h2>{t("myPay.title", { ...ym })}</h2>
+            <MonthPicker className="my-month" value={ym} onChange={setYm} />
+          </div>
+          {data ? (
+            <>
+              <PayslipStats p={data.payslip} ym={ym} />
+              <div className="row g-3 mb-3">
+                <div className="col-xl-7">
+                  <PayslipCard p={data.payslip} />
+                </div>
+                <div className="col-xl-5">
+                  <TaughtDaysCard ym={ym} days={data.days} />
+                </div>
+              </div>
+              {data.canEdit && (
+                <>
+                  {/* key theo tháng: đổi tháng thì bảng và ghi chú nạp lại từ server */}
+                  <MyTimesheetGrid key={`grid-${ym.year}-${ym.month}`} ym={ym} data={data} />
+                  <MyNoteCard key={`note-${ym.year}-${ym.month}`} ym={ym} note={data.payslip.note} />
+                </>
+              )}
+            </>
+          ) : query.error ? (
+            <ErrorAlert error={query.error} onRetry={() => void query.refetch()} />
+          ) : (
+            <Loading />
+          )}
         </>
       )}
-    </>
+      <MyTimetable />
+    </div>
   );
 }
 
-function PayslipStats({ p }: { p: Payslip }) {
+function PayslipStats({ p, ym }: { p: Payslip; ym: YearMonth }) {
+  const { t } = useTranslation();
+  const main = p.thcsShifts + p.thptShifts;
+  const cells = [
+    { icon: "bi-journal-check", tone: "tone-blue", label: t("myPay.mainShifts"), value: formatShifts(main), sub: t("myPay.substitute", { count: formatShifts(p.substituteShifts) }) },
+    { icon: "bi-graph-up-arrow", tone: "tone-amber", label: t("myPay.tcShifts"), value: formatShifts(p.tcShifts), sub: t("myPay.leaveDays", { count: p.leaveDays }) },
+    { icon: "bi-collection", tone: "tone-indigo", label: t("myPay.totalShifts"), value: formatShifts(main + p.substituteShifts + p.tcShifts), sub: t("myPay.monthLabel", { ...ym }) },
+    { icon: "bi-cash-stack", tone: "tone-green", label: t("myPay.net"), value: signedVnd(p.total), sub: t("myPay.notClosed"), net: true },
+  ];
   return (
-    <Row xs={1} sm={3} className="g-3 mb-3">
-      <Col>
-        <StatCard icon="bi-journal-check" label="Ca chính (THCS + THPT)" value={formatShifts(p.thcsShifts + p.thptShifts)} sub={`Dạy thay: ${formatShifts(p.substituteShifts)}`} />
-      </Col>
-      <Col>
-        <StatCard icon="bi-graph-up-arrow" label="Ca tăng cường" value={formatShifts(p.tcShifts)} sub={`Nghỉ phép: ${p.leaveDays} ngày`} />
-      </Col>
-      <Col>
-        <StatCard icon="bi-cash-stack" highlight label="Thực lĩnh dự kiến" value={formatVnd(p.total)} />
-      </Col>
-    </Row>
+    <div className="my-sum">
+      {cells.map((c) => (
+        <div key={c.icon} className="my-cell">
+          <span className={`ic ${c.tone}`} aria-hidden="true">
+            <i className={`bi ${c.icon}`} />
+          </span>
+          <div>
+            <div className="l">{c.label}</div>
+            <div className={`v ${c.net ? "is-net" : ""}`}>{c.value}</div>
+            <div className="s">{c.sub}</div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Bảng lương chi tiết: 6 khoản mục, thưởng âm nằm ở dòng Khấu trừ; Thực lĩnh là số server tính. */
+function PayslipCard({ p }: { p: Payslip }) {
+  const { t } = useTranslation();
+  const rows: { label: string; hint?: string; shifts?: string; rate?: string; amount: string; tone?: "pos" | "neg" }[] = [
+    { label: t("myPay.base"), hint: t("myPay.baseHint"), shifts: "—", rate: "—", amount: p.baseSalary === 0 ? "—" : signedVnd(p.baseSalary) },
+    { label: t("myPay.thcs"), shifts: formatShifts(p.thcsShifts), rate: formatVnd(p.mainRate), amount: formatVnd(p.thcsAmount) },
+    {
+      label: t("myPay.thpt"),
+      hint: t("myPay.thptHint", { main: formatShifts(p.thptShifts), sub: formatShifts(p.substituteShifts) }),
+      shifts: formatShifts(p.thptShifts + p.substituteShifts),
+      rate: formatVnd(p.mainRate),
+      amount: formatVnd(p.thptAmount),
+    },
+    { label: t("myPay.tcShifts"), shifts: formatShifts(p.tcShifts), rate: formatVnd(p.tcRate), amount: formatVnd(p.tcAmount) },
+    { label: t("myPay.bonus"), amount: signedVnd(Math.max(p.bonus, 0), true), tone: p.bonus > 0 ? "pos" : undefined },
+    { label: t("myPay.deduction"), amount: signedVnd(Math.min(p.bonus, 0)), tone: p.bonus < 0 ? "neg" : undefined },
+  ];
+  return (
+    <div className="my-card">
+      <div className="my-h">
+        <i className="bi bi-receipt" aria-hidden="true" />
+        <h3>{t("myPay.detailTitle")}</h3>
+      </div>
+      <div className="table-responsive">
+        <table className="pl-t">
+          <thead>
+            <tr>
+              <th>{t("myPay.colItem")}</th>
+              <th className="c">{t("myPay.colShifts")}</th>
+              <th className="r">{t("myPay.colRate")}</th>
+              <th className="r">{t("myPay.colAmount")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.label}>
+                <td className="it">
+                  {r.label}
+                  {r.hint && <small>{r.hint}</small>}
+                </td>
+                <td className="c">{r.shifts}</td>
+                <td className="r">{r.rate}</td>
+                <td className={`r ${r.tone ?? ""}`}>{r.amount}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colSpan={3}>{t("myPay.total")}</td>
+              <td className="r">{signedVnd(p.total)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      {p.note && <div className="pl-note pr-note-text">{t("myPay.note", { note: p.note })}</div>}
+      <div className="pl-note">
+        <i className="bi bi-info-circle me-1" aria-hidden="true" />
+        {t("myPay.footnote")}
+      </div>
+    </div>
+  );
+}
+
+function TaughtDaysCard({ ym, days }: { ym: YearMonth; days: MyPayslip["days"] }) {
+  const { t } = useTranslation();
+  const weeks = useQueries({ queries: weeksOfMonth(ym).map((week) => ({ queryKey: ["my-timetable", week], queryFn: () => timetableApi.mine(week) })) });
+  const loading = weeks.some((w) => w.isPending);
+  const rows = taughtRows(days, weeks.flatMap((w) => (w.data ? [w.data] : [])));
+  return (
+    <div className="my-card">
+      <div className="my-h">
+        <i className="bi bi-calendar-check" aria-hidden="true" />
+        <h3>{t("myPay.daysTitle")}</h3>
+        {!loading && rows.length > 0 && <span className="ms-auto small text-secondary">{t("myPay.daysCount", { count: rows.length })}</span>}
+      </div>
+      {loading ? (
+        <Loading />
+      ) : rows.length === 0 ? (
+        <div className="text-secondary small">{t("myPay.daysEmpty")}</div>
+      ) : (
+        <div className="dy-list" tabIndex={0} role="group" aria-label={t("myPay.daysTitle")}>
+          {rows.map((r) => (
+            <div key={r.key} className="dy">
+              <div className="dy-d">
+                <b>{r.date.slice(8)}</b>
+                <span>Th {r.date.slice(5, 7)}</span>
+              </div>
+              <div className="dy-i">
+                <b>{r.title}</b> · {r.weekday}
+                <div>{r.detail}</div>
+              </div>
+              <span className={`dy-b ${r.kind}`}>{t(`myPay.${r.kind}`)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {weeks.some((w) => w.isError) && <div className="pl-note">{t("myPay.timetableError")}</div>}
+    </div>
   );
 }
 
@@ -390,24 +443,40 @@ function MyNoteCard({ ym, note }: { ym: YearMonth; note: string | null }) {
 }
 
 function MyTimetable() {
-  const [week, setWeek] = useState(() => mondayOf(new Date()));
-  const query = useQuery({ queryKey: ["my-timetable", week], queryFn: () => timetableApi.mine(week), placeholderData: (prev) => prev });
-  if (query.error) return <ErrorAlert error={query.error} onRetry={() => void query.refetch()} />;
-  if (!query.data) return <Loading />;
+  const { t } = useTranslation();
+  const thisWeek = mondayOf(businessToday());
+  const [week, setWeek] = useState(thisWeek);
+  const query = useQuery({ queryKey: ["my-timetable", week], queryFn: () => timetableApi.mine(week) });
+  const data = query.data;
   return (
-    <>
-      <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <div className="my-card my-schedule">
+      <div className="my-h">
+        <i className="bi bi-calendar3-week" aria-hidden="true" />
+        <h3>{t("myPay.scheduleTitle")}</h3>
         <WeekPicker value={week} onChange={setWeek} />
-        <span className="small text-secondary">Các ca bạn đứng lớp hoặc trợ giảng trong tuần.</span>
+        {week === thisWeek && <span className="ms-auto small text-secondary">{t("myPay.currentWeek")}</span>}
       </div>
-      <TimetableGrid
-        shifts={query.data.shifts}
-        slots={query.data.slots}
-        level={null}
-        viewBy="shift"
-        weekStart={week}
-        days={[...new Set([...query.data.layout.days, ...query.data.slots.map((s) => s.dayOfWeek)])]}
-      />
-    </>
+      {!data ? (
+        query.error ? (
+          <ErrorAlert error={query.error} onRetry={() => void query.refetch()} />
+        ) : (
+          <Loading />
+        )
+      ) : data.slots.length === 0 ? (
+        <div className="text-center text-secondary py-4">
+          <i className="bi bi-calendar-x fs-3 d-block mb-2" aria-hidden="true" />
+          {t("myPay.scheduleEmpty")}
+        </div>
+      ) : (
+        <TimetableGrid
+          shifts={data.shifts}
+          slots={data.slots}
+          level={null}
+          viewBy="shift"
+          weekStart={week}
+          days={[...new Set([...data.layout.days, ...data.slots.map((s) => s.dayOfWeek)])]}
+        />
+      )}
+    </div>
   );
 }

@@ -152,12 +152,27 @@ export function statusChips(status: AttendanceStatus | null): { label: string; t
   }
 }
 
-/** Số điện thoại → chỉ chữ số (đầu +84 đổi thành 0) cho link gọi / Zalo. */
 /** Các mức phân loại học sinh trong buổi (D-47). */
 export const LEVELS = [1, 2, 3, 4, 5] as const;
 
 export const levelLabel = (level: number | null | undefined) => (level ? `Nhóm ${level}` : "");
 
+/**
+ * Nhận xét của một học sinh trên báo cáo / tin nhắn, cùng quy tắc với AttendanceComments.Compose ở server (D-77).
+ * Chưa chọn nhóm: nhận xét riêng. Đã chọn nhóm: nhận xét riêng (chỉ khi `combines`, tức buổi mới) rồi tới nhận xét chung của nhóm;
+ * thiếu phần nào bỏ phần đó. Buổi cũ (D-55) nhận xét riêng của học sinh đã chọn nhóm vẫn ẩn.
+ */
+export function studentComment(
+  entry: Pick<AttendanceEntry, "level" | "note">,
+  levelComments: (string | null | undefined)[],
+  combines: boolean,
+  separator = "\n",
+): string | null {
+  const parts = entry.level ? [combines ? entry.note : null, levelComments[entry.level - 1]] : [entry.note];
+  return parts.map((p) => p?.trim()).filter(Boolean).join(separator) || null;
+}
+
+/** Số điện thoại → chỉ chữ số (đầu +84 đổi thành 0) cho link gọi / Zalo. */
 export function phoneDigits(phone: string | null): string | null {
   if (!phone) return null;
   let digits = phone.replace(/\D/g, "");

@@ -219,6 +219,20 @@ export interface Permission {
 
 // ----- Ngân hàng câu hỏi -----
 
+/** Chấm câu tự luận của phiên bản đề (D-80): NONE = không tính điểm, MANUAL = giáo viên chấm tay. */
+export type EssayGradingMode = "NONE" | "MANUAL";
+
+/** Email bài nộp gửi giáo viên chủ nhiệm (D-80). */
+export type SubmissionEmailStatus = "PENDING" | "SENDING" | "SENT" | "FAILED" | "SKIPPED";
+
+/** Ảnh bài làm câu tự luận (D-80); url đã ký, dùng được 1–2 giờ. */
+export interface AnswerImage {
+  id: string;
+  url: string;
+  sizeBytes: number;
+  order: number;
+}
+
 export type QuestionType = "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "TRUE_FALSE" | "FILL_IN" | "ESSAY";
 export type AnswerDataType = "TEXT" | "NUMBER";
 /** Mức độ (độ khó) 1–5: Mức 1 nhận biết … Mức 4 vận dụng cao, Mức 5 nâng cao. */
@@ -362,6 +376,7 @@ export interface VersionSummary {
   archivedAt: string | null;
   createdAt: string;
   reviewPolicy?: ReviewPolicy | null;
+  essayGradingMode?: EssayGradingMode;
 }
 
 export interface ExamDetail {
@@ -542,6 +557,7 @@ export interface VersionDetail {
   archivedAt: string | null;
   questions: VersionQuestion[];
   rowVersion: string;
+  essayGradingMode?: EssayGradingMode;
   poolRules: PoolRule[];
   /** Ảnh trong nội dung: id → URL đã ký, chỉ gồm ảnh của các trường được trả về (D-27). */
   media?: MediaUrlMap;
@@ -591,9 +607,60 @@ export interface ExamPreview {
 export interface Assignments {
   accessMode: AccessMode;
   groups: { id: string; code: string; name: string; memberCount: number }[];
-  users: { id: string; userName: string; fullName: string }[];
-  /** reviewPolicy: chính sách xem lại riêng của lớp (D-65); null = theo đề. */
-  classrooms: { id: string; code: string; name: string; schoolYear: string | null; studentCount: number; reviewPolicy: ReviewPolicy | null }[];
+  users: AssignedUser[];
+  classrooms: AssignedClassroom[];
+  /**
+   * Giờ đóng cuối của đề (D-78): "Xem sau khi đóng đề" chỉ mở sau giờ này và khi `inProgressCount` = 0.
+   * null = còn dòng không có giờ đóng nên đáp án chưa mở được.
+   */
+  lastCloseAt: string | null;
+  /** Số lượt đang làm ở mọi phiên bản của đề. */
+  inProgressCount: number;
+}
+
+/** Cài đặt riêng của một dòng gán (D-78); `closeAt`, `reviewPolicy` null = theo đề. */
+export interface AssignedClassroom {
+  id: string;
+  code: string;
+  name: string;
+  schoolYear: string | null;
+  studentCount: number;
+  closeAt: string | null;
+  reviewPolicy: ReviewPolicy | null;
+  /** Của dòng gán, không phải của lớp; gửi lại khi PATCH. */
+  rowVersion: string;
+}
+
+export interface AssignedUser {
+  id: string;
+  userName: string;
+  fullName: string;
+  /** Mã các lớp đang hoạt động của học viên. */
+  classCodes: string[];
+  /** null = theo lớp được gán của học viên, không có thì theo đề. */
+  closeAt: string | null;
+  reviewPolicy: ReviewPolicy | null;
+  note: string | null;
+  rowVersion: string;
+}
+
+/** Body PATCH một dòng gán: gửi đủ mọi trường, null = xóa cài đặt riêng. */
+export interface AssignedClassroomInput {
+  closeAt: string | null;
+  reviewPolicy: ReviewPolicy | null;
+  rowVersion: string;
+}
+
+export interface AssignedUserInput extends AssignedClassroomInput {
+  /** Tối đa 500 ký tự. */
+  note: string | null;
+}
+
+/** Sửa chữ của một câu trong đề đang phát hành (D-79). Phương án không gửi thì giữ nguyên chữ cũ. */
+export interface QuestionContentRevision {
+  examQuestionId: string;
+  content: string;
+  options: { optionCode: string; content: string }[];
 }
 
 // ----- Học viên -----
@@ -681,6 +748,13 @@ export interface StudentExamItem {
   availability: ExamAvailability;
   latestAttemptId?: string | null;
   examVersionId?: string | null;
+  /** Tên chuyên đề của đề; null = đề không gắn chuyên đề. */
+  categoryName?: string | null;
+  /** Thang điểm của kết quả chính thức; null khi chưa có điểm hoặc chưa được xem điểm (D-09). */
+  officialMaxScore?: number | null;
+  /** Người giao / ngày giao của dòng gán áp dụng cho học viên (D-76); null = đề công khai không gán cho mình. */
+  assignedByName?: string | null;
+  assignedAt?: string | null;
 }
 
 export interface StudentAttemptSummary {
@@ -721,6 +795,8 @@ export interface AttemptQuestion extends PlayerQuestion {
   hintAvailable?: boolean;
   /** Số giây đã đo được (để tiếp tục cộng dồn khi tải lại trang); null = chưa ghi nhận. */
   timeSpentSeconds?: number | null;
+  /** Ảnh bài làm đã tải lên của câu tự luận (D-80). */
+  images?: AnswerImage[] | null;
 }
 
 export interface Attempt {
@@ -781,6 +857,7 @@ export interface ReviewQuestion {
   timeSpentSeconds?: number | null;
   /** Ngưỡng "làm lâu" theo loại câu và mức độ (giây); null = không nhắc. */
   slowThresholdSeconds?: number | null;
+  images?: AnswerImage[] | null;
 }
 
 /** Đề luyện cá nhân tạo từ một câu làm sai (D-64). */
@@ -822,6 +899,9 @@ export interface StudentResult {
   pendingManualGrading: boolean;
   /** Ảnh trong nội dung: id → URL đã ký, chỉ gồm ảnh của các trường được trả về (D-27). */
   media?: MediaUrlMap;
+  /** Điểm phần tự động chấm (trừ câu tự luận), có cả khi còn chờ chấm tay; null = chưa được xem điểm. */
+  autoScore?: number | null;
+  autoMaxScore?: number | null;
 }
 
 export interface StudentHistoryItem {
@@ -899,6 +979,10 @@ export interface AdminAttemptRow {
   percentage: number | null;
   passed: boolean | null;
   eventCount: number;
+  pendingManualCount?: number;
+  /** null = không có email (chưa bật gửi, đề luyện, lượt chưa nộp). */
+  emailStatus?: SubmissionEmailStatus | null;
+  emailErrorCode?: string | null;
 }
 
 export interface AdminOptionDto {
@@ -933,6 +1017,50 @@ export interface AdminAnswer {
   timeSpentSeconds?: number | null;
   /** Ngưỡng "làm lâu" theo loại câu và mức độ (giây); null = không nhắc. */
   slowThresholdSeconds?: number | null;
+  /** Thứ tự gốc của câu trong phiên bản đề (`order` là thứ tự trong lượt thi, có thể đã xáo). */
+  questionOrder: number;
+  images?: AnswerImage[] | null;
+  manualScore?: number | null;
+  manualComment?: string | null;
+}
+
+export type ResultCellState = "CORRECT" | "WRONG" | "BLANK" | "ESSAY";
+
+export interface ResultMatrixQuestion {
+  examQuestionId: string;
+  /** Thứ tự gốc của câu trong phiên bản. */
+  order: number;
+  type: QuestionType;
+  isVoided: boolean;
+  contentPreview: string;
+  /** Số lượt chính thức có câu này (đề rút ngẫu nhiên có thể ít hơn tổng số lượt). */
+  attemptCount: number;
+  /** Số lượt làm đúng; null với câu đã hủy và câu tự luận của đề không chấm tay. */
+  correctCount: number | null;
+  averageTimeSeconds: number | null;
+}
+
+export interface ResultMatrixRow {
+  attemptId: string;
+  userId: string;
+  userName: string;
+  fullName: string;
+  attemptNumber: number;
+  submittedAt: string;
+  durationSeconds: number;
+  totalScore: number;
+  maxScore: number;
+  /** Cùng thứ tự với `questions`; null = lượt này không có câu đó. */
+  cells: ({ state: ResultCellState; timeSpentSeconds: number | null; score?: number | null } | null)[];
+}
+
+/** Bảng học sinh × câu (D-76): lượt chính thức của một phiên bản; tổng theo câu tính trên mọi lượt, không chỉ trang đang xem. */
+export interface ResultMatrix {
+  versionId: string;
+  versionNumber: number;
+  versions: { versionId: string; versionNumber: number; resultCount: number }[];
+  questions: ResultMatrixQuestion[];
+  rows: Paged<ResultMatrixRow>;
 }
 
 export interface AdminAttemptDetail {
@@ -1156,6 +1284,7 @@ export interface ManualGradingItem {
   manualGradedAt: string | null;
   /** Ảnh trong nội dung: id → URL đã ký, chỉ gồm ảnh của các trường được trả về (D-27). */
   media?: MediaUrlMap;
+  images?: AnswerImage[] | null;
 }
 
 export interface ManualGradeResult {
@@ -1427,6 +1556,11 @@ export interface AttendanceSession {
   students: AttendanceStudent[];
   /** Nhận xét chung theo phân loại, phần tử 0 là loại 1 (D-47). */
   levelComments?: (string | null)[];
+  /**
+   * Buổi mới (D-77): học sinh đã chọn nhóm vẫn nhập được nhận xét riêng và báo cáo in cả hai.
+   * false = buổi cũ, giữ cách của D-55. Server quyết định, frontend không tự so ngày.
+   */
+  combinesComments: boolean;
 }
 
 export interface SaveAttendanceInput {
@@ -1587,6 +1721,8 @@ export interface ReportedQuestion {
   openCount: number;
   lastReportedAt: string;
   reasons: QuestionReportReason[];
+  /** Số báo lỗi đã kết luận "Đã sửa"; hết chờ mà bằng 0 thì câu không lỗi. */
+  resolvedCount: number;
 }
 
 export interface QuestionReportItem {
@@ -1957,7 +2093,12 @@ export interface AccountingStudent {
   feeOverridden: boolean;
   isPaid: boolean;
   owedMonths: number[];
+  /** Ghi chú chung của học viên, không phải của tháng. */
   note: string | null;
+  /** Ngày thu, hình thức, ghi chú của tháng đang xem. Lưu học phí ghi đè cả bản ghi: chỉ sửa số tiền / trạng thái thì gửi lại các giá trị này. */
+  paidDate: string | null;
+  method: string | null;
+  paymentNote: string | null;
 }
 
 export type LedgerKind = "INCOME" | "EXPENSE";

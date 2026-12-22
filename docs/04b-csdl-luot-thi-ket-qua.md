@@ -67,6 +67,7 @@ CREATE TABLE AttemptAnswers (
     ManualComment     NVARCHAR(2000) NULL,
     ManualGradedBy    UNIQUEIDENTIFIER NULL REFERENCES Users(Id),
     ManualGradedAt    DATETIME2(3)   NULL,
+    ImageCount        INT            NOT NULL DEFAULT 0,  -- D-80: số dòng AttemptAnswerImages; CK_AttemptAnswers_ImageCount 0–10
     AnswerNumber      DECIMAL(30,10) NULL,         -- giá trị đã parse khi NUMBER
     IsAnswered        BIT            NOT NULL CONSTRAINT DF_AttemptAnswers_IsAnswered DEFAULT 0,
     IsMarkedForReview BIT            NOT NULL CONSTRAINT DF_AttemptAnswers_IsMarked DEFAULT 0,
@@ -98,6 +99,25 @@ CREATE TABLE AttemptEvents (                       -- ghi nhận để răn đe 
 );
 CREATE INDEX IX_AttemptEvents_Attempt ON AttemptEvents(AttemptId, ServerTime);
 ```
+
+### 1.1 Ảnh bài làm tự luận (D-80, migration `ManualEssayGradingAndSubmissions`)
+
+**AttemptAnswerImages**: mỗi dòng một ảnh.
+
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| Id | uuid PK | |
+| AttemptAnswerId | uuid FK → AttemptAnswers | index `IX_AttemptAnswerImages_Answer` |
+| DisplayOrder | int | Thứ tự trang, 1..n |
+| StorageKey | varchar(32) | Tên file ngẫu nhiên trong `Media:RootPath/answers/`; duy nhất (`UQ_AttemptAnswerImages_StorageKey`) |
+| ContentType | varchar(50) | CHECK `image/jpeg`, `image/png` |
+| SizeBytes | int | CHECK > 0 |
+| CreatedAt | timestamptz | |
+
+- Thêm / xóa / sắp thứ tự khóa dòng `ExamAttempts` như lưu đáp án (D-21) và ghi lại `AttemptAnswers.ImageCount`, `IsAnswered` trong cùng transaction. Câu chỉ có ảnh vẫn là đã trả lời, kể cả sau lần tự lưu tiếp theo.
+- Ngoại lệ của D-16: học sinh xóa được ảnh khi đang làm bài; dọn tài khoản khóa quá hạn (D-41) xóa cả dòng và file.
+
+### 1.2 Ghi chú
 
 - Mỗi lượt thi ghi tối đa **1.000 sự kiện**; vượt ngưỡng thì bỏ qua và chỉ tăng một bộ đếm trong log.
 - **Lưu đáp án:**
@@ -168,6 +188,24 @@ WHERE r.rn = 1;
 (Câu lệnh trên là minh họa logic; khi chạy trên PostgreSQL phải nháy kép tên bảng / cột. Trong code, điểm chính thức được tính bằng LINQ ở `ResultAdminService` và `AttemptService`.)
 
 Với `LATEST`, biểu thức `CASE` trả về NULL nên thứ tự chỉ còn theo `SubmittedAt DESC`. Với `HIGHEST`, nếu hai lượt bằng điểm thì lấy lượt nộp sau.
+
+### 2.1 Email bài nộp cho giáo viên (D-80, migration `ManualEssayGradingAndSubmissions`)
+
+**SubmissionEmails**: hàng đợi và lịch sử gửi; mỗi (lượt thi, người nhận) một dòng.
+
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| Id | uuid PK | |
+| AttemptId | uuid FK → ExamAttempts | |
+| RecipientUserId | uuid FK → Users NULL | NULL khi không có người nhận |
+| Status | varchar(20) | CHECK `PENDING`, `SENDING`, `SENT`, `FAILED`, `SKIPPED` |
+| Tries | int | Số lần đã thử |
+| NextTryAt | timestamptz NULL | Lần thử kế tiếp; khi `SENDING` là hạn coi như bị ngắt |
+| ErrorCode | varchar(50) NULL | Mã lỗi hoặc lý do bỏ qua (`02` mục 2.4); không lưu nội dung lỗi của máy chủ mail |
+| CreatedAt, SentAt | timestamptz | |
+
+- `UQ_SubmissionEmails_Attempt_Recipient` (`NULLS NOT DISTINCT`) chặn gửi trùng, kể cả dòng không có người nhận. `IX_SubmissionEmails_Queue (NextTryAt)` chỉ trên `PENDING`, `SENDING`.
+- Không lưu địa chỉ email: lấy từ `Users` lúc gửi.
 
 ## 3. Audit log
 
@@ -365,6 +403,8 @@ Exams ──< ExamVersions ──< ExamQuestions ──< ExamQuestionOptions
 
 ExamAttempts ──< AttemptQuestions ──> ExamQuestions   (tham chiếu snapshot, D-01)
      │                 └── AttemptAnswers ──< AttemptAnswerOptions
+     │                                    └──< AttemptAnswerImages
+     ├──< SubmissionEmails ──> Users (giáo viên nhận)
      ├──< AttemptEvents
      └── ExamResults ──< ExamResultHistory ──> AnswerKeyCorrections
 ```
@@ -375,7 +415,7 @@ ExamAttempts ──< AttemptQuestions ──> ExamQuestions   (tham chiếu snap
 2. Một lượt thi thuộc đúng một user và một version.
 3. Mỗi `ExamQuestion` của version xuất hiện đúng một lần trong mỗi lượt thi.
 4. Mỗi câu của lượt thi có đúng một `AttemptAnswers`.
-5. Lượt thi đã nộp hoặc đã hủy thì không nhận thêm câu trả lời.
+5. Lượt thi đã nộp hoặc đã hủy thì không nhận thêm câu trả lời hay ảnh bài làm.
 6. Mỗi lượt thi có tối đa một `ExamResults`.
 7. Số thứ tự lượt thi là duy nhất theo user và đề, không được dùng lại.
 8. Loại câu hỏi quyết định cấu trúc câu trả lời.

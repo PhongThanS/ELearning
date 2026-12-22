@@ -338,8 +338,26 @@ main .input-group-sm > .form-select {
 .video-list-table tbody tr:hover { background: var(--bs-tertiary-bg); }
 .video-list-table .video-title-cell { min-width: 16rem; max-width: 22rem; }
 .video-list-table .video-title-link { font-size: 0.95rem; line-height: 1.35; white-space: normal; }
+/* Chữ dài không có dấu cách (tên bài, ghi chú, tên chuyên đề) phải xuống dòng trong ô, không đè cột bên */
+.video-list-table :is(.video-title-cell, .video-note-cell), .video-list-table .video-title-cell .badge { overflow-wrap: anywhere; }
+.video-list-table .video-title-cell .badge { max-width: 100%; white-space: normal; }
 .video-list-table .video-title-link:hover { color: var(--bs-primary) !important; }
 .video-list-table .video-note-cell { min-width: 10rem; max-width: 16rem; }
 .video-list-table .video-link-btn { white-space: nowrap; font-weight: 600; font-size: 0.8125rem; border-radius: 0.5rem; }
 .video-list-table .video-row-hidden td { opacity: 0.6; }
 .video-list-table .video-row-hidden td:last-child { opacity: 1; }
+.video-list-table .video-note-line { margin-top: 0.2rem; font-size: 0.8125rem; color: var(--bs-secondary-color); white-space: pre-line; }
+/* Điện thoại, chỉ trang học viên (D-76): mỗi video là một thẻ, các nút xếp hàng ngang */
+@media (max-width: 767.98px) {
+  .video-list-stack .table-responsive { overflow: visible; }
+  .video-list-stack table, .video-list-stack tbody { display: block; }
+  .video-list-stack thead { display: none; }
+  .video-list-stack tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.5rem; padding: 0.85rem; border-bottom: 1px solid var(--bs-border-color); }
+  .video-list-stack tbody tr:last-child { border-bottom: 0; }
+  .video-list-stack tbody td { display: block; padding: 0 !important; border: 0; text-align: left !important; background: transparent; }
+  .video-list-stack tbody td:nth-child(2) { flex: 1; font-size: 0.8125rem; color: var(--bs-secondary-color); }
+  .video-list-stack tbody td:nth-child(2) > div { display: inline; margin-right: 0.35rem; }
+  .video-list-stack .video-title-cell { flex: 1 0 100%; min-width: 0; max-width: none; margin-bottom: 0.25rem; }
+  /* Ô không có tài liệu / bài tập thì không cần giữ chỗ */
+  .video-list-stack tbody td:nth-child(n + 4):has(> .text-secondary:only-child) { display: none; }
+}

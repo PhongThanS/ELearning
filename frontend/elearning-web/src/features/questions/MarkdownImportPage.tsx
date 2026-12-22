@@ -21,6 +21,7 @@ import { useActiveCategories } from "../../hooks/useCategories";
 import { PdfCropDialog, type CropTarget } from "./PdfCropDialog";
 import { imageTargets, MAX_PDF_BYTES } from "./pdfCrop";
 import { NEW_EXAM_DEFAULTS } from "../exams/examDefaults";
+import "./markdownImport.css";
 
 const DIFFICULTY_LABEL: Record<Difficulty, string> = Object.fromEntries(
   Array.from({ length: 10 }, (_, i) => [`LEVEL${i + 1}`, `Mức ${i + 1}`]),
@@ -548,7 +549,7 @@ export function MarkdownImportPage() {
           <div className="fw-semibold mb-2">Bạn muốn nhập gì?</div>
           <Row className="g-2">
             <Col md={6}>
-              <label className={`choice-card border rounded-3 p-3 d-flex gap-2 h-100 ${mode === "topic" ? "bg-primary-subtle" : ""}`} role="button">
+              <label className={`choice-card border rounded-3 p-3 d-flex gap-2 h-100 ${mode === "topic" ? "is-selected bg-primary-subtle border-primary" : ""}`} role="button">
                 <Form.Check type="radio" name="import-mode" id="import-mode-topic" checked={mode === "topic"} onChange={() => setMode("topic")} />
                 <span>
                   <span className="fw-semibold d-block">Import chuyên đề</span>
@@ -557,7 +558,7 @@ export function MarkdownImportPage() {
               </label>
             </Col>
             <Col md={6}>
-              <label className={`choice-card border rounded-3 p-3 d-flex gap-2 h-100 ${mode === "exam" ? "bg-primary-subtle" : ""}`} role="button">
+              <label className={`choice-card border rounded-3 p-3 d-flex gap-2 h-100 ${mode === "exam" ? "is-selected bg-primary-subtle border-primary" : ""}`} role="button">
                 <Form.Check type="radio" name="import-mode" id="import-mode-exam" checked={mode === "exam"} onChange={() => setMode("exam")} />
                 <span>
                   <span className="fw-semibold d-block">Import đề thi</span>
@@ -569,16 +570,14 @@ export function MarkdownImportPage() {
             </Col>
           </Row>
           {mode === "topic" && (
-            <Form.Group controlId="import-topic" className="mt-3" style={{ maxWidth: 520 }}>
-              <Form.Label className="fw-semibold">
-                Chuyên đề <span className="text-danger">*</span>
-              </Form.Label>
+            <Form.Group controlId="import-topic" className="mt-2" style={{ maxWidth: 420 }}>
+              <Form.Label className="small fw-semibold">Chuyên đề *</Form.Label>
               <SearchableSelect
                 id="import-topic"
                 value={topicId}
                 onChange={setTopicId}
                 options={categoryOptions}
-                placeholder="Chọn chuyên đề cho cả file…"
+                placeholder="-- Chọn chuyên đề --"
                 searchPlaceholder="Tìm theo mã hoặc tên chuyên đề..."
                 loading={categories.isLoading}
                 isInvalid={!topicId}

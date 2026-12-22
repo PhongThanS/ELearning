@@ -165,31 +165,20 @@ export function AdminVideoPages() {
 
   return (
     <div className="container-fluid px-0">
-      {/* Header */}
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-        <div>
-          <h1 className="h4 mb-1 page-title d-flex align-items-center gap-2">
-            <i className="bi bi-play-btn" aria-hidden="true" /> Kho video bài giảng
-            {videosData && <span className="badge text-bg-light border fw-semibold ms-1">{videosData.totalCount}</span>}
-          </h1>
-          <p className="text-secondary mb-0 small mt-2">
-            Quản lý danh sách video bài học, hướng dẫn giải đề bằng link YouTube theo chuyên đề hoặc lớp học.
-          </p>
-        </div>
-        <div className="d-flex flex-wrap gap-2">
-          <Button variant="outline-success" className="d-flex align-items-center gap-2" disabled={template.isPending} onClick={() => template.mutate()}>
-            <i className="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>
-            <span>{template.isPending ? "Đang tạo file mẫu…" : "Tải file Excel mẫu"}</span>
-          </Button>
-          <Button variant="outline-primary" className="d-flex align-items-center gap-2" onClick={() => setImporting(true)}>
-            <i className="bi bi-file-earmark-excel" aria-hidden="true"></i>
-            <span>Import Excel</span>
-          </Button>
-          <Button variant="primary" className="d-flex align-items-center gap-2 shadow-sm" onClick={handleOpenAdd}>
-            <i className="bi bi-plus-lg"></i>
-            <span>Thêm video mới</span>
-          </Button>
-        </div>
+      <h1 className="visually-hidden">Kho video bài giảng</h1>
+      <div className="d-flex flex-wrap justify-content-end gap-2 mb-3">
+        <Button variant="outline-success" className="d-flex align-items-center gap-2" disabled={template.isPending} onClick={() => template.mutate()}>
+          <i className="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>
+          <span>{template.isPending ? "Đang tạo file mẫu…" : "Tải file Excel mẫu"}</span>
+        </Button>
+        <Button variant="outline-primary" className="d-flex align-items-center gap-2" onClick={() => setImporting(true)}>
+          <i className="bi bi-file-earmark-excel" aria-hidden="true"></i>
+          <span>Import Excel</span>
+        </Button>
+        <Button variant="primary" className="d-flex align-items-center gap-2 shadow-sm" onClick={handleOpenAdd}>
+          <i className="bi bi-plus-lg"></i>
+          <span>Thêm video mới</span>
+        </Button>
         <VideoImportDialog show={importing} onHide={() => setImporting(false)} />
       </div>
 

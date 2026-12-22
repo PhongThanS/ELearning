@@ -84,10 +84,13 @@ internal sealed class AttemptAnswerConfiguration : IEntityTypeConfiguration<Atte
         builder.Property(a => a.ManualComment).HasMaxLength(2000);
         builder.HasUserReference(a => a.ManualGradedBy, "FK_AttemptAnswers_ManualGradedBy");
         builder.Property(a => a.AnswerNumber).HasColumnType(ConfigurationExtensions.SqlDecimalAnswer);
+        builder.Property(a => a.ImageCount).HasDefaultValue(0);
         builder.HasIndex(a => a.AttemptQuestionId).IsUnique().HasDatabaseName("UQ_AttemptAnswers_Question");
 
         builder.HasMany(a => a.SelectedOptions).WithOne().HasForeignKey(o => o.AttemptAnswerId)
             .HasConstraintName("FK_AttemptAnswerOptions_Answer");
+        builder.ToTable(t => t.HasCheckConstraint(
+            "CK_AttemptAnswers_ImageCount", $"\"ImageCount\" BETWEEN 0 AND {AttemptAnswerImage.MaxPerAnswer}"));
     }
 }
 

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using ELearning.Application.AnswerImages;
 using ELearning.Application.Exams;
 using ELearning.Domain.Enums;
 using ELearning.Shared.Paging;
@@ -33,7 +34,11 @@ public sealed record StudentExamListItemDto(
     ExamAvailability Availability,
     Guid? LatestAttemptId = null,
     Guid? ExamVersionId = null,
-    ExamKind Kind = ExamKind.Graded);
+    ExamKind Kind = ExamKind.Graded,
+    string? CategoryName = null,
+    decimal? OfficialMaxScore = null,
+    string? AssignedByName = null,
+    DateTime? AssignedAt = null);
 
 /// <summary>
 /// Một mục của Phòng luyện (D-49); ExamCount chỉ đếm đề học viên thấy được; ParentId: mục con của mục gốc đó (D-52);
@@ -109,7 +114,9 @@ public sealed record AttemptQuestionDto(
     // Không ghi khóa khi chưa mở: JSON của bài đang làm không có trường nội dung gợi ý
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TheoryBasis = null,
     bool HintAvailable = false,
-    int? TimeSpentSeconds = null);
+    int? TimeSpentSeconds = null,
+    // Ảnh bài làm của câu tự luận (D-80); câu khác luôn rỗng
+    IReadOnlyList<AnswerImageDto>? Images = null);
 
 public sealed record AttemptDto(
     Guid AttemptId,
@@ -175,7 +182,8 @@ public sealed record ReviewQuestionDto(
     string? ManualComment = null,
     string? TheoryBasis = null,
     int? TimeSpentSeconds = null,
-    int? SlowThresholdSeconds = null);
+    int? SlowThresholdSeconds = null,
+    IReadOnlyList<AnswerImageDto>? Images = null);
 
 /// <summary>Gợi ý vừa mở (D-62, D-63).</summary>
 public sealed record HintDto(string TheoryBasis, int HintsUsed, int? HintLimit, IReadOnlyDictionary<string, string> Media);
@@ -202,7 +210,10 @@ public sealed record StudentResultDto(
     DateTime? ReviewAvailableAt,
     IReadOnlyList<ReviewQuestionDto>? Questions,
     bool PendingManualGrading = false,
-    IReadOnlyDictionary<string, string>? Media = null);
+    IReadOnlyDictionary<string, string>? Media = null,
+    // Điểm phần tự động chấm (mọi câu trừ tự luận, D-80): có cả khi còn chờ chấm tay; null khi chưa được xem điểm
+    decimal? AutoScore = null,
+    decimal? AutoMaxScore = null);
 
 public sealed record StudentHistoryItemDto(
     Guid AttemptId,
@@ -232,12 +243,16 @@ public sealed record StudentExamListQuery : PageRequest
     public Guid? SectionId { get; init; }
     /// <summary>Chỉ đề nằm trong ít nhất một mục Phòng luyện đang hiện.</summary>
     public bool InPracticeRoom { get; init; }
+    /// <summary>Lọc theo loại đề: đề luyện hoặc đề chấm điểm (null = tất cả).</summary>
+    public ExamKind? Kind { get; init; }
 }
 
 public sealed record StudentHistoryQuery : PageRequest
 {
     /// <summary>Lọc theo loại đề: đề luyện hoặc đề chấm điểm (null = tất cả).</summary>
     public ExamKind? Kind { get; init; }
+    /// <summary>Chỉ lượt nộp trong tháng này, dạng yyyy-MM theo giờ nghiệp vụ (null = mọi tháng, gồm cả lượt đang làm).</summary>
+    public string? Month { get; init; }
 }
 
 internal sealed class SaveAnswersRequestValidator : AbstractValidator<SaveAnswersRequest>

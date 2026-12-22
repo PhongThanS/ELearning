@@ -64,13 +64,14 @@ public sealed class ExamAttempt : Entity, IHasRowVersion
     public bool IsFinished => Status is AttemptStatus.Submitted or AttemptStatus.AutoSubmitted;
 
     /// <summary>
-    /// Bắt đầu lượt thi: ExpiredAt = min(StartedAt + thời lượng, EndAt) (D-05);
+    /// Bắt đầu lượt thi: ExpiredAt = min(StartedAt + thời lượng, giờ đóng của học viên) (D-05, D-78);
     /// tạo sẵn câu hỏi (đánh số lại 1..N) và câu trả lời trống.
     /// </summary>
     /// <param name="random">Nguồn ngẫu nhiên khi phiên bản bật xáo câu / đáp án (test truyền seed cố định).</param>
+    /// <param name="closeAt">Giờ đóng của học viên (<see cref="Exam.CloseAtFor"/>); null = theo giờ đóng chung. Không vượt giờ chung.</param>
     public static ExamAttempt Start(
         Exam exam, ExamVersion version, Guid userId, int attemptNumber, DateTime now, string? ip, string? userAgent,
-        Random? random = null)
+        Random? random = null, DateTime? closeAt = null)
     {
         if (version.Status != ExamVersionStatus.Published || version.ExamId != exam.Id)
         {
@@ -79,10 +80,11 @@ public sealed class ExamAttempt : Entity, IHasRowVersion
 
         // Đề luyện không tính giờ (D-33): như thời lượng 0, chỉ bị chặn bởi thời điểm đóng đề
         var duration = exam.IsPractice ? 0 : version.DurationMinutes;
+        var limit = closeAt is null || exam.EndAt < closeAt ? exam.EndAt : closeAt;
         var expiredAt = duration > 0
             ? now.AddMinutes(duration)
-            : (exam.EndAt ?? now.AddYears(1));
-        if (exam.EndAt is { } endAt && endAt < expiredAt)
+            : (limit ?? now.AddYears(1));
+        if (limit is { } endAt && endAt < expiredAt)
         {
             expiredAt = endAt;
         }
@@ -333,17 +335,36 @@ public sealed class AttemptAnswer : Entity
 
     public DateTime? ManualGradedAt { get; private set; }
 
+    /// <summary>Số ảnh bài làm đính kèm (D-80), bằng số dòng AttemptAnswerImages của câu; chỉ đổi khi đang giữ khóa lượt thi.</summary>
+    public int ImageCount { get; private set; }
+
     public IReadOnlyCollection<AttemptAnswerOption> SelectedOptions => _selectedOptions;
 
     public StudentAnswer ToStudentAnswer() =>
-        new(_selectedOptions.Select(o => o.OptionCode).ToList(), AnswerText, AnswerNumber, ManualScore);
+        new(_selectedOptions.Select(o => o.OptionCode).ToList(), AnswerText, AnswerNumber, ManualScore, ImageCount);
 
-    /// <summary>Chấm tay: 0 ≤ điểm ≤ điểm tối đa của câu, bội số của 0,25.</summary>
+    /// <summary>Ghi lại số ảnh sau khi thêm / xóa; câu chỉ có ảnh vẫn là đã trả lời.</summary>
+    public void SetImageCount(int count, DateTime now)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        if (count > AttemptAnswerImage.MaxPerAnswer)
+        {
+            throw new DomainException(DomainErrorCodes.InvalidAttempt, $"Mỗi câu tối đa {AttemptAnswerImage.MaxPerAnswer} ảnh.");
+        }
+
+        ImageCount = count;
+        IsAnswered = HasContent;
+        AnsweredAt = now;
+    }
+
+    private bool HasContent => _selectedOptions.Count > 0 || AnswerText is not null || ImageCount > 0;
+
+    /// <summary>Chấm tay: 0 ≤ điểm ≤ điểm tối đa của câu, bội số của 0,25 hoặc đúng bằng điểm tối đa.</summary>
     public void GradeManually(decimal score, decimal maxScore, string? comment, Guid gradedBy, DateTime now)
     {
-        if (score < 0 || score > maxScore || score * 4 % 1 != 0)
+        if (score < 0 || score > maxScore || (score != maxScore && score * 4 % 1 != 0))
         {
-            throw new DomainException(DomainErrorCodes.InvalidAttempt, $"Điểm phải từ 0 đến {maxScore} và là bội số của 0,25.");
+            throw new DomainException(DomainErrorCodes.InvalidAttempt, $"Điểm phải từ 0 đến {maxScore} và là bội số của 0,25 (hoặc đúng bằng điểm tối đa).");
         }
 
         ManualScore = score;
@@ -371,7 +392,7 @@ public sealed class AttemptAnswer : Entity
 
         AnswerText = string.IsNullOrWhiteSpace(answerText) ? null : answerText;
         AnswerNumber = AnswerText is null ? null : answerNumber;
-        IsAnswered = _selectedOptions.Count > 0 || AnswerText is not null;
+        IsAnswered = HasContent;
         IsMarkedForReview = isMarkedForReview;
         ClientSeq = clientSeq;
         AnsweredAt = now;

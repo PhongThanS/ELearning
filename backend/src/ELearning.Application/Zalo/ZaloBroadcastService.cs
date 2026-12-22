@@ -292,7 +292,11 @@ internal sealed class ZaloBroadcastService(
             }
 
             (topic, homework) = (session.Topic, session.NextHomework);
-            marks = session.Records.ToDictionary(r => r.StudentId, r => (r.Status, r.HomeworkScore, r.Note));
+            // Cùng quy tắc nhận xét với báo cáo tháng (D-77): nhận xét riêng đang ẩn của buổi cũ không được gửi đi
+            var combines = appOptions.Value.Combines(session.SessionDate);
+            marks = session.Records.ToDictionary(
+                r => r.StudentId,
+                r => (r.Status, r.HomeworkScore, AttendanceComments.Compose(combines, r.Level, r.Note, session.LevelComments)));
         }
 
         var selected = request.StudentIds is { Count: > 0 } ? request.StudentIds.ToHashSet() : null;

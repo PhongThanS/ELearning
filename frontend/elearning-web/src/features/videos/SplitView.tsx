@@ -18,6 +18,28 @@ export function clampSplit(percent: number): number {
   return Math.min(MAX, Math.max(MIN, Math.round(percent * 10) / 10));
 }
 
+/** Tỉ lệ người dùng đã chỉnh, dùng lại cho lần mở sau và video khác. Chỉ là sở thích hiển thị, lưu trên máy. */
+export const SPLIT_STORAGE_KEY = "elearning.lesson-split";
+
+/** Tỉ lệ đã lưu; không có, hỏng, hoặc trình duyệt chặn lưu trữ thì trả giá trị mặc định. */
+export function loadSplit(fallback = 50): number {
+  try {
+    const raw = window.localStorage.getItem(SPLIT_STORAGE_KEY);
+    const value = raw === null || raw.trim() === "" ? Number.NaN : Number(raw);
+    return Number.isFinite(value) && value >= MIN && value <= MAX ? clampSplit(value) : clampSplit(fallback);
+  } catch {
+    return clampSplit(fallback);
+  }
+}
+
+function saveSplit(percent: number): void {
+  try {
+    window.localStorage.setItem(SPLIT_STORAGE_KEY, String(percent));
+  } catch {
+    // Trình duyệt chặn lưu trữ: vẫn kéo được, chỉ không nhớ
+  }
+}
+
 /** Màn hẹp (điện thoại, máy tính bảng dọc): xếp trên / dưới thay vì trái / phải. */
 function useStacked(): boolean {
   const query = "(max-width: 767.98px)";
@@ -35,7 +57,7 @@ function useStacked(): boolean {
 
 /**
  * Hai khung đặt cạnh nhau, kéo thanh ở giữa để co giãn (chuột, cảm ứng; phím mũi tên khi thanh đang được chọn;
- * nhấp đúp để chia đều). Khi kéo, lớp phủ trong suốt che hai khung để iframe (YouTube, Drive) không "nuốt" sự kiện chuột.
+ * nhấp đúp để chia đều); tỉ lệ được nhớ cho lần sau. Khi kéo, lớp phủ trong suốt che hai khung để iframe (YouTube, Drive) không "nuốt" sự kiện chuột.
  */
 export function SplitView({
   first,
@@ -50,18 +72,23 @@ export function SplitView({
   initial?: number;
 }) {
   const stacked = useStacked();
-  const [percent, setPercent] = useState(() => clampSplit(initial));
+  const [percent, setPercent] = useState(() => loadSplit(initial));
   const [dragging, setDragging] = useState(false);
   const container = useRef<HTMLDivElement>(null);
+  const change = useCallback((value: number) => {
+    const next = clampSplit(value);
+    setPercent(next);
+    saveSplit(next);
+  }, []);
 
   const moveTo = useCallback(
     (clientX: number, clientY: number) => {
       const box = container.current?.getBoundingClientRect();
       if (!box) return;
       const value = stacked ? ((clientY - box.top) / box.height) * 100 : ((clientX - box.left) / box.width) * 100;
-      setPercent(clampSplit(value));
+      change(value);
     },
-    [stacked],
+    [stacked, change],
   );
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -81,10 +108,10 @@ export function SplitView({
     const forward = stacked ? "ArrowDown" : "ArrowRight";
     if (e.key === back || e.key === forward) {
       e.preventDefault();
-      setPercent((p) => clampSplit(p + (e.key === forward ? STEP : -STEP)));
+      change(percent + (e.key === forward ? STEP : -STEP));
     } else if (e.key === "Home" || e.key === "End") {
       e.preventDefault();
-      setPercent(e.key === "Home" ? MIN : MAX);
+      change(e.key === "Home" ? MIN : MAX);
     }
   };
 
@@ -110,7 +137,7 @@ export function SplitView({
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
         onKeyDown={onKeyDown}
-        onDoubleClick={() => setPercent(50)}
+        onDoubleClick={() => change(50)}
       >
         <span className="split-view-grip" aria-hidden="true" />
       </div>

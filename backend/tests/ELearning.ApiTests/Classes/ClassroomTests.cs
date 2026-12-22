@@ -162,8 +162,8 @@ public class ClassroomTests(ApiFactory factory)
 
     private static async Task<bool> SeesExamAsync(HttpClient student, Guid examId)
     {
-        var (_, body) = await student.GetJsonAsync<Paged<StudentExamItem>>("/api/student/exams?pageSize=100");
-        return body.Data!.Items.Exists(e => e.ExamId == examId);
+        var body = await AttemptTestKit.AllStudentExamsAsync<StudentExamItem>(student);
+        return body.Exists(e => e.ExamId == examId);
     }
 }
 

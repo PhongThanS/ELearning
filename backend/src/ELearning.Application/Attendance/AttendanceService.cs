@@ -41,7 +41,10 @@ public sealed record AttendanceStudentDto(
     decimal? AssessmentScore = null,
     bool NeedsAttention = false);
 
-/// <summary>Buổi học của lớp trong một ngày. <c>Saved = false</c>: chưa lưu lần nào (mọi học sinh chưa điểm danh).</summary>
+/// <summary>
+/// Buổi học của lớp trong một ngày. <c>Saved = false</c>: chưa lưu lần nào (mọi học sinh chưa điểm danh).
+/// <c>CombinesComments</c>: học sinh đã chọn nhóm vẫn nhập được nhận xét riêng và báo cáo in cả hai (D-77).
+/// </summary>
 public sealed record AttendanceSessionDto(
     Guid ClassroomId,
     string ClassroomCode,
@@ -55,7 +58,8 @@ public sealed record AttendanceSessionDto(
     IReadOnlyList<AttendanceStudentDto> Students,
     IReadOnlyList<string?>? LevelComments = null,
     string? HomeworkDeadline = null,
-    string? ParentNote = null);
+    string? ParentNote = null,
+    bool CombinesComments = false);
 
 public sealed record AttendanceRecordInput(
     Guid StudentId, AttendanceStatus? Status, HomeworkStatus? HomeworkStatus, decimal? HomeworkScore, string? Note, int? Level = null,
@@ -594,7 +598,7 @@ internal sealed class AttendanceService(
             classroom.Id, classroom.Code, classroom.Name, date, session is not null, session?.Topic, session?.NextHomework,
             session?.UpdatedAt, updatedByName, items,
             session?.LevelComments ?? new string?[AttendanceSession.LevelCount],
-            session?.HomeworkDeadline, session?.ParentNote);
+            session?.HomeworkDeadline, session?.ParentNote, appOptions.Value.Combines(date));
     }
 
     /// <param name="LevelComments">Nhận xét chung của nhóm 1..5 trong buổi (D-47).</param>
@@ -625,20 +629,11 @@ internal sealed class AttendanceService(
         var cells = studentIds.ToDictionary(
             id => id,
             id => sessions.Select(s => lookup.TryGetValue((s.Id, id), out var r)
-                    ? new AttendanceHistoryItemDto(s.Date, s.Topic, r.Status, r.HomeworkStatus, r.HomeworkScore, MonthComment(s, r.Level, r.Note), r.AssessmentScore)
+                    ? new AttendanceHistoryItemDto(s.Date, s.Topic, r.Status, r.HomeworkStatus, r.HomeworkScore, AttendanceComments.Compose(appOptions.Value.Combines(s.Date), r.Level, r.Note, s.LevelComments), r.AssessmentScore)
                     : null)
                 .ToList());
         return new MonthData(from, to, sessions, cells);
     }
-
-    /// <summary>
-    /// Nhận xét của học sinh trong một buổi (D-55): đã chọn nhóm thì là nhận xét chung của nhóm (nhận xét riêng bị khóa,
-    /// không đưa lên báo cáo); chưa chọn nhóm thì là nhận xét riêng.
-    /// </summary>
-    private static string? MonthComment(MonthSession session, int? level, string? note) =>
-        level is >= 1 and <= AttendanceSession.LevelCount
-            ? (string.IsNullOrWhiteSpace(session.LevelComments[level.Value - 1]) ? null : session.LevelComments[level.Value - 1]!.Trim())
-            : note;
 
     /// <summary>Tên gọi (từ cuối) để xếp danh sách lớp theo thói quen Việt Nam: An, Bình, Chi…</summary>
     private static string GivenName(string fullName)

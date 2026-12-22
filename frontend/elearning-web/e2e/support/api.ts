@@ -68,10 +68,11 @@ export class ApiSession {
   }
 }
 
-/** Dữ liệu dựng sẵn cho một kịch bản: một nhóm, một học viên thuộc nhóm. */
+/** Dữ liệu dựng sẵn cho một kịch bản: một nhóm và một lớp, một học viên thuộc cả hai. */
 export interface Cohort {
   groupId: string;
   groupCode: string;
+  classCode: string;
   userName: string;
   fullName: string;
 }
@@ -81,14 +82,17 @@ export async function createCohort(admin: ApiSession): Promise<Cohort> {
   const group = await admin.call<{ id: string }>("POST", "/api/groups", { code: groupCode, name: `Nhóm E2E ${groupCode}` });
   const userName = uniqueId("hv.e2e.").toLowerCase();
   const fullName = `Học Viên ${userName.slice(-6)}`;
-  await admin.call("POST", "/api/users", {
+  const user = await admin.call<{ user: { id: string } }>("POST", "/api/users", {
     userName,
     email: `${userName}@e2e.test`,
     fullName,
     password: STUDENT_PASSWORD,
     groupIds: [group.id],
   });
-  return { groupId: group.id, groupCode, userName, fullName };
+  const classCode = uniqueId("L-E2E-");
+  const classroom = await admin.call<{ id: string }>("POST", "/api/classes", { code: classCode, name: `Lớp E2E ${classCode}` });
+  await admin.call("POST", `/api/classes/${classroom.id}/students`, { userIds: [user.user.id] });
+  return { groupId: group.id, groupCode, classCode, userName, fullName };
 }
 
 /**
@@ -161,11 +165,12 @@ export async function createPublishedExam(
   return admin.call<ExamDetail>("GET", `/api/exams/${exam.id}`);
 }
 
-/** Tạo một mục Phòng luyện riêng chứa đề (D-49): học viên chỉ thấy ở Phòng luyện đề đã thêm vào mục. */
-export async function addToPracticeRoom(admin: ApiSession, examId: string): Promise<void> {
+/** Tạo một mục Phòng luyện riêng chứa đề (D-49), trả về tên mục: học viên chỉ thấy ở Phòng luyện đề đã thêm vào mục. */
+export async function addToPracticeRoom(admin: ApiSession, examId: string): Promise<string> {
   const name = `E2E ${uniqueId("")}`;
   const section = await admin.call<{ id: string }>("POST", "/api/practice-room/sections", { name, isActive: true });
   await admin.call("POST", `/api/practice-room/sections/${section.id}/exams`, { examIds: [examId] });
+  return name;
 }
 
 /** Học viên làm bài qua API (dùng khi kịch bản chỉ cần có bài nộp để kiểm tra phía admin). */

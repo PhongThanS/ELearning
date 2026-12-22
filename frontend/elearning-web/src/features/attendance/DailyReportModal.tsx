@@ -1,26 +1,27 @@
 import { useMemo, useState } from "react";
-import { Button, Form, Modal, Spinner } from "react-bootstrap";
-import { useToast } from "../../components/common/toast";
+import { Form } from "react-bootstrap";
+import { useTranslation } from "react-i18next";
+import { AutoGrowTextarea } from "../../components/common/AutoGrowTextarea";
+import { ReportFrame, RowMarkButton } from "../../components/report/ReportFrame";
+import { useRowRange } from "../../components/report/rowRange";
+import type { AttendanceStatus } from "../../types/api";
 import {
   ALL_SCORE_COLUMNS,
-  canvasToBlob,
-  copyImage,
-  downloadImage,
+  REPORT_ATTENDANCE_COLORS,
   formatReportDate,
   formatReportScore,
   mergeCommentCells,
   orderReportRows,
   renderDailyReport,
+  reportFullName,
   splitVietnameseName,
   type CommentCell,
   type DailyReportInfo,
   type DailyReportRow,
-  REPORT_ATTENDANCE_COLORS,
-  reportFullName,
   type ReportColumnOptions,
 } from "./dailyReport";
 import { statusLabel } from "./attendanceLogic";
-import type { AttendanceStatus } from "../../types/api";
+import "./dailyReport.css";
 
 const COLUMNS_KEY = "daily-report-columns";
 
@@ -49,58 +50,56 @@ export interface DailyReportStudent {
   studentId: string;
   fullName: string;
   inClass: boolean;
-  /** Trạng thái điểm danh buổi này; null = chưa điểm danh (không đưa vào báo cáo). */
+  /** Trạng thái điểm danh buổi này; null = chưa điểm danh (vẫn có dòng, ghi "Chưa điểm danh"). */
   status: AttendanceStatus | null;
   homeworkScore: number | null;
   /** Điểm KTĐG buổi này. */
   assessmentScore?: number | null;
   /** Nhận xét chung của nhóm học sinh thuộc về. */
   groupComment: string | null;
-  /** Nhận xét riêng của học sinh. */
+  /** Nhận xét riêng được phép in; buổi cũ của học sinh đã chọn nhóm thì màn gọi truyền null (D-55). */
   note: string | null;
   /** Phân loại 1..5 (D-47): gộp ô nhận xét chung theo nhóm. */
   level?: number | null;
 }
 
-/**
- * Báo cáo học tập ngày (mẫu bảng gửi phụ huynh): nội dung, BTVN, hạn nộp, chú ý + bảng điểm BTVN và nhận xét.
- * Nút máy ảnh cuối mỗi dòng chụp ảnh riêng học sinh đó (kèm phần đầu báo cáo); "Chụp toàn bộ" chụp cả lớp.
- * Ảnh được chép vào bộ nhớ tạm để dán thẳng vào Zalo; trình duyệt không cho chép thì tải file PNG.
- */
-export function DailyReportModal({
-  show,
-  onHide,
-  className,
-  date,
-  notes,
-  onNotes,
-  students,
-}: {
-  show: boolean;
+type SessionNotes = { topic: string; nextHomework: string; deadline: string; parentNote: string };
+
+interface DailyReportProps {
   onHide: () => void;
   className: string;
   date: string;
-  notes: { topic: string; nextHomework: string; deadline: string; parentNote: string };
-  onNotes: (patch: Partial<{ topic: string; nextHomework: string; deadline: string; parentNote: string }>) => void;
+  notes: SessionNotes;
+  onNotes: (patch: Partial<SessionNotes>) => void;
   students: DailyReportStudent[];
-}) {
-  const toast = useToast();
+}
+
+/**
+ * Báo cáo học tập ngày gộp nhóm (D-76, D-77): nội dung, BTVN và bảng điểm, nhận xét. Bấm cột CHỌN để đánh dấu dòng đầu / dòng cuối
+ * rồi chụp riêng đoạn đó, hoặc chụp toàn bộ. Ảnh chép vào bộ nhớ tạm để dán vào Zalo; trình duyệt không cho chép thì tải PNG.
+ */
+export function DailyReportModal({ show, ...props }: DailyReportProps & { show: boolean }) {
+  return show ? <DailyReport {...props} /> : null;
+}
+
+function DailyReport({ onHide, className, date, notes, onNotes, students }: DailyReportProps) {
+  const { t } = useTranslation();
+  const selection = useRowRange();
   const [sortByScore, setSortByScore] = useState(true);
   const [onlyScored, setOnlyScored] = useState(false);
+  // Hạn nộp, chú ý chỉ có dòng khi đang có dữ liệu; tính một lần lúc mở để ô không biến mất khi đang xóa chữ
+  const [extra] = useState(() => ({ deadline: notes.deadline.trim() !== "", attention: notes.parentNote.trim() !== "" }));
   // Cột điểm hiện trên báo cáo: nhớ theo trình duyệt (lần sau mở lại giữ lựa chọn)
   const [columns, setColumns] = useState<ReportColumnOptions>(loadColumnOptions);
-  const setColumn = (patch: Partial<ReportColumnOptions>) =>
-    setColumns((prev) => {
-      const next = { ...prev, ...patch };
-      saveColumnOptions(next);
-      return next;
-    });
-  const [busy, setBusy] = useState<string | null>(null);
+  const setColumn = (patch: Partial<ReportColumnOptions>) => {
+    const next = { ...columns, ...patch };
+    setColumns(next);
+    saveColumnOptions(next);
+  };
 
   const rows = useMemo<DailyReportRow[]>(() => {
     const base = students
-      // Chưa điểm danh thì không ghi vào báo cáo
-      .filter((s) => s.inClass && s.status !== null && (!onlyScored || s.homeworkScore !== null))
+      .filter((s) => s.inClass && (!onlyScored || s.homeworkScore !== null || s.assessmentScore != null))
       .map((s) => {
         const [lastName, firstName] = splitVietnameseName(s.fullName);
         return {
@@ -110,8 +109,8 @@ export function DailyReportModal({
           firstName,
           score: s.homeworkScore,
           assessmentScore: s.assessmentScore ?? null,
-          attendance: statusLabel(s.status),
-          attendanceColor: s.status ? REPORT_ATTENDANCE_COLORS[s.status] : undefined,
+          attendance: s.status ? statusLabel(s.status) : "Chưa điểm danh",
+          attendanceColor: REPORT_ATTENDANCE_COLORS[s.status ?? "NONE"],
           level: s.level ?? null,
           groupComment: s.groupComment ?? "",
           ownComment: s.note ?? "",
@@ -119,7 +118,6 @@ export function DailyReportModal({
       });
     return orderReportRows(base, sortByScore).map((r, i) => ({ ...r, order: i + 1 }));
   }, [students, sortByScore, onlyScored]);
-  const commentCells = useMemo(() => mergeCommentCells(rows), [rows]);
 
   const info: DailyReportInfo = {
     date,
@@ -130,52 +128,56 @@ export function DailyReportModal({
     attention: notes.parentNote,
   };
 
-  const capture = async (target: DailyReportRow | null) => {
-    const id = target?.key ?? "all";
-    setBusy(id);
-    try {
-      const canvas = await renderDailyReport(info, target ? [target] : rows, columns);
-      const blob = await canvasToBlob(canvas);
-      const who = target ? `${target.lastName} ${target.firstName}`.trim() : "cả lớp";
-      if (await copyImage(blob)) {
-        toast.success(`Đã chụp ảnh ${who} — dán (Ctrl+V) vào Zalo để gửi.`);
-      } else {
-        downloadImage(blob, fileName(target));
-        toast.info(`Trình duyệt không cho chép ảnh, đã tải ảnh ${who} về máy.`);
-      }
-    } catch (e) {
-      toast.error(e);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const download = async () => {
-    setBusy("download");
-    try {
-      downloadImage(await canvasToBlob(await renderDailyReport(info, rows, columns)), fileName(null));
-    } catch (e) {
-      toast.error(e);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const fileName = (target: DailyReportRow | null) =>
-    `bao-cao-${date}${target ? `-${`${target.lastName} ${target.firstName}`.trim().replace(/\s+/g, "-")}` : ""}.png`;
+  const field = (id: string, label: string, key: keyof SessionNotes, maxLength: number, placeholder: string, extraClass = "") => (
+    <>
+      <label className="k" htmlFor={id}>
+        {label}
+      </label>
+      <AutoGrowTextarea
+        id={id}
+        rows={1}
+        className={`gr-ed ${extraClass}`}
+        maxLength={maxLength}
+        value={notes[key]}
+        placeholder={placeholder}
+        // Mỗi ô là một dòng của buổi học: không cho xuống dòng, giống ô nhập ở trang Điểm danh
+        onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+        onChange={(e) => onNotes({ [key]: e.target.value.replace(/\r?\n/g, " ") })}
+      />
+    </>
+  );
 
   return (
-    <Modal show={show} onHide={onHide} size="xl" centered scrollable>
-      <Modal.Header closeButton>
-        <Modal.Title as="h2" className="h5">
-          <i className="bi bi-file-earmark-image me-2" aria-hidden="true" />
-          Báo cáo học tập ngày
-        </Modal.Title>
-      </Modal.Header>
-      <Modal.Body className="bg-body-tertiary">
-        <div className="d-flex flex-wrap gap-3 align-items-center mb-3">
-          <Form.Check id="daily-report-sort" label="Xếp điểm cao → thấp" checked={sortByScore} onChange={(e) => setSortByScore(e.target.checked)} />
-          <Form.Check id="daily-report-scored" label="Chỉ học sinh có điểm" checked={onlyScored} onChange={(e) => setOnlyScored(e.target.checked)} />
+    <ReportFrame
+      title="Báo cáo học tập ngày"
+      icon="bi-file-earmark-image"
+      onHide={onHide}
+      selection={selection}
+      rowCount={rows.length}
+      captureDisabled={rows.length === 0}
+      fileName={`bao-cao-hoc-tap-${className.trim().replace(/\s+/g, "-")}-${date}`}
+      render={(range) => renderDailyReport(info, range ? rows.slice(range.from, range.to + 1) : rows, columns)}
+      hint="Sửa trực tiếp các ô nội dung bên dưới; nội dung và BTVN được lưu vào buổi điểm danh."
+      options={
+        <>
+          <Form.Check
+            id="daily-report-sort"
+            label="Xếp điểm cao → thấp"
+            checked={sortByScore}
+            onChange={(e) => {
+              setSortByScore(e.target.checked);
+              selection.clear();
+            }}
+          />
+          <Form.Check
+            id="daily-report-scored"
+            label="Chỉ học sinh có điểm"
+            checked={onlyScored}
+            onChange={(e) => {
+              setOnlyScored(e.target.checked);
+              selection.clear();
+            }}
+          />
           <Form.Check
             id="daily-report-show-homework"
             label="Hiển thị cột điểm BTVN"
@@ -188,99 +190,100 @@ export function DailyReportModal({
             checked={columns.showAssessment}
             onChange={(e) => setColumn({ showAssessment: e.target.checked })}
           />
-          <span className="small text-secondary ms-auto">Sửa trực tiếp các ô nội dung bên dưới; nội dung, BTVN, hạn nộp và chú ý được lưu vào buổi điểm danh.</span>
-        </div>
-
-        <div className="daily-report">
-          <h3 className="daily-report-title">BÁO CÁO HỌC TẬP NGÀY {formatReportDate(date)}</h3>
-          {className && <div className="daily-report-class">Lớp {className}</div>}
-          <div className="daily-report-info">
-            <label htmlFor="dr-topic" className="text-danger-emphasis">NỘI DUNG:</label>
-            <input id="dr-topic" className="daily-report-input is-topic" value={notes.topic} placeholder="VD: Tích vô hướng của hai vector" onChange={(e) => onNotes({ topic: e.target.value })} />
-            <label htmlFor="dr-homework">BTVN:</label>
-            <input id="dr-homework" className="daily-report-input" value={notes.nextHomework} placeholder="VD: Hoàn thành phiếu bài tập số 5" onChange={(e) => onNotes({ nextHomework: e.target.value })} />
-            <label htmlFor="dr-deadline">HẠN NỘP:</label>
-            <input id="dr-deadline" className="daily-report-input" value={notes.deadline} placeholder="VD: 18h30 Thứ 7 tuần sau" onChange={(e) => onNotes({ deadline: e.target.value })} />
-            <label htmlFor="dr-attention" className="is-green">CHÚ Ý:</label>
-            <input id="dr-attention" className="daily-report-input" value={notes.parentNote} placeholder="Ghi chú cho phụ huynh (nếu có)" onChange={(e) => onNotes({ parentNote: e.target.value })} />
-          </div>
-
-          <div className="daily-report-table-wrap">
-            <table className="daily-report-table">
+        </>
+      }
+    >
+      {({ preview }) => {
+        const shown = preview ? rows.slice(preview.from, preview.to + 1) : rows;
+        // Tính ô gộp trên đúng các dòng đang hiện: đoạn xem trước chỉ nêu tên học sinh trong đoạn
+        const cells = mergeCommentCells(shown);
+        const columnCount = 5 + Number(columns.showHomework) + Number(columns.showAssessment);
+        return (
+          <>
+            <div className="gr-title">
+              <h2>BÁO CÁO HỌC TẬP NGÀY {formatReportDate(date)}</h2>
+              {className && <div>Lớp {className}</div>}
+            </div>
+            <div className="gr-info">
+              {field("dr-topic", "NỘI DUNG:", "topic", 500, "Nội dung buổi học", "is-topic")}
+              {field("dr-homework", "BTVN:", "nextHomework", 1000, "Bài tập về nhà")}
+              {extra.deadline && field("dr-deadline", "HẠN NỘP:", "deadline", 200, "VD: 18h30 Thứ 7 tuần sau")}
+              {extra.attention && field("dr-attention", "CHÚ Ý:", "parentNote", 1000, "Ghi chú cho phụ huynh (nếu có)")}
+            </div>
+            <table className="rpt-t gr-t">
               <thead>
                 <tr>
                   <th style={{ width: 56 }}>STT</th>
-                  <th style={{ width: 280 }}>HỌ VÀ TÊN</th>
-                  <th style={{ width: 130 }}>ĐIỂM DANH</th>
+                  <th style={{ width: 230 }}>HỌ VÀ TÊN</th>
+                  <th style={{ width: 120 }}>ĐIỂM DANH</th>
                   {columns.showHomework && <th style={{ width: 110 }}>ĐIỂM BTVN</th>}
                   {columns.showAssessment && <th style={{ width: 110 }}>ĐIỂM KTĐG</th>}
                   <th>NHẬN XÉT</th>
-                  <th style={{ width: 56 }} aria-label="Chụp ảnh dòng" />
+                  {!preview && <th style={{ width: 70 }}>{t("report.select").toUpperCase()}</th>}
                 </tr>
               </thead>
               <tbody>
-                {rows.length === 0 && (
+                {shown.length === 0 && (
                   <tr>
-                    <td colSpan={5 + Number(columns.showHomework) + Number(columns.showAssessment)} className="text-center text-secondary py-4">
-                      Chưa có học sinh nào được điểm danh để báo cáo.
+                    <td colSpan={columnCount} className="text-secondary py-4">
+                      Không có học sinh nào khớp lựa chọn.
                     </td>
                   </tr>
                 )}
-                {rows.map((r, index) => (
-                  <tr key={r.key}>
-                    <td className="text-center fw-bold">{r.order}</td>
-                    <td className="fw-bold">{reportFullName(r)}</td>
-                    <td className="text-center fw-bold" style={{ color: r.attendanceColor }}>
-                      {r.attendance}
+                {shown.map((r, i) => (
+                  <tr key={r.key} className={!preview && selection.contains(i) ? "gr-sel" : undefined}>
+                    <td>
+                      <b>{r.order}</b>
                     </td>
-                    {columns.showHomework && <td className="text-center fw-bold">{formatReportScore(r.score)}</td>}
-                    {columns.showAssessment && <td className="text-center fw-bold">{formatReportScore(r.assessmentScore ?? null)}</td>}
-                    {commentCells[index] && <CommentTd cell={commentCells[index]} />}
-                    <td className="text-center">
-                      <Button
-                        size="sm"
-                        variant="outline-secondary"
-                        className="daily-report-shot"
-                        disabled={busy !== null}
-                        onClick={() => void capture(r)}
-                        title={`Chụp ảnh dòng của ${r.lastName} ${r.firstName}`}
-                        aria-label={`Chụp ảnh dòng của ${r.lastName} ${r.firstName}`}
-                      >
-                        {busy === r.key ? <Spinner size="sm" /> : <i className="bi bi-camera" aria-hidden="true" />}
-                      </Button>
+                    <td className="l">
+                      <b>{reportFullName(r)}</b>
                     </td>
+                    <td>
+                      <b style={{ color: r.attendanceColor }}>{r.attendance}</b>
+                    </td>
+                    {columns.showHomework && (
+                      <td>
+                        <b>{formatReportScore(r.score)}</b>
+                      </td>
+                    )}
+                    {columns.showAssessment && (
+                      <td>
+                        <b>{formatReportScore(r.assessmentScore ?? null)}</b>
+                      </td>
+                    )}
+                    {cells[i] && <CommentTd cell={cells[i]} />}
+                    {!preview && (
+                      <td>
+                        <RowMarkButton selection={selection} row={i} />
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
-        </div>
-      </Modal.Body>
-      <Modal.Footer>
-        <span className="small text-secondary me-auto">Ảnh được chép vào bộ nhớ tạm: mở Zalo và nhấn Ctrl+V để gửi.</span>
-        <Button variant="outline-secondary" disabled={busy !== null || rows.length === 0} onClick={() => void download()}>
-          {busy === "download" ? <Spinner size="sm" className="me-1" /> : <i className="bi bi-download me-1" aria-hidden="true" />}
-          Tải ảnh PNG
-        </Button>
-        <Button disabled={busy !== null || rows.length === 0} onClick={() => void capture(null)}>
-          {busy === "all" ? <Spinner size="sm" className="me-1" /> : <i className="bi bi-camera me-1" aria-hidden="true" />}
-          Chụp toàn bộ
-        </Button>
-      </Modal.Footer>
-    </Modal>
+          </>
+        );
+      }}
+    </ReportFrame>
   );
 }
 
-/** Ô nhận xét: gộp nhiều học sinh cùng nhóm (rowSpan) hoặc tách "Nhận xét chung" / "Nhận xét riêng". */
+/** Ô nhận xét: một mục thì ghi thẳng; nhiều mục thì "Tên: nhận xét riêng" từng em rồi nhận xét chung của nhóm. */
 function CommentTd({ cell }: { cell: CommentCell }) {
   return (
-    <td rowSpan={cell.rowSpan} className={`daily-report-comment${cell.rowSpan > 1 ? " is-merged" : ""}`}>
-      {cell.parts.map((p, i) => (
-        <div key={i} className={i > 0 ? "mt-1" : undefined}>
-          {p.label && <div className="fw-bold">• {p.label}</div>}
-          <div>{p.text}</div>
-        </div>
-      ))}
+    <td rowSpan={cell.rowSpan} className="l note">
+      {cell.items.length > 1 ? (
+        <ul className="gr-ul">
+          {cell.items.map((item, i) => (
+            <li key={i}>
+              {item.name && <b>{item.name}: </b>}
+              {item.text}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        cell.items[0]?.text
+      )}
     </td>
   );
 }

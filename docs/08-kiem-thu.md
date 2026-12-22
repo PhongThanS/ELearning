@@ -73,6 +73,9 @@
 - **Job tự nộp:** tạo lượt thi, tua `FakeTimeProvider` quá `ExpiredAt + grace`, chạy một vòng worker → `AUTO_SUBMITTED`, có kết quả. Chạy 2 worker song song → không chấm trùng.
 - **Chấm lại:** sửa đáp án → điểm đổi, `ExamResultHistory` có bản ghi, `GradingRevision = 2`, câu trả lời của học viên không đổi. Hủy câu → mọi người được điểm tối đa câu đó.
 - **Đóng đề** với `forceSubmitInProgress = true` → mọi lượt đang làm được nộp.
+- **Chấm tay tự luận (D-80):** `NONE` và `MANUAL` cho tổng điểm khác nhau; chờ chấm thì API học viên không có điểm; chấm xong có điểm; sửa đáp án câu khác giữ nguyên điểm chấm tay.
+- **Ảnh bài làm (D-80):** hai request song song không vượt 10 ảnh; sau khi nộp không đổi được; người khác → 404; URL sai chữ ký / hết hạn → 404; dọn tài khoản (D-41) xóa cả file.
+- **Email bài nộp (D-80):** chạy với máy chủ SMTP giả trong tiến trình test (`FakeSmtpServer`), không bao giờ gửi ra ngoài. Không gửi trùng; người không có `Attempt.View` nhận thư giống nhau ở hai đề chỉ khác đáp án đúng; log không có bí mật.
 - **DateTime:** mọi thời gian trong JSON đều kết thúc bằng `Z` (test duyệt response).
 - **Migration:** áp dụng từ DB rỗng thành công; script idempotent chạy được hai lần.
 
@@ -87,6 +90,7 @@
   - Autosave có debounce; hàng đợi chỉ gửi một request tại một thời điểm.
   - Mất mạng → "Chưa lưu" → có mạng → gửi lại.
   - Khôi phục từ `sessionStorage` khi backup có `clientSeq` lớn hơn.
+- **Ảnh bài làm:** chỉ có ảnh vẫn là đã trả lời; đang tải thì chưa nộp được; lỗi thì thử lại hoặc nộp không kèm ảnh.
 - **Timer:** tính từ `clockOffsetMs` (giả lập đồng hồ máy lệch 10 phút vẫn hiển thị đúng); hết giờ thì gọi submit.
 - Hộp thoại nộp bài liệt kê câu chưa trả lời.
 - Trang kết quả: điểm bị ẩn; xem lại bài.

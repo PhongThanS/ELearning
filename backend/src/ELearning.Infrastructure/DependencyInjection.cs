@@ -4,6 +4,7 @@ using ELearning.Application.Media;
 using ELearning.Application.Questions;
 using ELearning.Application.Users;
 using ELearning.Application.Videos;
+using ELearning.Infrastructure.AnswerImages;
 using ELearning.Infrastructure.BackgroundJobs;
 using ELearning.Infrastructure.Excel;
 using ELearning.Infrastructure.Media;
@@ -51,10 +52,12 @@ public static class DependencyInjection
         services.AddSingleton<ELearning.Application.Classes.IClassScoreExporter, ClassScoreExporter>();
         services.AddSingleton<ELearning.Application.Attendance.IHomeworkReportExporter, HomeworkReportExporter>();
         services.AddSingleton<ELearning.Application.Payroll.IPayrollExporter, PayrollExporter>();
+        services.AddSingleton<ELearning.Application.Accounting.IAccountingExporter, AccountingExporter>();
         services.AddSingleton<IQuestionImportWorkbook, QuestionImportWorkbook>();
         services.AddSingleton<IUserImportWorkbook, UserImportWorkbook>();
         services.AddSingleton<IVideoImportWorkbook, VideoImportWorkbook>();
         services.AddSingleton<IMediaStore, FileSystemMediaStore>();
+        services.AddSingleton<ELearning.Application.AnswerImages.IAnswerImageStore, FileSystemAnswerImageStore>();
         services.AddHttpClient<IYoutubeMetadataClient, ELearning.Infrastructure.Videos.YoutubeOEmbedClient>(client =>
         {
             client.BaseAddress = new Uri(ELearning.Infrastructure.Videos.YoutubeOEmbedClient.BaseAddress);
@@ -73,7 +76,9 @@ public static class DependencyInjection
                     ? sp.GetRequiredService<ELearning.Infrastructure.Zalo.LogZaloSender>()
                     : new ELearning.Infrastructure.Zalo.DisabledZaloSender();
         });
+        services.AddScoped<ELearning.Application.Submissions.IEmailSender, ELearning.Infrastructure.Email.SmtpEmailSender>();
         services.AddHostedService<ZaloSendWorker>();
+        services.AddHostedService<SubmissionEmailWorker>();
         services.AddHostedService<AttemptExpirationWorker>();
         services.AddHostedService<MonitoringSnapshotWorker>();
         services.AddHostedService<LockedUserCleanupWorker>();

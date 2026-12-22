@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { Card, Container, Form, Pagination, Spinner } from "react-bootstrap";
+import { Card, Form, Pagination, Spinner } from "react-bootstrap";
 import { useQuery } from "@tanstack/react-query";
 import { videosApi, studentApi } from "../../services/api";
 import { SearchableSelect, type SearchableOption } from "../../components/common/SearchableSelect";
@@ -9,6 +9,7 @@ import { PracticeButton } from "./PracticeButton";
 import { VIDEO_PAGE_SIZE, VideoListTable } from "./VideoListTable";
 import { pageWindow } from "../../components/common/DataTable";
 import { vnDate } from "../attendance/attendanceLogic";
+import { LiveSearch } from "../student/StudentUi";
 import { monthLabel, recentMonths } from "../student/studentPortalLogic";
 import "../student/student-portal.css";
 
@@ -20,6 +21,8 @@ export function StudentVideoPages() {
   const [page, setPage] = useState(1);
   // Xem bài giảng: mở trang xem ở tab mới
   const watch = (v: VideoLesson) => openLessonInNewTab("/student/videos", v.id);
+  // Bấm "Tài liệu PDF": cùng màn xem đó nhưng chỉ mở khung tài liệu, video chưa phát (D-76)
+  const openDocument = (v: VideoLesson) => openLessonInNewTab("/student/videos", v.id, "document");
 
   // Danh mục chuyên đề (từ mục chuyên đề)
   const { data: categoriesData } = useQuery({
@@ -74,61 +77,55 @@ export function StudentVideoPages() {
   }, [myClasses]);
 
   return (
-    <Container className="py-4">
+    <>
       <h1 className="visually-hidden">Video bài giảng</h1>
       {/* Bộ lọc theo file thiết kế (D-75): tìm kiếm, chuyên đề, lớp của tôi, tháng */}
-      <Card className="filter-bar mb-4">
-        <Card.Body className="p-3">
-          <div className="sp-vfilter">
-            <Form.Control
-              type="search"
-              aria-label="Tìm kiếm video"
-              placeholder="Tìm kiếm video theo tiêu đề, nội dung..."
-              value={keyword}
-              onChange={(e) => {
-                setKeyword(e.target.value);
-                setPage(1);
-              }}
-            />
-            <SearchableSelect
-              value={selectedCategory}
-              onChange={(val) => {
-                setSelectedCategory(val);
-                setPage(1);
-              }}
-              options={categoryOptions}
-              placeholder="-- Tất cả chuyên đề --"
-              searchPlaceholder="Tìm theo mã hoặc tên chuyên đề..."
-              clearable={true}
-            />
-            <SearchableSelect
-              value={selectedClassroom}
-              onChange={(val) => {
-                setSelectedClassroom(val);
-                setPage(1);
-              }}
-              options={classOptions}
-              placeholder="-- Tất cả lớp của tôi --"
-              searchPlaceholder="Tìm theo mã hoặc tên lớp..."
-              clearable={true}
-            />
-            <Form.Select
-              aria-label="Lọc theo tháng"
-              value={month}
-              onChange={(e) => {
-                setMonth(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">-- Tất cả thời gian --</option>
-              {recentMonths(vnDate().slice(0, 7)).map((m) => (
-                <option key={m} value={m}>
-                  {monthLabel(m)}
-                </option>
-              ))}
-            </Form.Select>
-          </div>
-        </Card.Body>
+      <Card className="sp-vfilter">
+        <LiveSearch
+          value={keyword}
+          onSearch={(value) => {
+            setKeyword(value);
+            setPage(1);
+          }}
+          placeholder="Tìm kiếm video theo tiêu đề, nội dung..."
+        />
+        <SearchableSelect
+          value={selectedCategory}
+          onChange={(val) => {
+            setSelectedCategory(val);
+            setPage(1);
+          }}
+          options={categoryOptions}
+          placeholder="-- Tất cả chuyên đề --"
+          searchPlaceholder="Tìm theo mã hoặc tên chuyên đề..."
+          clearable={true}
+        />
+        <SearchableSelect
+          value={selectedClassroom}
+          onChange={(val) => {
+            setSelectedClassroom(val);
+            setPage(1);
+          }}
+          options={classOptions}
+          placeholder="-- Tất cả lớp của tôi --"
+          searchPlaceholder="Tìm theo mã hoặc tên lớp..."
+          clearable={true}
+        />
+        <Form.Select
+          aria-label="Lọc theo tháng"
+          value={month}
+          onChange={(e) => {
+            setMonth(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">-- Tất cả thời gian --</option>
+          {recentMonths(vnDate().slice(0, 7)).map((m) => (
+            <option key={m} value={m}>
+              {monthLabel(m)}
+            </option>
+          ))}
+        </Form.Select>
       </Card>
 
       {/* Danh sách video dạng bảng */}
@@ -154,6 +151,9 @@ export function StudentVideoPages() {
           pageSize={VIDEO_PAGE_SIZE}
           totalCount={videosData?.totalCount ?? videos.length}
           onWatch={watch}
+          noteUnderTitle
+          stackOnMobile
+          onOpenDocument={openDocument}
           renderPractice={(v) =>
             v.practiceExams?.length ? <PracticeButton video={v} variant="outline-warning" className="video-link-btn" /> : <span className="text-secondary">—</span>
           }
@@ -173,6 +173,6 @@ export function StudentVideoPages() {
           </Pagination>
         </div>
       )}
-    </Container>
+    </>
   );
 }

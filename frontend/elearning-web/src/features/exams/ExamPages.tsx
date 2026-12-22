@@ -3,7 +3,7 @@ import { Alert, Badge, Button, Card, Col, Form, ListGroup, Modal, Row, Table, Ta
 import { Link, useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { examsApi, classesApi, groupsApi, questionsApi, usersApi, type ExamDetailsBody } from "../../services/api";
+import { examsApi, questionsApi, usersApi, type ExamDetailsBody } from "../../services/api";
 import { toApiError } from "../../services/apiClient";
 import { ConfirmDialog, ErrorAlert, Loading } from "../../components/common/Feedback";
 import { examStatusVariant } from "../../constants/ui";
@@ -15,7 +15,6 @@ import { useListQuery } from "../../hooks/useListQuery";
 import { useActiveCategories } from "../../hooks/useCategories";
 import { formatDateTime, formatNumber, markdownExcerpt, utcIsoToVnLocal, vnLocalToUtcIso } from "../../utils/format";
 import { Permissions } from "../../constants/permissions";
-import { Features } from "../../constants/features";
 import { NameCell } from "../../components/common/TableCells";
 import { useAuth } from "../auth/useAuth";
 import { BulkDeleteExamsModal } from "./BulkDeleteExamsModal";
@@ -23,8 +22,8 @@ import { NEW_EXAM_DEFAULTS } from "./examDefaults";
 import { CopyStudentLinkButton } from "./CopyStudentLinkButton";
 import { AutosaveIndicator, useAutoSave } from "../../components/common/autosave";
 import { AudiencePicker, type AudienceClass } from "./AudiencePicker";
-import { ClassReviewPolicies } from "./ClassReviewPolicies";
-import type { AccessMode, ExamDetail, ExamKind, ExamListItem, RetakeScoringPolicy, ReviewPolicy, ScoreVisibility } from "../../types/api";
+import { AssignmentTables } from "./AssignmentTables";
+import type { AccessMode, EssayGradingMode, ExamDetail, ExamKind, ExamListItem, RetakeScoringPolicy, ReviewPolicy, ScoreVisibility } from "../../types/api";
 
 export function ExamsPage() {
   const { t } = useTranslation();
@@ -67,7 +66,7 @@ export function ExamsPage() {
   const columns: Column<ExamListItem>[] = [
     ...(canDelete ? [selectColumn] : []),
     {
-      // Tên đề (bấm để mở) + mã bên dưới; đề luyện ghi chữ; màn hẹp kèm chuyên đề và người thi
+      // Tên đề (bấm để mở) + mã và loại đề bên dưới; màn hẹp kèm chuyên đề và người thi
       key: "name",
       header: "Đề thi",
       sortKey: "name",
@@ -81,7 +80,8 @@ export function ExamsPage() {
           separator={false}
           meta={
             <>
-              {e.kind === "PRACTICE" && <> · Đề luyện</>}
+              {" · "}
+              {t(e.kind === "PRACTICE" ? "examKind.practice" : "examKind.graded")}
               <span className="d-xxl-none">
                 {e.categoryName && <> · {e.categoryName}</>} · {t(`enums.accessMode.${e.accessMode}`)}
               </span>
@@ -391,6 +391,7 @@ export interface VersionSettingsValue {
   shuffleOptions: boolean;
   hintsEnabled: boolean;
   maxHints: number | null;
+  essayGradingMode?: EssayGradingMode;
 }
 
 export function VersionSettingsFields({
@@ -480,6 +481,13 @@ export function VersionSettingsFields({
           checked={value.shuffleOptions} onChange={(e) => onChange({ ...value, shuffleOptions: e.target.checked })} />
         <Form.Text className="d-block">Mỗi lượt thi có thứ tự riêng, cố định từ lúc bắt đầu; điểm không phụ thuộc thứ tự.</Form.Text>
       </Col>
+      {!practice && (
+        <Col md={12}>
+          <Form.Check type="switch" id="v-essay-grading" label={t("manualGrading.setting")} disabled={disabled}
+            checked={value.essayGradingMode === "MANUAL"} onChange={(e) => onChange({ ...value, essayGradingMode: e.target.checked ? "MANUAL" : "NONE" })} />
+          <Form.Text className="d-block">{t("manualGrading.settingHint")}</Form.Text>
+        </Col>
+      )}
       {practice && (
         <>
           <Col md={12}>
@@ -534,6 +542,7 @@ export function CreateExamModal({ show, onHide }: { show: boolean; onHide: () =>
     shuffleQuestions: false,
     shuffleOptions: false,
     hintsEnabled: true, maxHints: null,
+    essayGradingMode: "MANUAL",
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -862,15 +871,7 @@ export function ExamDetailPage() {
   // "Chỉ người được gán" chờ gán người đầu tiên (đề đã mở mà chưa gán ai thì chưa lưu được chế độ này)
   const [pendingAccess, setPendingAccess] = useState<AccessMode | null>(null);
   const saveAccess = useMutation({
-    mutationFn: async (mode: AccessMode) => {
-      const current = await examsApi.assignments(id);
-      return examsApi.setAssignments(id, {
-        groupIds: current.groups.map((g) => g.id),
-        userIds: current.users.map((u) => u.id),
-        classroomIds: current.classrooms.map((c) => c.id),
-        accessMode: mode,
-      });
-    },
+    mutationFn: (mode: AccessMode) => examsApi.setAccessMode(id, mode),
     onSuccess: (data) => {
       queryClient.setQueryData(["assignments", id], data);
       void queryClient.invalidateQueries({ queryKey: ["exam", id] });
@@ -887,7 +888,7 @@ export function ExamDetailPage() {
     }
     if (mode === "ASSIGNED" && current.status !== "DRAFT" && current.assignmentCount === 0) {
       setPendingAccess("ASSIGNED");
-      toast.info("Chọn lớp / học viên ở mục \"Người được thi\": đề chuyển sang \"Chỉ người được gán\" ngay khi gán người đầu tiên.");
+      toast.info("Gán lớp / học viên ở hai bảng bên dưới: đề chuyển sang \"Chỉ người được gán\" ngay khi gán người đầu tiên.");
       return;
     }
     saveAccess.mutate(mode);
@@ -898,6 +899,8 @@ export function ExamDetailPage() {
       queryClient.setQueryData(["exam", id], exam);
     }
     void queryClient.invalidateQueries({ queryKey: ["exams"] });
+    // Giờ đóng chung đổi thì giờ đóng cuối của đề (lúc mở đáp án) cũng đổi
+    void queryClient.invalidateQueries({ queryKey: ["assignments", id] });
     setDialog(null);
   };
   const action = useMutation({
@@ -927,7 +930,7 @@ export function ExamDetailPage() {
                 Soạn câu hỏi & Xuất bản
               </Link>
             )}
-            {exam.status !== "DRAFT" && hasPermission(Permissions.ResultView) && (
+            {exam.status !== "DRAFT" && (
               <Link className="btn btn-outline-primary" to={`/admin/exams/${id}/results`}>Kết quả & lượt thi</Link>
             )}
             <CopyStudentLinkButton examId={id} status={exam.status} accessMode={exam.accessMode} />
@@ -980,10 +983,10 @@ export function ExamDetailPage() {
             onRequestClose={() => setDialog("close")}
             onReopen={() => action.mutate(() => examsApi.reopen(id))}
           />
-          <AssignmentsCard exam={exam} pendingAccessMode={pendingAccess} onAccessSaved={() => setPendingAccess(null)} />
           <UserOverridesCard exam={exam} />
         </Col>
       </Row>
+      <AssignmentTables exam={exam} pendingAccessMode={pendingAccess} onAccessSaved={() => setPendingAccess(null)} />
 
       <ConfirmDialog
         show={dialog === "close"}
@@ -1043,9 +1046,6 @@ export function ExamDetailPage() {
 function ReviewPolicyCard({ exam, onUpdated }: { exam: ExamDetail; onUpdated: (exam: ExamDetail) => void }) {
   const toast = useToast();
   const { hasPermission } = useAuth();
-  // Đề nháp chưa có chính sách đã publish: chỉ hiện phần đặt riêng theo lớp (nếu đã gán lớp)
-  const published = exam.status !== "DRAFT";
-  const assignments = useQuery({ queryKey: ["assignments", exam.id], queryFn: () => examsApi.assignments(exam.id) });
   const currentPolicy = exam.publishedReviewPolicy ?? "NEVER";
   const isOpen = currentPolicy === "AFTER_SUBMIT";
 
@@ -1062,14 +1062,14 @@ function ReviewPolicyCard({ exam, onUpdated }: { exam: ExamDetail; onUpdated: (e
     onError: (e) => toast.error(e),
   });
 
-  if (!published && !assignments.data?.classrooms.length) {
+  // Đề nháp chưa có chính sách đã publish
+  if (exam.status === "DRAFT") {
     return null;
   }
 
   return (
     <Card className="mb-3 border-2 shadow-sm">
       <Card.Body>
-        {published && (<>
         <div className="d-flex justify-content-between align-items-center mb-2">
           <h2 className="h6 mb-0 d-flex align-items-center gap-2">
             <i className={`bi ${isOpen ? "bi-unlock-fill text-success" : "bi-lock-fill text-secondary"}`} />
@@ -1111,8 +1111,6 @@ function ReviewPolicyCard({ exam, onUpdated }: { exam: ExamDetail; onUpdated: (e
             )}
           </div>
         )}
-        </>)}
-        <ClassReviewPolicies exam={exam} />
       </Card.Body>
     </Card>
   );
@@ -1372,6 +1370,7 @@ function PublishVersionDialog({
   onClose: () => void;
   onPublished: () => void;
 }) {
+  const { t } = useTranslation();
   const validation = useQuery({
     queryKey: ["version-validate", version.id],
     queryFn: () => examsApi.validate(exam.id, version.id),
@@ -1412,6 +1411,7 @@ function PublishVersionDialog({
               {replacing
                 ? ` Phiên bản đang dùng v${replacing.versionNumber} sẽ chuyển sang lưu trữ; lượt thi đang làm trên v${replacing.versionNumber} vẫn tiếp tục bình thường.`
                 : " Học viên được gán đề sẽ bắt đầu làm bài được."}
+              {replacing && ` ${t("answerEdit.retakeWarning")}`}
               {exam.status === "CLOSED" && " Đề đang đóng và vẫn đóng sau khi xuất bản: bấm \"Mở lại\" để học viên làm bài."}
             </p>
           </>
@@ -1560,152 +1560,6 @@ function UserOverridesCard({ exam }: { exam: ExamDetail }) {
           </Modal.Footer>
         </Form>
       </Modal>
-    </Card>
-  );
-}
-
-function AssignmentsCard({
-  exam,
-  pendingAccessMode = null,
-  onAccessSaved,
-}: {
-  exam: ExamDetail;
-  /** Đã chọn "Chỉ người được gán" nhưng chờ gán người đầu tiên mới lưu. */
-  pendingAccessMode?: AccessMode | null;
-  onAccessSaved?: () => void;
-}) {
-  const toast = useToast();
-  const queryClient = useQueryClient();
-  const { hasPermission } = useAuth();
-  const canAssign = hasPermission(Permissions.ExamAssign);
-  const assignments = useQuery({ queryKey: ["assignments", exam.id], queryFn: () => examsApi.assignments(exam.id) });
-  const [groupSearch, setGroupSearch] = useState("");
-  const [userSearch, setUserSearch] = useState("");
-  const [classSearch, setClassSearch] = useState("");
-  const classes = useQuery({
-    queryKey: ["classes", "search", classSearch],
-    queryFn: () => classesApi.list({ keyword: classSearch, pageSize: 10, isActive: true }),
-    enabled: canAssign && classSearch.length >= 1,
-  });
-  const groups = useQuery({
-    queryKey: ["groups", "search", groupSearch],
-    queryFn: () => groupsApi.list({ keyword: groupSearch, pageSize: 10, isActive: true }),
-    enabled: canAssign && groupSearch.length >= 1,
-  });
-  const users = useQuery({
-    queryKey: ["users", "search", userSearch],
-    queryFn: () => usersApi.list({ keyword: userSearch, pageSize: 10, roleCode: "STUDENT", isActive: true }),
-    enabled: canAssign && userSearch.length >= 2,
-  });
-  const set = useMutation({
-    mutationFn: (next: { groupIds?: string[]; userIds?: string[]; classroomIds?: string[] }) =>
-      examsApi.setAssignments(exam.id, {
-        groupIds: next.groupIds ?? groupIds,
-        userIds: next.userIds ?? userIds,
-        classroomIds: next.classroomIds ?? classroomIds,
-        // Gán người đầu tiên thì lưu luôn chế độ "Chỉ người được gán" đang chờ
-        ...(pendingAccessMode ? { accessMode: pendingAccessMode } : {}),
-      }),
-    onSuccess: (data) => {
-      queryClient.setQueryData(["assignments", exam.id], data);
-      void queryClient.invalidateQueries({ queryKey: ["exam", exam.id] });
-      if (pendingAccessMode) {
-        void queryClient.invalidateQueries({ queryKey: ["exams"] });
-        onAccessSaved?.();
-        toast.success("Đã lưu: chỉ người được gán mới thi được.");
-      }
-    },
-    onError: (e) => toast.error(e),
-  });
-
-  const current = assignments.data;
-  const groupIds = current?.groups.map((g) => g.id) ?? [];
-  const userIds = current?.users.map((u) => u.id) ?? [];
-  const classroomIds = current?.classrooms.map((c) => c.id) ?? [];
-
-  return (
-    <Card>
-      <Card.Body>
-        <h2 className="h6">Người được thi</h2>
-        {pendingAccessMode === "ASSIGNED" && (
-          <Alert variant="warning" className="py-2 small">
-            Đã chọn <strong>Chỉ người được gán</strong>: thêm lớp / học viên bên dưới — đề chuyển chế độ ngay khi gán người đầu tiên
-            (đề đang mở nên không để giới hạn mà chưa gán ai).
-          </Alert>
-        )}
-        {(pendingAccessMode ?? exam.accessMode) === "PUBLIC" ? (
-          <Alert variant="info" className="py-2 small mb-0">Đề mở cho mọi học viên; danh sách gán không có hiệu lực.</Alert>
-        ) : (
-          <>
-            {!current && <Loading />}
-            {current && (
-              <>
-                <div className="mb-2">
-                  {current.classrooms.map((c) => (
-                    <Badge key={c.id} bg="success" className="me-1 mb-1">
-                      <i className="bi bi-easel2-fill me-1" aria-hidden="true" />
-                      Lớp {c.code} ({c.studentCount})
-                      {canAssign && (
-                        <button type="button" className="btn-close btn-close-white ms-1" style={{ fontSize: "0.5rem" }} aria-label={`Bỏ lớp ${c.code}`}
-                          onClick={() => set.mutate({ classroomIds: classroomIds.filter((x) => x !== c.id) })} />
-                      )}
-                    </Badge>
-                  ))}
-                  {current.groups.map((g) => (
-                    <Badge key={g.id} bg="primary" className="me-1 mb-1">
-                      Nhóm {g.code} ({g.memberCount})
-                      {canAssign && (
-                        <button type="button" className="btn-close btn-close-white ms-1" style={{ fontSize: "0.5rem" }} aria-label={`Bỏ nhóm ${g.code}`}
-                          onClick={() => set.mutate({ groupIds: groupIds.filter((x) => x !== g.id) })} />
-                      )}
-                    </Badge>
-                  ))}
-                  {current.users.map((u) => (
-                    <Badge key={u.id} bg="info" className="me-1 mb-1">
-                      {u.userName}
-                      {canAssign && (
-                        <button type="button" className="btn-close ms-1" style={{ fontSize: "0.5rem" }} aria-label={`Bỏ ${u.userName}`}
-                          onClick={() => set.mutate({ userIds: userIds.filter((x) => x !== u.id) })} />
-                      )}
-                    </Badge>
-                  ))}
-                  {current.classrooms.length + current.groups.length + current.users.length === 0 && <span className="small text-danger">Chưa gán cho ai — không ai thấy đề này.</span>}
-                </div>
-                {canAssign && (
-                  <Row className="g-2">
-                    <Col md={Features.userGroups ? 4 : 6}>
-                      <Form.Control size="sm" aria-label="Tìm lớp" placeholder="Thêm lớp (mã hoặc tên)…" value={classSearch} onChange={(e) => setClassSearch(e.target.value)} />
-                      {classes.data?.items.filter((c) => !classroomIds.includes(c.id)).map((c) => (
-                        <Button key={c.id} size="sm" variant="link" className="d-block px-0" onClick={() => set.mutate({ classroomIds: [...classroomIds, c.id] })}>
-                          + {c.code} — {c.name}
-                        </Button>
-                      ))}
-                    </Col>
-                    {Features.userGroups && (
-                      <Col md={4}>
-                        <Form.Control size="sm" aria-label="Tìm nhóm" placeholder="Thêm nhóm (mã hoặc tên)…" value={groupSearch} onChange={(e) => setGroupSearch(e.target.value)} />
-                        {groups.data?.items.filter((g) => !groupIds.includes(g.id)).map((g) => (
-                          <Button key={g.id} size="sm" variant="link" className="d-block px-0" onClick={() => set.mutate({ groupIds: [...groupIds, g.id] })}>
-                            + {g.code} — {g.name}
-                          </Button>
-                        ))}
-                      </Col>
-                    )}
-                    <Col md={Features.userGroups ? 4 : 6}>
-                      <Form.Control size="sm" aria-label="Tìm học viên" placeholder="Thêm học viên (mã hoặc họ tên)…" value={userSearch} onChange={(e) => setUserSearch(e.target.value)} />
-                      {users.data?.items.filter((u) => !userIds.includes(u.id)).map((u) => (
-                        <Button key={u.id} size="sm" variant="link" className="d-block px-0" onClick={() => set.mutate({ userIds: [...userIds, u.id] })}>
-                          + {u.userName} — {u.fullName}
-                        </Button>
-                      ))}
-                    </Col>
-                  </Row>
-                )}
-              </>
-            )}
-          </>
-        )}
-      </Card.Body>
     </Card>
   );
 }

@@ -40,9 +40,9 @@ public class VideoPracticeTests(ApiFactory factory)
         createdBody.Data!.PracticeExams.Should().ContainSingle(e => e.Id == exam.Id);
         var practiceUrl = $"/api/student/videos/{createdBody.Data.Id}/practice";
 
-        var (_, before) = await student.GetJsonAsync<Paged<StudentExamItem>>("/api/student/exams?pageSize=100");
+        var (_, before) = await student.GetJsonAsync<Paged<StudentExamItem>>($"/api/student/exams?pageSize=100&keyword={exam.Code}");
         var (first, firstBody) = await student.PostJsonAsync<VideoPracticeView>(practiceUrl, new { examId = exam.Id, restart = false });
-        var (_, after) = await student.GetJsonAsync<Paged<StudentExamItem>>("/api/student/exams?pageSize=100");
+        var (_, after) = await student.GetJsonAsync<Paged<StudentExamItem>>($"/api/student/exams?pageSize=100&keyword={exam.Code}");
 
         before.Data!.Items.Should().NotContain(e => e.ExamId == exam.Id);
         first.StatusCode.Should().Be(HttpStatusCode.OK, string.Join(",", firstBody.Errors.Select(e => e.Code)));
@@ -55,7 +55,7 @@ public class VideoPracticeTests(ApiFactory factory)
         var (_, ask) = await student.PostJsonAsync<VideoPracticeView>(practiceUrl, new { examId = exam.Id, restart = false });
         var (_, restart) = await student.PostJsonAsync<VideoPracticeView>(practiceUrl, new { examId = exam.Id, restart = true });
         var (_, detail) = await student.GetJsonAsync<PracticeExamDetailView>($"/api/student/exams/{exam.Id}");
-        var (_, otherList) = await other.GetJsonAsync<Paged<StudentExamItem>>("/api/student/exams?pageSize=100");
+        var (_, otherList) = await other.GetJsonAsync<Paged<StudentExamItem>>($"/api/student/exams?pageSize=100&keyword={exam.Code}");
 
         ask.Data!.Should().Match<VideoPracticeView>(p => p.AlreadyAttempted && !p.Ready && p.AttemptCount == 1, "đã làm thì hỏi làm lại");
         restart.Data!.Should().Match<VideoPracticeView>(p => p.Ready && p.AlreadyAttempted);

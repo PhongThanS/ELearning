@@ -16,6 +16,7 @@ import {
   isWeekend,
   normalizeCell,
   parseMoney,
+  roleTitle,
   weekdayShort,
   type YearMonth,
 } from "./payrollShared";
@@ -545,6 +546,7 @@ function SummaryTab({
   const [detail, setDetail] = useState<Payslip | null>(null);
   const adjustments = useMemo(() => new Map(month.adjustments.map((a) => [a.teacherId, a])), [month.adjustments]);
   const order = useMemo(() => new Map(month.teachers.map((t, i) => [t.id, i])), [month.teachers]);
+  const titleOf = (r: Payslip) => r.title ?? roleTitle(month.teachers.find((t) => t.id === r.teacherId)?.roles ?? []);
 
   const save = useMutation({
     mutationFn: (v: { teacherId: string; substituteShifts: number; bonus: number; note: string | null }) =>
@@ -648,7 +650,7 @@ function SummaryTab({
                         <Avatar name={r.fullName} index={i} />
                         <div className="min-w-0">
                           <div className="fw-semibold text-truncate">{r.fullName}</div>
-                          <div className="small text-secondary">{r.title ?? "Trợ giảng"}</div>
+                          <div className="small text-secondary">{titleOf(r)}</div>
                         </div>
                       </div>
                     </td>
@@ -718,8 +720,8 @@ function SummaryTab({
   );
 }
 
-/** Phiếu lương chi tiết một người (dùng cả ở trang của giáo viên). */
-export function PayslipBreakdown({ p }: { p: Payslip }) {
+/** Phiếu lương chi tiết một người. */
+function PayslipBreakdown({ p }: { p: Payslip }) {
   const lines: [string, number, number, number][] = [
     ["Ca chính khối THCS", p.thcsShifts, p.mainRate, p.thcsAmount],
     ["Ca chính khối THPT + dạy thay", p.thptShifts + p.substituteShifts, p.mainRate, p.thptAmount],
@@ -918,15 +920,15 @@ function RateRow({
   const [main, setMain] = useState(teacher.mainRate.toLocaleString("vi-VN"));
   const [tc, setTc] = useState(teacher.tcRate.toLocaleString("vi-VN"));
   const [base, setBase] = useState(teacher.baseSalary ? teacher.baseSalary.toLocaleString("vi-VN") : "");
-  const [title, setTitle] = useState(teacher.title ?? "Trợ giảng");
+  const [title, setTitle] = useState(teacher.title ?? "");
   const [note, setNote] = useState(teacher.note ?? "");
   const dirty =
     parseMoney(main) !== teacher.mainRate ||
     parseMoney(tc) !== teacher.tcRate ||
     (parseMoney(base) ?? 0) !== teacher.baseSalary ||
-    title !== (teacher.title ?? "Trợ giảng") ||
+    title !== (teacher.title ?? "") ||
     note !== (teacher.note ?? "");
-  const options = TITLE_OPTIONS.includes(title) ? TITLE_OPTIONS : [...TITLE_OPTIONS, title];
+  const options = !title || TITLE_OPTIONS.includes(title) ? TITLE_OPTIONS : [...TITLE_OPTIONS, title];
   return (
     <tr>
       <td className="text-center text-secondary">{index + 1}</td>
@@ -944,6 +946,7 @@ function RateRow({
       </td>
       <td>
         <Form.Select size="sm" value={title} onChange={(e) => setTitle(e.target.value)} aria-label={`Chức danh ${teacher.fullName}`}>
+          <option value="">{roleTitle(teacher.roles)} (theo vai trò)</option>
           {options.map((o) => (
             <option key={o} value={o}>
               {o}

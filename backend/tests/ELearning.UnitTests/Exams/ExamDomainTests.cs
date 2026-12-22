@@ -42,6 +42,42 @@ public class ExamDomainTests
     }
 
     [Fact]
+    public void Student_close_time_prefers_direct_row_then_latest_class_and_never_passes_end_at()
+    {
+        var exam = NewExam(accessMode: AccessMode.Assigned, endAt: Now.AddHours(10));
+
+        exam.CloseAtFor(Now.AddHours(1), [Now.AddHours(3)]).Should().Be(Now.AddHours(1));
+        exam.CloseAtFor(null, [Now.AddHours(3), Now.AddHours(5)]).Should().Be(Now.AddHours(5));
+        exam.CloseAtFor(null, [Now.AddHours(3), null]).Should().Be(Now.AddHours(10));
+        exam.CloseAtFor(null, []).Should().Be(Now.AddHours(10));
+        exam.CloseAtFor(Now.AddHours(20), []).Should().Be(Now.AddHours(10));
+        NewExam(accessMode: AccessMode.Public, endAt: Now.AddHours(10)).CloseAtFor(Now.AddHours(1), []).Should().Be(Now.AddHours(10));
+        NewExam(accessMode: AccessMode.Assigned).CloseAtFor(null, [Now.AddHours(3), null]).Should().BeNull();
+    }
+
+    [Fact]
+    public void Last_close_time_is_the_latest_row_and_missing_when_a_row_never_closes()
+    {
+        var limited = NewExam(accessMode: AccessMode.Assigned, endAt: Now.AddHours(10));
+        var unlimited = NewExam(accessMode: AccessMode.Assigned);
+
+        limited.LastCloseAt([Now.AddHours(1), Now.AddHours(2)]).Should().Be(Now.AddHours(2));
+        limited.LastCloseAt([Now.AddHours(1), null]).Should().Be(Now.AddHours(10));
+        unlimited.LastCloseAt([Now.AddHours(1), Now.AddHours(2)]).Should().Be(Now.AddHours(2));
+        unlimited.LastCloseAt([Now.AddHours(1), null]).Should().BeNull();
+    }
+
+    [Fact]
+    public void Draft_version_text_is_not_revised_into_another_draft()
+    {
+        var version = NewExam().Versions.Single();
+
+        var revise = () => version.ReviseText(2, new Dictionary<Guid, QuestionText>(), Admin, Now);
+
+        revise.Should().Throw<DomainException>().Which.Code.Should().Be(DomainErrorCodes.InvalidStateTransition);
+    }
+
+    [Fact]
     public void Valid_version_publishes_and_becomes_immutable()
     {
         var exam = NewExam();

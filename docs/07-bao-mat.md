@@ -103,7 +103,7 @@ Dùng `Microsoft.AspNetCore.RateLimiting`. Key theo IP với các endpoint chưa
 |---|---|---|
 | `auth-login` | `/api/auth/login`, `/register`, `/forgot-password` | 600 request / phút / IP |
 | `auth-refresh` | `/api/auth/refresh` | 1200 request / phút / IP |
-| `attempt-write` | lưu đáp án, sự kiện | 60 request / phút / user (token bucket, cho phép dồn 20) |
+| `attempt-write` | lưu đáp án, sự kiện, thêm / xóa / sắp thứ tự ảnh bài làm | 60 request / phút / user (token bucket, cho phép dồn 20) |
 | `attempt-action` | start, submit | 10 request / phút / user |
 | `default` | mọi endpoint khác | 300 request / phút / user |
 
@@ -145,6 +145,11 @@ Dùng `Microsoft.AspNetCore.RateLimiting`. Key theo IP với các endpoint chưa
   - Response ảnh có `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: private`.
   - **Chống lộ đáp án:** server chỉ ký ảnh xuất hiện trong các trường của DTO đang trả về. Player không có ảnh của giải thích; trang kết quả chỉ có khi `ReviewPolicy` cho xem lại. Có API test khẳng định id ảnh giải thích không xuất hiện trong JSON khi đang thi và khi `ReviewPolicy = NEVER`.
   - Ảnh câu hỏi phục vụ cùng origin nên không cần thêm nguồn vào `img-src`; `MarkdownView` không hiển thị ảnh ngoài trong nội dung câu hỏi.
+- **Ảnh bài làm tự luận (D-80):** ảnh có thể chứa chữ viết, tên của học sinh nên là dữ liệu riêng tư.
+  - Chỉ JPEG / PNG theo chữ ký file, tối đa 10 MB và 10 ảnh mỗi câu (kiểm tra khi đang giữ khóa lượt thi). Tên file trên đĩa là chuỗi ngẫu nhiên; nằm ở `Media:RootPath/answers/`, tách khỏi ảnh đề, không qua `/api/media`.
+  - API của lượt thi người khác → 404. Xem ảnh qua URL ký riêng (khóa HKDF khác với ảnh đề), hạn 1–2 giờ; sai hoặc hết hạn → 404. Chỉ ký ảnh nằm trong DTO mà người gọi được xem.
+  - Vị trí GPS chỉ bị bỏ khi gửi từ giao diện (ảnh được xuất lại trên trình duyệt); server lưu nguyên byte nhận được.
+- **Email bài nộp (D-80):** đáp án và mọi dấu hiệu đúng / sai chỉ có trong thư gửi người có `Attempt.View`, xét lúc gửi. Mật khẩu SMTP chỉ đặt ở `.env`. Log không có mật khẩu, nội dung bài và địa chỉ email đầy đủ (che dạng `a***@…`), ở mọi chế độ.
 
 ## 8. CORS
 
@@ -162,7 +167,7 @@ Audit được ghi **trong cùng transaction** với thao tác. `OldValue` / `Ne
 | Nhóm / vai trò | `GROUP_CREATED`, `GROUP_UPDATED`, `GROUP_DELETED`, `GROUP_MEMBERS_CHANGED`, `CLASSROOM_CREATED`, `CLASSROOM_UPDATED`, `CLASSROOM_STUDENTS_CHANGED`, `CLASSROOM_DELETED`, `ATTENDANCE_SESSION_RESET`, `STUDENT_CONTACT_UPDATED`, `ROLE_CREATED`, `ROLE_UPDATED`, `ROLE_PERMISSIONS_CHANGED` |
 | Ngân hàng câu hỏi | `CATEGORY_CREATED`, `CATEGORY_UPDATED`, `CATEGORY_DELETED`, `CATEGORY_STATUS_CHANGED`, `QUESTION_CREATED`, `QUESTION_UPDATED`, `QUESTION_DELETED`, `QUESTION_STATUS_CHANGED`, `QUESTIONS_IMPORTED`, `MEDIA_UPLOADED` |
 | Đề thi | `EXAM_CREATED`, `EXAM_UPDATED`, `EXAM_DELETED`, `EXAM_VERSION_CREATED`, `EXAM_PUBLISHED`, `EXAM_CLOSED`, `EXAM_REOPENED`, `EXAM_ASSIGNMENTS_CHANGED` |
-| Đáp án | `ANSWER_KEY_CORRECTED`, `QUESTION_VOIDED`, `EXAM_REGRADED`, `ANSWER_MANUALLY_GRADED` (chấm tay tự luận) |
+| Đáp án | `ANSWER_KEY_CORRECTED`, `QUESTION_VOIDED`, `EXAM_REGRADED`, `ANSWER_MANUALLY_GRADED` (chấm tay tự luận, điểm cũ và mới), `SUBMISSION_EMAIL_RESENT` |
 | Lượt thi | `ATTEMPT_STARTED`, `ATTEMPT_SUBMITTED`, `ATTEMPT_AUTO_SUBMITTED`, `ATTEMPT_EXTENDED`, `ATTEMPT_FORCE_SUBMITTED`, `ATTEMPT_CANCELLED`, `ATTEMPTS_GRANTED` |
 | Kết quả | `RESULT_CREATED`, `RESULTS_EXPORTED` |
 | Phòng luyện | `PRACTICE_SECTION_CREATED`, `PRACTICE_SECTION_UPDATED`, `PRACTICE_SECTION_DELETED`, `PRACTICE_SECTIONS_REORDERED`, `PRACTICE_SECTION_EXAMS_CHANGED` |
@@ -183,7 +188,8 @@ Không tuyên bố chống gian lận ở mức trình duyệt là tuyệt đố
 
 Tham chiếu: Nghị định 13/2023/NĐ-CP và Luật Bảo vệ dữ liệu cá nhân (cần pháp chế xác nhận chi tiết).
 
-- Chỉ thu thập: username, email, họ tên, IP / user agent khi thi.
+- Chỉ thu thập: username, email, họ tên, IP / user agent khi thi, ảnh bài làm tự luận học sinh tự gửi (D-80).
+- Bật email bài nộp là gửi tên, lớp, bài làm và ảnh của học sinh ra khỏi hệ thống, qua máy chủ mail đã cấu hình. Hệ thống không xác minh email của giáo viên: kiểm tra địa chỉ trước khi bật.
 - Form đăng ký có ô đồng ý điều khoản và chính sách dữ liệu.
 - **Ẩn danh hóa** (`POST /api/users/{id}/anonymize`), thực hiện khi user yêu cầu xóa dữ liệu:
   - `FullName = "Người dùng đã xóa"`.

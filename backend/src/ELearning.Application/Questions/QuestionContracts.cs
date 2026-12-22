@@ -132,6 +132,7 @@ internal class QuestionInputValidator<T> : AbstractValidator<T>
     public const int MaxContentLength = 10_000;
     public const int MaxOptionLength = 2_000;
     public const int MaxAcceptedAnswerLength = 1_000;
+    public const int MaxOptionCodeLength = 10;
 
     private static readonly string[] ChoiceCodes = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
 
@@ -187,6 +188,9 @@ internal class QuestionInputValidator<T> : AbstractValidator<T>
                 .Must(o => o is not null && o.Count is >= 1 and <= 6)
                 .WithErrorCode("TRUE_FALSE_INVALID")
                 .WithMessage("Câu Đúng/Sai phải có từ 1 đến 6 mệnh đề phát biểu.");
+            RuleForEach(q => q.Options).ChildRules(option =>
+                option.RuleFor(o => o.OptionCode).Must(c => !string.IsNullOrWhiteSpace(c) && c.Trim().Length <= MaxOptionCodeLength)
+                    .WithErrorCode("OPTION_CODE_REQUIRED").WithMessage($"Mỗi mệnh đề phải có mã, tối đa {MaxOptionCodeLength} ký tự."));
             RuleFor(q => q.Options).Must(HaveUniqueCodes)
                 .WithErrorCode("OPTION_CODE_DUPLICATE").WithMessage("Mã mệnh đề bị trùng.");
         });

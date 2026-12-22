@@ -203,6 +203,39 @@ public class GradingTests
         score.TotalQuestion.Should().Be(1, "câu tự luận không tính vào số câu xét đúng / sai");
     }
 
+    [Theory]
+    [InlineData(null, 0, null, 0, false)]
+    [InlineData("Bài làm", 0, null, 0, true)]
+    [InlineData(null, 2, null, 0, true)]
+    [InlineData("Bài làm", 0, 1.25, 1.25, false)]
+    [InlineData(null, 1, 2.0, 2, false)]
+    public void Graded_essay_counts_and_waits_only_when_answered(string? text, int images, double? manual, double expected, bool pending)
+    {
+        // D-80: phiên bản MANUAL — bỏ trống là 0 điểm và không chờ; có chữ hoặc ảnh thì chờ tới khi có điểm chấm tay
+        var result = _engine.Grade(Essay(), new StudentAnswer([], text, null, (decimal?)manual, images));
+
+        result.Should().Be(new GradingResult(expected == 2, (decimal)expected, 2m, pending));
+    }
+
+    [Fact]
+    public void Voided_graded_essay_gets_full_score_without_waiting()
+    {
+        _engine.Grade(Essay() with { IsVoided = true }, new StudentAnswer([], "Bài làm", null)).Should().Be(new GradingResult(true, 2m, 2m));
+    }
+
+    [Fact]
+    public void Attempt_score_with_a_waiting_essay_has_no_pass_result()
+    {
+        var score = AttemptScore.Calculate(
+            [(_engine.Grade(Choice(QuestionType.SingleChoice, "A"), Choices(["A"])), true), (_engine.Grade(Essay(), new StudentAnswer([], "Bài làm", null)), true)],
+            passPercentage: 10m);
+
+        (score.TotalScore, score.MaxScore, score.PendingManualCount, score.Passed).Should().Be((1m, 3m, 1, null));
+    }
+
+    private static GradingQuestion Essay() => new(
+        QuestionType.Essay, null, 2m, false, new HashSet<string>(), [], null, null, false, false, EssayGrading: EssayGradingMode.Manual);
+
     private static StudentAnswer Choices(string[] selected) => new(selected, null, null);
 
     private static GradingQuestion Choice(QuestionType type, params string[] correct) =>

@@ -15,4 +15,10 @@ public sealed class AppOptions
     [Required]
     [Url]
     public string PublicOrigin { get; init; } = "http://localhost:5173";
+
+    /// <summary>
+    /// Buổi học từ ngày này in cả nhận xét riêng lẫn nhận xét nhóm (D-77); buổi trước đó giữ cách cũ của D-55
+    /// (nhận xét riêng của học sinh đã chọn nhóm vẫn ẩn). Đặt bằng ngày cập nhật bản này lên môi trường.
+    /// </summary>
+    public DateOnly CombinedCommentFrom { get; init; } = new(2026, 12, 22);
 }

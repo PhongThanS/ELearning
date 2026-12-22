@@ -155,7 +155,7 @@ Mặc định mỗi câu chỉ có hai kết quả: đúng (điểm tối đa) h
 | `MULTIPLE_CHOICE` | Tập option đã chọn **bằng đúng** tập option đúng (không phân biệt thứ tự) |
 | `FILL_IN` + `TEXT` | `Normalize(bài làm)` trùng `Normalize(một trong các đáp án chấp nhận)` |
 | `FILL_IN` + `NUMBER` | Parse được và `|bài làm − đáp án| ≤ NumericTolerance` |
-| `ESSAY` | Không chấm tự động; điểm do người chấm nhập (mục 2.3). "Đúng" khi điểm chấm tay = điểm tối đa |
+| `ESSAY` | Không chấm tự động. Phiên bản `MANUAL`: điểm do giáo viên nhập, "đúng" khi bằng điểm tối đa. Phiên bản `NONE`: không tính điểm (mục 2.3) |
 
 **Ví dụ `MULTIPLE_CHOICE`** với đáp án đúng `{A, C, D}`:
 - `{A, C, D}` → đúng.
@@ -189,13 +189,67 @@ Publish không cho phép `MaxScore = 0`, nên phép chia luôn hợp lệ.
   `IsCorrect = false` (`CorrectCount` chỉ đếm câu đúng hoàn toàn).
 - Ví dụ đáp án `{A, C}`, điểm 2: `{A, C, D}` → 1 điểm; `{A}` → 1 điểm; `{A, B, D}` → 0 điểm.
 
-### 2.3 Câu tự luận (D-70: không tính điểm, không chấm tay)
+### 2.3 Câu tự luận (D-70, D-80)
+
+`ExamVersions.EssayGradingMode` quyết định câu tự luận có điểm hay không:
+
+| | `MANUAL` (giáo viên chấm) | `NONE` (không tính điểm, D-70) |
+|---|---|---|
+| Dùng cho | Đề `GRADED` tạo mới (mặc định) | Đề luyện (luôn luôn), mọi phiên bản có trước D-80, đề tắt công tắc "Giáo viên chấm tự luận" |
+| Tổng điểm tối đa | Có điểm câu tự luận | Không có |
+| Sau khi nộp | Chờ chấm nếu có làm tự luận | Có điểm ngay |
+| Câu bị hủy | Trọn điểm như câu khác | 0 trên 0 |
+
+Đổi được khi phiên bản còn là bản nháp. Bản nháp chép từ phiên bản khác (kể cả khi sửa chữ, D-79) giữ chế độ của bản gốc; đổi đề sang loại luyện thì bản nháp về `NONE`.
+
+**Khi chấm tay (`MANUAL`):**
+- Câu có chữ hoặc ảnh là đã trả lời và phải chờ chấm (`PendingManualCount`). Bỏ trống thì 0 điểm, không chờ.
+- Còn câu chờ chấm: học viên chưa thấy tổng điểm, đạt / chưa đạt và phần xem lại. Nếu chính sách cho xem điểm thì thấy ngay **điểm phần tự động chấm** (`autoScore` / `autoMaxScore`).
+- Giáo viên có `Attempt.Grade` chấm ở tab "Chấm tự luận": từ 0 đến điểm tối đa, bội số của 0,25 hoặc đúng bằng điểm tối đa, kèm nhận xét. Chấm lại được; mỗi lần ghi audit `ANSWER_MANUALLY_GRADED` với điểm cũ và mới. Chấm xong câu cuối thì có tổng điểm.
+- Sửa đáp án câu khác (mục 8) chấm lại phần tự động, giữ nguyên điểm chấm tay.
+
+**Ảnh bài làm:**
+- Chỉ câu tự luận, ở cả hai chế độ. Tối đa 10 ảnh mỗi câu, mỗi ảnh 10 MB, JPEG hoặc PNG (nhận diện theo nội dung file).
+- Chỉ thêm, xóa, sắp thứ tự khi lượt thi đang làm, cùng điều kiện giờ như lưu đáp án (mục 6.5). Sau khi nộp thì không đổi được.
+- Giao diện thu nhỏ (cạnh dài 2.000 px) và xuất lại thành JPEG trước khi gửi, nhờ đó ảnh không còn vị trí GPS. Gọi thẳng API thì ảnh được lưu nguyên như gửi lên.
+- Chỉ học sinh làm bài, người có `Attempt.Grade` / `Attempt.View` và email gửi giáo viên (mục 2.4) có được ảnh.
+
+**Áp dụng chung và riêng chế độ `NONE`:**
 
 - `ESSAY`: không có lựa chọn / đáp án chấp nhận; phần **Giải thích** là **đáp án mẫu**. Bài làm tối đa 20.000 ký tự (`AttemptAnswers.AnswerText` kiểu `text`).
-- **Không tính điểm (D-70):** câu tự luận được 0 trên 0 (`EssayGrader`), kể cả khi bị hủy câu; không cộng vào tổng điểm tối đa của lượt thi (`ExamResults.MaxScore`) và của version (`ExamVersion.EffectiveMaxScore` / `MaxScore` chỉ trừ câu tự luận cố định, câu bốc từ pool vẫn theo `ScorePerQuestion`). Không xếp vào câu đúng / sai và không tính vào số câu (`TotalQuestion`, VD "Số câu đúng 1/2" khi đề có 2 câu trắc nghiệm + 2 câu tự luận). Điểm của câu trong ngân hàng / snapshot vẫn giữ nguyên (`ExamQuestion.CountedScore` = 0 cho tự luận), API trả 0 cho câu tự luận khi làm bài và khi xem lại.
-- **Không chấm tay:** không còn chờ chấm (`PendingManualCount` luôn 0), điểm và đạt / chưa đạt có ngay khi nộp. API chấm tay `POST /admin/attempts/{id}/questions/{qid}/manual-grade` trả lỗi `ESSAY_NOT_GRADED`; không có tab "Chấm tự luận". `ManualScore` / `ManualComment` cũ chỉ còn là lịch sử.
+- **Không tính điểm (`NONE`, D-70):** câu tự luận được 0 trên 0 (`EssayGrader`), kể cả khi bị hủy câu; không cộng vào tổng điểm tối đa của lượt thi (`ExamResults.MaxScore`) và của version (`ExamVersion.EffectiveMaxScore` / `MaxScore` chỉ trừ câu tự luận cố định, câu bốc từ pool vẫn theo `ScorePerQuestion`). Không xếp vào câu đúng / sai và không tính vào số câu (`TotalQuestion`, VD "Số câu đúng 1/2" khi đề có 2 câu trắc nghiệm + 2 câu tự luận). Điểm của câu trong ngân hàng / snapshot vẫn giữ nguyên (`ExamQuestion.CountedScore` = 0 cho tự luận), API trả 0 cho câu tự luận khi làm bài và khi xem lại.
+- **Không chấm tay (`NONE`):** không chờ chấm (`PendingManualCount` = 0), điểm và đạt / chưa đạt có ngay khi nộp. API chấm tay `POST /admin/attempts/{id}/questions/{qid}/manual-grade` trả lỗi `ESSAY_NOT_GRADED`. `ManualScore` / `ManualComment` cũ chỉ còn là lịch sử.
 - **Xem lại bài:** theo chính sách hiển thị của đề (mục 7) như mọi câu, không bị chặn vì câu tự luận. Câu tự luận ghi "Tự luận · không tính điểm", hiện bài làm của học viên và **đáp án mẫu**; không có nút "Luyện 5 câu cùng dạng". Khi làm bài, đầu câu ghi "(tự luận, không tính điểm)".
 - **Dữ liệu cũ:** migration `EssayNotScored` đặt điểm câu tự luận về 0, tính lại `MaxScore` / `TotalScore` / `CorrectCount` / `TotalQuestion` / `Percentage` / `Passed` của các lượt có câu tự luận, xóa "chờ chấm", và tính lại `ExamVersions.MaxScore` (bỏ câu tự luận cố định); chạy lại vẫn cho cùng kết quả.
+
+### 2.4 Email bài nộp cho giáo viên và file bài làm (D-80)
+
+**Khi nào gửi:** lượt thi của đề `GRADED` đã nộp, kể cả tự nộp do hết giờ. Không gửi cho đề luyện và lượt bị hủy. Worker chỉ xét lượt nộp trong **24 giờ** gần nhất, nên bật email lần đầu không gửi lại bài cũ.
+
+**Người nhận:** giáo viên chủ nhiệm (tài khoản đang hoạt động) của lớp học sinh đang học.
+- Đề có gán theo lớp: chỉ chủ nhiệm của các lớp **được gán** mà học sinh đang học.
+- Đề không gán theo lớp nào: chủ nhiệm mọi lớp đang hoạt động của học sinh.
+- Không tìm được ai: ghi `SKIPPED` / `NO_RECIPIENT`.
+
+**Nội dung:** tóm tắt, liên kết tới trang chấm, file `ket-qua_<tên đăng nhập>_<ngày>.md` và ảnh bài làm. Đính kèm quá 15 MB thì bỏ ảnh và ghi chú trong thư. Số câu và chữ cái phương án là thứ học sinh nhìn thấy (đã xáo).
+
+**Chống lộ đáp án:** quyền được xét lúc gửi. Người nhận **không** có `Attempt.View` (kể cả khi có `Attempt.Grade` hoặc `Result.View`) nhận mẫu không có điểm, số câu đúng, ✓ / ✗ và đáp án; file tên `bai-lam_…`.
+
+**Trạng thái** (`SubmissionEmails`, mỗi lượt thi và người nhận một dòng):
+
+| Trạng thái | Ý nghĩa |
+|---|---|
+| `PENDING`, `SENDING` | Chờ gửi, đang gửi |
+| `SENT` | Đã gửi; không bao giờ gửi lần hai |
+| `FAILED` | Hết lượt thử, hoặc lỗi không thử lại được |
+| `SKIPPED` | Không gửi: `NO_RECIPIENT`, `LOG_ONLY`, `ATTEMPT_CANCELLED`, `RECIPIENT_INACTIVE`, `RECIPIENT_REPLACED` |
+
+- Lỗi tạm thời thử lại sau 1, 5, 15 và 60 phút.
+- `SENDING` quá 10 phút (tiến trình dừng giữa chừng) thì chuyển `FAILED` / `INTERRUPTED` và **không** tự gửi lại, vì thư có thể đã tới.
+- "Gửi lại" (tab Lượt thi, `Attempt.Grade`): chỉ khi có dòng `FAILED` / `SKIPPED`; tìm lại giáo viên chủ nhiệm hiện tại; người đã nhận không nhận nữa. Ghi audit `SUBMISSION_EMAIL_RESENT`.
+- `EMAIL_MODE=LOG` không gửi, chỉ ghi log và đánh dấu `LOG_ONLY`; chuyển sang `SMTP` thì các dòng này không tự gửi.
+
+**File của học sinh:** sau khi nộp, học sinh tải được file bài làm của mình; file không bao giờ có đáp án, ✓ / ✗, điểm từng câu hay lời giải, ở mọi chính sách xem lại. Giao diện học sinh không nhắc tới email.
 
 ## 3. Chuẩn hóa đáp án điền (D-12)
 
@@ -268,6 +322,11 @@ DRAFT ──publish──► PUBLISHED ──(publish version mới)──► AR
   - Lượt thi đang làm trên version cũ **làm tiếp bình thường** và được chấm theo version cũ.
   - Lượt mới dùng version N.
 - Chỉ xóa được version khi nó đang ở `DRAFT`.
+- **Sửa chữ của version đang dùng (D-79):** `POST …/content-revisions` tạo version DRAFT mới chép từ version PUBLISHED, chỉ khác phần chữ của câu và phương án đã gửi. Version PUBLISHED, bài đã nộp và lượt đang làm không đổi; quản trị xem bản nháp rồi tự phát hành.
+  - Chỉ làm được khi version không xáo câu, không xáo đáp án và không có câu bốc ngẫu nhiên. Đã có bản nháp thì báo `DRAFT_VERSION_EXISTS`, không ghi đè.
+  - Không đổi đáp án, loại câu, điểm, thứ tự. Câu Đúng / Sai kiểu cũ (`TRUE` / `FALSE`) chỉ sửa được phần đề.
+  - Câu đã hủy ở version cũ trở lại **bình thường** trong bản nháp. Câu gốc trong ngân hàng không đổi, nên "Đồng bộ từ ngân hàng" ở bản nháp sẽ ghi đè chữ vừa sửa.
+  - Phát hành bản nháp thì học viên đã nộp có lượt làm mới, như khi phát hành mọi version mới.
 
 ### 4.4 Câu hỏi trong draft version (D-02)
 
@@ -292,7 +351,7 @@ DRAFT ──publish──► PUBLISHED ──(publish version mới)──► AR
 
 Không cho publish nếu gặp bất kỳ lỗi nào sau đây (trả về danh sách đầy đủ, không dừng ở lỗi đầu tiên):
 
-1. `Name` rỗng; `DurationMinutes` ngoài khoảng 1–600.
+1. `Name` rỗng; `DurationMinutes` ngoài khoảng 0–600 (0 = không giới hạn thời gian).
 2. Version không có câu hỏi, hoặc có hơn 500 câu.
 3. Có câu hỏi vi phạm quy tắc ở mục 1.1.
 4. `MaxScore = 0`.
@@ -348,6 +407,11 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
   - `PUBLIC`: mọi user đang hoạt động có role `STUDENT`.
   - `ASSIGNED`: chỉ những user được gán trực tiếp, hoặc thuộc một nhóm / lớp học được gán (bảng `ExamAssignments`).
 - Nhóm người dùng (`UserGroups`, `UserGroupMembers`) do admin quản lý. Một user có thể thuộc nhiều nhóm.
+- **Cài đặt riêng của dòng gán (D-78):** lớp và học viên có giờ đóng (`CloseAt`) và `ReviewPolicy` riêng, học viên có thêm ghi chú tối đa 500 ký tự. Để trống = theo lớp, không có thì theo đề. Dòng gán theo nhóm không có cài đặt riêng. Bỏ gán rồi gán lại thì mất cài đặt.
+  - Giờ riêng phải sau `StartAt` và không muộn hơn `EndAt`; đặt ở quá khứ được phép (đóng ngay). Sửa `EndAt` sớm hơn giờ riêng thì giờ hiệu lực tự lùi theo. Đề `PUBLIC` bỏ qua giờ riêng.
+  - **Giờ đóng của một học viên:** giờ của dòng gán trực tiếp; không có thì giờ muộn nhất trong các lớp đang hoạt động được gán mà học viên thuộc (lớp để trống tính bằng `EndAt`, bỏ qua nhóm); không thuộc lớp nào thì `EndAt`. Không bao giờ vượt `EndAt`.
+  - **Giờ đóng cuối của đề** = giờ muộn nhất của mọi dòng gán, không tính lớp và nhóm đã tắt; còn dòng không giới hạn thì chưa có. Đề `PUBLIC` là `EndAt`. Chỉ dùng cho chính sách xem lại (mục 7).
+  - Gán, bỏ gán, sửa từng dòng và đổi "Người được thi" đều khóa dòng đề, nên hai người cùng thao tác không làm mất dòng của nhau. Đề `ASSIGNED` không còn ở trạng thái nháp phải còn ít nhất một dòng gán.
 
 ### 5.1 Lớp học (sau MVP, đã làm, D-28)
 
@@ -383,7 +447,7 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - **Xuất Excel:** sheet buổi đang xem + sheet tổng hợp tháng (mỗi ô `C/M/P/K` / điểm).
 - **Báo cáo Zalo phụ huynh** (chi tiết / ngắn gọn, tuyên dương BTVN ≥ 8,5 hoặc Xuất sắc) và tổng kết tháng được soạn ở trình duyệt để giáo viên sao chép; nút này vẫn có và không gửi tin. Việc **gửi tự động** nằm ở mục 5.2a.
 
-- **Phân loại và nhận xét chung (D-47):** cột "Phân loại" (Nhóm 1–5 hoặc trống) cạnh cột điểm. Xếp theo STT thì học sinh cùng loại tự đứng cạnh nhau (Nhóm 1 → 5, chưa phân loại cuối) ; nhận xét chung của từng nhóm nhập ở khối "Nhận xét chung từng nhóm" cuối trang (D-51), cột Nhận xét trong bảng là nhận xét riêng, **bị khóa khi học sinh đã chọn nhóm** (D-55). Báo cáo / tin Zalo: học sinh có nhóm dùng nhận xét chung của nhóm (ảnh báo cáo gộp chung một ô cho cả nhóm, không còn cột Phân loại), chưa có nhóm dùng nhận xét riêng. "Làm mới buổi học" xóa cả phân loại, 5 nhận xét chung, hạn nộp và chú ý.
+- **Phân loại và nhận xét chung (D-47):** cột "Phân loại" (Nhóm 1–5 hoặc trống) cạnh cột điểm. Xếp theo STT thì học sinh cùng loại tự đứng cạnh nhau (Nhóm 1 → 5, chưa phân loại cuối) ; nhận xét chung của từng nhóm nhập ở khối "Nhận xét chung từng nhóm" cuối trang (D-51), cột Nhận xét trong bảng là nhận xét riêng, nhập được cho mọi học sinh (D-77). Báo cáo / tin Zalo: học sinh có nhóm ghi **nhận xét riêng trước, nhận xét chung của nhóm sau**, mỗi phần một dòng, phần trống thì bỏ; tin ZNS không giữ xuống dòng nên hai phần cách nhau một dấu cách. Học sinh chưa có nhóm chỉ có nhận xét riêng. **Buổi học trước mốc `App:CombinedCommentFrom`** giữ cách cũ (D-55): ô nhận xét riêng bị khóa khi đã chọn nhóm và báo cáo, tin Zalo, lịch sử tháng chỉ dùng nhận xét nhóm. Server trả `combinesComments` cho từng buổi. File Excel của buổi luôn ghi nhận xét riêng (file nội bộ). "Làm mới buổi học" xóa cả phân loại, 5 nhận xét chung, hạn nộp và chú ý.
 
 - **Báo cáo điểm danh đầu giờ** (nút cạnh "Báo cáo học tập", theo mẫu EduCheck Pro): ảnh phiếu sĩ số của lớp — tiêu đề lớp, ngày, giờ cập nhật, số tham gia (đúng giờ + đi muộn + online) / sĩ số, tổng 5 trạng thái, danh sách chia đều 2 bảng (tùy chọn xếp Đúng giờ → Online → Đi muộn → Vắng có phép → Vắng không phép → Chưa điểm danh; chỉ hiện học sinh đã điểm danh), lời nhắn cuối phiếu sửa được. Chép ảnh vào bộ nhớ tạm để dán Zalo hoặc tải PNG; không lưu gì thêm.
 
@@ -444,16 +508,28 @@ Trang **Lớp học** (người có `Attendance.Take`, cùng phạm vi lớp v�
 ### 5.2e Cổng học viên: Điểm tháng, xếp hạng, đề được giao (D-75)
 
 - **Thẻ Điểm tháng** (trang Thông tin): lấy từ bảng điểm lớp của tháng (mục 5.2d) cho chính học viên: Điểm tháng, hạng / sĩ số, điểm KT tháng, ĐTB ĐGĐG và ĐTB BTVN (trung bình các điểm có, bỏ buổi vắng). Top 3 lớp chỉ hiện họ tên và điểm tháng, không lộ điểm từng buổi của bạn khác.
-- **Bảng điểm theo đề** (trang Thông tin): các lượt đã nộp **và được xem điểm** trong tháng (giờ Việt Nam), mỗi đề lấy lượt nộp gần nhất; điểm quy về thang 10 từ `Percentage`. Số câu đúng chỉ trả khi được xem điểm.
+- **Bảng điểm theo đề** (trang Thông tin): các lượt đã nộp **và được xem điểm** trong tháng (giờ Việt Nam), mỗi đề lấy lượt nộp gần nhất; lấy bằng `GET /api/student/history?month=` nên đủ bài của tháng dù có trên 100 lượt thi (D-76); điểm quy về thang 10 từ `Percentage`. Số câu đúng chỉ trả khi được xem điểm.
 - **Đánh giá** theo điểm thang 10: < 5 Chưa đạt, < 7 Đạt, ≤ 8 Khá, < 9 Tốt, còn lại Xuất sắc (dùng ở bảng điểm theo đề và Lịch sử thi).
 - **Bảng xếp hạng tháng** (Phòng luyện): chỉ so với các bạn cùng lớp đang hoạt động của mình. Xếp theo số đề khác nhau đã nộp trong tháng (bỏ lượt hủy, bài còn chờ chấm tự luận, đề tự luyện cá nhân), rồi điểm TB thang 10 của các bài được xem điểm; bằng nhau cùng hạng.
-- **Các đề được giao**: đề chấm điểm (`GRADED`) học viên thấy được (tối đa 100). Trạng thái: Đã nộp (có lượt đã nộp), Quá hạn (hết hạn / đóng mà chưa làm), Sắp mở, còn lại Cần làm. Hạn nộp còn dưới 3 ngày tô đỏ.
+- **Các đề được giao**: đề chấm điểm (`GRADED`) học viên thấy được (API lọc `kind=GRADED`, giao diện tải lần lượt các trang 100 đề, tối đa 1.000 đề, quá thì ghi rõ chỉ hiện các đề đầu). Mỗi đề có đúng một trong 5 trạng thái, xét theo thứ tự:
+  1. **Đang làm**: có lượt đang làm.
+  2. **Đã nộp**: có lượt đã nộp, kể cả trên phiên bản cũ. Phát hành phiên bản mới không đưa đề về Chưa làm, chỉ thêm liên kết "Làm phiên bản mới" khi đề còn mở. Lượt bị hủy không tính.
+  3. **Quá hạn**: hết hạn hoặc đề đã đóng mà chưa nộp.
+  4. **Sắp mở**: chưa tới giờ mở.
+  5. **Chưa làm**: còn lại.
+
+  "Cần làm" = Chưa làm + Đang làm; số này ở ô trong Phòng luyện và ở trang danh sách luôn bằng nhau. Nút lọc: Tất cả, Cần làm, Đã nộp, Quá hạn (đề sắp mở chỉ có trong Tất cả).
+
+  Thứ tự nhóm: Đang làm, Chưa làm, Sắp mở, Quá hạn, Đã nộp. Trong nhóm Đang làm / Chưa làm: hạn gần trước; Sắp mở: giờ mở gần trước; Quá hạn: mới qua hạn trước. Đề không có mốc nằm cuối nhóm, bằng nhau thì theo tên. Đã nộp giữ thứ tự API trả về.
+
+  Hạn nộp là giờ đóng áp dụng cho học viên (giờ riêng của dòng gán nếu có, D-78): tô cam khi đề thuộc Cần làm, tô đỏ khi Quá hạn, không tô ở trạng thái khác. Đề bị đóng tay trước hạn ghi "Đã đóng"; không có hạn ghi "Không giới hạn".
+
+  Cột giáo viên giao / ngày giao lấy từ dòng gán **áp dụng cho học viên** (gán trực tiếp trước, rồi tới lớp hoặc nhóm của mình, mới nhất trước); đề công khai không gán cho mình thì để trống, không lộ người giao của lớp khác (D-76).
 - **Nhật ký học tập & Điểm danh** (trang Thông tin): mỗi buổi điểm danh của tháng một dòng, mới nhất trước, mặc định 4 buổi ("Xem tất cả"). Cột Đề luyện / Video lấy từ bài giảng của lớp tạo cùng ngày buổi học (giờ Việt Nam) hoặc có tên bắt đầu bằng ngày đó (dd/MM/yyyy). "Xem nhận xét" mở báo cáo tháng (biểu đồ, nhận xét từng buổi).
 - **Phòng luyện**: nút lọc theo mục gốc; mỗi ô có thanh tiến độ = số đề đã nộp ít nhất một lượt / số đề học viên thấy (gồm mục con).
 - **Lịch sử thi**: hai khung "Đề chấm điểm" và "Đề luyện" (kèm số lượt), sắp xếp theo Điểm / Đánh giá trên các dòng đã tải ("Xem thêm" tải tiếp).
 - **Màn xem bài giảng**: thanh trên có cụm bật / tắt "Video" và "Tài liệu" (luôn còn ít nhất một khung), "Luyện đề", "Bài tập về nhà" và nút ✕ đóng. Khung bên phải có các thẻ Tài liệu PDF / Bài tập về nhà / Luyện đề. Học viên bấm "Luyện đề" thì đề mở (hoặc tiếp tục lượt đang làm) và làm ngay trong khung bên phải, không rời trang video; nộp xong hiện điểm (nếu được xem), "Xem kết quả chi tiết" (tab mới) và "Làm lại" (hỏi trước khi xóa kết quả cũ, D-38). Mọi quy tắc làm bài (tự lưu, nộp idempotent, chấm ở server) giữ nguyên.
-- **Video bài giảng**: bảng 20 bài/trang, lọc theo từ khóa, chuyên đề, lớp của tôi và tháng (ngày tạo bài, giờ Việt Nam).
-- Giả định: hệ thống chưa lưu "giáo viên giao" và "ngày giao" như file thiết kế, nên trang đề được giao không có hai cột này.
+- **Video bài giảng**: bảng 20 bài/trang, lọc theo từ khóa, chuyên đề, lớp của tôi và tháng (ngày tạo bài, giờ Việt Nam). Học viên chỉ thấy và mở được bài đang bật, là bài chung hoặc gắn với một lớp **đang hoạt động** của mình; danh sách, trang xem và "Luyện đề" dùng cùng quy tắc, khác thì 404.
 
 ### 5.3 Import tài khoản từ Excel
 
@@ -479,7 +555,7 @@ Trang **Lớp học** (người có `Attendance.Take`, cùng phạm vi lớp v�
 
 - Mỗi học viên có **mức CK** 0–3. Mức 1–3 là số tiền cấu hình chung; mức 0 là miễn học phí (không tính vào phải thu, không có tháng nợ).
 - Học phí một tháng = số tiền theo mức CK, hoặc số **sửa tay** của riêng tháng đó (đặt lại về theo CK được).
-- Chưa có bản ghi thu của tháng = **chưa thu**. Đổi về "Chưa thu" thì xóa ngày thu, hình thức, người thu.
+- Chưa có bản ghi thu của tháng = **chưa thu**. Đổi về "Chưa thu" thì xóa ngày thu, hình thức, người thu; ghi chú của tháng giữ nguyên. Ngày thu mặc định và tháng vào lớp tính theo giờ Việt Nam.
 - **Tháng nợ** = các tháng từ tháng 9 (đầu năm học) hoặc tháng vào lớp đầu tiên (nếu muộn hơn) đến tháng đang xem mà chưa thu và học phí > 0.
 - Tổng phải thu / đã thu tính theo **học viên**; bảng "Học phí theo lớp" tính theo từng lớp.
 - **Sổ thu – chi** chỉ thêm phiếu, không sửa hay xóa (D-16). Mọi thay đổi học phí, mức CK, cấu hình mức và phiếu đều ghi audit.
@@ -508,7 +584,7 @@ Trang **Lớp học** (người có `Attendance.Take`, cùng phạm vi lớp v�
 Học viên đang xem lại bài (chính sách mục 7 cho phép, không còn câu chờ chấm) bấm **Luyện 5 câu cùng dạng** ở một câu sai (câu bỏ trống cũng là sai; câu đã hủy không có nút).
 
 1. **Dạng toán**: tag hiện tại của câu gốc trong ngân hàng (khớp một tag là đủ). Câu không có tag thì lấy đúng chuyên đề của câu. Không có cả hai, hoặc câu gốc đã bị xóa khỏi ngân hàng → `PRACTICE_TOPIC_UNKNOWN`.
-2. **Nguồn câu**: câu đang bật trong ngân hàng, không lấy tự luận; bỏ mọi câu đã có trong lượt thi nguồn và mọi câu đang nằm trong version chưa lưu trữ của đề `GRADED` ở trạng thái nháp, hoặc đang mở mà chưa qua `EndAt`. Đề tính điểm không đặt `EndAt` giữ câu của nó ngoài đề luyện cho tới khi được đóng.
+2. **Nguồn câu**: câu đang bật trong ngân hàng, không lấy tự luận; bỏ mọi câu đã có trong lượt thi nguồn và mọi câu đang nằm trong version chưa lưu trữ của đề `GRADED` ở trạng thái nháp, hoặc đang mở mà chưa qua `EndAt`. Đề `GRADED` còn lượt `IN_PROGRESS` thì bỏ câu của mọi version, kể cả khi đề đã đóng (D-78). Đề tính điểm không đặt `EndAt` giữ câu của nó ngoài đề luyện cho tới khi được đóng.
 3. **Bốc câu**: tối đa 5 câu, sắp từ dễ đến khó. Có hơn 5 mức độ: lấy các mức cách đều (gồm mức dễ nhất và khó nhất); ít hơn: xoay vòng từng mức; thiếu thì bù câu chưa gắn mức. Không có câu nào → `PRACTICE_NO_QUESTIONS`.
 4. **Đề sinh ra**: `PRACTICE` cá nhân (`OwnerUserId`), mỗi câu 2 điểm, không tính giờ, làm lại không giới hạn, xem đáp án ngay sau khi nộp. Snapshot và publish như đề thường (D-01), chấm bằng cùng bộ chấm.
 5. Bấm lại cùng câu sai khi đề trước chưa nộp lần nào → mở lại đề đó, không sinh đề mới.
@@ -538,7 +614,7 @@ IN_PROGRESS ──submit──────────────────�
 
 Đề **khả dụng** với một user khi thỏa **tất cả**:
 - `Exam.Status = PUBLISHED`.
-- `now ≥ StartAt` (nếu có) và `now < EndAt` (nếu có).
+- `now ≥ StartAt` (nếu có) và `now <` giờ đóng của học viên (nếu có; mục 5, D-78).
 - User có quyền dự thi (mục 5).
 - Số lượt đã dùng < `MaxAttempts + ExtraAttempts` của user.
 
@@ -555,7 +631,7 @@ IN_PROGRESS ──submit──────────────────�
 1. Xác thực user; tải đề cùng version PUBLISHED.
 2. Kiểm tra điều kiện ở mục 6.2. Nếu đã có lượt `IN_PROGRESS` → trả về lượt đó.
 3. `AttemptNumber = max(AttemptNumber) + 1` (tính cả lượt `CANCELLED`, vì số thứ tự không được dùng lại).
-4. `StartedAt = now`; `ExpiredAt = min(StartedAt + DurationMinutes, EndAt ?? +∞)` (D-05).
+4. `StartedAt = now`; `ExpiredAt = min(StartedAt + DurationMinutes, giờ đóng của học viên ?? +∞)` (D-05, D-78). Đổi giờ sau đó không đổi `ExpiredAt`; muốn thêm giờ thì gia hạn. Thời lượng 0 (không giới hạn) thì `ExpiredAt` là giờ đóng của học viên; không có giờ đóng thì sau 1 năm.
 5. Tạo `AttemptQuestions`: mỗi `ExamQuestion` một dòng, lưu `QuestionOrder` và `OptionOrder` (thứ tự hiển thị option; `null` nếu không xáo).
 6. Tạo sẵn `AttemptAnswers` cho mọi câu, với `IsAnswered = false`.
 7. Lưu `StartedIp` và `StartedUserAgent`; ghi audit `ATTEMPT_STARTED`.
@@ -639,8 +715,8 @@ Trong một transaction:
 |---|---|
 | `NEVER` | Không bao giờ |
 | `AFTER_SUBMIT` | Ngay sau khi nộp; chỉ cho phép khi `MaxAttempts = 1` |
-| `AFTER_EXAM_END` | Sau `EndAt` |
-| `AFTER_LAST_ATTEMPT` | Khi học viên đã dùng hết lượt, hoặc sau `EndAt` |
+| `AFTER_EXAM_END` | Khi giờ đóng cuối của đề (mục 5) đã qua **và** đề không còn lượt `IN_PROGRESS` ở version nào (D-78) |
+| `AFTER_LAST_ATTEMPT` | Khi học viên đã dùng hết lượt, hoặc theo điều kiện của `AFTER_EXAM_END` |
 
 **Quy tắc:**
 - Xem lại bài luôn kèm điểm. Nếu `ReviewPolicy` cho phép nhưng `ScoreVisibility` chưa cho phép, thì phải chờ cả hai.
@@ -650,6 +726,9 @@ Trong một transaction:
   - Không thuộc lớp nào được gán: theo chính sách của đề. Lưu ý: rút học viên khỏi lớp đang đóng, hoặc tắt lớp đó, thì học viên theo chính sách của đề (nếu đề mở thì xem được đáp án bài đã làm).
   - `ScoreVisibility` không đặt riêng theo lớp; đề ẩn điểm thì không lớp nào xem lại được.
   - Quyền xét tại lúc xem (không chốt vào lượt thi), dùng chung cho đề luyện từ câu làm sai (mục 5.5).
+- **Xem lại sau khi đóng đề (D-78):** chờ hết mọi lớp / học viên để lớp đóng sớm không chuyển đáp án cho lớp còn thi, và chờ hết lượt đang làm (cả đề công khai) vì đổi giờ sớm hơn hoặc gia hạn không dừng lượt đang làm. Một lượt bỏ dở có thể giữ đáp án lâu; quản trị "Buộc nộp" lượt đó để mở. `reviewAvailableAt` là mốc muộn nhất còn phải chờ; chỉ còn chờ lượt đang làm thì để trống.
+- **Quyền xem lại riêng của học viên (D-78):** học viên được gán trực tiếp và có đặt riêng thì **chỉ** theo mức đó, kể cả khi lớp cho xem.
+- `ScoreVisibility` luôn theo `EndAt` chung, không theo giờ riêng.
 - Trong khi lượt thi còn `IN_PROGRESS`, **không bao giờ** trả về: `IsCorrect`, đáp án chấp nhận, `CorrectAnswerNumber`, `NumericTolerance`, `Explanation`, `TheoryBasis`, điểm từng câu.
 - Admin luôn thấy đầy đủ.
 
@@ -671,6 +750,8 @@ Trong một transaction:
   - Lưu điểm cũ vào `ExamResultHistory`.
   - Cập nhật `AttemptAnswers` và `ExamResults`, tăng `ExamResults.GradingRevision`, ghi `RegradedAt`.
 - Câu trả lời của học viên **không bao giờ** bị sửa.
+- Nộp bài chạy cùng lúc với sửa đáp án: việc sửa chờ các lượt đang chấm theo đáp án cũ ghi xong rồi chấm lại cả các lượt đó; lượt nộp sau dùng đáp án mới. Không bài nào giữ điểm theo đáp án cũ.
+- Một câu chỉ hủy được một lần: nhiều người hủy cùng lúc thì người sau nhận `INVALID_STATE_TRANSITION`, không ghi thêm lịch sử.
 - Nếu một version có tới 2.000 lượt thi: chấm lại đồng bộ, chia lô 200 lượt, mỗi lô một transaction. Nhiều hơn thì sau MVP chuyển sang job nền.
 - Ghi audit `EXAM_REGRADED`.
 
@@ -695,7 +776,7 @@ Mọi thao tác đều yêu cầu lý do và ghi audit.
 
 ## 10. Xóa dữ liệu (D-16, D-36)
 
-- **Không bao giờ xóa:** lượt thi, câu trả lời, kết quả, snapshot của version đã publish, ảnh (`MediaFiles`), audit log, người dùng.
+- **Không bao giờ xóa:** lượt thi, câu trả lời, kết quả, snapshot của version đã publish, ảnh (`MediaFiles`), ảnh bài làm (`AttemptAnswerImages`; học sinh chỉ xóa được khi đang làm bài), audit log, người dùng. Ngoại lệ: tài khoản khóa quá hạn (D-41) bị xóa cùng lượt thi, ảnh bài làm (cả file) và các dòng email.
 - **Người dùng:** tắt bằng `IsActive`. Khi user yêu cầu xóa dữ liệu cá nhân: **ẩn danh hóa** (xem `07-bao-mat.md`), giữ nguyên lượt thi.
 - **Đề thi:** xóa cứng được **chỉ khi chưa từng publish** (đã publish → 409 `EXAM_NOT_DRAFT`). Sau đó chỉ đóng được.
 - **Câu hỏi:** cách thường dùng là bật / tắt. Xóa cứng được qua `DELETE /api/questions/{id}` (quyền `Question.Update`):
@@ -712,6 +793,7 @@ Mọi thao tác đều yêu cầu lý do và ghi audit.
 ## 11. Quyết định / Giả định
 
 - **(M8) Chấm lại chạy theo 3 bước:** (1) đổi đáp án và ghi `AnswerKeyCorrections` trong một transaction; (2) chấm lại theo lô 200 lượt, mỗi lô một transaction; (3) ghi số lượt bị ảnh hưởng. Nếu tiến trình dừng giữa bước 2, những lượt chưa chấm lại vẫn giữ điểm cũ; chạy lại chấm lại (hủy câu / sửa đáp án lần nữa) sẽ đồng bộ. Mọi lượt có kết quả của version đều được chấm lại, kể cả lượt đã hủy.
+- **Đề tính điểm không giới hạn thời gian:** cho phép thời lượng 0 (màn cấu hình có ô chọn này). Trước đây ràng buộc trong database chỉ nhận 1–600 nên lưu bị lỗi 500; migration `AllowUntimedExamVersions` nới thành 0–600.
 - **(M8) Sửa đáp án** không đổi được mã lựa chọn, nội dung hay điểm; đáp án mới phải hợp lệ theo quy tắc của loại câu (ví dụ câu chọn một vẫn phải có đúng 1 đáp án).
 - **(M8) Export Excel** tối đa 20.000 dòng, thời gian theo múi giờ nghiệp vụ.
 - **(M5) Start trả 201 khi tạo lượt mới, 200 kèm `resumed: true` khi trả về lượt đang làm**, kể cả khi hai request start chạy song song (bắt cả lỗi unique lẫn trường hợp request kia vừa tạo xong giữa hai lần đọc).

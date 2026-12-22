@@ -1,4 +1,5 @@
 import type { TimesheetSheet } from "../../types/api";
+import { BUSINESS_TIME_ZONE } from "../../utils/format";
 
 /** Thứ trong tuần của thời khóa biểu (1 = Thứ 2 … 7 = Chủ nhật). */
 export const WEEK_DAYS = [
@@ -65,9 +66,17 @@ export interface YearMonth {
   month: number;
 }
 
+const businessDate = new Intl.DateTimeFormat("en-CA", { timeZone: BUSINESS_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** Hôm nay (yyyy-MM-dd) theo giờ Việt Nam như App:BusinessTimeZone của server, không theo UTC hay múi giờ của máy. */
+export function businessToday(now: Date = new Date()): string {
+  const parts = Object.fromEntries(businessDate.formatToParts(now).map((p) => [p.type, p.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
 export function currentYearMonth(): YearMonth {
-  const now = new Date();
-  return { year: now.getFullYear(), month: now.getMonth() + 1 };
+  const [year = 1970, month = 1] = businessToday().split("-").map(Number);
+  return { year, month };
 }
 
 export function shiftMonth(ym: YearMonth, delta: number): YearMonth {
@@ -89,6 +98,9 @@ export const avatarTone = (index: number) => AVATAR_TONES[index % AVATAR_TONES.l
 
 /** Chức danh trên bảng hệ số lương (như template); để trống = theo vai trò tài khoản. */
 export const TITLE_OPTIONS = ["Trợ giảng", "Trợ giảng chính", "Giáo viên đứng lớp"];
+
+/** Chức danh khi chưa đặt riêng: theo vai trò tài khoản. */
+export const roleTitle = (roles: string[]) => (roles.includes("TEACHER") ? "Giáo viên" : "Trợ giảng");
 
 /** Ngày yyyy-MM-dd theo giờ máy (không đổi sang UTC để khỏi lệch ngày). */
 export function isoDate(d: Date): string {

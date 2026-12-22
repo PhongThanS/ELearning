@@ -327,30 +327,6 @@ main .form-select:focus {
   }
 }
 
-/* ---------- Thẻ thống kê bấm để lọc (Điểm danh) ---------- */
-.attendance-stat {
-  border-left-width: 4px !important;
-  box-shadow: var(--sclass-shadow-soft);
-  cursor: pointer;
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
-}
-
-.attendance-stat:hover {
-  transform: translateY(-3px);
-  box-shadow: var(--sclass-shadow-hover);
-}
-
-.attendance-stat.is-active {
-  transform: translateY(-2px);
-  box-shadow: var(--sclass-shadow-hover), 0 0 0 2px rgba(109, 93, 245, 0.25);
-}
-
-.attendance-stat .fs-4 {
-  font-family: var(--sclass-font-display);
-  font-weight: 800;
-  color: var(--sclass-ink);
-}
-
 /* Nhóm nút trạng thái điểm danh trong bảng: bo viên */
 .attendance-table .btn-group > .btn:first-child {
   border-top-left-radius: 999px;

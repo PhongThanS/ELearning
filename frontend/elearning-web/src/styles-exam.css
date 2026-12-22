@@ -269,6 +269,51 @@
   border-color: #f5b82e;
 }
 
+/* ---------- Bố cục trang làm bài theo thiết kế (D-76) ----------
+   .player-grid: câu hỏi (.player-main) và cột danh sách câu (.player-side) 300px.
+   Tính theo bề rộng khung chứa chứ không theo màn hình: trong khung cạnh video và trên điện thoại, danh sách câu nằm trên câu hỏi. */
+.player-body {
+  max-width: 1280px;
+  margin-left: auto;
+  margin-right: auto;
+  container-type: inline-size;
+}
+
+.player-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 18px;
+  align-items: start;
+}
+
+.player-side .navigator-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+@container (max-width: 860px) {
+  .player-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .player-side {
+    order: -1;
+  }
+
+  .player-side .player-navigator {
+    position: static;
+  }
+
+  .player-side .navigator-grid {
+    grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
+  }
+
+  .player-side .navigator-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.9rem;
+  }
+}
+
 /* ---------- Khối nộp bài cuối trang ---------- */
 .player-finish {
   display: flex;

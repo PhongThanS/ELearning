@@ -117,7 +117,7 @@ Khi bấm **Bắt đầu làm bài**, học viên sẽ bước vào giao diện 
 | **Trắc nghiệm nhiều đáp án (Multiple Choice)** | Click vào ô vuông (Checkbox) của các phương án đúng. Câu hỏi có thể có 2, 3 hoặc nhiều đáp án đúng. | Hỗ trợ Chấm từng phần: Chọn đúng một phần vẫn được cộng điểm tương ứng. |
 | **Đúng / Sai (True / False)** | Click chọn nút "Đúng" hoặc nút "Sai" theo nhận định của đề bài. | Chấm điểm chuẩn xác theo đáp án. |
 | **Điền từ ngữ / Số học (Fill In)** | Nhập trực tiếp câu trả lời vào ô trống. Với câu hỏi số học, có thể nhập số nguyên hoặc thập phân (hỗ trợ dấu chấm hoặc dấu phẩy). | Hỗ trợ dung sai sai số (Tolerance) và không phân biệt chữ hoa/thường. |
-| **Tự luận (Essay)** | Nhập bài làm vào khung soạn thảo văn bản. Có thể gõ nhiều đoạn văn, trình bày chi tiết các bước giải. | Bài thi sẽ được giáo viên chấm tay và ghi nhận xét sau khi nộp. |
+| **Tự luận (Essay)** | Gõ bài làm vào khung, hoặc bấm **Chụp ảnh** / **Chọn ảnh từ máy** để gửi ảnh bài làm trên giấy (tối đa 10 ảnh mỗi câu, mỗi ảnh 10 MB). Có thể xóa, đổi thứ tự trang trước khi nộp. | Đầu câu ghi rõ số điểm hoặc "không tính điểm". Câu có điểm được giáo viên chấm sau khi nộp. |
 
 > 💡 **Cơ chế Lưu bài tự động (Autosave):**  
 > Mỗi khi bạn chọn đáp án hoặc gõ một ký tự, hệ thống sẽ gửi tín hiệu lưu ngầm về máy chủ trong vài mili-giây. Bạn không cần lo lắng về sự cố mất mạng, tắt máy hay sập nguồn. Khi đăng nhập lại trên bất kỳ thiết bị nào, toàn bộ câu trả lời đã làm sẽ được khôi phục nguyên vẹn 100%!
@@ -137,6 +137,8 @@ Sau khi nộp bài, màn hình kết quả sẽ lập tức hiển thị:
 - **Biểu đồ điểm số:** Điểm đạt được trên thang điểm tối đa (Ví dụ: 8.5 / 10.0) và tỉ lệ phần trăm.
 - **Đánh giá kết quả:** Hiển thị huy hiệu **ĐẠT** (Màu xanh lá) nếu đạt trên điểm chuẩn quy định, hoặc **CHƯA ĐẠT** (Màu đỏ) nếu dưới điểm chuẩn.
 - **Thống kê chi tiết:** Thời gian làm bài thực tế, số câu trả lời đúng, số câu trả lời sai.
+- **Đề có tự luận chờ chấm:** thấy trước *điểm phần tự động chấm*; tổng điểm và Đạt / Chưa đạt có sau khi giáo viên chấm xong.
+- **Tải bài làm của tôi (.md):** tải file ghi lại các câu trả lời của mình (không có đáp án).
 - **Chính sách xem lại đề thi (Review Policy):**
   - *Khi Giáo viên đang khóa xem lại:* Hiển thị icon ổ khóa 🔒 kèm thông báo *"Kết quả bài thi đã được ghi nhận. Chi tiết câu hỏi và đáp án sẽ hiển thị sau khi giáo viên / quản trị viên mở quyền xem lại."*
   - *Khi Giáo viên mở quyền xem lại:* Bạn sẽ xem được toàn bộ danh sách câu hỏi trong đề, với: Phương án bạn đã chọn (Badge xanh nếu đúng, Badge đỏ nếu sai), Đáp án chuẩn xác của đề thi và Lời giải thích chi tiết của giáo viên.
@@ -239,6 +241,7 @@ Bấm nút **Tạo đề thi** và thiết lập các thông số:
 - **Chế độ truy cập (Access Mode):**
   - `PUBLIC`: Mọi học viên đều nhìn thấy và được làm bài.
   - `ASSIGNED`: Chỉ những Lớp học hoặc Học viên được phân công mới có quyền vào thi.
+- **Giáo viên chấm tự luận:** bật (mặc định) thì câu tự luận tính vào tổng điểm và bài có làm tự luận chờ giáo viên chấm; tắt thì câu tự luận không tính điểm. Không đổi được sau khi phát hành.
 - **Bảo mật đề:** Tick chọn *Xáo trộn thứ tự câu hỏi* và *Xáo trộn thứ tự phương án* để mỗi học sinh có một mã đề hiển thị khác nhau, hạn chế nhìn bài nhau. Câu hỏi chỉ được xáo trong từng phần (trắc nghiệm, đúng sai, trả lời ngắn), không trộn giữa các phần.
 
 #### 2. Trình dựng đề thi (Version Builder)
@@ -264,10 +267,12 @@ Tại trang chi tiết đề thi (`/admin/exams/:id`), quản trị viên có th
 - **Buộc nộp bài (Force submit):** Buộc kết thúc lượt thi của thí sinh cố tình vi phạm quy chế.
 
 #### 2. Chấm bài tự luận (Manual Grading)
-1. Vào tab **Chấm tự luận** trong kết quả đề thi.
-2. Chọn bài làm của học sinh: Màn hình hiển thị nội dung câu hỏi tự luận, đáp án gợi ý của giáo viên và bài làm thực tế của học sinh.
-3. Nhập số điểm chấm (từ 0 đến điểm tối đa của câu) và nhập **Nhận xét của giáo viên**.
-4. Bấm **Lưu điểm chấm**. Hệ thống sẽ tự động cập nhật lại tổng điểm và xếp loại cho học sinh.
+1. Vào tab **Chấm tự luận** trong kết quả đề thi (số trên tab là số bài đang chờ). Tab này chỉ có tác dụng với đề bật "Giáo viên chấm tự luận".
+2. Chọn bài làm của học sinh: Màn hình hiển thị nội dung câu hỏi tự luận, đáp án gợi ý của giáo viên, bài làm và ảnh của học sinh (bấm vào ảnh để phóng to).
+3. Nhập số điểm chấm (từ 0 đến điểm tối đa của câu, bội số của 0,25) và nhập **Nhận xét của giáo viên**.
+4. Bấm **Lưu điểm**. Hệ thống sẽ tự động cập nhật lại tổng điểm và xếp loại cho học sinh.
+
+**Email cho giáo viên chủ nhiệm** (khi kỹ thuật đã bật): mỗi bài nộp gửi một email kèm bài làm và ảnh. Cột "Email giáo viên" ở tab **Lượt thi** cho biết đã gửi hay lỗi; bấm **Gửi lại** khi gửi lỗi, hoặc sau khi gán giáo viên chủ nhiệm cho lớp.
 
 #### 3. Sửa đáp án & Chấm lại tự động (Regrade)
 Trong trường hợp hy hữu đề thi có một câu hỏi bị nhầm đáp án sau khi học sinh đã nộp bài:

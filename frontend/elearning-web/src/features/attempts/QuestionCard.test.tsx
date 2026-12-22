@@ -30,6 +30,103 @@ describe("QuestionCard", () => {
     expect(onSelect).toHaveBeenLastCalledWith(["FALSE"]);
   });
 
+  it("đầu câu ghi loại câu và điểm", () => {
+    const note = (over: object) => {
+      const { unmount, container } = render(
+        <QuestionCard
+          question={{ ...base, type: "SINGLE_CHOICE", answerDataType: null, options: [], ...over }}
+          total={5}
+          draft={{ selectedOptions: [], answerText: null, isMarkedForReview: false }}
+          onSelect={vi.fn()}
+          onText={vi.fn()}
+          onMark={vi.fn()}
+        />,
+      );
+      const text = container.querySelector(".fw-semibold")!.textContent;
+      unmount();
+      return text;
+    };
+    expect(note({ type: "TRUE_FALSE", options: [{ code: "A", content: "x" }] })).toBe("Câu 1/5 (đúng / sai, 1 điểm)");
+    expect(note({ type: "FILL_IN", answerDataType: "NUMBER", score: 0.5 })).toBe("Câu 1/5 (trả lời ngắn, 0,5 điểm)");
+    // Đề không chấm tay: server trả score = 0 cho câu tự luận (D-80)
+    expect(note({ type: "ESSAY", score: 0 })).toBe("Câu 1/5 (tự luận, không tính điểm)");
+    expect(note({ type: "ESSAY", score: 2 })).toBe("Câu 1/5 (tự luận, 2 điểm)");
+    expect(note({ score: 0.25 })).toBe("Câu 1/5 (0,25 điểm)");
+    expect(note({ type: "MULTIPLE_CHOICE" })).toBe("Câu 1/5 (1 điểm)");
+  });
+
+  describe("câu Đúng/Sai theo mệnh đề", () => {
+    function setup(codes: string[], draft: { selectedOptions: string[]; answerText: string | null }, readOnly = false) {
+      const onSelect = vi.fn();
+      const onText = vi.fn();
+      render(
+        <QuestionCard
+          question={{ ...base, type: "TRUE_FALSE", answerDataType: null, options: codes.map((code) => ({ code, content: `Mệnh đề số ${code}` })) }}
+          total={5}
+          draft={{ ...draft, isMarkedForReview: false }}
+          onSelect={onSelect}
+          onText={onText}
+          onMark={vi.fn()}
+          readOnly={readOnly}
+        />,
+      );
+      return { onSelect, onText };
+    }
+    const button = (name: string) => screen.getByRole("button", { name });
+
+    it("mỗi mệnh đề một dòng a) … với hai nút chữ, nút đang chọn có aria-pressed", () => {
+      setup(["A", "B", "C", "D"], { selectedOptions: ["A"], answerText: '{"A":true,"B":false}' });
+      expect(screen.getByText("a)")).toBeInTheDocument();
+      expect(screen.getByText("d)")).toBeInTheDocument();
+      expect(button("Đúng, mệnh đề a")).toHaveTextContent("Đúng");
+      expect(button("Đúng, mệnh đề a")).toHaveAttribute("aria-pressed", "true");
+      expect(button("Sai, mệnh đề a")).toHaveAttribute("aria-pressed", "false");
+      expect(button("Sai, mệnh đề b")).toHaveAttribute("aria-pressed", "true");
+      expect(button("Đúng, mệnh đề c")).toHaveAttribute("aria-pressed", "false");
+      expect(button("Sai, mệnh đề c")).toHaveAttribute("aria-pressed", "false");
+    });
+
+    it("dữ liệu gửi lên giữ nguyên định dạng: mã các mệnh đề Đúng và JSON mọi mệnh đề đã chọn", async () => {
+      const { onSelect, onText } = setup(["A", "B"], { selectedOptions: ["A"], answerText: '{"A":true}' });
+      await userEvent.click(button("Sai, mệnh đề b"));
+      expect(onSelect).toHaveBeenLastCalledWith(["A"]);
+      expect(onText).toHaveBeenLastCalledWith('{"A":true,"B":false}');
+      await userEvent.click(button("Sai, mệnh đề a"));
+      expect(onSelect).toHaveBeenLastCalledWith([]);
+      expect(onText).toHaveBeenLastCalledWith('{"A":false}');
+    });
+
+    it("chọn được bằng bàn phím", async () => {
+      const { onSelect, onText } = setup(["A", "B"], { selectedOptions: [], answerText: null });
+      button("Đúng, mệnh đề b").focus();
+      await userEvent.keyboard("{Enter}");
+      expect(onSelect).toHaveBeenLastCalledWith(["B"]);
+      expect(onText).toHaveBeenLastCalledWith('{"B":true}');
+      await userEvent.tab();
+      await userEvent.keyboard(" ");
+      expect(onText).toHaveBeenLastCalledWith('{"B":false}');
+    });
+
+    it("câu một mệnh đề: chọn, bỏ chọn, và đọc được bài lưu kiểu cũ", async () => {
+      const { onSelect, onText } = setup(["A"], { selectedOptions: [], answerText: "sai" });
+      expect(button("Sai, mệnh đề a")).toHaveAttribute("aria-pressed", "true");
+      await userEvent.click(button("Đúng, mệnh đề a"));
+      expect(onSelect).toHaveBeenLastCalledWith(["A"]);
+      expect(onText).toHaveBeenLastCalledWith('{"A":true}');
+      await userEvent.click(button("Bỏ chọn"));
+      expect(onSelect).toHaveBeenLastCalledWith([]);
+      expect(onText).toHaveBeenLastCalledWith("");
+    });
+
+    it("xem trước ở trang soạn đề: không đổi được đáp án; dữ liệu hỏng không làm vỡ trang", async () => {
+      const { onSelect, onText } = setup(["A", "B"], { selectedOptions: [], answerText: "{hỏng" }, true);
+      expect(button("Đúng, mệnh đề a")).toBeDisabled();
+      await userEvent.click(button("Đúng, mệnh đề a"));
+      expect(onSelect).not.toHaveBeenCalled();
+      expect(onText).not.toHaveBeenCalled();
+    });
+  });
+
   it("câu chọn nhiều: bật / tắt từng lựa chọn", async () => {
     const onSelect = vi.fn();
     render(

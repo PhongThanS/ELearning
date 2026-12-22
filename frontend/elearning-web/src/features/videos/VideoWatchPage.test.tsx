@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { LessonWatchView } from "./VideoWatchPage";
+import { studentApi, videosApi } from "../../services/api";
+import { LessonWatchView, StudentVideoWatchPage, openLessonInNewTab } from "./VideoWatchPage";
 import { ToastProvider } from "../../components/common/Feedback";
 import type { VideoLesson } from "../../types/api";
 
@@ -29,6 +30,8 @@ function wrap(node: ReactNode) {
 const videoFrame = () => screen.queryAllByTitle("Giới hạn hàm số").find((e) => e.tagName === "IFRAME");
 
 describe("LessonWatchView", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it("khung tài liệu luôn có liên kết mở trực tiếp (điện thoại có thể không xem được bản nhúng)", () => {
     wrap(<LessonWatchView video={lesson} />);
 
@@ -65,5 +68,69 @@ describe("LessonWatchView", () => {
     await userEvent.click(screen.getByRole("tab", { name: "Luyện đề" }));
     expect(screen.getByRole("heading", { name: "Luyện đề ngay cạnh video" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Bắt đầu luyện đề/ })).toBeInTheDocument();
+  });
+
+  it("mở từ nút Tài liệu PDF: tài liệu bật, video tắt; bật lại video được", async () => {
+    const popup = vi.spyOn(window, "open").mockReturnValue(null);
+    openLessonInNewTab("/student/videos", "v1", "document");
+    const url = popup.mock.calls[0]![0] as string;
+    openLessonInNewTab("/admin/videos", "v1");
+    expect(popup).toHaveBeenLastCalledWith("/admin/videos/v1/watch", "_blank", "noopener");
+
+    vi.spyOn(videosApi, "getForStudent").mockResolvedValue(lesson);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastProvider>
+          <MemoryRouter initialEntries={[url]}>
+            <Routes>
+              <Route path="/student/videos/:id/watch" element={<StudentVideoWatchPage />} />
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    const video = await screen.findByRole("button", { name: "Video" });
+    expect(video).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Tài liệu" })).toHaveAttribute("aria-pressed", "true");
+    expect(videoFrame()).toBeUndefined();
+
+    await userEvent.click(video);
+    expect(videoFrame()).toBeDefined();
+  });
+
+  it("documentOnly nhưng bài không có tài liệu thì mở video như thường", () => {
+    wrap(<LessonWatchView video={{ ...lesson, documentUrl: null } as unknown as VideoLesson} student documentOnly />);
+    expect(videoFrame()).toBeDefined();
+  });
+
+  describe("nộp đề luyện trong khung", () => {
+    const practiceExams = [{ id: "e1", code: "L1", name: "Luyện giới hạn" }];
+    const submitPractice = async (video: VideoLesson) => {
+      vi.spyOn(videosApi, "startPractice").mockResolvedValue({ examId: "e1", ready: true, alreadyAttempted: false } as never);
+      vi.spyOn(studentApi, "start").mockResolvedValue({ attemptId: "a1" } as never);
+      // Lượt đã kết thúc: khung chuyển ngay sang màn "Đã nộp bài"
+      vi.spyOn(studentApi, "attempt").mockResolvedValue({ attemptId: "a1", status: "SUBMITTED" } as never);
+      vi.spyOn(studentApi, "result").mockResolvedValue({ scoreVisible: false } as never);
+      wrap(<LessonWatchView video={video} student />);
+      await userEvent.click(screen.getByRole("button", { name: "Luyện đề" }));
+      expect(await screen.findByRole("heading", { name: "Đã nộp bài" })).toBeInTheDocument();
+    };
+
+    it("có nút Quay lại tài liệu; mở lại thẻ Luyện đề vẫn thấy kết quả", async () => {
+      await submitPractice({ ...lesson, practiceExams } as unknown as VideoLesson);
+      expect(screen.getByRole("link", { name: "Xem kết quả chi tiết" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Làm lại" })).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("button", { name: "Quay lại tài liệu" }));
+      expect(screen.getByTitle("Tài liệu: Giới hạn hàm số")).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("tab", { name: "Luyện đề" }));
+      expect(screen.getByRole("heading", { name: "Đã nộp bài" })).toBeInTheDocument();
+    });
+
+    it("bài không có tài liệu thì không có nút đó", async () => {
+      await submitPractice({ ...lesson, documentUrl: null, practiceExams } as unknown as VideoLesson);
+      expect(screen.queryByRole("button", { name: "Quay lại tài liệu" })).toBeNull();
+    });
   });
 });

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Button, Form, Modal } from "react-bootstrap";
+import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { accountingApi } from "../../services/api";
 import { ErrorAlert, Loading } from "../../components/common/Feedback";
@@ -8,6 +9,8 @@ import type { AccountingOverview, AccountingStudent, LedgerKind, TuitionHistory,
 import { MonthPicker } from "../payroll/PayrollWidgets";
 import { currentYearMonth, formatVnd, parseMoney, type YearMonth } from "../payroll/payrollShared";
 import { ClassFeeTable, LedgerTable, SummaryCells } from "./AccountingTables";
+import { MAX_CONTENT_LENGTH, contentWithClass, defaultEntryDate, isPastMonth } from "./accountingLogic";
+import { TUITION_SCOPE, saveLevel, savePayment, saveProfile } from "./tuitionSave";
 import "./accounting.css";
 
 type Tab = "fee" | "students" | "book";
@@ -24,16 +27,18 @@ const levelKey = (level: number) => (["level1", "level2", "level3"] as const)[le
 const levelFee = (levels: TuitionLevels, level: number) => (level === 0 ? 0 : levels[levelKey(level)!]);
 const lastName = (fullName: string) => fullName.trim().split(/\s+/).pop() ?? fullName;
 const moneyText = (n: number) => n.toLocaleString("vi-VN");
-const pad2 = (n: number) => String(n).padStart(2, "0");
 const FREE_TAG_STYLE = { background: "#f1f5f9", color: "#64748b" } as const;
 
 /** Kế toán học phí: học phí theo lớp, danh sách học viên (CK, thu / chưa thu, tháng nợ), sổ thu – chi (D-72). */
 export function AccountingPage() {
+  const { t } = useTranslation();
+  const toast = useToast();
   const [ym, setYm] = useState<YearMonth>(currentYearMonth);
   const [tab, setTab] = useState<Tab>("fee");
   const [showEntry, setShowEntry] = useState(false);
   const [historyId, setHistoryId] = useState<string | null>(null);
   const query = useQuery({ queryKey: ["accounting", ym.year, ym.month], queryFn: () => accountingApi.overview(ym.year, ym.month) });
+  const exportFile = useMutation({ mutationFn: () => accountingApi.export(ym.year, ym.month), onError: (e) => toast.error(e) });
   const data = query.data;
   const studentsLabel = `Học viên (${data?.students.length ?? 0})`;
 
@@ -44,7 +49,11 @@ export function AccountingPage() {
           KẾ TOÁN THÁNG {ym.month}/{ym.year}
         </h2>
         <div className="ms-auto d-flex align-items-center gap-2 flex-wrap">
-          <MonthPicker value={ym} onChange={setYm} />
+          <MonthPicker className="kt-month" value={ym} onChange={setYm} />
+          <Button size="sm" variant="outline-success" disabled={exportFile.isPending} onClick={() => exportFile.mutate()}>
+            <i className="bi bi-file-earmark-excel me-1" />
+            {t("accounting.export")}
+          </Button>
           <Button size="sm" onClick={() => setShowEntry(true)}>
             <i className="bi bi-plus-lg me-1" />
             Thêm phiếu thu / chi
@@ -59,11 +68,11 @@ export function AccountingPage() {
           <div className="kt-card">
             <div className="kt-h">
               <i className="bi bi-calculator" />
-              <h3>{(tab === "students" ? studentsLabel : TABS.find((t) => t.key === tab)!.label).toUpperCase()}</h3>
+              <h3>{(tab === "students" ? studentsLabel : TABS.find((x) => x.key === tab)!.label).toUpperCase()}</h3>
               <div className="kt-tabs ms-auto">
-                {TABS.map((t) => (
-                  <button key={t.key} type="button" className={tab === t.key ? "on" : ""} onClick={() => setTab(t.key)}>
-                    {t.key === "students" ? studentsLabel : t.label}
+                {TABS.map((x) => (
+                  <button key={x.key} type="button" className={tab === x.key ? "on" : ""} onClick={() => setTab(x.key)}>
+                    {x.key === "students" ? studentsLabel : x.label}
                   </button>
                 ))}
               </div>
@@ -76,7 +85,7 @@ export function AccountingPage() {
           </div>
         </>
       )}
-      {showEntry && <LedgerEntryModal ym={ym} onClose={() => setShowEntry(false)} />}
+      {showEntry && <LedgerEntryModal ym={ym} classCodes={(data?.classes ?? []).map((c) => c.code)} onClose={() => setShowEntry(false)} />}
       {historyId && <HistoryModal studentId={historyId} ym={ym} onClose={() => setHistoryId(null)} />}
     </div>
   );
@@ -92,8 +101,8 @@ function StudentsTable({ data, ym, onOpen }: { data: AccountingOverview; ym: Yea
   const refresh = () => qc.invalidateQueries({ queryKey: ["accounting", ym.year, ym.month] });
   const fail = (e: unknown) => toast.error(e);
   const profile = useMutation({
-    mutationFn: (v: { id: string; level: number; note: string | null; msg: string }) =>
-      accountingApi.updateProfile(v.id, ym.year, ym.month, { discountLevel: v.level, note: v.note }),
+    scope: TUITION_SCOPE,
+    mutationFn: (v: { id: string; patch: Parameters<typeof saveProfile>[2]; msg: string }) => saveProfile(v.id, ym, v.patch),
     onSuccess: (_r, v) => {
       toast.success(v.msg);
       return refresh();
@@ -101,8 +110,8 @@ function StudentsTable({ data, ym, onOpen }: { data: AccountingOverview; ym: Yea
     onError: fail,
   });
   const pay = useMutation({
-    mutationFn: (v: { s: AccountingStudent; isPaid: boolean; feeOverride: number | null; msg: string }) =>
-      accountingApi.updatePayment(v.s.id, ym.year, ym.month, ym, { isPaid: v.isPaid, feeOverride: v.feeOverride, paidDate: null, method: null, note: null }),
+    scope: TUITION_SCOPE,
+    mutationFn: (v: { id: string; patch: Partial<TuitionPaymentInput>; msg: string }) => savePayment(v.id, ym, ym, v.patch),
     onSuccess: (_r, v) => {
       toast.success(v.msg);
       return refresh();
@@ -110,9 +119,10 @@ function StudentsTable({ data, ym, onOpen }: { data: AccountingOverview; ym: Yea
     onError: fail,
   });
   const levels = useMutation({
-    mutationFn: (body: TuitionLevels) => accountingApi.saveLevels(body),
-    onSuccess: () => {
-      toast.success("Đã cập nhật mức học phí");
+    scope: TUITION_SCOPE,
+    mutationFn: (v: { level: number; fee: number }) => saveLevel(ym, { [levelKey(v.level)!]: v.fee }),
+    onSuccess: (_r, v) => {
+      toast.success(`Đã cập nhật mức ${v.level} = ${formatVnd(v.fee)}`);
       return refresh();
     },
     onError: fail,
@@ -159,7 +169,7 @@ function StudentsTable({ data, ym, onOpen }: { data: AccountingOverview; ym: Yea
   const commitLevel = (level: number, raw: string) => {
     const n = parseMoney(raw);
     if (n === null || n < 0 || n === levelFee(data.levels, level)) return;
-    levels.mutate({ ...data.levels, [levelKey(level)!]: n });
+    levels.mutate({ level, fee: n });
   };
 
   return (
@@ -230,7 +240,7 @@ function StudentsTable({ data, ym, onOpen }: { data: AccountingOverview; ym: Yea
                   aria-label={`Mức CK của ${s.fullName}`}
                   onChange={(e) => {
                     const level = Number(e.target.value);
-                    profile.mutate({ id: s.id, level, note: s.note, msg: `Đã đổi mức CK — học phí ${formatVnd(levelFee(data.levels, level))}` });
+                    profile.mutate({ id: s.id, patch: { discountLevel: level }, msg: `Đã đổi mức CK — học phí ${formatVnd(levelFee(data.levels, level))}` });
                   }}
                 >
                   {LEVELS.map((v) => (
@@ -257,7 +267,7 @@ function StudentsTable({ data, ym, onOpen }: { data: AccountingOverview; ym: Yea
                         onBlur={(e) => {
                           const n = parseMoney(e.target.value);
                           if (n === null || n < 0 || n === s.fee) return;
-                          pay.mutate({ s, isPaid: s.isPaid, feeOverride: n === levelFee(data.levels, s.discountLevel) ? null : n, msg: `Đã sửa học phí tháng ${ym.month}` });
+                          pay.mutate({ id: s.id, patch: { feeOverride: n === levelFee(data.levels, s.discountLevel) ? null : n }, msg: `Đã sửa học phí tháng ${ym.month} — ${formatVnd(n)}` });
                         }}
                         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
                       />
@@ -269,7 +279,7 @@ function StudentsTable({ data, ym, onOpen }: { data: AccountingOverview; ym: Yea
                         role="button"
                         tabIndex={0}
                         title={`Về lại học phí theo CK (${formatVnd(levelFee(data.levels, s.discountLevel))})`}
-                        onClick={() => pay.mutate({ s, isPaid: s.isPaid, feeOverride: null, msg: "Đã đặt lại học phí theo CK" })}
+                        onClick={() => pay.mutate({ id: s.id, patch: { feeOverride: null }, msg: "Đã đặt lại học phí theo CK" })}
                       >
                         sửa tay · về theo CK
                       </a>
@@ -289,9 +299,8 @@ function StudentsTable({ data, ym, onOpen }: { data: AccountingOverview; ym: Yea
                     title="Bấm để đổi trạng thái"
                     onClick={() =>
                       pay.mutate({
-                        s,
-                        isPaid: !s.isPaid,
-                        feeOverride: s.feeOverridden ? s.fee : null,
+                        id: s.id,
+                        patch: { isPaid: !s.isPaid },
                         msg: s.isPaid ? "Đã chuyển về Chưa thu" : `Đã thu học phí tháng ${ym.month} — ${s.fullName}`,
                       })
                     }
@@ -313,7 +322,7 @@ function StudentsTable({ data, ym, onOpen }: { data: AccountingOverview; ym: Yea
                   aria-label={`Ghi chú của ${s.fullName}`}
                   onBlur={(e) => {
                     const note = e.target.value.trim();
-                    if (note !== (s.note ?? "")) profile.mutate({ id: s.id, level: s.discountLevel, note: note || null, msg: "Đã lưu ghi chú" });
+                    if (note !== (s.note ?? "")) profile.mutate({ id: s.id, patch: { note: note || null }, msg: "Đã lưu ghi chú" });
                   }}
                 />
               </td>
@@ -332,21 +341,22 @@ function StudentsTable({ data, ym, onOpen }: { data: AccountingOverview; ym: Yea
   );
 }
 
-function LedgerEntryModal({ ym, onClose }: { ym: YearMonth; onClose: () => void }) {
+function LedgerEntryModal({ ym, classCodes, onClose }: { ym: YearMonth; classCodes: string[]; onClose: () => void }) {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const toast = useToast();
   const [kind, setKind] = useState<LedgerKind>("INCOME");
-  const [date, setDate] = useState(() => {
-    const today = new Date().toISOString().slice(0, 10);
-    const prefix = `${ym.year}-${pad2(ym.month)}`;
-    return today.startsWith(prefix) ? today : `${prefix}-01`;
-  });
+  const [date, setDate] = useState(() => defaultEntryDate(ym));
   const [content, setContent] = useState("");
   const [amount, setAmount] = useState("");
+  const [classCode, setClassCode] = useState("");
   const parsed = parseMoney(amount);
-  const valid = content.trim() !== "" && parsed !== null && parsed > 0 && date !== "";
+  // Lớp chỉ dùng cho phiếu thu; ghi vào Nội dung, không có cột riêng
+  const fullContent = contentWithClass(content, kind === "INCOME" ? classCode : "");
+  const tooLong = fullContent.length > MAX_CONTENT_LENGTH;
+  const valid = fullContent !== "" && !tooLong && parsed !== null && parsed > 0 && date !== "";
   const save = useMutation({
-    mutationFn: () => accountingApi.createLedger({ date, kind, content: content.trim(), amount: parsed ?? 0 }),
+    mutationFn: () => accountingApi.createLedger({ date, kind, content: fullContent, amount: parsed ?? 0 }),
     onSuccess: async () => {
       toast.success(kind === "INCOME" ? "Đã ghi phiếu thu" : "Đã ghi phiếu chi");
       await qc.invalidateQueries({ queryKey: ["accounting"] });
@@ -360,25 +370,41 @@ function LedgerEntryModal({ ym, onClose }: { ym: YearMonth; onClose: () => void 
         <Modal.Title>Thêm phiếu thu / chi</Modal.Title>
       </Modal.Header>
       <Modal.Body className="d-flex flex-column gap-3">
-        <Form.Group>
+        <Form.Group controlId="ledger-kind">
           <Form.Label>Loại</Form.Label>
           <Form.Select value={kind} onChange={(e) => setKind(e.target.value as LedgerKind)}>
             <option value="INCOME">Phiếu thu</option>
             <option value="EXPENSE">Phiếu chi</option>
           </Form.Select>
         </Form.Group>
-        <Form.Group>
+        <Form.Group controlId="ledger-date">
           <Form.Label>Ngày</Form.Label>
           <Form.Control type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </Form.Group>
-        <Form.Group>
+        <Form.Group controlId="ledger-content">
           <Form.Label>Nội dung</Form.Label>
-          <Form.Control value={content} maxLength={300} placeholder="VD: Thu học phí tháng 12 — Nguyễn Văn A" onChange={(e) => setContent(e.target.value)} />
+          <Form.Control value={content} maxLength={MAX_CONTENT_LENGTH} isInvalid={tooLong} placeholder="VD: Thu học phí tháng 12 — Nguyễn Văn A" onChange={(e) => setContent(e.target.value)} />
+          <Form.Control.Feedback type="invalid">
+            {t("accounting.contentTooLong", { length: fullContent.length, max: MAX_CONTENT_LENGTH })}
+          </Form.Control.Feedback>
         </Form.Group>
-        <Form.Group>
+        <Form.Group controlId="ledger-amount">
           <Form.Label>Số tiền (đ)</Form.Label>
           <Form.Control value={amount} inputMode="numeric" placeholder="VD: 1.200.000" onChange={(e) => setAmount(e.target.value)} />
         </Form.Group>
+        {kind === "INCOME" && (
+          <Form.Group controlId="ledger-class">
+            <Form.Label>{t("accounting.ledgerClass")}</Form.Label>
+            <Form.Select value={classCode} onChange={(e) => setClassCode(e.target.value)}>
+              <option value="">—</option>
+              {classCodes.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </Form.Select>
+          </Form.Group>
+        )}
       </Modal.Body>
       <Modal.Footer>
         <Button variant="outline-secondary" onClick={onClose}>
@@ -394,6 +420,7 @@ function LedgerEntryModal({ ym, onClose }: { ym: YearMonth; onClose: () => void 
 
 /** Lịch sử đóng học phí của một học viên từ đầu năm học (tháng 9) đến tháng đang xem. */
 function HistoryModal({ studentId, ym, onClose }: { studentId: string; ym: YearMonth; onClose: () => void }) {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const toast = useToast();
   const key = ["accounting", "history", studentId, ym.year, ym.month];
@@ -405,12 +432,14 @@ function HistoryModal({ studentId, ym, onClose }: { studentId: string; ym: YearM
   };
   const fail = (e: unknown) => toast.error(e);
   const profile = useMutation({
-    mutationFn: (v: { level: number; note: string | null }) => accountingApi.updateProfile(studentId, ym.year, ym.month, { discountLevel: v.level, note: v.note }),
+    scope: TUITION_SCOPE,
+    mutationFn: (patch: Parameters<typeof saveProfile>[2]) => saveProfile(studentId, ym, patch),
     onSuccess: apply,
     onError: fail,
   });
   const payment = useMutation({
-    mutationFn: (v: { year: number; month: number; body: TuitionPaymentInput }) => accountingApi.updatePayment(studentId, v.year, v.month, ym, v.body),
+    scope: TUITION_SCOPE,
+    mutationFn: (v: { at: YearMonth; patch: Partial<TuitionPaymentInput> }) => savePayment(studentId, v.at, ym, v.patch),
     onSuccess: apply,
     onError: fail,
   });
@@ -419,12 +448,7 @@ function HistoryModal({ studentId, ym, onClose }: { studentId: string; ym: YearM
   const owed = h && !free ? h.months.filter((m) => !m.isPaid && m.fee > 0) : [];
   const paid = h && !free ? h.months.filter((m) => m.isPaid).reduce((a, m) => a + m.fee, 0) : 0;
   const debt = owed.reduce((a, m) => a + m.fee, 0);
-  const save = (m: TuitionMonth, patch: Partial<TuitionPaymentInput>) =>
-    payment.mutate({
-      year: m.year,
-      month: m.month,
-      body: { isPaid: m.isPaid, feeOverride: m.feeOverride, paidDate: m.paidDate, method: m.method, note: m.note, ...patch },
-    });
+  const save = (m: TuitionMonth, patch: Partial<TuitionPaymentInput>) => payment.mutate({ at: { year: m.year, month: m.month }, patch });
 
   return (
     <Modal show onHide={onClose} size="xl" centered scrollable>
@@ -456,7 +480,7 @@ function HistoryModal({ studentId, ym, onClose }: { studentId: string; ym: YearM
                   className={`fw-bold kt-cksel lv${h.discountLevel}`}
                   style={{ width: "auto", margin: "2px 0 0" }}
                   value={h.discountLevel}
-                  onChange={(e) => profile.mutate({ level: Number(e.target.value), note: h.note })}
+                  onChange={(e) => profile.mutate({ discountLevel: Number(e.target.value) })}
                 >
                   {LEVELS.map((v) => (
                     <option key={v} value={v}>
@@ -547,10 +571,10 @@ function HistoryModal({ studentId, ym, onClose }: { studentId: string; ym: YearM
                         <Form.Control
                           key={m.note ?? ""}
                           size="sm"
-                          disabled={free}
+                          aria-label={`Ghi chú tháng ${m.month}/${m.year}`}
                           defaultValue={m.note ?? ""}
                           maxLength={500}
-                          placeholder={!m.isPaid && !free ? "Chưa thu" : "Ghi chú…"}
+                          placeholder={m.isPaid || free ? "Ghi chú…" : isPastMonth(m) ? t("accounting.overdue") : "Chưa thu"}
                           onBlur={(e) => e.target.value.trim() !== (m.note ?? "") && save(m, { note: e.target.value.trim() || null })}
                         />
                       </td>
@@ -574,7 +598,7 @@ function HistoryModal({ studentId, ym, onClose }: { studentId: string; ym: YearM
                 defaultValue={h.note ?? ""}
                 maxLength={500}
                 placeholder="Thêm ghi chú…"
-                onBlur={(e) => e.target.value.trim() !== (h.note ?? "") && profile.mutate({ level: h.discountLevel, note: e.target.value.trim() || null })}
+                onBlur={(e) => e.target.value.trim() !== (h.note ?? "") && profile.mutate({ note: e.target.value.trim() || null })}
               />
             </div>
             <div className="small text-secondary mt-2">

@@ -1,12 +1,15 @@
 using System.Text.Json;
+using ELearning.Application.Admin;
 using ELearning.Application.Audit;
 using ELearning.Application.Common.Abstractions;
+using ELearning.Application.Common.Options;
 using ELearning.Domain.Accounting;
 using ELearning.Domain.Enums;
 using ELearning.Domain.Settings;
 using ELearning.Shared;
 using ELearning.Shared.Results;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace ELearning.Application.Accounting;
 
@@ -24,6 +27,8 @@ public interface IAccountingService
     Task<Result<TuitionLevelsDto>> UpdateLevelsAsync(UpdateTuitionLevelsRequest request, CancellationToken ct);
 
     Task<Result<LedgerEntryDto>> CreateLedgerEntryAsync(CreateLedgerEntryRequest request, CancellationToken ct);
+
+    Task<Result<ExportFile>> ExportAsync(int year, int month, CancellationToken ct);
 }
 
 /// <summary>
@@ -32,7 +37,9 @@ public interface IAccountingService
 /// tính theo học viên, riêng bảng "theo lớp" tính theo từng lớp. Tháng nợ tính từ đầu năm học (tháng 9) hoặc tháng vào lớp
 /// đầu tiên (nếu muộn hơn) đến tháng đang xem.
 /// </summary>
-internal sealed class AccountingService(IAppDbContext db, IAuditService audit, ICurrentUser currentUser, TimeProvider time) : IAccountingService
+internal sealed class AccountingService(
+    IAppDbContext db, IAuditService audit, ICurrentUser currentUser, TimeProvider time, IAccountingExporter exporter,
+    IOptions<AppOptions> appOptions) : IAccountingService
 {
     public const string LevelsSettingKey = "Accounting.DiscountLevels";
     public const int SchoolYearStartMonth = 9;
@@ -41,6 +48,10 @@ internal sealed class AccountingService(IAppDbContext db, IAuditService audit, I
     private static readonly TuitionLevelsDto FallbackLevels = new(1_600_000m, 1_300_000m, 1_100_000m);
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
+
+    /// <summary>Ngày theo giờ nghiệp vụ: trước 7 giờ sáng giờ Việt Nam thì ngày UTC còn là hôm trước.</summary>
+    private DateOnly BusinessDate(DateTime utc) => DateOnly.FromDateTime(
+        TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZoneInfo.FindSystemTimeZoneById(appOptions.Value.BusinessTimeZone)));
 
     public async Task<Result<AccountingOverviewDto>> GetOverviewAsync(int year, int month, CancellationToken ct)
     {
@@ -64,11 +75,14 @@ internal sealed class AccountingService(IAppDbContext db, IAuditService audit, I
         {
             var level = profiles.TryGetValue(r.Id, out var p) ? p.DiscountLevel : TuitionProfile.DefaultLevel;
             byStudent.TryGetValue(r.Id, out var own);
-            var fee = FeeOf(level, own?.GetValueOrDefault((year, month)), levels);
-            var overridden = level != 0 && own?.GetValueOrDefault((year, month))?.FeeOverride is not null;
-            var paid = level != 0 && own?.GetValueOrDefault((year, month))?.IsPaid == true;
-            var owed = level == 0 ? [] : OwedMonths(r.JoinedAt, year, month, level, own, levels);
-            students.Add(new AccountingStudentDto(r.Id, r.FullName, r.UserName, r.ClassCodes, level, fee, overridden, paid || level == 0, owed, p?.Note));
+            var current = own?.GetValueOrDefault((year, month));
+            var fee = FeeOf(level, current, levels);
+            var overridden = level != 0 && current?.FeeOverride is not null;
+            var paid = level != 0 && current?.IsPaid == true;
+            var owed = level == 0 ? [] : OwedMonths(BusinessDate(r.JoinedAt), year, month, level, own, levels);
+            students.Add(new AccountingStudentDto(
+                r.Id, r.FullName, r.UserName, r.ClassCodes, level, fee, overridden, paid || level == 0, owed, p?.Note,
+                current?.PaidDate, current?.Method, current?.Note));
         }
 
         var byId = students.ToDictionary(s => s.Id);
@@ -184,7 +198,7 @@ internal sealed class AccountingService(IAppDbContext db, IAuditService audit, I
 
         var now = Now;
         payment.Update(request.IsPaid, request.FeeOverride, request.PaidDate, request.Method, request.Note,
-            DateOnly.FromDateTime(now), currentUser.RequiredUserId, now);
+            BusinessDate(now), currentUser.RequiredUserId, now);
         audit.Write(AuditActions.TuitionPaymentUpdated, "TuitionPayment", studentId, old,
             new { year, month, payment.IsPaid, payment.FeeOverride, payment.PaidDate, payment.Method });
         await db.SaveChangesAsync(ct);
@@ -240,6 +254,22 @@ internal sealed class AccountingService(IAppDbContext db, IAuditService audit, I
         await db.SaveChangesAsync(ct);
         var name = await db.Users.AsNoTracking().Where(u => u.Id == entry.CreatedBy).Select(u => u.FullName).SingleOrDefaultAsync(ct);
         return new LedgerEntryDto(entry.Id, entry.EntryDate, entry.Kind, entry.Content, entry.Amount, name);
+    }
+
+    /// <summary>File Excel lấy đúng số liệu của trang Kế toán nên tổng luôn khớp màn hình; không chứa lương (D-67, D-72).</summary>
+    public async Task<Result<ExportFile>> ExportAsync(int year, int month, CancellationToken ct)
+    {
+        var overview = await GetOverviewAsync(year, month, ct);
+        if (overview.IsFailure)
+        {
+            return Result<ExportFile>.Failure(overview.Errors);
+        }
+
+        var content = exporter.Export(overview.Value);
+        audit.Write(AuditActions.AccountingExported, "Accounting", newValue: new { year, month });
+        await db.SaveChangesAsync(ct);
+        return new ExportFile(
+            $"ke-toan-{year}-{month:00}.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", content);
     }
 
     private async Task<TuitionHistoryDto> BuildHistoryAsync(RosterStudent student, int year, int month, CancellationToken ct)
@@ -324,7 +354,7 @@ internal sealed class AccountingService(IAppDbContext db, IAuditService audit, I
 
     /// <summary>Các tháng (số tháng) từ đầu năm học / tháng vào lớp đến tháng đang xem mà chưa thu và học phí &gt; 0.</summary>
     private static List<int> OwedMonths(
-        DateTime joinedAt, int year, int month, int level, Dictionary<(int Year, int Month), TuitionPayment>? own, TuitionLevelsDto levels)
+        DateOnly joinedAt, int year, int month, int level, Dictionary<(int Year, int Month), TuitionPayment>? own, TuitionLevelsDto levels)
     {
         var start = SchoolYearStart(year, month);
         var join = (Year: joinedAt.Year, Month: joinedAt.Month);

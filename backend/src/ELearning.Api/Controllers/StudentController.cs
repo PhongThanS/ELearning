@@ -171,7 +171,7 @@ public sealed class StudentController(
     [HttpGet("history")]
     [ProducesResponseType<ApiResponse<PagedResult<StudentHistoryItemDto>>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> History([FromQuery] StudentHistoryQuery query, CancellationToken ct) =>
-        Ok(ApiResponse.Ok(await attempts.HistoryAsync(UserId, query, ct), TraceId));
+        ToResponse(await attempts.HistoryAsync(UserId, query, ct));
 
     [HttpGet("videos")]
     [ProducesResponseType<ApiResponse<PagedResult<VideoLessonDto>>>(StatusCodes.Status200OK)]
@@ -191,5 +191,5 @@ public sealed class StudentController(
     [HttpGet("videos/{id:guid}")]
     [ProducesResponseType<ApiResponse<VideoLessonDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> GetVideo(Guid id, CancellationToken ct) =>
-        ToResponse(await videos.GetAsync(id, ct));
+        ToResponse(await videos.GetForStudentAsync(id, ct));
 }

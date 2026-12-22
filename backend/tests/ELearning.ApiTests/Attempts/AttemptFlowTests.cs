@@ -22,8 +22,8 @@ public class AttemptFlowTests(ApiFactory factory)
         var exam = await kit.CreatePublishedExamAsync();
         var (student, _, _) = await kit.CreateStudentAsync();
 
-        var (_, list) = await student.GetJsonAsync<Paged<StudentExamItem>>("/api/student/exams?pageSize=100");
-        list.Data!.Items.Should().ContainSingle(e => e.ExamId == exam.Id).Which.Availability.Should().Be("AVAILABLE");
+        var list = await AttemptTestKit.AllStudentExamsAsync<StudentExamItem>(student);
+        list.Should().ContainSingle(e => e.ExamId == exam.Id).Which.Availability.Should().Be("AVAILABLE");
 
         var startResponse = await student.PostAsync(new Uri($"/api/student/exams/{exam.Id}/start", UriKind.Relative), null);
         var startJson = await startResponse.Content.ReadAsStringAsync();
@@ -307,13 +307,13 @@ public class AttemptFlowTests(ApiFactory factory)
         var (other, _, _) = await kit.CreateStudentAsync();
         var exam = await kit.CreatePublishedExamAsync(accessMode: "ASSIGNED", assignUserIds: [allowedId]);
 
-        var (_, otherList) = await other.GetJsonAsync<Paged<StudentExamItem>>("/api/student/exams?pageSize=100");
+        var otherList = await AttemptTestKit.AllStudentExamsAsync<StudentExamItem>(other);
         var (otherGet, _) = await other.GetJsonAsync<object>($"/api/student/exams/{exam.Id}");
         var (otherStart, _) = await other.PostJsonAsync<object>($"/api/student/exams/{exam.Id}/start");
         var attempt = await AttemptTestKit.StartAsync(allowed, exam.Id);
         var (peek, _) = await other.GetJsonAsync<object>($"/api/student/attempts/{attempt.AttemptId}");
 
-        otherList.Data!.Items.Should().NotContain(e => e.ExamId == exam.Id);
+        otherList.Should().NotContain(e => e.ExamId == exam.Id);
         otherGet.StatusCode.Should().Be(HttpStatusCode.NotFound);
         otherStart.StatusCode.Should().Be(HttpStatusCode.NotFound);
         peek.StatusCode.Should().Be(HttpStatusCode.NotFound, "lượt thi của người khác trả 404");
@@ -377,11 +377,11 @@ public class AttemptFlowTests(ApiFactory factory)
 
         await kit.Admin.PostJsonAsync<object>($"/api/exams/{exam.Id}/close", new { forceSubmitInProgress = true });
         var (_, result) = await student.GetJsonAsync<ResultView>($"/api/student/attempts/{attempt.AttemptId}/result");
-        var (_, list) = await student.GetJsonAsync<Paged<StudentExamItem>>("/api/student/exams?pageSize=100");
+        var list = await AttemptTestKit.AllStudentExamsAsync<StudentExamItem>(student);
 
         result.Data!.Status.Should().Be("AUTO_SUBMITTED");
         result.Data.SubmitReason.Should().Be("FORCED_BY_ADMIN");
-        list.Data!.Items.Single(e => e.ExamId == exam.Id).Availability.Should().Be("CLOSED");
+        list.Single(e => e.ExamId == exam.Id).Availability.Should().Be("CLOSED");
     }
 
     [Fact]
@@ -421,12 +421,12 @@ public class AttemptFlowTests(ApiFactory factory)
         await student.PostJsonAsync<ResultView>($"/api/student/attempts/{second.AttemptId}/submit");
 
         var (_, history) = await student.GetJsonAsync<Paged<ResultView>>("/api/student/history");
-        var (_, list) = await student.GetJsonAsync<Paged<StudentExamItem>>("/api/student/exams?pageSize=100");
+        var list = await AttemptTestKit.AllStudentExamsAsync<StudentExamItem>(student);
 
         events.StatusCode.Should().Be(HttpStatusCode.OK);
         eventsBody.Data!.Accepted.Should().Be(2);
         history.Data!.TotalCount.Should().Be(2);
-        var item = list.Data!.Items.Single(e => e.ExamId == exam.Id);
+        var item = list.Single(e => e.ExamId == exam.Id);
         item.OfficialScore.Should().Be(6m, "đề đang lấy điểm cao nhất");
         item.UsedAttempts.Should().Be(2);
         item.Availability.Should().Be("NO_ATTEMPTS_LEFT");
@@ -570,10 +570,10 @@ public class AttemptFlowTests(ApiFactory factory)
     [Fact]
     public async Task Essay_is_not_scored_and_does_not_block_result_or_review()
     {
-        // D-70: câu tự luận không tính điểm, không chờ chấm; học viên xem điểm và đáp án mẫu ngay sau khi nộp
+        // D-70, phiên bản không chấm tay (D-80): câu tự luận không tính điểm, không chờ chấm; học viên xem điểm và đáp án mẫu ngay sau khi nộp
         var kit = await AttemptTestKit.CreateAsync(factory);
         var essay = new { content = "Trình bày lời giải.", questionType = "ESSAY", defaultScore = 2, explanation = "Đáp án mẫu: x = 60." };
-        var exam = await kit.CreatePublishedExamAsync(extraQuestions: [essay]);
+        var exam = await kit.CreatePublishedExamAsync(extraQuestions: [essay], essayGradingMode: "NONE");
         var (student, _, _) = await kit.CreateStudentAsync();
         var attempt = await AttemptTestKit.StartAsync(student, exam.Id);
         var essayQuestion = attempt.Questions.Single(q => q.Type == "ESSAY");
@@ -585,7 +585,7 @@ public class AttemptFlowTests(ApiFactory factory)
         saved.StatusCode.Should().Be(HttpStatusCode.OK);
 
         var (_, submitted) = await student.PostJsonAsync<EssayResultView>($"/api/student/attempts/{attempt.AttemptId}/submit");
-        var (grade, _) = await kit.Admin.PostJsonAsync<object>(
+        var (grade, gradeBody) = await kit.Admin.PostJsonAsync<object>(
             $"/api/admin/attempts/{attempt.AttemptId}/questions/{essayQuestion.Id}/manual-grade", new { score = 2, comment = "Tốt" });
 
         essayQuestion.Score.Should().Be(0m, "câu tự luận hiện là không tính điểm khi làm bài");
@@ -599,7 +599,8 @@ public class AttemptFlowTests(ApiFactory factory)
         review.MaxScore.Should().Be(0m);
         review.AnswerText.Should().Be("x = 60");
         review.Explanation.Should().Be("Đáp án mẫu: x = 60.");
-        grade.IsSuccessStatusCode.Should().BeFalse("không còn chấm tay câu tự luận");
+        grade.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        gradeBody.Errors.Single().Code.Should().Be("ESSAY_NOT_GRADED");
     }
 
     private sealed record EssayReviewRow(Guid Id, string Type, decimal MaxScore, string? AnswerText, string? Explanation);
