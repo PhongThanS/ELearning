@@ -359,12 +359,12 @@ public sealed class AttemptAnswer : Entity
 
     private bool HasContent => _selectedOptions.Count > 0 || AnswerText is not null || ImageCount > 0;
 
-    /// <summary>Chấm tay: 0 ≤ điểm ≤ điểm tối đa của câu, bội số của 0,25 hoặc đúng bằng điểm tối đa.</summary>
+    /// <summary>Chấm tay: 0 ≤ điểm ≤ điểm tối đa của câu, tối đa 2 chữ số thập phân (D-82).</summary>
     public void GradeManually(decimal score, decimal maxScore, string? comment, Guid gradedBy, DateTime now)
     {
-        if (score < 0 || score > maxScore || (score != maxScore && score * 4 % 1 != 0))
+        if (score < 0 || score > maxScore || !ExamScore.HasTwoDecimals(score))
         {
-            throw new DomainException(DomainErrorCodes.InvalidAttempt, $"Điểm phải từ 0 đến {maxScore} và là bội số của 0,25 (hoặc đúng bằng điểm tối đa).");
+            throw new DomainException(DomainErrorCodes.InvalidAttempt, $"Điểm phải từ 0 đến {maxScore} và có tối đa 2 chữ số thập phân.");
         }
 
         ManualScore = score;

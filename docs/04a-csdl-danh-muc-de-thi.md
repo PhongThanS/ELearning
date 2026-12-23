@@ -199,7 +199,8 @@ CREATE TABLE Questions (
     IgnoreAccent        BIT            NOT NULL CONSTRAINT DF_Questions_IgnoreAccent DEFAULT 0,
     Explanation         NVARCHAR(MAX)  NULL,
     TheoryBasis         NVARCHAR(MAX)  NULL,   -- cơ sở lý thuyết (D-48)
-    DefaultScore        DECIMAL(10,2)  NOT NULL CONSTRAINT DF_Questions_DefaultScore DEFAULT 1,
+    DefaultScore        DECIMAL(10,2)  NOT NULL CONSTRAINT DF_Questions_DefaultScore DEFAULT 1, -- D-82: không còn dùng; câu mới ghi 1, sửa câu giữ số cũ
+    QuestionSetId       UNIQUEIDENTIFIER NULL CONSTRAINT FK_Questions_QuestionSet REFERENCES QuestionSets(Id), -- D-81: ngân hàng nhỏ, NULL = không thuộc file nào
     IsActive            BIT            NOT NULL CONSTRAINT DF_Questions_IsActive DEFAULT 1,
     CreatedBy           UNIQUEIDENTIFIER NOT NULL CONSTRAINT FK_Questions_CreatedBy REFERENCES Users(Id),
     CreatedAt           DATETIME2(3)   NOT NULL CONSTRAINT DF_Questions_CreatedAt DEFAULT SYSUTCDATETIME(),
@@ -215,6 +216,15 @@ CREATE TABLE Questions (
     CONSTRAINT CK_Questions_Score CHECK (DefaultScore > 0)
 );
 CREATE INDEX IX_Questions_Category_Type ON Questions(CategoryId, QuestionType) INCLUDE (IsActive);
+CREATE INDEX IX_Questions_QuestionSet ON Questions(QuestionSetId) WHERE QuestionSetId IS NOT NULL;
+
+CREATE TABLE QuestionSets (                        -- D-81: ngân hàng nhỏ, mỗi lần nhập file .md một dòng (migration QuestionSetsAndExamScores)
+    Id             UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_QuestionSets PRIMARY KEY,
+    Name           NVARCHAR(300)  NOT NULL,        -- @title, tên file, hoặc "File nhập dd/MM/yyyy HH:mm"
+    SourceFileName NVARCHAR(255)  NULL,
+    CreatedBy      UNIQUEIDENTIFIER NOT NULL CONSTRAINT FK_QuestionSets_CreatedBy REFERENCES Users(Id), -- tính là tác giả nội dung chung (D-41)
+    CreatedAt      DATETIME2(3)   NOT NULL
+);
 
 -- Questions còn có các cột (thêm sau MVP):
 --   Difficulty VARCHAR(40) NULL  -- LEVEL1 … LEVEL10 (Mức 1–10), CHECK CK_Questions_Difficulty
@@ -405,7 +415,7 @@ CREATE TABLE ExamQuestions (
     IgnoreAccent        BIT            NOT NULL,
     Explanation         NVARCHAR(MAX)  NULL,
     TheoryBasis         NVARCHAR(MAX)  NULL,   -- cơ sở lý thuyết (D-48)
-    Score               DECIMAL(10,2)  NOT NULL CONSTRAINT CK_ExamQuestions_Score CHECK (Score > 0),
+    Score               DECIMAL(10,2)  NOT NULL CONSTRAINT CK_ExamQuestions_Score CHECK (Score >= 0), -- D-82: 0 = chưa có điểm, chỉ ở bản nháp và câu tự luận không tính điểm
     IsVoided            BIT            NOT NULL CONSTRAINT DF_ExamQuestions_IsVoided DEFAULT 0,   -- D-11
     VoidedAt            DATETIME2(3)   NULL,
     VoidedBy            UNIQUEIDENTIFIER NULL CONSTRAINT FK_ExamQuestions_VoidedBy REFERENCES Users(Id),
@@ -427,6 +437,7 @@ CREATE TABLE ExamPoolRules (                       -- pool ngẫu nhiên (02-ngh
     Difficulties     TEXT[]           NOT NULL,   -- D-61: LEVEL1..LEVEL10, rỗng = mọi mức
     Tags             TEXT[]           NOT NULL,   -- tag đã chuẩn hóa, ≤ 10 tag; câu mang một trong các tag; rỗng = không lọc (migration PoolRuleMultipleTags chuyển cột Tag cũ sang)
     QuestionType     VARCHAR(40)      NULL,
+    QuestionSetId    UNIQUEIDENTIFIER NULL CONSTRAINT FK_ExamPoolRules_QuestionSet REFERENCES QuestionSets(Id), -- D-81: chỉ bốc từ ngân hàng nhỏ này
     DrawCount        INT              NOT NULL CHECK (DrawCount BETWEEN 1 AND 500),
     ScorePerQuestion DECIMAL(10,2)    NOT NULL CHECK (ScorePerQuestion > 0),
     CONSTRAINT UQ_ExamPoolRules_Order UNIQUE (ExamVersionId, RuleOrder)
@@ -534,6 +545,8 @@ CREATE INDEX IX_AnswerKeyCorrections_Question ON AnswerKeyCorrections(ExamQuesti
 Index: `IX_PracticeSectionExams_Section_SortOrder` (SectionId, SortOrder), `IX_PracticeSectionExams_ExamId`. Xóa mục thì ứng dụng xóa các dòng đề của mục (`ClientCascade`); xóa đề thì xóa các dòng của đề trong cùng transaction. Migration `PracticeRoomSections` chèn sẵn 5 mục.
 
 ## 5. Quyết định / Giả định
+
+- **(D-82) `Questions.DefaultScore` được giữ lại** dù không nơi nào đọc nữa, để quay về image cũ không cần lùi migration. Migration `QuestionSetsAndExamScores` không ghi vào dữ liệu đang có. `Down()` đổi `ExamQuestions.Score = 0` thành 1 trước khi trả lại CHECK cũ.
 
 - **(D-27) `MediaFiles` không có FK từ nội dung câu hỏi** mà chỉ tham chiếu bằng chuỗi `media:<id>` trong Markdown. Kiểm tra tồn tại khi lưu / import câu hỏi; ảnh không bị xóa nên tham chiếu không bao giờ treo. Thư mục ảnh được sao lưu cùng database (`09-van-hanh.md` mục 6).
 

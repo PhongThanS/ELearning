@@ -31,15 +31,15 @@ internal sealed class QuestionImportWorkbook : IQuestionImportWorkbook
         var category = categories.Count > 0 ? categories[0].Code : string.Empty;
         string?[][] examples =
         [
-            ["", category, "SINGLE_CHOICE", "MARKDOWN", "Kiểu dữ liệu nào phù hợp để lưu tiền tệ trong C#?", "1",
+            ["", category, "SINGLE_CHOICE", "MARKDOWN", "Kiểu dữ liệu nào phù hợp để lưu tiền tệ trong C#?",
                 "float", "double", "decimal", "int", "", "", "C", "", "", "", "", "", "", "decimal có độ chính xác thập phân cao.", "1", "kiểu dữ liệu, c#"],
-            ["", category, "MULTIPLE_CHOICE", "MARKDOWN", "Những từ khóa nào là **access modifier**?", "2",
+            ["", category, "MULTIPLE_CHOICE", "MARKDOWN", "Những từ khóa nào là **access modifier**?",
                 "public", "static", "private", "void", "", "", "A, C", "", "", "", "", "", "", "", "2", "oop"],
-            ["", category, "TRUE_FALSE", "PLAIN", "string trong C# là kiểu tham chiếu.", "1",
+            ["", category, "TRUE_FALSE", "PLAIN", "string trong C# là kiểu tham chiếu.",
                 "", "", "", "", "", "", "Đúng", "", "", "", "", "", "", ""],
-            ["", category, "FILL_IN", "PLAIN", "Thủ đô của Việt Nam là gì?", "1",
+            ["", category, "FILL_IN", "PLAIN", "Thủ đô của Việt Nam là gì?",
                 "", "", "", "", "", "", "", "TEXT", "Hà Nội | Hanoi", "", "", "Không", "Có", ""],
-            ["", category, "FILL_IN", "PLAIN", "7 / 2 bằng bao nhiêu (số thực)?", "1",
+            ["", category, "FILL_IN", "PLAIN", "7 / 2 bằng bao nhiêu (số thực)?",
                 "", "", "", "", "", "", "", "NUMBER", "", "3,5", "0", "", "", ""],
         ];
         for (var r = 0; r < examples.Length; r++)
@@ -65,7 +65,6 @@ internal sealed class QuestionImportWorkbook : IQuestionImportWorkbook
             [QuestionImportColumns.Type, "SINGLE_CHOICE (Chọn một), MULTIPLE_CHOICE (Chọn nhiều), TRUE_FALSE (Đúng / Sai), FILL_IN (Điền đáp án)."],
             [QuestionImportColumns.Format, "MARKDOWN (mặc định) hoặc PLAIN. Markdown không hỗ trợ HTML và hình ảnh."],
             [QuestionImportColumns.Content, "Bắt buộc. Tối đa 10.000 ký tự."],
-            [QuestionImportColumns.Score, "Mặc định 1. Từ 0,25 đến 100, bội số của 0,25."],
             ["Lựa chọn A … J", "Câu chọn một / chọn nhiều: 2–10 lựa chọn, ghi liên tục từ A. Có thể thêm cột Lựa chọn G … J."],
             [QuestionImportColumns.Correct, "Chọn một: một chữ cái (C). Chọn nhiều: các chữ cái cách nhau bởi dấu phẩy (A, C). Đúng / Sai: Đúng hoặc Sai."],
             [QuestionImportColumns.AnswerDataType, "Chỉ cho FILL_IN: TEXT (chữ) hoặc NUMBER (số)."],

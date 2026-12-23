@@ -13,6 +13,7 @@ import { describeError } from "../../utils/errors";
 import { ActiveBadge, DataTable, PageHeader, SearchBox, type Column } from "../../components/common/DataTable";
 import { NameCell, RowActions, StatusSwitch } from "../../components/common/TableCells";
 import { SearchableSelect } from "../../components/common/SearchableSelect";
+import { QuestionSetSelect } from "../../components/common/QuestionSetSelect";
 import { MarkdownView } from "../../components/common/MarkdownView";
 import { MediaUrls } from "../../components/common/MediaUrls";
 import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
@@ -20,7 +21,7 @@ import { ImageInsertButton, insertAt } from "./ImageInsertButton";
 import { QuestionImportDialog } from "./QuestionImportDialog";
 import { normalizeTag, TagCell, TagPicker, tagOptions } from "./TagPicker";
 import { useListQuery } from "../../hooks/useListQuery";
-import { formatAnswerNumber, formatDateTime, formatNumber, markdownExcerpt } from "../../utils/format";
+import { formatAnswerNumber, formatDateTime, markdownExcerpt } from "../../utils/format";
 import { isValidNumberAnswer } from "../attempts/playerState";
 import { Permissions } from "../../constants/permissions";
 import { useAuth } from "../auth/useAuth";
@@ -721,7 +722,6 @@ export function QuestionsPage() {
         />
       ),
     },
-    { key: "score", header: "Điểm", className: "text-center text-nowrap", render: (q) => formatNumber(q.defaultScore) },
     {
       key: "status",
       header: t("common.status"),
@@ -887,7 +887,10 @@ export function QuestionFilters({ list, categories }: { list: ReturnType<typeof 
           searchPlaceholder="Tìm mã hoặc tên..."
         />
       </Col>
-      <Col xs={6} md={3} xl={2} xxl={1}>
+      <Col xs={12} md={6} xl={4} xxl={3}>
+        <QuestionSetSelect id="filter-question-set" value={String(list.state.questionSetId ?? "")} onChange={(questionSetId) => list.setFilter({ questionSetId })} />
+      </Col>
+      <Col xs={6} md={3} xl={2}>
         <Form.Select size="sm" aria-label="Loại câu hỏi" value={String(list.state.questionType ?? "")} onChange={(e) => list.setFilter({ questionType: e.target.value })}>
           <option value="">Mọi loại</option>
           {QUESTION_TYPES.map((type) => (
@@ -895,7 +898,7 @@ export function QuestionFilters({ list, categories }: { list: ReturnType<typeof 
           ))}
         </Form.Select>
       </Col>
-      <Col xs={6} md={3} xl={2} xxl={1}>
+      <Col xs={6} md={3} xl={2}>
         <Form.Select size="sm" aria-label={t("common.status")} value={String(list.state.isActive ?? "")} onChange={(e) => list.setFilter({ isActive: e.target.value })}>
           <option value="">{t("common.all")}</option>
           <option value="true">{t("common.active")}</option>
@@ -920,7 +923,6 @@ const emptyQuestion = (): EditorState => ({
   contentFormat: "MARKDOWN",
   questionType: "SINGLE_CHOICE",
   answerDataType: null,
-  defaultScore: 1,
   explanation: null,
   theoryBasis: null,
   options: [
@@ -988,7 +990,6 @@ function toEditorState(q: QuestionDetail): EditorState {
     contentFormat: q.contentFormat,
     questionType: q.questionType,
     answerDataType: q.answerDataType,
-    defaultScore: q.defaultScore,
     explanation: q.explanation,
     theoryBasis: q.theoryBasis,
     options: q.options.map((o) => ({ optionCode: o.optionCode, content: o.content, isCorrect: o.isCorrect })),
@@ -1383,11 +1384,6 @@ function QuestionEditor({ id, existing }: { id: string | undefined; existing: Qu
                   />
                   <Form.Text>Chọn thêm các chuyên đề liên quan (tối đa 10 tag). Dùng để lọc câu hỏi theo tag.</Form.Text>
                   {err("tags") && <div className="invalid-feedback d-block">{err("tags")}</div>}
-                </Form.Group>
-                <Form.Group controlId="q-score" className="mb-3">
-                  <Form.Label>Điểm mặc định</Form.Label>
-                  <Form.Control type="number" min={0.25} max={100} step={0.25} value={form.defaultScore} isInvalid={!!err("defaultScore")} onChange={(e) => set({ defaultScore: Number(e.target.value) })} />
-                  <Form.Control.Feedback type="invalid">{err("defaultScore")}</Form.Control.Feedback>
                 </Form.Group>
                 <Button type="submit" className="w-100" disabled={save.isPending}>{t("common.save")}</Button>
                 {id && hasPermission(Permissions.QuestionUpdate) && (

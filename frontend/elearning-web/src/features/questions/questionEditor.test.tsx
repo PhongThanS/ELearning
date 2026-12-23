@@ -10,7 +10,7 @@ import { QuestionEditorPage } from "./QuestionPages";
 
 const base = {
   id: "q1", code: "Q000001", categoryId: null, difficulty: null, tags: [], partialScoring: false, content: "Thủ đô của Việt Nam?", contentFormat: "MARKDOWN",
-  questionType: "FILL_IN", answerDataType: "TEXT", defaultScore: 1, explanation: null, theoryBasis: null, options: [], acceptedAnswers: ["Hà Nội", "Ha Noi"],
+  questionType: "FILL_IN", answerDataType: "TEXT", explanation: null, theoryBasis: null, options: [], acceptedAnswers: ["Hà Nội", "Ha Noi"],
   correctAnswerNumber: null, numericTolerance: null, caseSensitive: true, ignoreAccent: false, isActive: true, rowVersion: "AAAA", media: {},
 } as unknown as QuestionDetail;
 
@@ -47,6 +47,9 @@ describe("sửa câu điền đáp án", () => {
     expect(update.mock.calls[0]![1]).toMatchObject({
       content: "Thủ đô nước ta?", answerDataType: "TEXT", acceptedAnswers: ["Hà Nội", "Ha Noi"], correctAnswerNumber: null, numericTolerance: null, caseSensitive: true,
     });
+    // Kho không còn mức điểm (D-82)
+    expect(screen.queryByText(/điểm mặc định/i)).not.toBeInTheDocument();
+    expect(update.mock.calls[0]![1]).not.toHaveProperty("defaultScore");
   });
 
   it("câu điền chữ: chủ động đổi sang đáp án số", async () => {

@@ -63,6 +63,8 @@ import type { AnswerImage,
   MediaUpload,
   ManualGradingItem,
   PoolRuleInput,
+  QuestionSetItem,
+  VersionScoresInput,
   OpenedHint,
   PersonalPractice,
   MatrixDrawInput,
@@ -249,6 +251,11 @@ export const categoriesApi = {
   remove: (id: string, force = false) => http.delete<void>(`/question-categories/${id}${force ? "?force=true" : ""}`),
 };
 
+/** Ngân hàng nhỏ (D-81): mới nhất trước, chỉ gồm ngân hàng còn câu đang bật. */
+export const questionSetsApi = {
+  list: (q: Query) => http.get<Paged<QuestionSetItem>>("/question-sets", q),
+};
+
 export const questionsApi = {
   list: (q: Query) => http.get<Paged<QuestionListItem>>("/questions", q),
   /** Các tag đang dùng (không trùng, A→Z) cho ô lọc tag. */
@@ -269,7 +276,7 @@ export const questionsApi = {
     form.append("file", file);
     return http.post<QuestionImportResult>(`/questions/import?dryRun=${dryRun}`, form);
   },
-  importMarkdown: (body: { markdown: string; categoryId: string | null; dryRun: boolean; forExam?: boolean; questionCategoryIds?: (string | null)[] }) =>
+  importMarkdown: (body: { markdown: string; categoryId: string | null; dryRun: boolean; fileName?: string; forExam?: boolean; questionCategoryIds?: (string | null)[] }) =>
     http.post<MarkdownImportResult>("/questions/import-markdown", body),
   /** Ảnh trong file đề Word gốc, đã đặt tên theo phần / câu (hinh-p1-c3.png). Không lưu gì trên server. */
   /** withText: kèm văn bản cho AI (aiText) trong cùng một lần tải file lên, để đối chiếu công thức. */
@@ -372,8 +379,14 @@ export const examsApi = {
   previewPublished: (id: string) => http.get<ExamPreview>(`/exams/${id}/preview`),
   validate: (id: string, versionId: string) => http.post<PublishValidation>(`/exams/${id}/versions/${versionId}/validate`),
   publish: (id: string, versionId: string) => http.post<VersionDetail>(`/exams/${id}/versions/${versionId}/publish`),
+  /** score null = chưa có điểm, cân đối sau ở trang soạn đề (D-82). */
   addQuestions: (id: string, versionId: string, questionIds: string[], score?: number | null) =>
     http.post<VersionDetail>(`/exams/${id}/versions/${versionId}/questions`, { questionIds, score }),
+  /** Mỗi câu một điểm riêng (nhập đề từ file). */
+  addScoredQuestions: (id: string, versionId: string, items: { questionId: string; score: number | null }[]) =>
+    http.post<VersionDetail>(`/exams/${id}/versions/${versionId}/questions`, { items }),
+  updateScores: (id: string, versionId: string, body: VersionScoresInput) =>
+    http.put<VersionDetail>(`/exams/${id}/versions/${versionId}/scores`, body),
   setQuestionScore: (id: string, versionId: string, examQuestionId: string, score: number) =>
     http.patch<VersionDetail>(`/exams/${id}/versions/${versionId}/questions/${examQuestionId}`, { score }),
   removeQuestion: (id: string, versionId: string, examQuestionId: string) =>

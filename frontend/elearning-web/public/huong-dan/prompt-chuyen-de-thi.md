@@ -151,7 +151,9 @@ và câu đó, nhắn "sửa câu này theo đúng định dạng elearning-exam
 | Thiếu đáp án cho ý … | Câu Đúng/Sai thiếu ý | Ghi đủ: `@answer: a=Đ, b=S, c=Đ, d=S` |
 | … không phải là số | Câu trả lời ngắn có đơn vị / chữ | Chỉ để số: `@answer: 2,5` |
 | Lựa chọn / ý không liên tục | Thiếu hoặc nhảy chữ cái | Sửa thành `A, B, C, D` / `a, b, c, d` liên tục |
-| Thiếu `@score` / `@type` | AI quên mặc định của phần | Thêm `@type:` và `@score:` ngay dưới `@part`, hoặc vào câu |
+| Thiếu `@type` | AI quên mặc định của phần | Thêm `@type:` ngay dưới `@part`, hoặc vào câu |
+| `@score` phải là số từ 0,01 đến 100… | Ghi chữ, ghi `0`, hoặc quá 2 chữ số thập phân | Sửa thành số, ví dụ `@score: 0.2`; đề không ghi điểm thì xóa dòng `@score` |
+| *(không báo lỗi)* Câu hiện "chưa ghi điểm" | Đề không ghi điểm nên không có `@score` | Vẫn nhập được; cân đối điểm ở trang soạn đề trước khi publish |
 | Công thức hiện **chữ đỏ** khi xem trước | LaTeX sai cú pháp | Sửa công thức (thường thiếu `}` hoặc lệnh lạ) |
 | *(không báo lỗi)* Câu hỏi / phương án **khác đề gốc**, hai phương án giống nhau | Gửi `.docx` có MathType, hoặc mô hình yếu (Flash) | Lưu đề thành **PDF**, mở cuộc trò chuyện mới, chọn mô hình Pro / Thinking, gửi lại |
 
@@ -256,7 +258,7 @@ chọn`. Ngay sau `@part` (trước câu đầu tiên của phần) có thể kh
 | Trường | Bắt buộc | Ghi chú |
 |---|---|---|
 | `@type:` | Có (hoặc mặc định của phần) | Một trong: `SINGLE_CHOICE`, `MULTIPLE_CHOICE`, `TRUE_FALSE`, `NUMBER`, `TEXT`, `ESSAY` |
-| `@score:` | Có (hoặc mặc định của phần) | Điểm của câu, số > 0, dấu chấm thập phân: `0.25`, `0.5`, `1` |
+| `@score:` | Không | Điểm của câu **chép đúng theo đề**, từ `0.01` đến `100`, tối đa 2 chữ số thập phân, dấu chấm thập phân: `0.2`, `0.25`, `0.5`, `1`. Đề không ghi điểm thì **bỏ dòng này**, không tự chia (mục B4) |
 | `@difficulty:` | Không | Mức độ, **ghi số** `1`–`10`: `1` (nhận biết), `2` (thông hiểu), `3` (vận dụng), `4` (vận dụng cao), `5`–`10` (nâng cao, khi đề có ghi) |
 | `@topic:` | Không | **Mã chuyên đề** của câu trong SClass (ví dụ `10.TVH-01`), **chỉ ghi khi người dùng gửi bảng phân dạng** — xem mục B5c. Khi nhập đề, SClass tự chọn sẵn chuyên đề này cho câu |
 | `@tags:` | Không | Từ khóa, cách nhau dấu phẩy, viết thường không dấu: `ham-so, tiem-can` |
@@ -299,7 +301,13 @@ dấu `*`); (4) kết luận trong lời giải. Không có cả bốn → `@ans
 | PHẦN II – Trắc nghiệm đúng sai (4 ý a–d) | `TRUE_FALSE` | `1` |
 | PHẦN III – Trả lời ngắn | `NUMBER` (nếu đáp án là số) | `0.5` |
 
-Đề khác: dùng điểm ghi trong đề; đề không ghi điểm thì chia đều sao cho tổng bằng 10 và nói rõ trong "Ghi chú".
+**Cách ghi `@score`**, xét theo thứ tự:
+
+1. Đề có ghi điểm: **chép đúng điểm ghi trong đề**, không đổi sang số khác. Ví dụ đề 50 câu ghi "mỗi câu 0,2 điểm"
+   → `@score: 0.2`, **không** ghi `0.25`.
+2. Đề không ghi điểm nhưng **đúng cấu trúc trên** (Phần I 12 câu, Phần II 4 câu, Phần III 6 câu): dùng `@score` trong bảng.
+3. Còn lại: **bỏ `@score`**. Không tự chia, không mặc định `0.25`; giáo viên cân đối điểm trong phần mềm. Nêu trong
+   "Ghi chú" là đề không ghi điểm.
 
 ### B5. Các cách trình bày đề hay gặp và cách chuyển
 
@@ -521,7 +529,9 @@ Câu 1 phần tự luận dạng 10.TVH-09 - mức độ 4
 - [ ] Dòng đầu là `@format: elearning-exam/1`.
 - [ ] Số câu mỗi phần **đúng bằng** số câu trong đề (ví dụ "từ câu 1 đến câu 12" thì có 12 `@question`); không bỏ,
       không gộp, không lặp câu nào.
-- [ ] Mọi câu có `@type`, `@score` (hoặc mặc định của phần), `@content`, và `@answer` (trừ `ESSAY`).
+- [ ] Mọi câu có `@type` (hoặc mặc định của phần), `@content`, và `@answer` (trừ `ESSAY`).
+- [ ] `@score` đúng bằng điểm ghi trong đề (ví dụ 50 câu x 0,2 thì ghi `0.2`, không ghi `0.25`); đề không ghi điểm và không
+      đúng cấu trúc THPT 2025 thì không có dòng `@score` nào.
 - [ ] Lựa chọn liên tục `A, B, C, D`; ý Đúng/Sai liên tục `a, b, c, d`; đáp án Đúng/Sai có đủ mọi ý.
 - [ ] Đáp án khớp nguồn đáp án của đề theo đúng phần và đúng số câu; đáp án `NUMBER` chỉ là số; không có đáp án tự giải.
 - [ ] Mọi công thức nằm trong `$...$` / `$$...$$`, đóng mở đủ cặp trên cùng dòng; không còn `\(`, `\[`.
@@ -577,7 +587,7 @@ Câu 1 phần tự luận dạng 10.TVH-09 - mức độ 4
 
 @part: <PHẦN I. …>
 @type: SINGLE_CHOICE
-@score: 0.25
+@score: <điểm mỗi câu ghi trong đề; đề không ghi thì bỏ cả dòng @score>
 
 @question: 1
 @difficulty: <1-10>
@@ -604,7 +614,7 @@ Câu 1 phần tự luận dạng 10.TVH-09 - mức độ 4
    xuất / chuyển nó sang chữ hay PDF để bạn đọc — khi đó **không** được ghi "PDF" (và đề có MathType thì phải dừng như
    mục B2). Nếu không ghi được câu này một cách trung thực thì bạn chưa được tạo file — xem mục B2. Sau đó liệt kê: (a) **toàn bộ tên file ảnh** (hình vẽ, đồ thị, bảng biến thiên, bảng biểu) và đối tượng tương ứng ở câu nào (ghi chú rõ nếu bảng được chuyển từ dạng bảng chữ sang dòng ảnh để người dùng cắt ảnh gốc ở bước 2);
    (b) chỗ nào trong đề bị mờ / không chắc chắn, đã ghi `[?]`; (c) câu nào không tìm thấy đáp án (`@answer: ?`);
-   (d) điểm đã tự chia nếu đề không ghi điểm; (e) câu có `@theory` do bạn soạn theo yêu cầu.
+   (d) đề không ghi điểm nên đã bỏ `@score` (nếu có); (e) câu có `@theory` do bạn soạn theo yêu cầu.
 3. **Đề dài:** nếu không đủ chỗ, dừng ở **ranh giới giữa hai câu** (không cắt ngang câu) và viết dòng
    `TIẾP TỤC Ở PHẦN SAU` ngay sau khối code. Khi người dùng nhắn "tiếp tục", viết tiếp **từ câu kế tiếp** trong một
    khối code mới, **không** lặp lại phần đầu file và các câu đã viết (nếu sang phần mới thì mở bằng `@part`).
@@ -613,6 +623,7 @@ Câu 1 phần tự luận dạng 10.TVH-09 - mức độ 4
 ### B11. Ví dụ hoàn chỉnh
 
 Trong ví dụ này, đề gốc có mục "Cơ sở lý thuyết" ở lời giải Câu 1 phần I nên câu đó có `@theory`; các câu khác không có.
+Đề gốc cũng ghi điểm từng phần (0,25 / 1 / 0,5 / 1) nên mỗi phần có `@score` đúng như đề.
 
 ```markdown
 @format: elearning-exam/1

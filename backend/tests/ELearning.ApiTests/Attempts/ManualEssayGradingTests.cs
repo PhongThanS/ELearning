@@ -28,10 +28,10 @@ public class ManualEssayGradingTests(ApiFactory factory)
     private sealed record Submitted(AttemptTestKit Kit, ExamDetail Exam, HttpClient Student, AttemptView Attempt, AttemptQuestionView Essay, EssayResult Result);
 
     /// <summary>Đề 6 điểm tự động + 3 điểm tự luận; học sinh làm đúng hết phần tự động.</summary>
-    private async Task<Submitted> SubmitAsync(string? essayText, string scoreVisibility = "IMMEDIATE", bool image = false)
+    private async Task<Submitted> SubmitAsync(string? essayText, string scoreVisibility = "IMMEDIATE", bool image = false, decimal essayScore = 3)
     {
         var kit = await AttemptTestKit.CreateAsync(factory);
-        var exam = await kit.CreatePublishedExamAsync(extraQuestions: [EssaySubmissionKit.Essay()], scoreVisibility: scoreVisibility);
+        var exam = await kit.CreatePublishedExamAsync(extraQuestions: [EssaySubmissionKit.Essay(score: essayScore)], scoreVisibility: scoreVisibility);
         var (student, _, _) = await kit.CreateStudentAsync();
         var attempt = await AttemptTestKit.StartAsync(student, exam.Id);
         var essay = attempt.Questions.Single(q => q.Type == "ESSAY");
@@ -146,7 +146,8 @@ public class ManualEssayGradingTests(ApiFactory factory)
     [Theory]
     [InlineData(-0.25)]
     [InlineData(3.25)]
-    [InlineData(1.1)]
+    [InlineData(3.01)]
+    [InlineData(1.333)]
     public async Task Invalid_scores_are_rejected(double score)
     {
         var s = await SubmitAsync("x = 60");
@@ -155,6 +156,25 @@ public class ManualEssayGradingTests(ApiFactory factory)
 
         response.IsSuccessStatusCode.Should().BeFalse();
         (await ResultAsync(s)).PendingManualGrading.Should().BeTrue();
+    }
+
+    /// <summary>AC-23: chấm tay theo 2 chữ số thập phân, không còn bắt buộc bội số 0,25.</summary>
+    [Fact]
+    public async Task Manual_score_takes_two_decimals_up_to_the_question_score()
+    {
+        var s = await SubmitAsync("x = 60", essayScore: 1.5m);
+
+        foreach (var accepted in new[] { 0.7m, 1.33m, 0m, 1.5m })
+        {
+            (await GradeAsync(s.Kit.Admin, s, accepted)).Body.Data!.TotalScore.Should().Be(6m + accepted);
+        }
+
+        foreach (var rejected in new[] { 1.6m, 0.333m })
+        {
+            (await GradeAsync(s.Kit.Admin, s, rejected)).Response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        }
+
+        (await ResultAsync(s)).TotalScore.Should().Be(7.5m);
     }
 
     [Fact]

@@ -110,7 +110,7 @@ public class StudentExamListTests(ApiFactory factory)
                 scoreVisibility = "IMMEDIATE",
             });
             var versionUrl = $"/api/exams/{exam.Data!.Id}/versions/{exam.Data.DraftVersionId}";
-            await kit.Admin.PostJsonAsync<object>($"{versionUrl}/questions", new { questionIds = new[] { question.Data!.Id } });
+            await kit.Admin.PostJsonAsync<object>($"{versionUrl}/questions", new { questionIds = new[] { question.Data!.Id }, score = 1 });
             if (accessMode == "ASSIGNED")
             {
                 var (_, someoneElse, _) = await kit.CreateStudentAsync();

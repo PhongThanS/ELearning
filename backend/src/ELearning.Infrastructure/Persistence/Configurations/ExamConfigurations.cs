@@ -120,7 +120,8 @@ internal sealed class ExamQuestionConfiguration : IEntityTypeConfiguration<ExamQ
             t.HasEnumCheck<ContentFormat>("CK_ExamQuestions_ContentFormat", "ContentFormat");
             t.HasEnumCheck<QuestionType>("CK_ExamQuestions_Type", "QuestionType");
             t.HasEnumCheck<AnswerDataType>("CK_ExamQuestions_AnswerDataType", "AnswerDataType");
-            t.HasCheckConstraint("CK_ExamQuestions_Score", "\"Score\" > 0");
+            // 0 = giáo viên chưa cho điểm (D-82); publish chặn lại bằng SCORE_MISSING
+            t.HasCheckConstraint("CK_ExamQuestions_Score", "\"Score\" >= 0");
         });
     }
 }
@@ -133,6 +134,7 @@ internal sealed class ExamPoolRuleConfiguration : IEntityTypeConfiguration<ExamP
         // Id do domain sinh sẵn (câu ứng viên cần tham chiếu ngay): không để EF coi entity mới là entity đã tồn tại
         builder.Property(r => r.Id).ValueGeneratedNever();
         builder.HasIndex(r => new { r.ExamVersionId, r.RuleOrder }).IsUnique().HasDatabaseName("UQ_ExamPoolRules_Order");
+        builder.HasOne<QuestionSet>().WithMany().HasForeignKey(r => r.QuestionSetId).HasConstraintName("FK_ExamPoolRules_QuestionSet");
         // Mảng uuid[] / text[] (D-61): không có FK; xóa chuyên đề thì CategoryService gỡ khỏi mảng
         builder.PrimitiveCollection(r => r.CategoryIds);
         builder.PrimitiveCollection(r => r.Tags);

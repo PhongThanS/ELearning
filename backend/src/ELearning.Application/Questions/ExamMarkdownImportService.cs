@@ -1,3 +1,4 @@
+using System.Globalization;
 using ELearning.Application.Audit;
 using ELearning.Application.Common;
 using ELearning.Application.Common.Abstractions;
@@ -22,9 +23,12 @@ namespace ELearning.Application.Questions;
 /// "Import đề thi" (giữa kỳ, cuối kỳ…, D-56): chuyên đề của từng câu theo thứ tự trong file; null ở vị trí nào thì câu đó
 /// vào mục "Chưa phân loại". Danh sách phải đủ số câu của file.
 /// </param>
+/// <param name="FileName">Tên file người dùng chọn, để đặt tên ngân hàng nhỏ (D-81).</param>
 public sealed record ExamMarkdownImportRequest(
-    string? Markdown, Guid? CategoryId, bool DryRun, bool ForExam = false, IReadOnlyList<Guid?>? QuestionCategoryIds = null);
+    string? Markdown, Guid? CategoryId, bool DryRun, bool ForExam = false, IReadOnlyList<Guid?>? QuestionCategoryIds = null,
+    string? FileName = null);
 
+/// <summary><c>Score</c>: điểm <c>@score</c> của câu trong đề, null = file không ghi (D-82).</summary>
 public sealed record ExamMarkdownQuestionResult(
     int Index,
     int Line,
@@ -34,8 +38,12 @@ public sealed record ExamMarkdownQuestionResult(
     string? Code,
     QuestionInput? Question,
     IReadOnlyList<MarkdownImportIssue> Issues,
-    string? TopicCode = null);
+    string? TopicCode = null,
+    decimal? Score = null);
 
+/// <summary>
+/// <c>TotalScore</c>: tổng điểm các câu có ghi <c>@score</c>. <c>QuestionSetId</c>: ngân hàng nhỏ vừa tạo, chỉ có khi đã nhập (D-81).
+/// </summary>
 public sealed record ExamMarkdownImportResult(
     bool DryRun,
     bool Imported,
@@ -46,7 +54,8 @@ public sealed record ExamMarkdownImportResult(
     decimal TotalScore,
     IReadOnlyList<ExamMarkdownQuestionResult> Questions,
     IReadOnlyList<MarkdownImportIssue> FileIssues,
-    IReadOnlyList<string> MissingImages);
+    IReadOnlyList<string> MissingImages,
+    Guid? QuestionSetId = null);
 
 public interface IExamMarkdownImportService
 {
@@ -65,7 +74,7 @@ public interface IExamMarkdownImportService
 /// <summary>
 /// Nhập câu hỏi từ file đề Markdown (docs/02-nghiep-vu.md mục 1.5, D-29). Giống import Excel: mỗi câu đi qua đúng
 /// validator và domain của chức năng tạo câu hỏi; tất cả hoặc không. Bản kiểm tra (dryRun) trả đủ nội dung từng câu
-/// để xem trước; ảnh còn là tên file (chưa đính kèm) hoặc ảnh chờ tải (<c>media:pending-…</c>) chỉ được phép khi kiểm tra.
+/// để xem trước. Mỗi lần nhập thật tạo một ngân hàng nhỏ gồm đúng các câu của file (D-81); ảnh còn là tên file (chưa đính kèm) hoặc ảnh chờ tải (<c>media:pending-…</c>) chỉ được phép khi kiểm tra.
 /// </summary>
 internal sealed class ExamMarkdownImportService(
     IAppDbContext db,
@@ -75,6 +84,7 @@ internal sealed class ExamMarkdownImportService(
     TimeProvider time,
     IMediaService media,
     IOptions<MediaOptions> mediaOptions,
+    IOptions<AppOptions> appOptions,
     IValidator<QuestionInput> validator) : IExamMarkdownImportService
 {
     private const string PendingPrefix = "media:pending-";
@@ -166,9 +176,12 @@ internal sealed class ExamMarkdownImportService(
                 var inputs = doc.Questions.Select(q => q.Input!).ToList();
                 var codes = await QuestionCodesAsync(inputs, ct);
                 var questions = new List<Question>();
+                var set = new QuestionSet(doc.Header.Title, request.FileName, DefaultSetName(now), currentUser.RequiredUserId, now);
+                db.QuestionSets.Add(set);
                 for (var i = 0; i < inputs.Count; i++)
                 {
                     var question = Question.Create(codes[i], QuestionService.ToData(inputs[i]), currentUser.RequiredUserId, now);
+                    question.AssignToSet(set.Id);
                     db.Questions.Add(question);
                     questions.Add(question);
                 }
@@ -176,13 +189,20 @@ internal sealed class ExamMarkdownImportService(
                 audit.Write(
                     AuditActions.QuestionsImported,
                     nameof(Question),
-                    newValue: new { Source = "MARKDOWN", doc.Header.Title, Count = questions.Count, Codes = questions.Select(q => q.Code).ToList() });
+                    newValue: new { Source = "MARKDOWN", doc.Header.Title, QuestionSetId = set.Id, Count = questions.Count, Codes = questions.Select(q => q.Code).ToList() });
                 await db.SaveChangesAsync(ct);
                 return questions;
             },
             ct);
 
         return BuildResult(dryRun: false, imported: true, doc, categoryId, valid, fileIssues, missingImages, created);
+    }
+
+    /// <summary>Tên ngân hàng nhỏ khi file không có tiêu đề và client không gửi tên file (giờ Việt Nam).</summary>
+    private string DefaultSetName(DateTime utcNow)
+    {
+        var local = TimeZoneInfo.ConvertTimeFromUtc(utcNow, TimeZoneInfo.FindSystemTimeZoneById(appOptions.Value.BusinessTimeZone));
+        return $"File nhập {local.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)}";
     }
 
     private static ExamMarkdownImportResult BuildResult(
@@ -204,12 +224,13 @@ internal sealed class ExamMarkdownImportService(
                 created?[i].Code ?? q.Input?.Code,
                 q.Input,
                 q.Issues,
-                q.TopicCode))
+                q.TopicCode,
+                q.Score))
             .ToList();
-        var totalScore = doc.Questions.Where(q => q.Input is not null).Sum(q => q.Input!.DefaultScore);
+        var totalScore = doc.Questions.Sum(q => q.Score ?? 0m);
         return new ExamMarkdownImportResult(
             dryRun, imported, doc.Header, categoryId, doc.Questions.Count, valid, totalScore, questions, fileIssues,
-            missingImages.Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+            missingImages.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), created?[0].QuestionSetId);
     }
 
     /// <summary>Danh mục chọn trên giao diện được ưu tiên; nếu không chọn thì dùng @category trong file (chỉ bản xem trước, D-53).</summary>

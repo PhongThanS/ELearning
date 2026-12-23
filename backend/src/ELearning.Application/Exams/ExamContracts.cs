@@ -1,6 +1,7 @@
 using ELearning.Domain.Enums;
 using ELearning.Domain.Exams;
 using ELearning.Domain.Questions;
+using ELearning.Shared;
 using ELearning.Shared.Paging;
 using FluentValidation;
 
@@ -77,7 +78,7 @@ public sealed record ExamDetailDto(
 
 public sealed record VersionOptionDto(string OptionCode, string Content, bool IsCorrect, int DisplayOrder);
 
-/// <summary>Câu hỏi trong version cho admin (đầy đủ đáp án).</summary>
+/// <summary>Câu hỏi trong version cho admin (đầy đủ đáp án). <c>Score</c> = 0: chưa có điểm (D-82).</summary>
 public sealed record VersionQuestionDto(
     Guid Id,
     int Order,
@@ -111,11 +112,14 @@ public sealed record PoolRuleDto(
     QuestionType? QuestionType,
     int DrawCount,
     decimal ScorePerQuestion,
-    int CandidateCount);
+    int CandidateCount,
+    Guid? QuestionSetId = null,
+    string? QuestionSetName = null);
 
 /// <summary>
 /// Bốc <paramref name="DrawCount"/> câu trong các câu thuộc một trong các chuyên đề, một trong các mức và mang một trong các tag đã chọn.
 /// <paramref name="Tag"/> là trường cũ (một tag), vẫn nhận và gộp vào <paramref name="Tags"/>.
+/// <paramref name="QuestionSetId"/>: chỉ lấy câu của ngân hàng nhỏ này (D-81); khi đó không đủ câu là lỗi ngay lúc thêm.
 /// </summary>
 public sealed record AddPoolRuleRequest(
     IReadOnlyList<Guid>? CategoryIds,
@@ -124,7 +128,8 @@ public sealed record AddPoolRuleRequest(
     QuestionType? QuestionType,
     int DrawCount,
     decimal ScorePerQuestion,
-    string? Tag = null)
+    string? Tag = null,
+    Guid? QuestionSetId = null)
 {
     public IReadOnlyList<string> AllTags => [.. (Tags ?? []).Append(Tag ?? string.Empty).Where(t => !string.IsNullOrWhiteSpace(t))];
 }
@@ -232,7 +237,8 @@ public sealed record VersionDetailDto(
     string RowVersion,
     IReadOnlyList<PoolRuleDto> PoolRules,
     IReadOnlyDictionary<string, string>? Media = null,
-    EssayGradingMode EssayGradingMode = EssayGradingMode.None);
+    EssayGradingMode EssayGradingMode = EssayGradingMode.None,
+    int MissingScoreCount = 0);
 
 public sealed record PublishValidationDto(bool IsValid, IReadOnlyList<PublishIssue> Issues);
 
@@ -401,7 +407,22 @@ public sealed record QuestionRevisionInput(Guid ExamQuestionId, string? Content,
 
 public sealed record OptionRevisionInput(string? OptionCode, string? Content);
 
-public sealed record AddVersionQuestionsRequest(IReadOnlyList<Guid> QuestionIds, decimal? Score);
+/// <summary>
+/// Thêm câu từ ngân hàng, một trong hai dạng: <c>QuestionIds</c> kèm một <c>Score</c> chung, hoặc <c>Items</c> với điểm từng câu.
+/// Không có điểm thì câu ở trạng thái chưa có điểm (D-82).
+/// </summary>
+public sealed record AddVersionQuestionsRequest(
+    IReadOnlyList<Guid>? QuestionIds, decimal? Score, IReadOnlyList<AddVersionQuestionItem?>? Items = null);
+
+public sealed record AddVersionQuestionItem(Guid QuestionId, decimal? Score = null);
+
+/// <summary>Cân đối điểm cả đề trong một lần lưu (D-82); câu và quy tắc không gửi thì giữ nguyên.</summary>
+public sealed record SetVersionScoresRequest(
+    IReadOnlyList<VersionQuestionScoreInput?>? Questions, IReadOnlyList<PoolRuleScoreInput?>? PoolRules);
+
+public sealed record VersionQuestionScoreInput(Guid ExamQuestionId, decimal? Score);
+
+public sealed record PoolRuleScoreInput(Guid PoolRuleId, decimal? ScorePerQuestion);
 
 public sealed record UpdateVersionQuestionRequest(decimal Score);
 
@@ -436,6 +457,8 @@ public sealed record SetUserOverrideRequest(int ExtraAttempts, string? Note);
 
 internal static class ExamRules
 {
+    public const string ScoreMessage = $"Điểm phải {ExamScore.Rule}.";
+
     public const string CodePattern = "^[A-Za-z0-9._-]{2,100}$";
 
     public static void AddDetailsRules<T>(AbstractValidator<T> validator)
@@ -509,11 +532,45 @@ internal sealed class AddVersionQuestionsRequestValidator : AbstractValidator<Ad
 {
     public AddVersionQuestionsRequestValidator()
     {
-        RuleFor(r => r.QuestionIds).NotEmpty().WithErrorCode("QUESTION_IDS_REQUIRED").WithMessage("Vui lòng chọn câu hỏi.")
-            .Must(ids => ids.Count <= ExamVersion.MaxQuestions)
+        RuleFor(r => r.QuestionIds).NotEmpty().When(r => r.Items is not { Count: > 0 })
+            .WithErrorCode("QUESTION_IDS_REQUIRED").WithMessage("Vui lòng chọn câu hỏi.");
+        RuleFor(r => r.QuestionIds).Must(ids => ids is null || ids.Count <= ExamVersion.MaxQuestions)
             .WithErrorCode("TOO_MANY_QUESTIONS").WithMessage($"Tối đa {ExamVersion.MaxQuestions} câu mỗi lần.");
-        RuleFor(r => r.Score).Must(s => s is null || (s is >= 0.25m and <= 100m && s * 4 % 1 == 0))
-            .WithErrorCode("SCORE_INVALID").WithMessage("Điểm phải từ 0,25 đến 100 và là bội số của 0,25.");
+        RuleFor(r => r.Score).Must(s => s is null || ExamScore.IsValid(s.Value))
+            .WithErrorCode(ErrorCodes.ScoreInvalid).WithMessage(ExamRules.ScoreMessage);
+
+        When(r => r.Items is { Count: > 0 }, () =>
+        {
+            RuleFor(r => r.Items).Must((r, _) => r.QuestionIds is not { Count: > 0 } && r.Score is null)
+                .WithErrorCode(ErrorCodes.ValidationFailed)
+                .WithMessage("Chỉ gửi một trong hai dạng: questionIds kèm score chung, hoặc items với điểm từng câu.");
+            RuleFor(r => r.Items).Must(items => items!.Count <= ExamVersion.MaxQuestions)
+                .WithErrorCode("TOO_MANY_QUESTIONS").WithMessage($"Tối đa {ExamVersion.MaxQuestions} câu mỗi lần.");
+            RuleFor(r => r.Items).Must(items => items!.OfType<AddVersionQuestionItem>().Select(i => i.QuestionId).Distinct().Count() == items!.Count)
+                .WithErrorCode(ErrorCodes.ValidationFailed).WithMessage("Danh sách câu bị trống hoặc trùng.");
+            RuleForEach(r => r.Items).ChildRules(item =>
+                item.RuleFor(i => i!.Score).Must(s => s is null || ExamScore.IsValid(s.Value))
+                    .WithErrorCode(ErrorCodes.ScoreInvalid).WithMessage(ExamRules.ScoreMessage));
+        });
+    }
+}
+
+internal sealed class SetVersionScoresRequestValidator : AbstractValidator<SetVersionScoresRequest>
+{
+    public SetVersionScoresRequestValidator()
+    {
+        RuleFor(r => r.Questions).Must((r, _) => r.Questions is { Count: > 0 } || r.PoolRules is { Count: > 0 })
+            .WithErrorCode(ErrorCodes.ValidationFailed).WithMessage("Chưa có điểm nào để lưu.");
+        RuleFor(r => r.Questions).Must(q => q is null || q.OfType<VersionQuestionScoreInput>().Select(x => x.ExamQuestionId).Distinct().Count() == q.Count)
+            .WithErrorCode(ErrorCodes.ValidationFailed).WithMessage("Danh sách câu bị trống hoặc trùng.");
+        RuleFor(r => r.PoolRules).Must(p => p is null || p.OfType<PoolRuleScoreInput>().Select(x => x.PoolRuleId).Distinct().Count() == p.Count)
+            .WithErrorCode(ErrorCodes.ValidationFailed).WithMessage("Danh sách quy tắc pool bị trống hoặc trùng.");
+        RuleForEach(r => r.Questions).ChildRules(question =>
+            question.RuleFor(q => q!.Score).Must(s => s is { } score && ExamScore.IsValid(score))
+                .WithErrorCode(ErrorCodes.ScoreInvalid).WithMessage(ExamRules.ScoreMessage));
+        RuleForEach(r => r.PoolRules).ChildRules(rule =>
+            rule.RuleFor(p => p!.ScorePerQuestion).Must(s => s is { } score && ExamScore.IsValid(score))
+                .WithErrorCode(ErrorCodes.ScoreInvalid).WithMessage(ExamRules.ScoreMessage));
     }
 }
 
@@ -548,6 +605,8 @@ public sealed class MatrixDrawRequestValidator : AbstractValidator<MatrixDrawReq
                     .WithErrorCode("LEVEL9_COUNT_INVALID").WithMessage("Số câu Mức 9 không được âm.");
                 topic.RuleFor(t => t.Level10Count).GreaterThanOrEqualTo(0)
                     .WithErrorCode("LEVEL10_COUNT_INVALID").WithMessage("Số câu Mức 10 không được âm.");
+                topic.RuleFor(t => t.ScorePerQuestion).Must(s => s is null || ExamScore.IsValid(s.Value))
+                    .WithErrorCode(ErrorCodes.ScoreInvalid).WithMessage(ExamRules.ScoreMessage);
             });
 
             RuleFor(r => r).Must(r => r.Topics!.Sum(t => t.TotalCount) > 0)
@@ -592,8 +651,8 @@ public sealed class MatrixDrawRequestValidator : AbstractValidator<MatrixDrawReq
         });
 
         RuleFor(r => r.ScorePerQuestion)
-            .Must(s => s is null || (s is >= 0.25m and <= 100m && s * 4 % 1 == 0))
-            .WithErrorCode("SCORE_INVALID").WithMessage("Điểm phải từ 0,25 đến 100 và là bội số của 0,25.");
+            .Must(s => s is null || ExamScore.IsValid(s.Value))
+            .WithErrorCode(ErrorCodes.ScoreInvalid).WithMessage(ExamRules.ScoreMessage);
 
         RuleFor(r => r.ScorePerQuestion).NotNull()
             .When(r => r.Mode == MatrixDrawMode.Pool)

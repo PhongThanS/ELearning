@@ -42,6 +42,8 @@ public interface IAppDbContext
 
     DbSet<Question> Questions { get; }
 
+    DbSet<QuestionSet> QuestionSets { get; }
+
     DbSet<Exam> Exams { get; }
 
     DbSet<ExamVersion> ExamVersions { get; }

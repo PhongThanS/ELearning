@@ -5,6 +5,9 @@ import { useTranslation } from "react-i18next";
 import { examsApi } from "../../services/api";
 import { useActiveCategories } from "../../hooks/useCategories";
 import { useToast } from "../../components/common/toast";
+import { ScoreInput } from "../../components/common/ScoreInput";
+import { formatNumber } from "../../utils/format";
+import { parseScore, sumScores } from "../../utils/score";
 import { Features } from "../../constants/features";
 import { SearchableSelect, type SearchableOption } from "../../components/common/SearchableSelect";
 import type { MatrixDrawInput, MatrixDrawMode, MatrixTopicItem, QuestionType, VersionDetail } from "../../types/api";
@@ -65,7 +68,7 @@ export function RandomMatrixModal({ show, onHide, examId, version, lockedCategor
   // Bộ lọc chung ngân hàng
   const [tag, setTag] = useState<string>("");
   const [questionType, setQuestionType] = useState<string>("");
-  const [scorePerQuestion, setScorePerQuestion] = useState<string>("0.5");
+  const [scorePerQuestion, setScorePerQuestion] = useState<string>("");
   const [mode, setMode] = useState<MatrixDrawMode>("STATIC");
   const [submitting, setSubmitting] = useState<boolean>(false);
 
@@ -233,9 +236,10 @@ export function RandomMatrixModal({ show, onHide, examId, version, lockedCategor
   const anyExceeded = rowEvaluations.some((r) => r.hasExceeded);
   const exceededRows = rowEvaluations.filter((r) => r.hasExceeded);
 
-  const scoreNum = scorePerQuestion.trim() ? Number(scorePerQuestion) : null;
+  const scoreNum = parseScore(scorePerQuestion);
+  const scoreInvalid = scoreNum === null && (mode === "POOL" || scorePerQuestion.trim() !== "");
   const estimatedTotalScore =
-    scoreNum && scoreNum > 0 ? (totalQuestionsWanted * scoreNum).toFixed(2) : null;
+    scoreNum ? formatNumber(sumScores([{ score: scoreNum, count: totalQuestionsWanted }])) : null;
 
   // Xử lý gửi yêu cầu tạo ma trận
   const handleSubmit = async (e: React.FormEvent) => {
@@ -258,8 +262,8 @@ export function RandomMatrixModal({ show, onHide, examId, version, lockedCategor
       return;
     }
 
-    if (mode === "POOL" && (!scoreNum || scoreNum < 0.25)) {
-      toast.error("Chế độ Pool ngẫu nhiên yêu cầu nhập điểm mỗi câu (tối thiểu 0.25).");
+    if (scoreInvalid) {
+      toast.error(t(scorePerQuestion.trim() ? "scoring.invalid" : "scoring.poolRequired"));
       return;
     }
 
@@ -670,27 +674,21 @@ export function RandomMatrixModal({ show, onHide, examId, version, lockedCategor
                 <Form.Label htmlFor="matrix-score" className="small mb-0 text-nowrap fw-medium">
                   Điểm số mỗi câu hỏi:
                 </Form.Label>
-                <Form.Control
+                <ScoreInput
                   id="matrix-score"
                   size="sm"
-                  type="number"
-                  min={0.25}
-                  max={100}
-                  step={0.25}
                   value={scorePerQuestion}
-                  placeholder={mode === "STATIC" ? "Để trống = giữ điểm gốc" : "Bắt buộc với Pool (VD: 0.5)"}
-                  onChange={(e) => setScorePerQuestion(e.target.value)}
+                  placeholder={mode === "STATIC" ? t("scoring.balanceLater") : t("scoring.example")}
+                  onChange={setScorePerQuestion}
                   style={{ width: "160px" }}
                 />
                 {estimatedTotalScore && (
                   <Badge bg="info" className="text-dark bg-opacity-25 border border-info p-2">
-                    Dự tính điểm tổng: <strong>{estimatedTotalScore}</strong> điểm ({totalQuestionsWanted} câu × {scoreNum}đ)
+                    Dự tính điểm tổng: <strong>{estimatedTotalScore}</strong> điểm ({totalQuestionsWanted} câu × {formatNumber(scoreNum)}đ)
                   </Badge>
                 )}
                 <span className="small text-muted">
-                  {mode === "STATIC"
-                    ? "(Để trống sẽ giữ điểm mặc định của câu trong ngân hàng)"
-                    : "(Bắt buộc, tối thiểu 0.25 và là bội số của 0.25)"}
+                  ({mode === "STATIC" ? t("scoring.balanceLaterHint") : t("scoring.poolRequired")})
                 </span>
               </div>
             </Col>

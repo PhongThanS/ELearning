@@ -246,7 +246,7 @@ Bấm nút **Tạo đề thi** và thiết lập các thông số:
 
 #### 2. Trình dựng đề thi (Version Builder)
 1. Nhấn nút **Thêm câu hỏi từ ngân hàng**: Lọc theo chuyên đề, độ khó và tick chọn câu hỏi đưa vào đề.
-2. **Phân bổ điểm số:** Có thể điều chỉnh điểm số từng câu (Ví dụ câu dễ 0.25đ, câu khó 1.0đ, tự luận 2.0đ).
+2. **Phân bổ điểm số:** Câu trong ngân hàng không có điểm, điểm do bạn đặt cho từng đề (từ 0,01 đến 100, ví dụ 0,2 hoặc 0,25). Đặt từng câu, hoặc dùng thẻ **Cân đối điểm** để đặt theo loại câu hay chia đều theo tổng điểm. Còn câu chưa có điểm thì chưa xuất bản được.
 3. Bấm **Xuất bản đề thi** (Publish).
 
 > 💡 **Cơ chế Đóng băng Snapshot Đề thi:**  
@@ -269,7 +269,7 @@ Tại trang chi tiết đề thi (`/admin/exams/:id`), quản trị viên có th
 #### 2. Chấm bài tự luận (Manual Grading)
 1. Vào tab **Chấm tự luận** trong kết quả đề thi (số trên tab là số bài đang chờ). Tab này chỉ có tác dụng với đề bật "Giáo viên chấm tự luận".
 2. Chọn bài làm của học sinh: Màn hình hiển thị nội dung câu hỏi tự luận, đáp án gợi ý của giáo viên, bài làm và ảnh của học sinh (bấm vào ảnh để phóng to).
-3. Nhập số điểm chấm (từ 0 đến điểm tối đa của câu, bội số của 0,25) và nhập **Nhận xét của giáo viên**.
+3. Nhập số điểm chấm (từ 0 đến điểm tối đa của câu, tối đa 2 chữ số thập phân) và nhập **Nhận xét của giáo viên**.
 4. Bấm **Lưu điểm**. Hệ thống sẽ tự động cập nhật lại tổng điểm và xếp loại cho học sinh.
 
 **Email cho giáo viên chủ nhiệm** (khi kỹ thuật đã bật): mỗi bài nộp gửi một email kèm bài làm và ảnh. Cột "Email giáo viên" ở tab **Lượt thi** cho biết đã gửi hay lỗi; bấm **Gửi lại** khi gửi lỗi, hoặc sau khi gán giáo viên chủ nhiệm cho lớp.

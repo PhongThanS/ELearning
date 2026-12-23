@@ -16,7 +16,6 @@ public sealed record QuestionData(
     bool CaseSensitive,
     bool IgnoreAccent,
     string? Explanation,
-    decimal DefaultScore,
     IReadOnlyList<OptionData> Options,
     IReadOnlyList<string> AcceptedAnswers,
     QuestionDifficulty? Difficulty = null,
@@ -70,7 +69,14 @@ public sealed class Question : Entity, IHasRowVersion
     /// <summary>Cơ sở lý thuyết áp dụng cho câu hỏi (D-48); hiển thị theo cùng chính sách với <see cref="Explanation"/>.</summary>
     public string? TheoryBasis { get; private set; }
 
-    public decimal DefaultScore { get; private set; }
+    /// <summary>
+    /// Không còn dùng (D-82): điểm thuộc về đề, không thuộc về câu trong ngân hàng. Cột giữ lại để quay về bản cũ được;
+    /// câu mới ghi 1, sửa câu giữ nguyên số cũ, không nơi nào đọc.
+    /// </summary>
+    public decimal DefaultScore { get; private set; } = 1;
+
+    /// <summary>Ngân hàng nhỏ mà câu được nhập vào (D-81); null với câu soạn tay, câu nhân bản, câu nhập từ Excel.</summary>
+    public Guid? QuestionSetId { get; private set; }
 
     public bool IsActive { get; private set; }
 
@@ -113,6 +119,9 @@ public sealed class Question : Entity, IHasRowVersion
         question.Apply(data);
         return question;
     }
+
+    /// <summary>Gắn câu vừa nhập vào ngân hàng nhỏ của file (D-81).</summary>
+    public void AssignToSet(Guid questionSetId) => QuestionSetId = questionSetId;
 
     public void Update(QuestionData data, Guid updatedBy, DateTime now)
     {
@@ -165,6 +174,7 @@ public sealed class Question : Entity, IHasRowVersion
         }
     }
 
+    /// <summary>Bản sao không thuộc ngân hàng nhỏ của câu gốc (D-81).</summary>
     public Question Clone(string newCode, Guid createdBy, DateTime now) => Create(newCode, ToData(), createdBy, now);
 
     public QuestionData ToData() => new(
@@ -178,7 +188,6 @@ public sealed class Question : Entity, IHasRowVersion
         CaseSensitive,
         IgnoreAccent,
         Explanation,
-        DefaultScore,
         _options.OrderBy(o => o.DisplayOrder).Select(o => new OptionData(o.OptionCode, o.Content, o.IsCorrect)).ToList(),
         _acceptedAnswers.OrderBy(a => a.DisplayOrder).Select(a => a.AnswerText).ToList(),
         Difficulty,
@@ -188,7 +197,7 @@ public sealed class Question : Entity, IHasRowVersion
 
     /// <summary>
     /// Kiểm tra bất biến của một câu hỏi (lớp phòng thủ thứ hai sau FluentValidation).
-    /// Dùng chung cho snapshot ExamQuestion khi publish.
+    /// Dùng chung cho snapshot ExamQuestion khi publish; điểm của câu trong đề kiểm tra riêng (D-82).
     /// </summary>
     public static IReadOnlyList<string> Validate(QuestionData data)
     {
@@ -196,11 +205,6 @@ public sealed class Question : Entity, IHasRowVersion
         if (string.IsNullOrWhiteSpace(data.Content))
         {
             errors.Add("Nội dung câu hỏi không được để trống.");
-        }
-
-        if (data.DefaultScore <= 0)
-        {
-            errors.Add("Điểm phải lớn hơn 0.");
         }
 
         var correctCount = data.Options.Count(o => o.IsCorrect);
@@ -296,7 +300,6 @@ public sealed class Question : Entity, IHasRowVersion
         IgnoreAccent = isText && data.IgnoreAccent;
         Explanation = string.IsNullOrWhiteSpace(data.Explanation) ? null : AnswerNormalizer.CleanContent(data.Explanation);
         TheoryBasis = string.IsNullOrWhiteSpace(data.TheoryBasis) ? null : AnswerNormalizer.CleanContent(data.TheoryBasis);
-        DefaultScore = data.DefaultScore;
         Difficulty = data.Difficulty;
         PartialScoring = data.QuestionType == QuestionType.MultipleChoice && data.PartialScoring;
 

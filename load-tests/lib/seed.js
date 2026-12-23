@@ -126,7 +126,7 @@ export function createPublishedExam(admin, groupId, scenario, { durationMinutes,
     reviewPolicy: 'NEVER',
   });
   const versionUrl = `/api/exams/${exam.id}/versions/${exam.draftVersionId}`;
-  admin.must('POST', `${versionUrl}/questions`, { questionIds });
+  admin.must('POST', `${versionUrl}/questions`, { questionIds, score: 1 });
   admin.must('PUT', `/api/exams/${exam.id}/assignments`, { groupIds: [groupId], userIds: [] });
   admin.must('POST', `${versionUrl}/publish`);
   console.log(`Đề LT-${tag} (${exam.id}): ${QUESTION_COUNT} câu, ${durationMinutes} phút, endAt ${endAt ? endAt.toISOString() : '—'}.`);

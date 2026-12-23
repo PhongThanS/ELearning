@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Badge, Button, Card, Col, Form, Row, Spinner, Table } from "react-bootstrap";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router";
 import { examsApi, mediaApi, questionsApi } from "../../services/api";
 import { PageHeader } from "../../components/common/DataTable";
@@ -21,6 +22,8 @@ import { useActiveCategories } from "../../hooks/useCategories";
 import { PdfCropDialog, type CropTarget } from "./PdfCropDialog";
 import { imageTargets, MAX_PDF_BYTES } from "./pdfCrop";
 import { NEW_EXAM_DEFAULTS } from "../exams/examDefaults";
+import { Permissions } from "../../constants/permissions";
+import { useAuth } from "../auth/useAuth";
 import "./markdownImport.css";
 
 const DIFFICULTY_LABEL: Record<Difficulty, string> = Object.fromEntries(
@@ -202,6 +205,8 @@ export function MarkdownImportPage() {
   const [pdf, setPdf] = useState<File | null>(null);
   const [cropping, setCropping] = useState(false);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { hasPermission } = useAuth();
   const [fileName, setFileName] = useState<string | null>(null);
   const [markdown, setMarkdown] = useState<string>("");
   const [images, setImages] = useState<ImportImage[]>([]);
@@ -406,7 +411,7 @@ export function MarkdownImportPage() {
   const setAllCategories = (categoryId: string) =>
     setQuestionCategories(Object.fromEntries(questionsInOrder.map((q) => [q.index, categoryId])));
 
-  const doImport = async ({ createExam }: ImportChoice) => {
+  const doImport = async (choice: ImportChoice) => {
     if (!result || !modeReady) {
       return;
     }
@@ -426,7 +431,9 @@ export function MarkdownImportPage() {
         markdown: replacePendingIds(attached, replacements),
         categoryId,
         dryRun: false,
-        forExam: createExam,
+        // Tên file: tên ngân hàng nhỏ khi file không có @title (D-81)
+        fileName: fileName ?? undefined,
+        forExam: choice.target !== "BANK",
         // Import đề thi: chuyên đề từng câu theo thứ tự trong file, câu không chọn vào Chưa phân loại
         questionCategoryIds: mode === "exam" ? questionsInOrder.map((q) => questionCategories[q.index] ?? null) : undefined,
       });
@@ -436,9 +443,12 @@ export function MarkdownImportPage() {
         return;
       }
       toast.success(`Đã nhập ${imported.totalQuestions} câu hỏi.`);
+      void queryClient.invalidateQueries({ queryKey: ["question-sets"] });
 
-      if (createExam) {
+      if (choice.target !== "BANK") {
         const exam = imported.exam;
+        // Đề nháp đã tạo mà thêm câu / quy tắc lỗi thì mở trang soạn đề để thêm tiếp, không nhập lại file
+        let draftUrl: string | null = null;
         try {
           // File không có @code (nhập đề nhanh) hay mã trùng đề khác: tự đặt mã, thử lại tối đa 5 lần khi trùng
           const now = new Date();
@@ -458,6 +468,7 @@ export function MarkdownImportPage() {
             scoreVisibility: NEW_EXAM_DEFAULTS.scoreVisibility,
             reviewPolicy: NEW_EXAM_DEFAULTS.reviewPolicy,
             categoryId: imported.categoryId,
+            kind: choice.target === "EXAM_DRAW" ? choice.kind : undefined,
           });
           let created: Awaited<ReturnType<typeof createWithCode>> | null = null;
           for (let attempt = 0; created === null; attempt++) {
@@ -467,15 +478,27 @@ export function MarkdownImportPage() {
               if (!(e instanceof ApiError && e.code === "DUPLICATE_CODE") || attempt >= 4) throw e;
             }
           }
-          const ids = imported.questions.map((q) => q.questionId).filter((id): id is string => !!id);
-          if (created.draftVersionId) {
-            await examsApi.addQuestions(created.id, created.draftVersionId, ids);
+          const versionId = created.draftVersionId;
+          if (versionId) {
+            draftUrl = `/admin/exams/${created.id}/versions/${versionId}`;
+            if (choice.target === "EXAM_DRAW") {
+              for (const rule of choice.rules) {
+                await examsApi.addPoolRule(created.id, versionId, { ...rule, categoryIds: [], tags: [], questionSetId: imported.questionSetId });
+              }
+            } else {
+              const items = imported.questions.flatMap((q) => (q.questionId ? [{ questionId: q.questionId, score: q.score }] : []));
+              await examsApi.addScoredQuestions(created.id, versionId, items);
+            }
           }
           toast.success(`Đã tạo đề thi nháp.${mode === "exam" && categorizedCount < imported.totalQuestions ? " Câu chưa chọn chuyên đề nằm ở mục Chưa phân loại, phân loại sau." : ""} Kiểm tra lại rồi publish.`);
-          navigate(`/admin/exams/${created.id}`);
+          navigate(choice.target === "EXAM_DRAW" && draftUrl ? draftUrl : `/admin/exams/${created.id}`);
           return;
         } catch (e) {
-          toast.error(`Câu hỏi đã nhập nhưng chưa tạo được đề thi: ${describeError(e)}`);
+          toast.error(t(draftUrl ? "importTarget.examIncomplete" : "importTarget.examFailed", { value: imported.totalQuestions, reason: describeError(e) }));
+          if (draftUrl) {
+            navigate(draftUrl);
+            return;
+          }
         }
       }
       navigate(imported.categoryId ? `/admin/questions?categoryId=${imported.categoryId}` : "/admin/questions?uncategorized=true");
@@ -623,7 +646,8 @@ export function MarkdownImportPage() {
                 </Col>
               </Row>
               <Form.Text className="d-block mt-2">
-                Xem trước xong, bấm <strong>Import</strong> để chọn cách nhập (chỉ câu hỏi, hoặc tạo cả đề thi).
+                Xem trước xong, bấm <strong>Import</strong> để chọn cách nhập: chỉ vào kho, tạo đề gồm tất cả câu, hoặc tạo đề bốc ngẫu
+                nhiên từ file này.
               </Form.Text>
             </Card.Body>
           </Card>
@@ -759,6 +783,8 @@ export function MarkdownImportPage() {
                 <div className="fw-semibold">{result.exam.title ?? "(chưa có @title)"}</div>
                 <div className="small text-secondary">
                   {result.totalQuestions} câu · tổng {formatNumber(result.totalScore)} điểm
+                  {result.questions.some((q) => q.question && q.score === null) &&
+                    ` · ${t("importTarget.unscored", { value: result.questions.filter((q) => q.question && q.score === null).length })}`}
                   {result.exam.durationMinutes ? ` · ${result.exam.durationMinutes} phút` : ""}
                 </div>
               </div>
@@ -941,7 +967,8 @@ export function MarkdownImportPage() {
         mode={mode ?? "topic"}
         topic={topic ? { code: topic.code ?? "", name: topic.label } : null}
         categorized={categorizedCount}
-        questionCount={result?.totalQuestions ?? 0}
+        questions={questionsInOrder}
+        canCreateExam={hasPermission(Permissions.ExamCreate) && hasPermission(Permissions.ExamUpdate)}
         examTitle={result?.exam.title ?? null}
         onHide={() => setImporting(false)}
         onConfirm={(choice) => void doImport(choice)}
@@ -975,6 +1002,7 @@ function PreviewQuestion({
   /** Đề gốc của câu này lấy từ file Word (công thức đã thành LaTeX), để đối chiếu khi sửa; null nếu không có. */
   wordOriginal: string | null;
 }) {
+  const { t } = useTranslation();
   const input = q.question;
   const isTrueFalse = input?.questionType === "TRUE_FALSE";
   const [draft, setDraft] = useState<string | null>(null);
@@ -992,7 +1020,7 @@ function PreviewQuestion({
         <strong>Câu {q.label}</strong>
         {q.part && <span className="small text-secondary">{q.part}</span>}
         {input && <Badge bg="primary-subtle" text="dark" className="border">{TYPE_LABEL[input.questionType] ?? input.questionType}</Badge>}
-        {input && <Badge bg="light" text="dark" className="border">{formatNumber(input.defaultScore)} điểm</Badge>}
+        {input && <Badge bg="light" text="dark" className="border">{q.score === null ? t("importTarget.noScore") : `${formatNumber(q.score)} điểm`}</Badge>}
         {q.code && <code className="small">{q.code}</code>}
         <span className="ms-auto" />
         {category && (

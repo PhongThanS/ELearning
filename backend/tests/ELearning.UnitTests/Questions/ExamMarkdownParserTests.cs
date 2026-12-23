@@ -17,7 +17,7 @@ public class ExamMarkdownParserTests
         doc.FileIssues.Should().BeEmpty();
         doc.Questions.SelectMany(q => q.Issues).Should().BeEmpty();
         doc.Questions.Should().HaveCount(22);
-        doc.Questions.Sum(q => q.Input!.DefaultScore).Should().Be(10m);
+        doc.Questions.Sum(q => q.Score ?? 0).Should().Be(10m);
         doc.Questions.Select(q => q.Input!.Difficulty).Distinct().Should().BeEquivalentTo(
             [QuestionDifficulty.Level1, QuestionDifficulty.Level2, QuestionDifficulty.Level3, QuestionDifficulty.Level4]);
         doc.Questions.Count(q => q.Input!.QuestionType == QuestionType.TrueFalse).Should().Be(4);
@@ -195,7 +195,7 @@ public class ExamMarkdownParserTests
         var q = doc.Questions.Single();
         q.Issues.Should().BeEmpty();
         q.Input!.Content.Should().Be("Cho $y = \\dfrac{1}{x}$.\n\n![Hình 1](hinh-1.png)");
-        q.Input.DefaultScore.Should().Be(0.25m);
+        q.Score.Should().Be(0.25m);
         q.Input.ContentFormat.Should().Be(ContentFormat.Markdown);
         q.Input.Options!.Select(o => (o.OptionCode, o.Content, o.IsCorrect)).Should().Equal(("A", "$1$", false), ("B", "$2$", true));
         q.Input.Explanation.Should().Be("Dòng 1\n@ten-dang-nhap bắt đầu bằng @");
@@ -303,10 +303,42 @@ public class ExamMarkdownParserTests
             @answer: 3
             """);
 
-        doc.Questions[0].Input!.DefaultScore.Should().Be(0.5m);
+        doc.Questions[0].Score.Should().Be(0.5m);
         doc.Questions[0].Part.Should().Be("Phần I");
-        doc.Questions[1].Input!.DefaultScore.Should().Be(1m);
+        doc.Questions[1].Score.Should().Be(1m);
         doc.Questions[2].Issues.Should().Contain(i => i.Code == "TYPE_REQUIRED", "mặc định của phần trước không áp dụng cho phần sau");
+    }
+
+    /// <summary>D-82: điểm theo thang của đề, 0,2 cũng được; file không ghi điểm thì để trống chứ không gán mặc định.</summary>
+    [Theory]
+    [InlineData("@score: 0.2", 0.2)]
+    [InlineData("@score: 0,01", 0.01)]
+    [InlineData("@score: 100", 100.0)]
+    [InlineData("@score: 0.250", 0.25)]
+    [InlineData("@score:", null)]
+    [InlineData("@tags: khong-ghi-diem", null)]
+    public void Score_follows_the_exam_scale_and_may_be_missing(string line, double? expected)
+    {
+        var question = ExamMarkdownParser.Parse($"{Header}@question: 1\n@type: NUMBER\n{line}\n@content: A\n@answer: 1\n").Questions.Single();
+
+        question.Issues.Should().BeEmpty();
+        question.Score.Should().Be((decimal?)expected);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    [InlineData("0.125")]
+    [InlineData("0.005")]
+    [InlineData("100.01")]
+    [InlineData("101")]
+    [InlineData("một")]
+    public void Invalid_score_is_reported_on_its_own_line(string score)
+    {
+        var question = ExamMarkdownParser.Parse($"{Header}@question: 1\n@type: NUMBER\n@score: {score}\n@content: A\n@answer: 1\n").Questions.Single();
+
+        question.Issues.Should().ContainSingle(i => i.Code == "SCORE_INVALID" && i.Line == 4);
+        question.Score.Should().BeNull();
     }
 
     [Fact]

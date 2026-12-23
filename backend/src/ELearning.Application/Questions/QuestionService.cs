@@ -99,6 +99,11 @@ internal sealed class QuestionService(
             questions = questions.Where(q => q.Tags.Any(t => t.Tag == tag));
         }
 
+        if (query.QuestionSetId is { } questionSetId)
+        {
+            questions = questions.Where(q => q.QuestionSetId == questionSetId);
+        }
+
         if (!string.IsNullOrWhiteSpace(query.Keyword))
         {
             var kw = Like.Contains(query.Keyword);
@@ -126,7 +131,6 @@ internal sealed class QuestionService(
                 q.AnswerDataType,
                 q.CategoryId,
                 db.QuestionCategories.Where(c => c.Id == q.CategoryId).Select(c => c.Name).FirstOrDefault(),
-                q.DefaultScore,
                 q.IsActive,
                 q.CreatedAt,
                 q.UpdatedAt,
@@ -390,7 +394,6 @@ internal sealed class QuestionService(
             input.CaseSensitive,
             input.IgnoreAccent,
             input.Explanation,
-            input.DefaultScore,
             options,
             input.QuestionType == QuestionType.FillIn ? input.AcceptedAnswers?.ToList() ?? [] : [],
             input.Difficulty,
@@ -442,7 +445,6 @@ internal sealed class QuestionService(
             q.CaseSensitive,
             q.IgnoreAccent,
             q.Explanation,
-            q.DefaultScore,
             q.IsActive,
             q.Options.OrderBy(o => o.DisplayOrder)
                 .Select(o => new QuestionOptionDto(o.Id, o.OptionCode, o.Content, o.IsCorrect, o.DisplayOrder)).ToList(),

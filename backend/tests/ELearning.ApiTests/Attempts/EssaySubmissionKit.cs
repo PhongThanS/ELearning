@@ -15,7 +15,7 @@ internal static class EssaySubmissionKit
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
 
     public static object Essay(string content = "Trình bày lời giải.", decimal score = 3) =>
-        new { content, questionType = "ESSAY", defaultScore = score, explanation = "LOIGIAI-MAU" };
+        new { content, questionType = "ESSAY", score, explanation = "LOIGIAI-MAU" };
 
     /// <summary>JPEG hợp lệ phần đầu, độn cho đủ dung lượng.</summary>
     public static byte[] Jpeg(int size = 2000)

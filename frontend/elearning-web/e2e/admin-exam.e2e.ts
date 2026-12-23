@@ -102,6 +102,7 @@ test.describe("admin quản lý đề thi", () => {
     for (let i = 1; i <= 5; i++) {
       await page.getByLabel(`Chọn Q${tag}-${i}`).check();
     }
+    await page.getByLabel("Điểm", { exact: true }).fill("1");
     await page.getByRole("button", { name: /^Thêm 5 câu/ }).click();
     await expect(page.getByRole("tab", { name: "Câu hỏi (5)" })).toBeVisible();
 

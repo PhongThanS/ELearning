@@ -101,8 +101,16 @@ public class MatrixDrawValidatorTests
         result.ShouldHaveValidationErrorFor(r => r.ScorePerQuestion);
     }
 
-    [Fact]
-    public void Score_not_multiple_of_quarter_fails()
+    /// <summary>D-82: 0,2 và 1,33 hợp lệ; quy tắc bội số 0,25 đã bỏ. Null ở chế độ cố định = chưa có điểm.</summary>
+    [Theory]
+    [InlineData(0.01, true)]
+    [InlineData(0.2, true)]
+    [InlineData(1.33, true)]
+    [InlineData(null, true)]
+    [InlineData(0.0, false)]
+    [InlineData(1.333, false)]
+    [InlineData(100.01, false)]
+    public void Score_follows_the_exam_rule_for_the_request_and_each_topic(double? score, bool valid)
     {
         var request = new MatrixDrawRequest(
             CategoryId: Guid.NewGuid(),
@@ -111,12 +119,17 @@ public class MatrixDrawValidatorTests
             Level1Count: 2,
             Level2Count: 1,
             Level3Count: 1,
-            ScorePerQuestion: 1.33m,
+            ScorePerQuestion: (decimal?)score,
             Mode: MatrixDrawMode.Static
         );
+        var byTopic = request with
+        {
+            ScorePerQuestion = null,
+            Topics = [new MatrixTopicItem(Guid.NewGuid(), Level1Count: 1, Level2Count: 0, Level3Count: 0, ScorePerQuestion: (decimal?)score)],
+        };
 
-        var result = _validator.TestValidate(request);
-        result.ShouldHaveValidationErrorFor(r => r.ScorePerQuestion);
+        _validator.TestValidate(request).IsValid.Should().Be(valid);
+        _validator.TestValidate(byTopic).IsValid.Should().Be(valid);
     }
 
     [Fact]

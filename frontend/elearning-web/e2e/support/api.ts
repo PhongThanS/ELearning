@@ -159,7 +159,7 @@ export async function createPublishedExam(
     reviewPolicy: options.reviewPolicy ?? "AFTER_SUBMIT",
   });
   const versionUrl = `/api/exams/${exam.id}/versions/${exam.draftVersionId}`;
-  await admin.call("POST", `${versionUrl}/questions`, { questionIds });
+  await admin.call("POST", `${versionUrl}/questions`, { questionIds, score: 1 });
   await admin.call("PUT", `/api/exams/${exam.id}/assignments`, { groupIds: [groupId], userIds: [] });
   await admin.call("POST", `${versionUrl}/publish`);
   return admin.call<ExamDetail>("GET", `/api/exams/${exam.id}`);

@@ -175,7 +175,7 @@ public class ExamManagementTests(ApiFactory factory)
         var versionUrl = $"/api/exams/{exam.Id}/versions/{exam.DraftVersionId}";
 
         var (_, added) = await admin.PostJsonAsync<VersionDetail>(
-            $"{versionUrl}/questions", new { questionIds = new[] { q1.Id, q2.Id, q3.Id, q1.Id } });
+            $"{versionUrl}/questions", new { questionIds = new[] { q1.Id, q2.Id, q3.Id, q1.Id }, score = 1 });
         var ids = added.Data!.Questions.Select(q => q.Id).ToList();
         var (reorder, reordered) = await admin.SendJsonAsync<VersionDetail>(
             HttpMethod.Put, $"{versionUrl}/questions/order", new { examQuestionIds = ids.AsEnumerable().Reverse() });
@@ -382,7 +382,7 @@ public class ExamManagementTests(ApiFactory factory)
     {
         var exam = await CreateExamAsync(admin, reviewPolicy: reviewPolicy);
         var versionUrl = $"/api/exams/{exam.Id}/versions/{exam.DraftVersionId}";
-        await admin.PostJsonAsync<object>($"{versionUrl}/questions", new { questionIds = new[] { questionId } });
+        await admin.PostJsonAsync<object>($"{versionUrl}/questions", new { questionIds = new[] { questionId }, score = 1 });
         var (publish, version) = await admin.PostJsonAsync<VersionDetail>($"{versionUrl}/publish");
         publish.StatusCode.Should().Be(HttpStatusCode.OK, string.Join(",", version.Errors.Select(e => e.Code)));
         var (_, detail) = await admin.GetJsonAsync<ExamDetail>($"/api/exams/{exam.Id}");

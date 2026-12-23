@@ -11,6 +11,8 @@ import { useToast } from "../../components/common/toast";
 import { describeError } from "../../utils/errors";
 import { DataTable, PageHeader, Pager, SearchBox, type Column } from "../../components/common/DataTable";
 import { SearchableSelect } from "../../components/common/SearchableSelect";
+import { ScoreInput } from "../../components/common/ScoreInput";
+import { parseScore } from "../../utils/score";
 import { useListQuery } from "../../hooks/useListQuery";
 import { useActiveCategories } from "../../hooks/useCategories";
 import { formatDateTime, formatNumber, markdownExcerpt, utcIsoToVnLocal, vnLocalToUtcIso } from "../../utils/format";
@@ -549,6 +551,7 @@ export function CreateExamModal({ show, onHide }: { show: boolean; onHide: () =>
   // Ngân hàng câu hỏi để chọn khi tạo đề thi
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>([]);
   const [customScore, setCustomScore] = useState<string>("");
+  const scoreInvalid = customScore.trim() !== "" && parseScore(customScore) === null;
   const qList = useListQuery({ isActive: "true", pageSize: 10 });
   const categoriesQuery = useActiveCategories();
   const questionsQuery = useQuery({
@@ -565,7 +568,7 @@ export function CreateExamModal({ show, onHide }: { show: boolean; onHide: () =>
           exam.id,
           exam.draftVersionId,
           selectedQuestionIds,
-          customScore ? Number(customScore) : null
+          parseScore(customScore)
         );
       }
       // Đề đã tạo xong: gán lớp lỗi thì chỉ báo, không để bấm lại rồi sinh đề trùng
@@ -741,16 +744,13 @@ export function CreateExamModal({ show, onHide }: { show: boolean; onHide: () =>
                 </div>
                 <div className="d-flex align-items-center gap-2">
                   <span className="small text-secondary">Điểm mỗi câu:</span>
-                  <Form.Control
+                  <ScoreInput
                     size="sm"
-                    type="number"
-                    min={0.25}
-                    max={100}
-                    step={0.25}
-                    style={{ width: 110 }}
-                    placeholder="Mặc định"
+                    style={{ width: 150 }}
+                    aria-label={t("scoring.perQuestion")}
+                    placeholder={t("scoring.balanceLater")}
                     value={customScore}
-                    onChange={(e) => setCustomScore(e.target.value)}
+                    onChange={setCustomScore}
                   />
                 </div>
               </div>
@@ -787,9 +787,6 @@ export function CreateExamModal({ show, onHide }: { show: boolean; onHide: () =>
                             {q.difficulty && (
                               <Badge bg="light" text="dark" className="border fw-normal">{t(`enums.difficulty.${q.difficulty}`)}</Badge>
                             )}
-                            <span className="small text-secondary ms-auto">
-                              Điểm mặc định: <strong>{q.defaultScore}</strong>
-                            </span>
                           </div>
                           <div className="small text-dark" style={{ lineHeight: 1.4 }}>
                             {markdownExcerpt(q.contentPreview)}
@@ -823,7 +820,7 @@ export function CreateExamModal({ show, onHide }: { show: boolean; onHide: () =>
           </div>
           <div className="d-flex gap-2">
             <Button variant="secondary" onClick={onHide}>{t("common.cancel")}</Button>
-            <Button type="submit" disabled={create.isPending} variant="primary">
+            <Button type="submit" disabled={create.isPending || scoreInvalid} title={scoreInvalid ? t("scoring.invalid") : undefined} variant="primary">
               {create.isPending
                 ? "Đang tạo..."
                 : selectedQuestionIds.length > 0

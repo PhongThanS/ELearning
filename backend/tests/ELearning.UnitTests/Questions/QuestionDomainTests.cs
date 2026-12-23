@@ -89,22 +89,24 @@ public class QuestionDomainTests
     {
         var source = Question.Create("Q1", Choice(QuestionType.MultipleChoice, ("A", true), ("B", false), ("C", true)), Admin, Now);
 
+        source.AssignToSet(Guid.NewGuid());
         var clone = source.Clone("Q2", Admin, Now);
 
         clone.Code.Should().Be("Q2");
         clone.IsActive.Should().BeTrue();
         clone.ToData().Should().BeEquivalentTo(source.ToData());
+        clone.QuestionSetId.Should().BeNull("bản sao không thuộc ngân hàng nhỏ (D-81)");
     }
 
     private static QuestionData Choice(QuestionType type, params (string Code, bool Correct)[] options) =>
-        new(null, "Nội dung", ContentFormat.Plain, type, null, null, null, false, false, null, 1m,
+        new(null, "Nội dung", ContentFormat.Plain, type, null, null, null, false, false, null,
             options.Select(o => new OptionData(o.Code, $"Lựa chọn {o.Code}", o.Correct)).ToList(), []);
 
     private static QuestionData FillText(params string[] accepted) =>
         new(null, "Thủ đô Việt Nam?", ContentFormat.Plain, QuestionType.FillIn, AnswerDataType.Text, null, null, false, false,
-            null, 1m, [], accepted);
+            null, [], accepted);
 
     private static QuestionData FillNumber(decimal? answer, decimal tolerance) =>
         new(null, "2 + 2 = ?", ContentFormat.Plain, QuestionType.FillIn, AnswerDataType.Number, answer, tolerance, false, false,
-            null, 1m, [], []);
+            null, [], []);
 }

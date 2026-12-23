@@ -495,7 +495,7 @@ public class AttemptFlowTests(ApiFactory factory)
         });
         response.StatusCode.Should().Be(HttpStatusCode.Created);
         var versionUrl = $"/api/exams/{exam.Data!.Id}/versions/{exam.Data.DraftVersionId}";
-        await admin.PostJsonAsync<object>($"{versionUrl}/questions", new { questionIds = new[] { question } });
+        await admin.PostJsonAsync<object>($"{versionUrl}/questions", new { questionIds = new[] { question }, score = 1 });
         var (publish, publishBody) = await admin.PostJsonAsync<object>($"{versionUrl}/publish");
         publish.StatusCode.Should().Be(HttpStatusCode.OK, string.Join(",", publishBody.Errors.Select(e => e.Code)));
         return exam.Data.Id;
@@ -572,7 +572,7 @@ public class AttemptFlowTests(ApiFactory factory)
     {
         // D-70, phiên bản không chấm tay (D-80): câu tự luận không tính điểm, không chờ chấm; học viên xem điểm và đáp án mẫu ngay sau khi nộp
         var kit = await AttemptTestKit.CreateAsync(factory);
-        var essay = new { content = "Trình bày lời giải.", questionType = "ESSAY", defaultScore = 2, explanation = "Đáp án mẫu: x = 60." };
+        var essay = new { content = "Trình bày lời giải.", questionType = "ESSAY", score = 2, explanation = "Đáp án mẫu: x = 60." };
         var exam = await kit.CreatePublishedExamAsync(extraQuestions: [essay], essayGradingMode: "NONE");
         var (student, _, _) = await kit.CreateStudentAsync();
         var attempt = await AttemptTestKit.StartAsync(student, exam.Id);

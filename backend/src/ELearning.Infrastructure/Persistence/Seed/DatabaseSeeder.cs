@@ -241,7 +241,7 @@ public sealed class DatabaseSeeder(
             .Where(q => q.Code.StartsWith("CS-"))
             .OrderBy(q => q.Code)
             .ToListAsync(ct);
-        questions.ForEach(q => version.AddQuestion(q, null, Now));
+        questions.ForEach(q => version.AddQuestion(q, 1m, Now));
 
         var demoGroupId = await db.UserGroups.Where(g => g.Code == DemoGroupCode).Select(g => g.Id).SingleAsync(ct);
         exam.SetAssignments([demoGroupId], [], adminId, Now);

@@ -27,7 +27,7 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
 **Quy tắc chung:**
 - `OptionCode` là chữ cái in hoa `A`–`J` (hoặc `TRUE` / `FALSE`), duy nhất trong một câu.
 - Nội dung câu hỏi: 1–10.000 ký tự. Nội dung option: 1–2.000 ký tự.
-- Điểm (`Score`) nằm trong khoảng `0.25`–`100`, bước `0.25`.
+- Câu trong ngân hàng **không có điểm**; điểm là của câu trong đề (D-82, mục 4.4).
 - `Code` của câu hỏi là duy nhất và không được dùng lại, kể cả khi câu hỏi đã tắt. Nếu để trống, hệ thống tự sinh `Q000123`.
 
 ### 1.2 Nội dung câu hỏi (D-17)
@@ -43,7 +43,8 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
 
 - File `.xlsx` tối đa 5 MB, tối đa 1.000 câu mỗi lần. Đọc sheet `CauHoi` (không có thì sheet đầu tiên). Cột được nhận theo **tiêu đề**, không theo vị trí.
 - File mẫu (`GET /api/questions/import/template`) có sẵn sheet hướng dẫn và danh sách mã danh mục đang hoạt động.
-- Cột: `Mã`, `Danh mục` (mã), `Loại`, `Định dạng`, `Nội dung`, `Điểm`, `Lựa chọn A` … `Lựa chọn J`, `Đáp án đúng`, `Kiểu đáp án`, `Đáp án chấp nhận` (cách nhau bởi `|` hoặc xuống dòng), `Đáp án số`, `Sai số`, `Phân biệt hoa thường`, `Bỏ qua dấu`, `Giải thích`, `Cơ sở lý thuyết` (không bắt buộc, D-48).
+- Cột: `Mã`, `Danh mục` (mã), `Loại`, `Định dạng`, `Nội dung`, `Lựa chọn A` … `Lựa chọn J`, `Đáp án đúng`, `Kiểu đáp án`, `Đáp án chấp nhận` (cách nhau bởi `|` hoặc xuống dòng), `Đáp án số`, `Sai số`, `Phân biệt hoa thường`, `Bỏ qua dấu`, `Giải thích`, `Cơ sở lý thuyết` (không bắt buộc, D-48).
+- Không có cột điểm (D-82). File theo mẫu cũ còn cột `Điểm` vẫn nhập được, giá trị cột đó bị bỏ qua.
 - `Loại` nhận mã enum hoặc tên tiếng Việt. Đúng / Sai nhận `Đúng` / `Sai` / `TRUE` / `FALSE`. Số nhận dấu phẩy hoặc dấu chấm thập phân. Định dạng mặc định là `MARKDOWN`.
 - Mỗi dòng đi qua **đúng validator và domain của chức năng tạo câu hỏi**. Không có quy tắc hợp lệ riêng cho import.
 - Kiểm tra thêm: danh mục phải tồn tại và đang hoạt động; mã câu không trùng câu đã có và không trùng nhau trong file; lựa chọn phải liên tục từ A.
@@ -74,6 +75,7 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
   - Mỗi câu: `@question`, `@type` (`SINGLE_CHOICE`, `MULTIPLE_CHOICE`, `TRUE_FALSE`, `NUMBER`, `TEXT`, `ESSAY`), `@score`,
     `@content`, `@option A..J` / `@statement a..f`, `@answer` (`B`; `A, C`; `a=Đ, b=S…`; số; `chữ | chữ`), `@tolerance`,
     `@ignore_accent`, `@case_sensitive`, `@partial`, `@explanation`, `@theory` (cơ sở lý thuyết, D-48), `@difficulty`, `@tags`, `@topic` (mã chuyên đề của câu, D-69), `@code`.
+  - `@score` là điểm của câu **trong đề**, không ghi vào ngân hàng (D-82): từ 0,01 đến 100, tối đa 2 chữ số thập phân, dấu phẩy hoặc dấu chấm. Không ghi hoặc để trống thì câu vào đề ở trạng thái chưa có điểm (mục 4.4). Ghi sai → `SCORE_INVALID` kèm số dòng.
   - `@topic` chỉ đọc, không kiểm tra ở backend: kết quả xem trước trả `topicCode` cho từng câu; ở kiểu **Import đề thi** giao diện tự chọn sẵn chuyên đề có mã đó (không phân biệt hoa thường, chỉ chuyên đề lá) một lần cho mỗi file, người dùng vẫn đổi được. Mã không khớp → cảnh báo, câu để "Chưa phân loại". Prompt AI (mục B5c) ghi `@topic` / `@difficulty` từ bảng phân dạng người dùng gửi.
   - `NUMBER` / `TEXT` tạo câu `FILL_IN` kiểu số / chữ. Mọi câu nhập có `ContentFormat = MARKDOWN`.
 - **Không đoán:** trường lạ, thiếu trường, lựa chọn không liên tục, đáp án không khớp lựa chọn / thiếu ý, `@answer: ?`,
@@ -84,6 +86,7 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
   - `FIGURE_MISSING`: nội dung câu nói "như hình", "hình vẽ", "hình bên"… mà câu không có dòng ảnh.
   - `AI_NOTES_INCLUDED`: mục "Ghi chú", dòng `eof` của AI bị chép vào file (nếu không chặn sẽ nối vào lời giải câu cuối);
     `AI_RESPONSE_INCOMPLETE`: còn dòng "TIẾP TỤC Ở PHẦN SAU" (đề chưa chuyển hết).
+- **Mỗi lần nhập thật tạo một ngân hàng nhỏ** gồm các câu của file (mục 1.6).
 - **Kiểm tra giống import Excel (mục 1.3):** mỗi câu qua đúng validator và domain của chức năng tạo câu hỏi; **tất cả hoặc không**; audit `QUESTIONS_IMPORTED` (`Source = MARKDOWN`). Tối đa 500 câu, khoảng 2 MB văn bản.
 - **Sửa lúc xem trước:** mỗi câu có ô **mức độ** (Mức 1 / 2 / 3 / 4 / chưa đặt; ghi vào file là `@difficulty: 1` … `4`) và nút **sửa** mở đúng đoạn văn bản
   của câu trong file `.md`; có thêm "đặt độ khó cho tất cả câu". Mọi thay đổi sửa thẳng vào nội dung file (dòng
@@ -137,12 +140,23 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
   (MĐ1 → 1, MĐ2 → 2, MĐ3 → 3, MĐ4 → 4; parser cũng nhận thẳng các nhãn này, NB / TH / VD / VDC, và giá trị cũ EASY / MEDIUM / HARD = 1 / 2 / 3); "Lời giải … Chọn C" dưới từng câu →
   `@answer` + `@explanation`; câu Đúng/Sai dạng bảng "Mệnh đề | Đúng | Sai" và bảng đáp án "a) Đúng b) Sai…" (parser
   nhận cả `@answer: a) Đúng b) Sai …` chép nguyên từ đề); "Trả lời: 2,1" → câu `NUMBER`.
-- **Tạo đề thi (ô tích khi Import):** sau khi nhập câu hỏi, giao diện tạo đề theo mặc định D-71 (mọi học viên, 1 lượt, đạt 70%, hiện điểm và
+- **Hộp thoại Import có ba lựa chọn (D-81, thay ô tích "Tạo đề thi"):** *Chỉ nhập vào kho* (mặc định của Import chuyên đề), *Tạo đề gồm tất cả câu* (mặc định của Import đề thi), *Tạo đề bốc ngẫu nhiên từ file này* (mục 1.6).
+- **Tạo đề gồm tất cả câu:** sau khi nhập câu hỏi, giao diện tạo đề theo mặc định D-71 (mọi học viên, 1 lượt, đạt 70%, hiện điểm và
   xem đáp án ngay sau khi nộp), thời lượng theo `@duration` (không có thì 50 phút), thêm các câu theo đúng thứ tự trong file với điểm `@score`; admin kiểm tra rồi publish như thường. Mã đề lấy `@code` của file; file không có `@code` (nhập đề nhanh) hoặc mã sai định dạng thì tự đặt `DE-yyyyMMdd-HHmm`, mã đã trùng đề khác thì thêm hậu tố `-2`, `-3`… (thử tối đa 5 lần) — trước đây trường hợp này báo `CODE_REQUIRED` và chỉ nhập câu hỏi mà không tạo đề.
 - **Công thức toán:** nội dung Markdown hiển thị LaTeX trong `$...$` / `$$...$$` bằng KaTeX (mọi nơi dùng `MarkdownView`);
   LaTeX sai cú pháp hiện chữ đỏ, không làm hỏng trang. KaTeX tự sinh phần tử, vẫn không nhận HTML thô (D-17).
 - **Đề Word có công thức MathType:** AI không đọc được công thức MathType trong `.docx` (bỏ trống hoặc tự bịa) → lưu đề
   sang PDF (hoặc chụp ảnh) rồi gửi PDF cho AI; file `.docx` gốc chỉ dùng để lấy hình ở bước nhập.
+
+### 1.6 Ngân hàng nhỏ và đề bốc từ file (D-81)
+
+- Mỗi lần nhập thật một file `.md` tạo một **ngân hàng nhỏ** (`QuestionSets`), kể cả khi chỉ nhập vào kho. Nhập Excel thì không. Kiểm tra thử (`dryRun`) không tạo.
+- Tên lấy từ `@title`; không có thì tên file bỏ đuôi; không có nữa thì `File nhập dd/MM/yyyy HH:mm` (giờ Việt Nam). Dài hơn 300 ký tự thì cắt.
+- Câu vẫn nằm trong ngân hàng chung. Mỗi câu thuộc tối đa một ngân hàng nhỏ; sửa câu hay đổi chuyên đề không đổi ngân hàng nhỏ; bản nhân bản không thuộc ngân hàng nhỏ nào.
+- Danh sách chỉ hiện ngân hàng nhỏ còn ít nhất một câu đang bật. Chưa có đổi tên hay xóa. Nhập cùng một file hai lần tạo hai ngân hàng nhỏ.
+- Quy tắc pool lọc được theo ngân hàng nhỏ (mục 4.8). *Tạo đề bốc ngẫu nhiên từ file này* tạo đề nháp chỉ có các quy tắc như vậy: một quy tắc cho cả file, hoặc mỗi loại câu / mỗi mức độ một quy tắc.
+- Câu nhập trước D-81 không thuộc ngân hàng nhỏ nào.
+- Xem ngân hàng nhỏ cần `Question.View`. JSON trả cho học viên không có thông tin ngân hàng nhỏ.
 
 ## 2. Chấm điểm
 
@@ -205,7 +219,7 @@ Publish không cho phép `MaxScore = 0`, nên phép chia luôn hợp lệ.
 **Khi chấm tay (`MANUAL`):**
 - Câu có chữ hoặc ảnh là đã trả lời và phải chờ chấm (`PendingManualCount`). Bỏ trống thì 0 điểm, không chờ.
 - Còn câu chờ chấm: học viên chưa thấy tổng điểm, đạt / chưa đạt và phần xem lại. Nếu chính sách cho xem điểm thì thấy ngay **điểm phần tự động chấm** (`autoScore` / `autoMaxScore`).
-- Giáo viên có `Attempt.Grade` chấm ở tab "Chấm tự luận": từ 0 đến điểm tối đa, bội số của 0,25 hoặc đúng bằng điểm tối đa, kèm nhận xét. Chấm lại được; mỗi lần ghi audit `ANSWER_MANUALLY_GRADED` với điểm cũ và mới. Chấm xong câu cuối thì có tổng điểm.
+- Giáo viên có `Attempt.Grade` chấm ở tab "Chấm tự luận": từ 0 đến điểm tối đa của câu, tối đa 2 chữ số thập phân (D-82), kèm nhận xét. Chấm lại được; mỗi lần ghi audit `ANSWER_MANUALLY_GRADED` với điểm cũ và mới. Chấm xong câu cuối thì có tổng điểm.
 - Sửa đáp án câu khác (mục 8) chấm lại phần tự động, giữ nguyên điểm chấm tay.
 
 **Ảnh bài làm:**
@@ -217,7 +231,7 @@ Publish không cho phép `MaxScore = 0`, nên phép chia luôn hợp lệ.
 **Áp dụng chung và riêng chế độ `NONE`:**
 
 - `ESSAY`: không có lựa chọn / đáp án chấp nhận; phần **Giải thích** là **đáp án mẫu**. Bài làm tối đa 20.000 ký tự (`AttemptAnswers.AnswerText` kiểu `text`).
-- **Không tính điểm (`NONE`, D-70):** câu tự luận được 0 trên 0 (`EssayGrader`), kể cả khi bị hủy câu; không cộng vào tổng điểm tối đa của lượt thi (`ExamResults.MaxScore`) và của version (`ExamVersion.EffectiveMaxScore` / `MaxScore` chỉ trừ câu tự luận cố định, câu bốc từ pool vẫn theo `ScorePerQuestion`). Không xếp vào câu đúng / sai và không tính vào số câu (`TotalQuestion`, VD "Số câu đúng 1/2" khi đề có 2 câu trắc nghiệm + 2 câu tự luận). Điểm của câu trong ngân hàng / snapshot vẫn giữ nguyên (`ExamQuestion.CountedScore` = 0 cho tự luận), API trả 0 cho câu tự luận khi làm bài và khi xem lại.
+- **Không tính điểm (`NONE`, D-70):** câu tự luận được 0 trên 0 (`EssayGrader`), kể cả khi bị hủy câu; không cộng vào tổng điểm tối đa của lượt thi (`ExamResults.MaxScore`) và của version (`ExamVersion.EffectiveMaxScore` / `MaxScore` trừ câu tự luận cố định và, từ D-82, cả quy tắc pool loại Tự luận; quy tắc pool không lọc loại câu vẫn tính đủ `ScorePerQuestion`). Không xếp vào câu đúng / sai và không tính vào số câu (`TotalQuestion`, VD "Số câu đúng 1/2" khi đề có 2 câu trắc nghiệm + 2 câu tự luận). Điểm của câu trong ngân hàng / snapshot vẫn giữ nguyên (`ExamQuestion.CountedScore` = 0 cho tự luận), API trả 0 cho câu tự luận khi làm bài và khi xem lại.
 - **Không chấm tay (`NONE`):** không chờ chấm (`PendingManualCount` = 0), điểm và đạt / chưa đạt có ngay khi nộp. API chấm tay `POST /admin/attempts/{id}/questions/{qid}/manual-grade` trả lỗi `ESSAY_NOT_GRADED`. `ManualScore` / `ManualComment` cũ chỉ còn là lịch sử.
 - **Xem lại bài:** theo chính sách hiển thị của đề (mục 7) như mọi câu, không bị chặn vì câu tự luận. Câu tự luận ghi "Tự luận · không tính điểm", hiện bài làm của học viên và **đáp án mẫu**; không có nút "Luyện 5 câu cùng dạng". Khi làm bài, đầu câu ghi "(tự luận, không tính điểm)".
 - **Dữ liệu cũ:** migration `EssayNotScored` đặt điểm câu tự luận về 0, tính lại `MaxScore` / `TotalScore` / `CorrectCount` / `TotalQuestion` / `Percentage` / `Passed` của các lượt có câu tự luận, xóa "chờ chấm", và tính lại `ExamVersions.MaxScore` (bỏ câu tự luận cố định); chạy lại vẫn cho cùng kết quả.
@@ -330,11 +344,15 @@ DRAFT ──publish──► PUBLISHED ──(publish version mới)──► AR
 
 ### 4.4 Câu hỏi trong draft version (D-02)
 
-- Khi admin thêm câu hỏi vào draft version, hệ thống **copy ngay** nội dung, option, đáp án và điểm từ ngân hàng vào `ExamQuestions` / `ExamQuestionOptions` / `ExamQuestionAcceptedAnswers`, đồng thời lưu `SourceQuestionId` và `SourceRowVersion`.
+- Khi admin thêm câu hỏi vào draft version, hệ thống **copy ngay** nội dung, option và đáp án từ ngân hàng vào `ExamQuestions` / `ExamQuestionOptions` / `ExamQuestionAcceptedAnswers`, đồng thời lưu `SourceQuestionId` và `SourceRowVersion`.
 - Khi còn DRAFT:
   - Sửa được điểm và thứ tự.
   - Xóa được câu.
   - Không thêm trùng một câu hỏi nguồn (unique index có điều kiện).
+- **Điểm (D-82)** do người soạn đề đặt, từ 0,01 đến 100, tối đa 2 chữ số thập phân; áp dụng cho câu trong đề, quy tắc pool, ma trận và `@score`.
+  - Thêm câu hoặc bốc ma trận cố định mà không nhập điểm: câu **chưa có điểm** (lưu `Score = 0`). Quy tắc pool luôn phải có điểm.
+  - **Cân đối điểm:** đặt điểm nhiều câu cố định và nhiều quy tắc pool trong một lần lưu, lưu tất cả hoặc không. Đổi điểm quy tắc thì mọi câu ứng viên của quy tắc đổi theo. Hai người cân đối cùng lúc: người lưu sau nhận 409 `CONCURRENCY_CONFLICT`.
+  - Đồng bộ từ ngân hàng và làm mới pool giữ điểm trong đề.
 - Nếu câu hỏi trong ngân hàng thay đổi sau khi được thêm (so sánh `RowVersion`): UI hiển thị cảnh báo "Câu hỏi gốc đã thay đổi". Admin có thể chạy "Đồng bộ từ ngân hàng" cho từng câu hoặc toàn bộ.
 - Khi publish, `ExamQuestions` bị khóa. **Publish không tự động đồng bộ**: admin publish đúng những gì đang thấy trong preview.
 - **Chuyên đề của đề (D-30):** đề có thể gắn một chuyên đề (chọn khi tạo / sửa đề, hoặc theo danh mục khi nhập đề từ file
@@ -354,7 +372,7 @@ Không cho publish nếu gặp bất kỳ lỗi nào sau đây (trả về danh 
 1. `Name` rỗng; `DurationMinutes` ngoài khoảng 0–600 (0 = không giới hạn thời gian).
 2. Version không có câu hỏi, hoặc có hơn 500 câu.
 3. Có câu hỏi vi phạm quy tắc ở mục 1.1.
-4. `MaxScore = 0`.
+4. Còn câu cố định chưa có điểm (`SCORE_MISSING`, một lỗi nêu số câu và tối đa 10 số thứ tự); câu tự luận của phiên bản `NONE` không cần điểm. Nếu không thiếu điểm mà `MaxScore = 0` thì báo `MAX_SCORE_ZERO`.
 5. `StartAt ≥ EndAt`, hoặc `EndAt` đã ở quá khứ.
 6. `PassPercentage` ngoài khoảng 0–100.
 7. `ReviewPolicy = AFTER_EXAM_END` hoặc `ScoreVisibility = AFTER_EXAM_END` nhưng `EndAt` là null.
@@ -400,6 +418,9 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - **Bắt đầu lượt thi:** câu cố định theo thứ tự trong đề, sau đó mỗi quy tắc (theo thứ tự quy tắc) bốc ngẫu nhiên `DrawCount` câu; rồi áp dụng xáo (mục 4.7) nếu bật. Bộ câu được chốt vào `AttemptQuestions`.
 - **Xem trước:** bốc thử một bộ; bản nháp có pool thiếu câu thì bốc hết số đang có (không báo lỗi).
 - Clone đề / tạo version mới sao chép cả quy tắc lẫn câu ứng viên.
+- **Bốc từ một ngân hàng nhỏ (D-81):** quy tắc có thêm tiêu chí ngân hàng nhỏ, kết hợp VÀ với các tiêu chí khác, cả lúc thêm lẫn lúc "Làm mới".
+  - Không chọn loại câu thì **bỏ qua câu tự luận**; muốn bốc tự luận phải chọn loại câu Tự luận.
+  - Không đủ câu thì từ chối ngay khi thêm (`INSUFFICIENT_POOL_CANDIDATES`). Quy tắc thường vẫn chỉ bị chặn lúc publish. "Làm mới" không bị từ chối; thiếu câu thì chặn lúc publish.
 
 ## 5. Quyền dự thi (D-10)
 

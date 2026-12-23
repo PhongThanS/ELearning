@@ -104,6 +104,9 @@ Lỗi nghiệp vụ (422):
 | `INVALID_OPTION` | 422 | Mã option không thuộc câu hỏi |
 | `INVALID_ANSWER_SHAPE` | 422 | Câu trả lời không khớp loại câu hỏi |
 | `INVALID_NUMBER_FORMAT` | 422 | Câu điền số sai định dạng |
+| `SCORE_INVALID` | 400 | Điểm ngoài 0,01–100 hoặc quá 2 chữ số thập phân (D-82) |
+| `QUESTION_SET_NOT_FOUND` | 400 | Quy tắc pool chọn ngân hàng nhỏ không tồn tại (D-81) |
+| `INSUFFICIENT_POOL_CANDIDATES` | 400 | Ngân hàng nhỏ (D-81) hoặc ma trận không đủ câu để bốc |
 | `PUBLISH_VALIDATION_FAILED` | 422 | Không publish được; `errors[]` liệt kê toàn bộ lỗi |
 | `INVALID_STATE_TRANSITION` | 422 | Chuyển trạng thái không hợp lệ |
 | `RESULT_NOT_AVAILABLE` | 422 | Chưa đến lúc được xem điểm / xem lại bài |
@@ -127,7 +130,7 @@ Lỗi nghiệp vụ (422):
 | `RATE_LIMITED` | 429 | Gửi quá nhiều request |
 | `INTERNAL_ERROR` | 500 | Lỗi hệ thống |
 
-Mã lỗi dùng chung là hằng số trong `ELearning.Shared.ErrorCodes`. Mã lỗi validation của từng trường (`CODE_REQUIRED`, `SCORE_INVALID`, `PARENT_INVALID`…) và một số mã nghiệp vụ riêng của một chức năng (`QUESTION_IN_USE`, `CATEGORY_HAS_QUESTIONS`, `POOL_TOO_LARGE`, `IMPORT_*`…) được khai báo ngay tại validator / service. Frontend map mã sang thông điệp ở `i18n/vi.json` (`errors.<CODE>`); mã chưa có bản dịch thì hiện `message` của server.
+Mã lỗi dùng chung là hằng số trong `ELearning.Shared.ErrorCodes`. Mã lỗi validation của từng trường (`CODE_REQUIRED`, `PARENT_INVALID`…) và một số mã nghiệp vụ riêng của một chức năng (`QUESTION_IN_USE`, `CATEGORY_HAS_QUESTIONS`, `POOL_TOO_LARGE`, `IMPORT_*`…) được khai báo ngay tại validator / service. Frontend map mã sang thông điệp ở `i18n/vi.json` (`errors.<CODE>`); mã chưa có bản dịch thì hiện `message` của server.
 
 ## 5. Phân trang, sắp xếp, lọc
 
@@ -209,7 +212,8 @@ Refresh token **không nằm trong body**; nó được set qua `Set-Cookie` (xe
 | GET/POST/PUT | `/api/question-categories[/{id}]` (POST/PUT nhận `parentId`; PUT bỏ trống `parentId` = chuyển thành chuyên đề gốc; lỗi `PARENT_INVALID`) | `Category.View` / `Category.Manage` |
 | PATCH | `/api/question-categories/{id}/status` | `Category.Manage` |
 | DELETE | `/api/question-categories/{id}?force=` → 204. Còn chuyên đề con → 409 `CATEGORY_HAS_CHILDREN`; còn câu hỏi / đề / video mà không có `force=true` → 409 `CATEGORY_HAS_QUESTIONS`; `force=true` xóa cả câu hỏi trực thuộc, đề và video chỉ mất chuyên đề (`02` mục 10, D-36) | `Category.Manage` |
-| GET | `/api/questions` (lọc `categoryId`, `uncategorized=true` (câu chưa có chuyên đề), `questionType`, `keyword`, `isActive`, `difficulty`, `tag` (so khớp tag đã chuẩn hóa chữ thường); sort `code`, `createdAt`, `updatedAt`) | `Question.View` |
+| GET | `/api/questions` (lọc `categoryId`, `uncategorized=true` (câu chưa có chuyên đề), `questionType`, `keyword`, `isActive`, `difficulty`, `tag` (so khớp tag đã chuẩn hóa chữ thường), `questionSetId` (D-81); sort `code`, `createdAt`, `updatedAt`) | `Question.View` |
+| GET | `/api/question-sets?keyword=&page=&pageSize=` → `PagedResult` của `{ id, name, sourceFileName, questionCount, createdAt, createdByName }`, mới nhất trước (D-81). `keyword` tìm theo tên và tên file; `questionCount` = số câu đang bật; chỉ trả ngân hàng nhỏ còn ít nhất một câu đang bật | `Question.View` |
 | GET | `/api/questions/tags` → `string[]`: các tag đang gắn trên câu hỏi, không trùng, xếp A→Z, tối đa 500 (dùng cho ô lọc tag ở danh sách câu hỏi) | `Question.View` |
 | GET | `/api/questions/{id}` | `Question.View` |
 | POST | `/api/questions` | `Question.Create` |
@@ -221,7 +225,7 @@ Refresh token **không nằm trong body**; nó được set qua `Set-Cookie` (xe
 | GET | `/api/questions/import/template` → file `.xlsx` | `Question.Create` |
 | POST | `/api/media` (multipart, trường `file`) → 201 `{ id, contentType, sizeBytes, url, markdown }`. PNG / JPEG / GIF / WebP nhận diện theo nội dung file, tối đa `Media:MaxBytes` (2 MB); cùng nội dung trả lại ảnh cũ. Lỗi 400 `MEDIA_FILE_REQUIRED` / `MEDIA_TOO_LARGE` / `MEDIA_TYPE_NOT_ALLOWED` | `Question.Create` |
 | GET | `/api/media/{id}?exp=&sig=` → file ảnh. URL do server ký (HMAC, hết hạn sau 6–12 giờ), không cần đăng nhập, không rate limit; sai chữ ký / hết hạn / không có → 404 `MEDIA_NOT_FOUND` | — |
-| POST | `/api/questions/import-markdown` `{ markdown, categoryId (không bắt buộc, D-53: thiếu → câu hỏi không có chuyên đề, mã `Q000123`), dryRun, forExam?, questionCategoryIds? (D-56: Guid? theo thứ tự câu, chỉ dùng khi không có `categoryId`; null = Chưa phân loại; sai số câu → `fileIssues` `QUESTION_CATEGORIES_MISMATCH`) }` (mã câu hỏi sinh dạng `<mã chuyên đề>-<mức 2 số>-<6 số>`, `02` mục 1.5) → `ExamMarkdownImportResult { dryRun, imported, exam{ title, code, durationMinutes, categoryCode, description, instructions }, categoryId, totalQuestions, validQuestions, totalScore, questions[{ index, line, label, part, questionId, code, question (body tạo câu hỏi, có đáp án), issues[{ line, field, code, message }] }], fileIssues[], missingImages[] }`. Định dạng file: `02` mục 1.5 (D-29) | `Question.Create` |
+| POST | `/api/questions/import-markdown` `{ markdown, categoryId (không bắt buộc, D-53: thiếu → câu hỏi không có chuyên đề, mã `Q000123`), dryRun, forExam?, questionCategoryIds? (D-56: Guid? theo thứ tự câu, chỉ dùng khi không có `categoryId`; null = Chưa phân loại; sai số câu → `fileIssues` `QUESTION_CATEGORIES_MISMATCH`), fileName? (tên file để đặt tên ngân hàng nhỏ, D-81) }` (mã câu hỏi sinh dạng `<mã chuyên đề>-<mức 2 số>-<6 số>`, `02` mục 1.5) → `ExamMarkdownImportResult { dryRun, imported, exam{ title, code, durationMinutes, categoryCode, description, instructions }, categoryId, totalQuestions, validQuestions, totalScore, questions[{ index, line, label, part, questionId, code, question (body tạo câu hỏi, có đáp án), topicCode, score, issues[{ line, field, code, message }] }], fileIssues[], missingImages[], questionSetId }`. `score` = `@score`, null khi file không ghi; `totalScore` = tổng các `score` có ghi (D-82); `questionSetId` chỉ có khi `imported`. Định dạng file: `02` mục 1.5 (D-29) | `Question.Create` |
 | POST | `/api/questions/import-markdown/docx-images` (multipart `file`, `.docx` ≤ 30 MB; `?withText=true` tùy chọn) → `DocxImageResult { images[{ name, contentType, dataBase64, part, question, bytes }], skipped[{ name, part, question, reason }], mathTypeFormulas, aiText }`: lấy hình từ file đề Word gốc, đặt tên `hinh-p<phần>-c<câu>.png` (`02` mục 1.5); `mathTypeFormulas` = số công thức OLE (MathType / Equation 3.0) trong file; `aiText` = văn bản như `docx-for-ai` khi `withText=true` (null nếu không yêu cầu / không đọc được) — giao diện bước 2 dùng để đối chiếu công thức mà chỉ tải file Word lên một lần. Không lưu gì; file hỏng → 400 `IMPORT_FILE_INVALID` | `Question.Create` |
 | POST | `/api/questions/import-markdown/docx-for-ai` (multipart `file`, `.docx` ≤ 30 MB) → `DocxAiTextResult { text, formulas, unreadFormulas, pictures }`: chuyển đề Word thành văn bản cho AI đọc — chữ theo thứ tự, nhãn Word tự đánh ("Câu 13:") in ra, công thức MathType (OLE Equation.*) / công thức Word (OMML) đổi sang LaTeX `$…$` (không đọc được → `[?]`), bảng thành dòng `\| … \|`, hình thành `![hình](hinh-p<phần>-c<câu>.png)` đúng tên như `docx-images`. Giao diện dùng để tải `<tên>-cho-AI.md` và để đối chiếu công thức của file `.md` với file Word (`02` mục 1.5). Không lưu gì; file hỏng → 400 `IMPORT_FILE_INVALID` | `Question.Create` |
 | POST | `/api/questions/import?dryRun=` (multipart, trường `file`) → `QuestionImportResult { dryRun, imported, totalRows, validRows, importedCount, rows[{ rowNumber, code, questionType, contentPreview, issues[{ field, code, message }] }] }`. Lỗi file: 400 `IMPORT_FILE_REQUIRED` / `IMPORT_FILE_INVALID` / `IMPORT_COLUMNS_MISSING` / `IMPORT_EMPTY` | `Question.Create` |
@@ -234,7 +238,7 @@ Ví dụ tạo câu hỏi:
 ```json
 {
   "categoryId": "...", "code": "Q001", "content": "Thủ đô Việt Nam là?", "contentFormat": "PLAIN",
-  "questionType": "SINGLE_CHOICE", "defaultScore": 1, "explanation": null, "theoryBasis": null,
+  "questionType": "SINGLE_CHOICE", "explanation": null, "theoryBasis": null,
   "options": [
     { "optionCode": "A", "content": "Hà Nội", "isCorrect": true },
     { "optionCode": "B", "content": "Huế", "isCorrect": false }
@@ -243,12 +247,13 @@ Ví dụ tạo câu hỏi:
 ```
 ```json
 { "code": "Q002", "content": "Thủ đô Việt Nam?", "questionType": "FILL_IN", "answerDataType": "TEXT",
-  "acceptedAnswers": ["Hà Nội", "Thành phố Hà Nội"], "caseSensitive": false, "ignoreAccent": true, "defaultScore": 1 }
+  "acceptedAnswers": ["Hà Nội", "Thành phố Hà Nội"], "caseSensitive": false, "ignoreAccent": true }
 ```
 ```json
 { "code": "Q003", "content": "2 + 2 = ?", "questionType": "FILL_IN", "answerDataType": "NUMBER",
-  "correctAnswerNumber": 4, "numericTolerance": 0, "defaultScore": 1 }
+  "correctAnswerNumber": 4, "numericTolerance": 0 }
 ```
+Câu hỏi không có điểm (D-82). Client cũ gửi `defaultScore` thì bị bỏ qua, không lỗi.
 
 ### 6.4 Đề thi và version
 | Method | Route | Quyền |
@@ -280,13 +285,13 @@ Ví dụ tạo câu hỏi:
 | PATCH | `/api/exams/{id}/assignments/classrooms/{classroomId}` `{ closeAt, reviewPolicy, rowVersion }`, `…/assignments/users/{userId}` `{ closeAt, reviewPolicy, note, rowVersion }` → như `GET assignments` (D-78). Gửi đủ mọi trường, null = xóa cài đặt riêng. Giờ ngoài khoảng cho phép → 400 `VALIDATION_FAILED` trường `closeAt`; dòng chưa gán → 404; `rowVersion` cũ → 409 `CONCURRENCY_CONFLICT`. Không đổi `rowVersion` của đề | `Exam.Update` |
 | PATCH | `/api/exams/{id}/assignments/access-mode` `{ accessMode }` → như `GET assignments` (D-78). Không đụng danh sách gán; chuyển sang `ASSIGNED` khi đề đã phát hành mà chưa gán ai → 422 `NO_ASSIGNMENTS`. Đổi `rowVersion` của đề | `Exam.Assign` |
 | PATCH | `/api/exams/{id}/classrooms/{classroomId}/review-policy` `{ reviewPolicy }` → như `GET assignments`. Chính sách xem lại bài và đáp án riêng cho lớp (D-65); `null` = theo đề. Lớp chưa được gán đề → 404 `CLASSROOM_NOT_FOUND` | `Exam.Update` |
-| POST | `/api/exams/{id}/versions/{versionId}/pool-rules` `{ categoryIds?, difficulties?, tags?, questionType?, drawCount, scorePerQuestion }` (D-61) → `VersionDetail` (có `poolRules[]`, mỗi quy tắc có `tags[]`). `tags`: câu mang một trong các tag, tối đa 10; trường cũ `tag` (một tag) vẫn nhận và gộp vào `tags`. Lỗi: `POOL_TOO_LARGE`, `TAGS_TOO_MANY`, `TAG_TOO_LONG` | `Exam.Update` |
+| POST | `/api/exams/{id}/versions/{versionId}/pool-rules` `{ categoryIds?, difficulties?, tags?, questionType?, drawCount, scorePerQuestion, questionSetId? }` (D-61, D-81) → `VersionDetail` (có `poolRules[]`, mỗi quy tắc có `tags[]`, `questionSetId`, `questionSetName`). `tags`: câu mang một trong các tag, tối đa 10; trường cũ `tag` (một tag) vẫn nhận và gộp vào `tags`. Lỗi: `POOL_TOO_LARGE`, `TAGS_TOO_MANY`, `TAG_TOO_LONG`; 400 `QUESTION_SET_NOT_FOUND` (trường `questionSetId`); 400 `INSUFFICIENT_POOL_CANDIDATES` (trường `drawCount`, chỉ khi có `questionSetId`) | `Exam.Update` |
 | POST | `/api/exams/{id}/versions/{versionId}/pool-rules/{ruleId}/refresh` (snapshot lại câu ứng viên) | `Exam.Update` |
 | DELETE | `/api/exams/{id}/versions/{versionId}/pool-rules/{ruleId}` | `Exam.Update` |
 | GET | `/api/exams/{id}/versions/{versionId}/matrix-stats` (số câu đang có trong ngân hàng theo từng mức độ, theo bộ lọc chuyên đề / tag / loại câu — để nhập ma trận) | `Exam.View` |
-| POST | `/api/exams/{id}/versions/{versionId}/matrix-draw` (tạo đề theo ma trận: số câu mỗi mức `level1Count`…`level5Count`, theo chuyên đề / tag / loại câu, `mode` = bốc cố định ngay hoặc tạo quy tắc ngẫu nhiên; `02` mục 4.8). Chi tiết body: `MatrixDrawRequest` trong OpenAPI | `Exam.Update` |
+| POST | `/api/exams/{id}/versions/{versionId}/matrix-draw` (tạo đề theo ma trận: số câu mỗi mức `level1Count`…`level5Count`, theo chuyên đề / tag / loại câu, `mode` = bốc cố định ngay hoặc tạo quy tắc ngẫu nhiên; `02` mục 4.8). `scorePerQuestion` null: chế độ `STATIC` thêm câu chưa có điểm, chế độ `POOL` → 400 `SCORE_REQUIRED_FOR_POOL` (D-82). Chi tiết body: `MatrixDrawRequest` trong OpenAPI | `Exam.Update` |
 | GET | `/api/admin/exams/{examId}/manual-grading?status=PENDING\|GRADED\|ALL&examQuestionId=&page=` → câu tự luận cần / đã chấm của các phiên bản `MANUAL`, có `answerText`, `images[]`, `explanation` (đáp án mẫu), `manualScore`, `manualComment` | `Attempt.Grade` |
-| POST | `/api/admin/attempts/{attemptId}/questions/{attemptQuestionId}/manual-grade` `{ score, comment }` → tổng điểm mới, `pendingManualCount` (D-80). Điểm từ 0 đến điểm tối đa, bội số 0,25 hoặc đúng điểm tối đa. Lỗi: `ESSAY_NOT_GRADED`, `NOT_ESSAY_QUESTION`, `ANSWER_EMPTY`, `RESULT_NOT_AVAILABLE` (lượt chưa nộp hoặc đã hủy) | `Attempt.Grade` |
+| POST | `/api/admin/attempts/{attemptId}/questions/{attemptQuestionId}/manual-grade` `{ score, comment }` → tổng điểm mới, `pendingManualCount` (D-80). Điểm từ 0 đến điểm tối đa, tối đa 2 chữ số thập phân. Lỗi: `ESSAY_NOT_GRADED`, `NOT_ESSAY_QUESTION`, `ANSWER_EMPTY`, `RESULT_NOT_AVAILABLE` (lượt chưa nộp hoặc đã hủy) | `Attempt.Grade` |
 | POST | `/api/admin/attempts/{attemptId}/submission-email/resend` → `{ emailStatus, queuedCount }` (D-80, `02` mục 2.4). Người đã nhận không nhận lại. Lỗi: `EMAIL_*` ở mục 4 | `Attempt.Grade` |
 | GET | `/api/exams/{id}/user-overrides?page=&pageSize=` | `Exam.View` | Học viên đang được cấp thêm lượt (`extraAttempts > 0`), mới nhất trước |
 | PUT | `/api/exams/{id}/user-overrides/{userId}` `{ extraAttempts, note }` | `Attempt.Manage` |
@@ -314,11 +319,14 @@ Mỗi dòng đề: `{ examId, code, name, kind, status, accessMode, assignmentCo
 | Method | Route | Quyền |
 |---|---|---|
 | GET | `/api/exams/{id}/versions/{versionId}/questions` (kèm cờ `sourceChanged`) | `Exam.View` |
-| POST | `/api/exams/{id}/versions/{versionId}/questions` `{ questionIds: [...], score? }` | `Exam.Update` |
-| PATCH | `/api/exams/{id}/versions/{versionId}/questions/{examQuestionId}` `{ score }` | `Exam.Update` |
+| POST | `/api/exams/{id}/versions/{versionId}/questions` `{ questionIds: [...], score? }` **hoặc** `{ items: [{ questionId, score? }] }` (điểm từng câu, giữ thứ tự gửi lên), tối đa 500 câu. Không có `score` = chưa có điểm (D-82). Lỗi 400: `SCORE_INVALID` (`score` hoặc `items[i].score`), `QUESTION_IDS_REQUIRED` khi rỗng cả hai, `VALIDATION_FAILED` khi gửi cả hai dạng hoặc `items` trùng câu | `Exam.Update` |
+| PATCH | `/api/exams/{id}/versions/{versionId}/questions/{examQuestionId}` `{ score }` (0,01–100, tối đa 2 chữ số thập phân; sai → 422 `INVALID_EXAM`) | `Exam.Update` |
+| PUT | `/api/exams/{id}/versions/{versionId}/scores` `{ questions?: [{ examQuestionId, score }], poolRules?: [{ poolRuleId, scorePerQuestion }] }` → `VersionDetail` (cân đối điểm, D-82). Lưu tất cả hoặc không; câu / quy tắc không gửi thì giữ nguyên; đổi điểm quy tắc thì mọi câu ứng viên đổi theo. 400 `SCORE_INVALID` (trường `questions[i].score`, `poolRules[i].scorePerQuestion`); 400 `VALIDATION_FAILED` khi rỗng cả hai, trùng, không thuộc phiên bản, hoặc là câu ứng viên của pool; 409 `VERSION_IMMUTABLE` khi đã publish; 409 `CONCURRENCY_CONFLICT` khi người khác vừa lưu cùng lúc | `Exam.Update` |
 | DELETE | `/api/exams/{id}/versions/{versionId}/questions/{examQuestionId}` | `Exam.Update` |
 | PUT | `/api/exams/{id}/versions/{versionId}/questions/order` `{ examQuestionIds: [...] }` (thứ tự đầy đủ) | `Exam.Update` |
 | POST | `/api/exams/{id}/versions/{versionId}/questions/sync` `{ examQuestionIds?: [...] }` (đồng bộ từ ngân hàng) | `Exam.Update` |
+
+`VersionDetail` có `missingScoreCount`: số câu cố định chưa có điểm (câu có `score = 0`; không tính câu tự luận của phiên bản `NONE`). `validate` và `publish` báo các câu này bằng một lỗi `SCORE_MISSING`, trường `questions`.
 
 `{examQuestionId}` là Id của dòng `ExamQuestions`, **không phải** Id câu hỏi trong ngân hàng.
 

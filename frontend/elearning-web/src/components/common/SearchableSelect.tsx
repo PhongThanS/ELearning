@@ -42,6 +42,11 @@ export function normalizeVietnamese(text: string): string {
     .trim();
 }
 
+/** Mã, tên và dòng phụ của một mục, dùng cho chú thích khi ô hẹp phải cắt bớt chữ */
+function optionText({ code, label, sublabel }: SearchableOption): string {
+  return [code, label, sublabel && `(${sublabel})`].filter(Boolean).join(" ");
+}
+
 /**
  * Dropdown chọn phần tử hỗ trợ tìm kiếm tức thì theo cả MÃ (code) và TÊN (label/name).
  * Tối ưu truy vấn: Lọc in-memory cực nhanh không gây lag mạng, hỗ trợ cả server search nếu cần.
@@ -215,7 +220,11 @@ export function SearchableSelect({
           paddingRight: "0.75rem",
         }}
       >
-        <div className="text-truncate flex-grow-1 me-2 d-flex align-items-center gap-1" style={{ minWidth: 0 }}>
+        <div
+          className="text-truncate flex-grow-1 me-2 d-flex align-items-center gap-1"
+          style={{ minWidth: 0 }}
+          title={selectedOption ? optionText(selectedOption) : undefined}
+        >
           {selectedOption ? (
             <>
               {selectedOption.code && (
@@ -225,7 +234,10 @@ export function SearchableSelect({
               )}
               <span className="fw-medium text-dark text-truncate">{selectedOption.label}</span>
               {selectedOption.sublabel && (
-                <span className="text-muted small ms-1">({selectedOption.sublabel})</span>
+                // Ô hẹp thì dòng phụ co hết trước rồi mới tới tên
+                <span className="text-muted small ms-1 text-truncate" style={{ minWidth: 0, flexShrink: 10000 }}>
+                  ({selectedOption.sublabel})
+                </span>
               )}
             </>
           ) : emptyLabel && (!value || value === emptyValue) ? (

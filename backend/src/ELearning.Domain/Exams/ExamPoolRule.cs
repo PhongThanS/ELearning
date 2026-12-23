@@ -3,9 +3,16 @@ using ELearning.Domain.Enums;
 
 namespace ELearning.Domain.Exams;
 
-/// <summary>Tiêu chí chọn câu ứng viên từ ngân hàng; tiêu chí để trống thì không lọc theo tiêu chí đó.</summary>
+/// <summary>
+/// Tiêu chí chọn câu ứng viên từ ngân hàng; tiêu chí để trống thì không lọc theo tiêu chí đó. Có
+/// <paramref name="QuestionSetId"/> (ngân hàng nhỏ, D-81) mà không chọn loại câu thì bỏ qua câu tự luận.
+/// </summary>
 public sealed record PoolRuleCriteria(
-    IReadOnlyList<Guid> CategoryIds, IReadOnlyList<QuestionDifficulty> Difficulties, IReadOnlyList<string> Tags, QuestionType? QuestionType);
+    IReadOnlyList<Guid> CategoryIds,
+    IReadOnlyList<QuestionDifficulty> Difficulties,
+    IReadOnlyList<string> Tags,
+    QuestionType? QuestionType,
+    Guid? QuestionSetId = null);
 
 /// <summary>
 /// Quy tắc pool ngẫu nhiên của một version (docs/02-nghiep-vu.md mục 4.8): mỗi lượt thi bốc ngẫu nhiên
@@ -35,19 +42,15 @@ public sealed class ExamPoolRule : Entity
         }
 
         QuestionType = criteria.QuestionType;
+        QuestionSetId = criteria.QuestionSetId;
 
         if (drawCount is < 1 or > ExamVersion.MaxQuestions)
         {
             throw new DomainException(DomainErrorCodes.InvalidExam, $"Số câu bốc phải từ 1 đến {ExamVersion.MaxQuestions}.");
         }
 
-        if (scorePerQuestion is < 0.25m or > 100m || scorePerQuestion * 4 % 1 != 0)
-        {
-            throw new DomainException(DomainErrorCodes.InvalidExam, "Điểm mỗi câu phải từ 0,25 đến 100 và là bội số của 0,25.");
-        }
-
         DrawCount = drawCount;
-        ScorePerQuestion = scorePerQuestion;
+        SetScore(scorePerQuestion);
     }
 
     public Guid ExamVersionId { get; private set; }
@@ -65,11 +68,24 @@ public sealed class ExamPoolRule : Entity
 
     public QuestionType? QuestionType { get; private set; }
 
+    /// <summary>Chỉ lấy câu của ngân hàng nhỏ này (D-81); null = cả ngân hàng.</summary>
+    public Guid? QuestionSetId { get; private set; }
+
     public int DrawCount { get; private set; }
 
     public decimal ScorePerQuestion { get; private set; }
 
-    public PoolRuleCriteria Criteria => new(CategoryIds, Difficulties, Tags, QuestionType);
+    public PoolRuleCriteria Criteria => new(CategoryIds, Difficulties, Tags, QuestionType, QuestionSetId);
+
+    internal void SetScore(decimal scorePerQuestion)
+    {
+        if (!ExamScore.IsValid(scorePerQuestion))
+        {
+            throw new DomainException(DomainErrorCodes.InvalidExam, $"Điểm mỗi câu phải {ExamScore.Rule}.");
+        }
+
+        ScorePerQuestion = scorePerQuestion;
+    }
 
     internal ExamPoolRule CopyTo(Guid versionId) => new(versionId, RuleOrder, Criteria, DrawCount, ScorePerQuestion);
 }

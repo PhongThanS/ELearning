@@ -29,6 +29,9 @@ public sealed class ExamVersion : Entity, IHasRowVersion
     public const int MaxDuration = 600;
     public const int MaxQuestions = 500;
 
+    /// <summary>Số câu tối đa liệt kê trong lỗi SCORE_MISSING.</summary>
+    private const int MaxListedQuestions = 10;
+
     private readonly List<ExamQuestion> _questions = [];
     private readonly List<ExamPoolRule> _poolRules = [];
 
@@ -89,8 +92,12 @@ public sealed class ExamVersion : Entity, IHasRowVersion
     /// <summary>Số câu mỗi lượt thi: câu cố định + số câu bốc của mọi quy tắc pool.</summary>
     public int EffectiveQuestionCount => FixedQuestions.Count() + _poolRules.Sum(r => r.DrawCount);
 
-    /// <summary>Tổng điểm tối đa: câu tự luận cố định chỉ tính khi giáo viên chấm tay (D-70, D-80).</summary>
-    public decimal EffectiveMaxScore => FixedQuestions.Sum(q => q.CountedScore(EssayGradingMode)) + _poolRules.Sum(r => r.DrawCount * r.ScorePerQuestion);
+    /// <summary>
+    /// Tổng điểm tối đa: câu tự luận, cố định hay bốc bằng quy tắc loại Tự luận, chỉ tính khi giáo viên chấm tay (D-70, D-80).
+    /// </summary>
+    public decimal EffectiveMaxScore =>
+        FixedQuestions.Sum(q => q.CountedScore(EssayGradingMode))
+        + _poolRules.Where(r => r.QuestionType != QuestionType.Essay || EssayGradingMode == EssayGradingMode.Manual).Sum(r => r.DrawCount * r.ScorePerQuestion);
 
     public IEnumerable<ExamQuestion> PoolCandidates(Guid poolRuleId) => _questions.Where(q => q.PoolRuleId == poolRuleId);
 
@@ -262,7 +269,10 @@ public sealed class ExamVersion : Entity, IHasRowVersion
         ReviewPolicy = policy;
     }
 
-    /// <summary>Snapshot câu hỏi ngân hàng vào bản nháp (D-02). Trả về null nếu câu đã có trong version.</summary>
+    /// <summary>
+    /// Snapshot câu hỏi ngân hàng vào bản nháp (D-02). Trả về null nếu câu đã có trong version. Ngân hàng không có điểm
+    /// (D-82): <paramref name="score"/> null thì câu ở trạng thái chưa có điểm và chặn publish.
+    /// </summary>
     public ExamQuestion? AddQuestion(Question source, decimal? score, DateTime now)
     {
         EnsureDraft();
@@ -277,7 +287,7 @@ public sealed class ExamVersion : Entity, IHasRowVersion
         }
 
         var order = _questions.Count == 0 ? 1 : _questions.Max(q => q.QuestionOrder) + 1;
-        var question = ExamQuestion.Snapshot(Id, source, order, score ?? source.DefaultScore, now);
+        var question = ExamQuestion.Snapshot(Id, source, order, score, now);
         _questions.Add(question);
         return question;
     }
@@ -297,6 +307,45 @@ public sealed class ExamVersion : Entity, IHasRowVersion
             ?? throw new DomainException(DomainErrorCodes.InvalidExam, "Câu hỏi không thuộc phiên bản này.");
         question.SetScore(score);
     }
+
+    /// <summary>
+    /// Cân đối điểm (D-82): đặt điểm nhiều câu cố định và nhiều quy tắc pool một lần. Kiểm tra hết rồi mới ghi nên có
+    /// một điểm sai thì không câu nào đổi. Đổi điểm quy tắc thì đổi luôn mọi câu ứng viên của quy tắc.
+    /// </summary>
+    public void SetScores(IReadOnlyDictionary<Guid, decimal> questionScores, IReadOnlyDictionary<Guid, decimal> poolRuleScores)
+    {
+        EnsureDraft();
+        if (!questionScores.Values.Concat(poolRuleScores.Values).All(ExamScore.IsValid))
+        {
+            throw new DomainException(DomainErrorCodes.InvalidExam, $"Điểm phải {ExamScore.Rule}.");
+        }
+
+        var questions = FixedQuestions.Where(q => questionScores.ContainsKey(q.Id)).ToList();
+        if (questions.Count != questionScores.Count)
+        {
+            throw new DomainException(DomainErrorCodes.InvalidExam, "Có câu hỏi không phải câu cố định của phiên bản này.");
+        }
+
+        var rules = poolRuleScores.Keys.Select(FindPoolRule).ToList();
+        questions.ForEach(q => q.SetScore(questionScores[q.Id]));
+        foreach (var rule in rules)
+        {
+            rule.SetScore(poolRuleScores[rule.Id]);
+            foreach (var candidate in PoolCandidates(rule.Id))
+            {
+                candidate.SetScore(rule.ScorePerQuestion);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Vị trí (từ 1, tính trong các câu cố định như trang soạn đề) của những câu chưa có điểm (D-82).
+    /// </summary>
+    public IReadOnlyList<int> MissingScorePositions() =>
+        [.. FixedQuestions.OrderBy(q => q.QuestionOrder)
+            .Select((q, index) => (Question: q, Position: index + 1))
+            .Where(x => x.Question.IsMissingScore(EssayGradingMode))
+            .Select(x => x.Position)];
 
     /// <summary>
     /// Thêm quy tắc pool và snapshot câu ứng viên (D-01, D-02). Câu đã có trong version (cố định hoặc thuộc
@@ -425,7 +474,15 @@ public sealed class ExamVersion : Entity, IHasRowVersion
             }
         }
 
-        if (EffectiveMaxScore <= 0 && EffectiveQuestionCount > 0)
+        var missing = MissingScorePositions();
+        if (missing.Count > 0)
+        {
+            var listed = string.Join(", ", missing.Take(MaxListedQuestions)) + (missing.Count > MaxListedQuestions ? "…" : string.Empty);
+            issues.Add(new PublishIssue("SCORE_MISSING", $"Còn {missing.Count} câu chưa có điểm (câu {listed}).", "questions"));
+        }
+
+        // Thiếu điểm đã báo ở trên, không báo thêm lỗi thứ hai cho cùng nguyên nhân
+        if (EffectiveMaxScore <= 0 && EffectiveQuestionCount > 0 && missing.Count == 0)
         {
             issues.Add(new PublishIssue("MAX_SCORE_ZERO", "Tổng điểm của đề phải lớn hơn 0.", "questions"));
         }

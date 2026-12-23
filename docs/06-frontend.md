@@ -81,7 +81,7 @@ Tổng số user / học viên, số đề / số đề đang mở, lượt thi 
 - Trình soạn thảo:
   ```text
   QuestionEditor
-  ├── QuestionBasicFields      (mã, danh mục, điểm mặc định, định dạng nội dung)
+  ├── QuestionBasicFields      (mã, danh mục, định dạng nội dung; không có điểm, D-82)
   ├── ContentEditor            (textarea + tab Xem trước Markdown)
   ├── QuestionTypeSelector
   ├── SingleChoiceEditor | MultipleChoiceEditor | TrueFalseEditor | FillInEditor
@@ -118,6 +118,8 @@ ExamBuilder
   hộp thoại gọi `validate` trước, chỉ cho xác nhận khi hợp lệ, báo version PUBLISHED hiện tại sẽ chuyển ARCHIVED);
   version PUBLISHED → "Đóng" khi đề `PUBLISHED`, "Mở lại" khi đề `CLOSED` (`Exam.Close`; đóng / mở là trạng thái của đề).
   Version ARCHIVED không có thao tác. Publish khi đề đang `CLOSED` không tự mở lại đề.
+- **Điểm trong đề (D-82):** mọi ô điểm nhận 0,01–100, bước 0,01; câu chưa có điểm thì để ô trống và có cảnh báo khi `missingScoreCount > 0`. Thẻ **"Cân đối điểm"** đặt điểm theo loại câu cố định và theo quy tắc pool, chia đều theo tổng điểm, bấm "Áp dụng" mới gọi `PUT …/scores` một lần. Tổng khác 10 chỉ nhắc, không chặn.
+- **Đề bốc từ file (D-81):** hộp thoại Import ở trang Nhập đề có ba lựa chọn và form bốc (chung cả file / theo loại câu / theo mức độ), kiểm tra đủ câu và đủ điểm trước khi gửi. Form quy tắc pool và trang Ngân hàng câu hỏi lọc được theo ngân hàng nhỏ (`GET /question-sets`).
 - **Giáo viên chấm tự luận** (công tắc ở form tạo đề và tab Cấu hình, D-80): mặc định bật với đề tính điểm; ẩn ở đề luyện; khóa sau khi phát hành.
 - **Gán đề** (`AssignmentTables.tsx`, trang chi tiết đề, D-78): hai bảng "Lớp được gán" và "Người được gán". Mỗi thay đổi lưu ngay cho đúng dòng đó, không có nút Lưu chung, không ảnh hưởng dòng khác.
   - Lớp: giờ đóng đề, quyền xem lời giải. Học viên: thêm ghi chú. Để trống = theo lớp, rồi theo đề. Gán / bỏ gán cần `Exam.Assign`; sửa cài đặt của dòng cần `Exam.Update`.

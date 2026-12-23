@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Badge, Button, ButtonGroup, Card, Col, Form, Row } from "react-bootstrap";
 import { Link } from "react-router";
+import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminApi } from "../../services/api";
 import { ErrorAlert, Loading } from "../../components/common/Feedback";
@@ -10,6 +11,7 @@ import { MarkdownView } from "../../components/common/MarkdownView";
 import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import { useToast } from "../../components/common/toast";
 import { formatDateTime, formatNumber } from "../../utils/format";
+import { parseTwoDecimals } from "../../utils/score";
 import type { ManualGradingItem } from "../../types/api";
 
 type StatusFilter = "PENDING" | "GRADED" | "ALL";
@@ -62,17 +64,19 @@ export function ManualGradingTab({ examId }: { examId: string }) {
 }
 
 function GradeCard({ examId, item }: { examId: string; item: ManualGradingItem }) {
+  const { t } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
   const [score, setScore] = useState(item.manualScore == null ? "" : String(item.manualScore));
   const [comment, setComment] = useState(item.manualComment ?? "");
-  const value = Number(score.replace(",", "."));
-  const valid = score.trim() !== "" && !Number.isNaN(value) && value >= 0 && value <= item.maxScore && (value === item.maxScore || (value * 4) % 1 === 0);
+  // Từ 0 đến điểm tối đa, tối đa 2 chữ số thập phân (D-82)
+  const value = parseTwoDecimals(score);
+  const valid = value !== null && value <= item.maxScore;
   const scoreId = `score-${item.attemptQuestionId}`;
   const commentId = `comment-${item.attemptQuestionId}`;
 
   const save = useMutation({
-    mutationFn: () => adminApi.manualGrade(item.attemptId, item.attemptQuestionId, value, comment.trim() || null),
+    mutationFn: (graded: number) => adminApi.manualGrade(item.attemptId, item.attemptQuestionId, graded, comment.trim() || null),
     onSuccess: (r) => {
       toast.success(
         r.pendingManualCount > 0
@@ -117,7 +121,7 @@ function GradeCard({ examId, item }: { examId: string; item: ManualGradingItem }
         <Form
           onSubmit={(e) => {
             e.preventDefault();
-            save.mutate();
+            if (value !== null && valid) save.mutate(value);
           }}
         >
           <Row className="g-2 align-items-start">
@@ -125,7 +129,7 @@ function GradeCard({ examId, item }: { examId: string; item: ManualGradingItem }
               <Form.Label htmlFor={scoreId} className="small mb-0">Điểm (tối đa {formatNumber(item.maxScore)})</Form.Label>
               <Form.Control id={scoreId} size="sm" inputMode="decimal" value={score} isInvalid={score !== "" && !valid}
                 onChange={(e) => setScore(e.target.value)} />
-              <Form.Control.Feedback type="invalid">Từ 0 đến {formatNumber(item.maxScore)}, bội số của 0,25 hoặc đúng điểm tối đa.</Form.Control.Feedback>
+              <Form.Control.Feedback type="invalid">{t("manualGrading.scoreRange", { max: formatNumber(item.maxScore) })}</Form.Control.Feedback>
             </Col>
             <Col sm={7}>
               <Form.Label htmlFor={commentId} className="small mb-0">Nhận xét (học viên thấy khi được xem lại bài)</Form.Label>

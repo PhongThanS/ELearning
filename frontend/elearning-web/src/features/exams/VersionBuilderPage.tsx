@@ -24,6 +24,10 @@ import { VersionSettingsFields, type VersionSettingsValue } from "./ExamPages";
 import { AutosaveIndicator, useAutoSave } from "../../components/common/autosave";
 import { PoolRulesCard } from "./PoolRulesCard";
 import { RandomMatrixModal } from "./RandomMatrixModal";
+import { ScoreBalanceCard } from "./ScoreBalanceCard";
+import { isVersionConflict, type VersionChange } from "./versionChange";
+import { ScoreInput } from "../../components/common/ScoreInput";
+import { parseScore, scoreText } from "../../utils/score";
 import type { PublishValidation, VersionDetail, VersionQuestion } from "../../types/api";
 
 /** Dựng phiên bản đề (docs/06-frontend.md mục 3.3). Version đã publish chỉ đọc, trừ sửa đáp án / hủy câu (D-11). */
@@ -44,7 +48,14 @@ export function VersionBuilderPage() {
   const change = useMutation({
     mutationFn: async (run: () => Promise<VersionDetail>) => run(),
     onSuccess: setVersion,
-    onError: (e) => toast.error(e),
+    onError: (e) => {
+      if (isVersionConflict(e)) {
+        toast.error(t("scoring.conflict"));
+        void queryClient.invalidateQueries({ queryKey: ["version", versionId] });
+      } else {
+        toast.error(e);
+      }
+    },
   });
 
   if (exam.error || version.error) {
@@ -111,6 +122,7 @@ export function VersionBuilderPage() {
             )}
             <Col xl={canEdit ? 7 : 12}>
               <PoolRulesCard examId={id} version={v} canEdit={canEdit} change={change} lockedCategoryId={exam.data.categoryId ?? null} />
+              {canEdit && <ScoreBalanceCard examId={id} version={v} change={change} />}
               <SelectedQuestions examId={id} version={v} canEdit={canEdit} change={change} />
             </Col>
           </Row>
@@ -159,7 +171,9 @@ function QuestionPicker({
   const categories = useActiveCategories();
   const query = useQuery({ queryKey: ["questions", "picker", list.params], queryFn: () => questionsApi.list(list.params) });
   const [selected, setSelected] = useState<string[]>([]);
-  const [score, setScore] = useState<string>("");
+  const [scoreValue, setScore] = useState<string>("");
+  const score = parseScore(scoreValue);
+  const scoreInvalid = scoreValue.trim() !== "" && score === null;
   const [showModal, setShowModal] = useState(false);
   const inVersion = new Set(existing.map((q) => q.sourceQuestionId));
   const { t } = useTranslation();
@@ -289,12 +303,12 @@ function QuestionPicker({
           </ListGroup>
           {query.data && <Pager data={query.data} onPage={list.setPage} />}
           <InputGroup size="sm" className="mt-2">
-            <Form.Control type="number" min={0.25} max={100} step={0.25} placeholder="Điểm (để trống: mặc định)" aria-label="Điểm" value={score} onChange={(e) => setScore(e.target.value)} />
+            <ScoreInput placeholder={t("scoring.addPlaceholder")} aria-label="Điểm" value={scoreValue} onChange={setScore} />
             <Button
               variant="primary"
-              disabled={selected.length === 0 || busy}
+              disabled={selected.length === 0 || busy || scoreInvalid}
               onClick={() => {
-                onAdd(selected, score ? Number(score) : null);
+                onAdd(selected, score);
                 setSelected([]);
               }}
             >
@@ -383,17 +397,7 @@ function QuestionPicker({
             </div>
             <div className="d-flex align-items-center gap-2">
               <span className="small text-secondary">Điểm mỗi câu:</span>
-              <Form.Control
-                size="sm"
-                type="number"
-                min={0.25}
-                max={100}
-                step={0.25}
-                style={{ width: 110 }}
-                placeholder="Mặc định"
-                value={score}
-                onChange={(e) => setScore(e.target.value)}
-              />
+              <ScoreInput size="sm" style={{ width: 150 }} aria-label={t("scoring.perQuestion")} placeholder={t("scoring.balanceLater")} value={scoreValue} onChange={setScore} />
             </div>
           </div>
 
@@ -434,9 +438,6 @@ function QuestionPicker({
                         ) : (
                           q.difficulty && <Badge bg="light" text="dark" className="border fw-normal">{t(`enums.difficulty.${q.difficulty}`)}</Badge>
                         )}
-                        <span className="small text-secondary ms-auto">
-                          Điểm mặc định: <strong>{q.defaultScore}</strong>
-                        </span>
                       </div>
                       <div className="small text-dark" style={{ lineHeight: 1.4 }}>
                         {markdownExcerpt(q.contentPreview)}
@@ -455,9 +456,9 @@ function QuestionPicker({
           </Button>
           <Button
             variant="primary"
-            disabled={selected.length === 0 || busy}
+            disabled={selected.length === 0 || busy || scoreInvalid}
             onClick={() => {
-              onAdd(selected, score ? Number(score) : null);
+              onAdd(selected, score);
               setSelected([]);
               setShowModal(false);
             }}
@@ -470,6 +471,31 @@ function QuestionPicker({
   );
 }
 
+/** Ô điểm của một câu: trống khi chưa có điểm; rời ô với điểm hợp lệ và khác điểm đang lưu thì lưu. */
+function QuestionScoreInput({ label, score, notCounted, onSave }: { label: string; score: number; notCounted: boolean; onSave: (score: number, onError: () => void) => void }) {
+  const { t } = useTranslation();
+  const [text, setText] = useState(() => scoreText(score));
+  return (
+    <ScoreInput
+      size="sm"
+      style={{ width: 124 }}
+      aria-label={label}
+      placeholder={t(notCounted ? "scoring.notCounted" : "scoring.missing")}
+      value={text}
+      onChange={setText}
+      onBlur={() => {
+        const value = parseScore(text);
+        if (value !== null && value !== score) {
+          // Không lưu được thì trả lại điểm đang lưu, không để ô hiện số chưa lưu
+          onSave(value, () => setText(scoreText(score)));
+        } else if (text.trim() === "") {
+          setText(scoreText(score));
+        }
+      }}
+    />
+  );
+}
+
 function SelectedQuestions({
   examId,
   version,
@@ -479,11 +505,12 @@ function SelectedQuestions({
   examId: string;
   version: VersionDetail;
   canEdit: boolean;
-  change: { mutate: (run: () => Promise<VersionDetail>) => void; isPending: boolean };
+  change: VersionChange;
 }) {
   const { t } = useTranslation();
   const { hasPermission } = useAuth();
   const draft = version.status === "DRAFT";
+  const essaysCounted = version.essayGradingMode === "MANUAL";
   const questions = [...version.questions].filter((q) => !draft || q.poolRuleId === null).sort((a, b) => a.order - b.order);
   const ruleOrder = new Map(version.poolRules.map((r) => [r.id, r.order]));
   const [keyEditing, setKeyEditing] = useState<VersionQuestion | null>(null);
@@ -510,6 +537,9 @@ function SelectedQuestions({
           <Button size="sm" variant="outline-dark" onClick={() => change.mutate(() => examsApi.sync(examId, version.id))}>Đồng bộ tất cả</Button>
         </Alert>
       )}
+      {canEdit && version.missingScoreCount > 0 && (
+        <Alert variant="warning" className="small py-2" data-testid="missing-scores">{t("scoring.missingCount", { value: version.missingScoreCount })}</Alert>
+      )}
       {questions.length === 0 && <p className="text-secondary">Chưa có câu hỏi.</p>}
       {questions.map((q, index) => (
         <Card key={q.id} id={`cau-${q.id}`} className={`mb-2 ${hash === `#cau-${q.id}` ? "question-target" : ""}`}>
@@ -524,21 +554,13 @@ function SelectedQuestions({
               <div className="d-flex gap-1 align-items-center">
                 {canEdit ? (
                   <>
-                    <Form.Control
-                      size="sm"
-                      type="number"
-                      min={0.25}
-                      max={100}
-                      step={0.25}
-                      style={{ width: 80 }}
-                      aria-label={`Điểm câu ${index + 1}`}
-                      defaultValue={q.score}
-                      onBlur={(e) => {
-                        const value = Number(e.target.value);
-                        if (value !== q.score && value > 0) {
-                          change.mutate(() => examsApi.setQuestionScore(examId, version.id, q.id, value));
-                        }
-                      }}
+                    {/* key theo điểm: điểm đổi từ thẻ Cân đối điểm thì ô nạp lại giá trị mới */}
+                    <QuestionScoreInput
+                      key={q.score}
+                      label={`Điểm câu ${index + 1}`}
+                      score={q.score}
+                      notCounted={q.questionType === "ESSAY" && !essaysCounted}
+                      onSave={(value, onError) => change.mutate(() => examsApi.setQuestionScore(examId, version.id, q.id, value), { onError })}
                     />
                     <Button size="sm" variant="outline-secondary" aria-label="Lên" disabled={index === 0 || change.isPending} onClick={() => move(index, -1)}>↑</Button>
                     <Button size="sm" variant="outline-secondary" aria-label="Xuống" disabled={index === questions.length - 1 || change.isPending} onClick={() => move(index, 1)}>↓</Button>
@@ -549,7 +571,9 @@ function SelectedQuestions({
                   </>
                 ) : (
                   <>
-                    <Badge bg="secondary">{formatNumber(q.score)} điểm</Badge>
+                    <Badge bg="secondary">
+                      {q.score > 0 ? `${formatNumber(q.score)} điểm` : t(q.questionType === "ESSAY" && !essaysCounted ? "scoring.notCounted" : "scoring.missing")}
+                    </Badge>
                     {version.status !== "DRAFT" && hasPermission(Permissions.ExamRegrade) && !q.isVoided && (
                       <>
                         <Button size="sm" variant="outline-primary" onClick={() => setKeyEditing(q)}>Sửa đáp án</Button>

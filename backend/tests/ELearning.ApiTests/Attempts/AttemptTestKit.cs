@@ -100,8 +100,8 @@ internal sealed class AttemptTestKit(ApiFactory factory, HttpClient admin)
         IReadOnlyList<object>? questions = null,
         string name = "Đề làm bài")
     {
-        // questions: thay hẳn 5 câu mặc định
-        var questionIds = questions is not null ? new List<Guid>() : new List<Guid>
+        // questions: thay hẳn 5 câu mặc định. Trường score của mỗi câu là điểm trong đề (mặc định 1), không phải của ngân hàng (D-82)
+        var items = questions is not null ? [] : new List<ScoredQuestion>
         {
             await CreateQuestionAsync(new
             {
@@ -114,7 +114,7 @@ internal sealed class AttemptTestKit(ApiFactory factory, HttpClient admin)
             {
                 content = "Chọn A và C",
                 questionType = "MULTIPLE_CHOICE",
-                defaultScore = 2,
+                score = 2,
                 options = new[] { new { content = "A", isCorrect = true }, new { content = "B", isCorrect = false }, new { content = "C", isCorrect = true } },
             }),
             await CreateQuestionAsync(new
@@ -142,7 +142,7 @@ internal sealed class AttemptTestKit(ApiFactory factory, HttpClient admin)
 
         foreach (var extra in (questions ?? []).Concat(extraQuestions ?? []))
         {
-            questionIds.Add(await CreateQuestionAsync(extra));
+            items.Add(await CreateQuestionAsync(extra));
         }
 
         var (createResponse, exam) = await admin.PostJsonAsync<ExamDetail>("/api/exams", new
@@ -163,7 +163,7 @@ internal sealed class AttemptTestKit(ApiFactory factory, HttpClient admin)
         });
         createResponse.StatusCode.Should().Be(HttpStatusCode.Created);
         var versionUrl = $"/api/exams/{exam.Data!.Id}/versions/{exam.Data.DraftVersionId}";
-        await admin.PostJsonAsync<object>($"{versionUrl}/questions", new { questionIds });
+        await admin.PostJsonAsync<object>($"{versionUrl}/questions", new { items });
         if (assignUserIds is not null || assignClassroomIds is not null)
         {
             await admin.SendJsonAsync<object>(
@@ -239,10 +239,13 @@ internal sealed class AttemptTestKit(ApiFactory factory, HttpClient admin)
         return names;
     }
 
-    private async Task<Guid> CreateQuestionAsync(object body)
+    private sealed record ScoredQuestion(Guid QuestionId, decimal Score);
+
+    private async Task<ScoredQuestion> CreateQuestionAsync(object body)
     {
         var (response, created) = await admin.PostJsonAsync<Questions.QuestionDetail>("/api/questions", body);
         response.StatusCode.Should().Be(HttpStatusCode.Created, string.Join(",", created.Errors.Select(e => e.Code)));
-        return created.Data!.Id;
+        var json = JsonSerializer.SerializeToElement(body, ApiClientExtensions.Json);
+        return new ScoredQuestion(created.Data!.Id, json.TryGetProperty("score", out var score) ? score.GetDecimal() : 1m);
     }
 }

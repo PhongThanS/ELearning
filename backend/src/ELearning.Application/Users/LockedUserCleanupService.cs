@@ -110,6 +110,7 @@ internal sealed class LockedUserCleanupService(
                     WHERE v."CreatedBy" = {u} AND e."OwnerUserId" IS NULL)
                 OR EXISTS (SELECT 1 FROM "Questions" WHERE "CreatedBy" = {u})
                 OR EXISTS (SELECT 1 FROM "QuestionCategories" WHERE "CreatedBy" = {u})
+                OR EXISTS (SELECT 1 FROM "QuestionSets" WHERE "CreatedBy" = {u})
                 OR EXISTS (SELECT 1 FROM "MediaFiles" WHERE "CreatedBy" = {u})
                 OR EXISTS (SELECT 1 FROM "UserGroups" WHERE "CreatedBy" = {u})
                 OR EXISTS (SELECT 1 FROM "VideoLessons" WHERE "CreatedBy" = {u})

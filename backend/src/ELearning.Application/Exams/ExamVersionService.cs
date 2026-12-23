@@ -34,6 +34,9 @@ public interface IExamVersionService
     Task<Result<VersionDetailDto>> UpdateQuestionAsync(
         Guid examId, Guid versionId, Guid examQuestionId, UpdateVersionQuestionRequest request, CancellationToken ct);
 
+    /// <summary>Cân đối điểm cả đề (D-82): lưu tất cả hoặc không.</summary>
+    Task<Result<VersionDetailDto>> SetScoresAsync(Guid examId, Guid versionId, SetVersionScoresRequest request, CancellationToken ct);
+
     Task<Result<VersionDetailDto>> RemoveQuestionAsync(Guid examId, Guid versionId, Guid examQuestionId, CancellationToken ct);
 
     Task<Result<VersionDetailDto>> ReorderAsync(Guid examId, Guid versionId, ReorderQuestionsRequest request, CancellationToken ct);
@@ -70,6 +73,7 @@ internal sealed class ExamVersionService(
     IAttemptLock uniqueErrors,
     IValidator<UpdateVersionRequest> updateValidator,
     IValidator<AddVersionQuestionsRequest> addQuestionsValidator,
+    IValidator<SetVersionScoresRequest> scoresValidator,
     IValidator<MatrixDrawRequest> matrixDrawValidator) : IExamVersionService
 {
     private static readonly Error VersionNotFound = Error.NotFound(message: "Không tìm thấy phiên bản đề.");
@@ -357,19 +361,25 @@ internal sealed class ExamVersionService(
         }
 
         version.EnsureDraft();
-        var ids = request.QuestionIds.Distinct().ToList();
+        // Hai dạng body (D-82): items có điểm từng câu; questionIds dùng chung một điểm, câu gửi trùng được bỏ qua
+        var perQuestion = request.Items is { Count: > 0 };
+        var items = perQuestion
+            ? request.Items!.Select(i => (i!.QuestionId, i.Score)).ToList()
+            : request.QuestionIds!.Distinct().Select(id => (QuestionId: id, request.Score)).ToList();
+        var field = perQuestion ? "items" : "questionIds";
+        var ids = items.ConvertAll(i => i.QuestionId);
         var questions = await db.Questions.AsNoTracking()
             .Include(q => q.Options).Include(q => q.AcceptedAnswers)
             .Where(q => ids.Contains(q.Id))
             .ToListAsync(ct);
         if (questions.Count != ids.Count)
         {
-            return Error.Validation(ErrorCodes.QuestionNotFound, "Có câu hỏi không tồn tại.", "questionIds");
+            return Error.Validation(ErrorCodes.QuestionNotFound, "Có câu hỏi không tồn tại.", field);
         }
 
         if (questions.Exists(q => !q.IsActive))
         {
-            return Error.Validation("QUESTION_INACTIVE", "Không thêm được câu hỏi đã bị tắt.", "questionIds");
+            return Error.Validation("QUESTION_INACTIVE", "Không thêm được câu hỏi đã bị tắt.", field);
         }
 
         if (await ExamFamilyAsync(examId, ct) is { } examFamily
@@ -382,9 +392,9 @@ internal sealed class ExamVersionService(
 
         // Giữ đúng thứ tự admin chọn
         var added = 0;
-        foreach (var question in ids.Select(id => questions.First(q => q.Id == id)))
+        foreach (var (questionId, score) in items)
         {
-            if (version.AddQuestion(question, request.Score, Now) is not null)
+            if (version.AddQuestion(questions.First(q => q.Id == questionId), score, Now) is not null)
             {
                 added++;
             }
@@ -409,6 +419,58 @@ internal sealed class ExamVersionService(
         }
 
         version.SetQuestionScore(examQuestionId, request.Score);
+        await db.SaveChangesAsync(ct);
+        return await ToDetailAsync(version, ct);
+    }
+
+    public async Task<Result<VersionDetailDto>> SetScoresAsync(
+        Guid examId, Guid versionId, SetVersionScoresRequest request, CancellationToken ct)
+    {
+        var errors = await scoresValidator.ValidateToErrorsAsync(request, ct);
+        if (errors.Count > 0)
+        {
+            return Result<VersionDetailDto>.Failure(errors);
+        }
+
+        var version = await LoadVersionAsync(examId, versionId, tracking: true, ct);
+        if (version is null)
+        {
+            return VersionNotFound;
+        }
+
+        version.EnsureDraft();
+        var questionScores = (request.Questions ?? []).ToDictionary(q => q!.ExamQuestionId, q => q!.Score!.Value);
+        var ruleScores = (request.PoolRules ?? []).ToDictionary(r => r!.PoolRuleId, r => r!.ScorePerQuestion!.Value);
+        var fixedScores = version.FixedQuestions.ToDictionary(q => q.Id, q => q.Score);
+        var ruleOldScores = version.PoolRules.ToDictionary(r => r.Id, r => r.ScorePerQuestion);
+        if (!questionScores.Keys.All(fixedScores.ContainsKey))
+        {
+            return Error.Validation(ErrorCodes.ValidationFailed, "Có câu không phải câu cố định của phiên bản này. Tải lại trang rồi thử lại.", "questions");
+        }
+
+        if (!ruleScores.Keys.All(ruleOldScores.ContainsKey))
+        {
+            return Error.Validation(ErrorCodes.ValidationFailed, "Có quy tắc pool không thuộc phiên bản này. Tải lại trang rồi thử lại.", "poolRules");
+        }
+
+        version.SetScores(questionScores, ruleScores);
+        // EF chỉ ghi những câu đổi điểm, nên hai người lưu cùng lúc sẽ trộn hai bộ điểm. Đổi RowVersion của phiên bản để
+        // người lưu sau (hoặc người đang phát hành) nhận 409 và tải lại.
+        db.Entry(version).Property(v => v.RowVersion).IsModified = true;
+        audit.Write(
+            AuditActions.ExamUpdated,
+            nameof(ExamVersion),
+            version.Id,
+            new
+            {
+                Scores = questionScores.Keys.Select(id => new { Id = id, Score = fixedScores[id] }),
+                PoolRuleScores = ruleScores.Keys.Select(id => new { Id = id, ScorePerQuestion = ruleOldScores[id] }),
+            },
+            new
+            {
+                Scores = questionScores.Select(q => new { Id = q.Key, Score = q.Value }),
+                PoolRuleScores = ruleScores.Select(r => new { Id = r.Key, ScorePerQuestion = r.Value }),
+            });
         await db.SaveChangesAsync(ct);
         return await ToDetailAsync(version, ct);
     }
@@ -513,6 +575,11 @@ internal sealed class ExamVersionService(
             return Error.Validation("TAGS_TOO_MANY", $"Mỗi quy tắc tối đa {Question.MaxTags} tag.", "tags");
         }
 
+        if (request.QuestionSetId is { } questionSetId && !await db.QuestionSets.AnyAsync(s => s.Id == questionSetId, ct))
+        {
+            return Error.Validation(ErrorCodes.QuestionSetNotFound, "Không tìm thấy ngân hàng nhỏ đã chọn.", "questionSetId");
+        }
+
         // Đề có chuyên đề (D-30): quy tắc không chọn chuyên đề thì lấy chuyên đề của đề; chọn chuyên đề khác là lỗi
         var examCategory = await ExamCategoryAsync(examId, ct);
         var requested = request.CategoryIds ?? [];
@@ -523,11 +590,20 @@ internal sealed class ExamVersionService(
         }
 
         IReadOnlyList<Guid> categoryIdsOfRule = requested.Count == 0 && examCategory is { } ownCategory ? [ownCategory] : requested;
-        var criteria = new PoolRuleCriteria(categoryIdsOfRule, request.Difficulties ?? [], tags, request.QuestionType);
+        var criteria = new PoolRuleCriteria(categoryIdsOfRule, request.Difficulties ?? [], tags, request.QuestionType, request.QuestionSetId);
         var candidates = await LoadPoolCandidatesAsync(version, criteria, excludeRuleId: null, ct);
         if (candidates.IsFailure)
         {
             return Result<VersionDetailDto>.Failure(candidates.Errors);
+        }
+
+        // Pool từ một file (D-81): thiếu câu là chọn sai số lượng, báo ngay thay vì chờ tới lúc publish
+        if (request.QuestionSetId is not null && candidates.Value.Count < request.DrawCount)
+        {
+            return Error.Validation(
+                ErrorCodes.InsufficientPoolCandidates,
+                $"Ngân hàng nhỏ chỉ có {candidates.Value.Count} câu dùng được theo tiêu chí đã chọn, không đủ {request.DrawCount} câu cần bốc.",
+                "drawCount");
         }
 
         var rule = version.AddPoolRule(criteria, request.DrawCount, request.ScorePerQuestion, candidates.Value, Now);
@@ -821,7 +897,7 @@ internal sealed class ExamVersionService(
 
             foreach (var topic in topics)
             {
-                var score = topic.ScorePerQuestion ?? request.ScorePerQuestion ?? 1m;
+                var score = (topic.ScorePerQuestion ?? request.ScorePerQuestion)!.Value; // validator bắt buộc với POOL
 
                 foreach (var item in LevelCounts(topic).Select(x => (x.Difficulty, x.Count)))
                 {
@@ -835,7 +911,7 @@ internal sealed class ExamVersionService(
                     if (candidates.Value.Count < item.Count)
                     {
                         return Error.Validation(
-                            "INSUFFICIENT_POOL_CANDIDATES",
+                            ErrorCodes.InsufficientPoolCandidates,
                             $"Số câu ứng viên ({candidates.Value.Count}) cho Mức {(int)item.Difficulty} không đủ số câu bốc {item.Count}.",
                             "drawCount");
                     }
@@ -914,9 +990,19 @@ internal sealed class ExamVersionService(
             query = query.Where(q => q.Difficulty != null && levels.Contains(q.Difficulty.Value));
         }
 
+        if (criteria.QuestionSetId is { } questionSetId)
+        {
+            query = query.Where(q => q.QuestionSetId == questionSetId);
+        }
+
         if (criteria.QuestionType is { } type)
         {
             query = query.Where(q => q.QuestionType == type);
+        }
+        else if (criteria.QuestionSetId is not null)
+        {
+            // Đề bốc từ file dùng như BTVN chấm tự động: muốn có tự luận thì phải chọn loại câu Tự luận (D-81)
+            query = query.Where(q => q.QuestionType != QuestionType.Essay);
         }
 
         if (criteria.Tags.Count > 0)
@@ -1136,6 +1222,10 @@ internal sealed class ExamVersionService(
         var categoryNames = await db.QuestionCategories.AsNoTracking()
             .Where(c => categoryIds.Contains(c.Id))
             .ToDictionaryAsync(c => c.Id, c => c.Name, ct);
+        var setIds = version.PoolRules.Where(r => r.QuestionSetId != null).Select(r => r.QuestionSetId!.Value).Distinct().ToList();
+        var setNames = setIds.Count == 0
+            ? []
+            : await db.QuestionSets.AsNoTracking().Where(s => setIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
         var poolRules = version.PoolRules.OrderBy(r => r.RuleOrder).Select(r => new PoolRuleDto(
                 r.Id,
                 r.RuleOrder,
@@ -1146,7 +1236,9 @@ internal sealed class ExamVersionService(
                 r.QuestionType,
                 r.DrawCount,
                 r.ScorePerQuestion,
-                version.PoolCandidates(r.Id).Count()))
+                version.PoolCandidates(r.Id).Count(),
+                r.QuestionSetId,
+                r.QuestionSetId is { } setId ? setNames.GetValueOrDefault(setId) : null))
             .ToList();
 
         return new VersionDetailDto(
@@ -1170,6 +1262,7 @@ internal sealed class ExamVersionService(
             version.RowVersion.ToBase64(),
             poolRules,
             mediaLinks.For(version.Questions.SelectMany(q => (IEnumerable<string?>)[q.Content, q.Explanation, q.TheoryBasis, .. q.Options.Select(o => o.Content)])),
-            version.EssayGradingMode);
+            version.EssayGradingMode,
+            version.MissingScorePositions().Count);
     }
 }

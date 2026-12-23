@@ -268,6 +268,13 @@ public sealed class ExamsController(IExamService exams, IExamVersionService vers
         Guid id, Guid versionId, Guid examQuestionId, UpdateVersionQuestionRequest request, CancellationToken ct) =>
         ToResponse(await versions.UpdateQuestionAsync(id, versionId, examQuestionId, request, ct));
 
+    /// <summary>Cân đối điểm (D-82): đặt điểm nhiều câu cố định và nhiều quy tắc pool, lưu tất cả hoặc không.</summary>
+    [HttpPut("{id:guid}/versions/{versionId:guid}/scores")]
+    [HasPermission(Permissions.ExamUpdate)]
+    [ProducesResponseType<ApiResponse<VersionDetailDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> SetScores(Guid id, Guid versionId, SetVersionScoresRequest request, CancellationToken ct) =>
+        ToResponse(await versions.SetScoresAsync(id, versionId, request, ct));
+
     [HttpDelete("{id:guid}/versions/{versionId:guid}/questions/{examQuestionId:guid}")]
     [HasPermission(Permissions.ExamUpdate)]
     [ProducesResponseType<ApiResponse<VersionDetailDto>>(StatusCodes.Status200OK)]

@@ -91,7 +91,6 @@ internal static class DemoQuestions
             false,
             false,
             null,
-            1m,
             options.Select(o => new OptionData(o.Code, o.Text, o.Correct)).ToList(),
             []);
 
@@ -107,7 +106,6 @@ internal static class DemoQuestions
             false,
             false,
             null,
-            1m,
             [new OptionData(Question.TrueCode, "Đúng", correct), new OptionData(Question.FalseCode, "Sai", !correct)],
             []);
 
@@ -123,7 +121,6 @@ internal static class DemoQuestions
             false,
             ignoreAccent,
             null,
-            1m,
             [],
             accepted);
 
@@ -139,7 +136,6 @@ internal static class DemoQuestions
             false,
             false,
             "Chia hai số nguyên trong C# cho kết quả nguyên (bỏ phần thập phân).",
-            1m,
             [],
             []);
 }

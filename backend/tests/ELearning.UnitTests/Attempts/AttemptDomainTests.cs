@@ -181,7 +181,7 @@ public class AttemptDomainTests
         ];
         for (var i = 0; i < types.Length; i++)
         {
-            version.AddQuestion(QuestionOfType(types[i], i), null, Now)!.WithId();
+            version.AddQuestion(QuestionOfType(types[i], i), 1m, Now)!.WithId();
         }
 
         version.Publish(Admin, Now);
@@ -217,7 +217,7 @@ public class AttemptDomainTests
         return Question.Create(
             $"Q{index}",
             new QuestionData(null, $"Câu {index}", ContentFormat.Plain, type, fillIn ? AnswerDataType.Number : null,
-                fillIn ? 4 : null, fillIn ? 0 : null, false, false, null, 1m, options, []),
+                fillIn ? 4 : null, fillIn ? 0 : null, false, false, null, options, []),
             Admin,
             Now).WithId();
     }
@@ -264,11 +264,11 @@ public class AttemptDomainTests
         typeof(ExamVersion).GetProperty(nameof(ExamVersion.ExamId))!.SetValue(version, exam.Id);
         var question = Question.Create(
             "Q1",
-            new QuestionData(null, "Chọn B", ContentFormat.Plain, QuestionType.SingleChoice, null, null, null, false, false, null, 1m,
+            new QuestionData(null, "Chọn B", ContentFormat.Plain, QuestionType.SingleChoice, null, null, null, false, false, null,
                 [new OptionData("A", "A", false), new OptionData("B", "B", true)], []),
             Admin,
             Now).WithId();
-        version.AddQuestion(question, null, Now)!.WithId();
+        version.AddQuestion(question, 1m, Now)!.WithId();
         version.Publish(Admin, Now);
         return ExamAttempt.Start(exam, version, Guid.NewGuid(), 1, Now, null, null, closeAt: closeAt);
     }

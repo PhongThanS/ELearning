@@ -51,6 +51,17 @@ public sealed class QuestionCategoriesController(ICategoryService categories) : 
     }
 }
 
+/// <summary>Ngân hàng nhỏ: bộ câu của từng file đề đã nhập (D-81, docs/05-api.md mục 6.3). Tạo tự động khi nhập file .md.</summary>
+[Route("api/question-sets")]
+public sealed class QuestionSetsController(IQuestionSetService questionSets) : ApiControllerBase
+{
+    [HttpGet]
+    [HasPermission(Permissions.QuestionView)]
+    [ProducesResponseType<ApiResponse<PagedResult<QuestionSetDto>>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> List([FromQuery] QuestionSetListQuery query, CancellationToken ct) =>
+        Ok(ApiResponse.Ok(await questionSets.ListAsync(query, ct), TraceId));
+}
+
 /// <summary>Ngân hàng câu hỏi (docs/05-api.md mục 6.3). Không có DELETE (D-16).</summary>
 [Route("api/questions")]
 public sealed class QuestionsController(IQuestionService questions, IQuestionImportService imports, IExamMarkdownImportService markdownImports)

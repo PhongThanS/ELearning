@@ -6,6 +6,9 @@ public static class ErrorCodes
     // 400 / 405
     public const string ValidationFailed = "VALIDATION_FAILED";
     public const string InvalidValue = "INVALID_VALUE";
+    public const string ScoreInvalid = "SCORE_INVALID";
+    public const string QuestionSetNotFound = "QUESTION_SET_NOT_FOUND";
+    public const string InsufficientPoolCandidates = "INSUFFICIENT_POOL_CANDIDATES";
     public const string MediaFileRequired = "MEDIA_FILE_REQUIRED";
     public const string MediaTooLarge = "MEDIA_TOO_LARGE";
     public const string MediaTypeNotAllowed = "MEDIA_TYPE_NOT_ALLOWED";

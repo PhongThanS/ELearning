@@ -36,7 +36,6 @@ internal sealed class QuestionImportService(
     [
         ("code", QuestionImportColumns.Code),
         ("content", QuestionImportColumns.Content),
-        ("defaultScore", QuestionImportColumns.Score),
         ("options", QuestionImportColumns.Correct),
         ("acceptedAnswers", QuestionImportColumns.AcceptedAnswers),
         ("correctAnswerNumber", QuestionImportColumns.CorrectNumber),

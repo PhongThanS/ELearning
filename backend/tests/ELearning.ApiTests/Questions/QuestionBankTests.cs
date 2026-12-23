@@ -18,7 +18,6 @@ public sealed record QuestionDetail(
     decimal? CorrectAnswerNumber,
     decimal? NumericTolerance,
     bool IgnoreAccent,
-    decimal DefaultScore,
     bool IsActive,
     List<OptionItem> Options,
     List<string> AcceptedAnswers,
@@ -54,7 +53,6 @@ public class QuestionBankTests(ApiFactory factory)
         {
             content = "Chọn các số chẵn",
             questionType = "MULTIPLE_CHOICE",
-            defaultScore = 2,
             options = new[]
             {
                 new { optionCode = "A", content = "2", isCorrect = true },
@@ -175,7 +173,6 @@ public class QuestionBankTests(ApiFactory factory)
         { new { content = "Số", questionType = "FILL_IN", answerDataType = "NUMBER", correctAnswerNumber = 1, numericTolerance = -1 }, "TOLERANCE_NEGATIVE" },
         { new { content = "Điền", questionType = "FILL_IN" }, "ANSWER_DATA_TYPE_REQUIRED" },
         { new { content = "", questionType = "FILL_IN", answerDataType = "NUMBER", correctAnswerNumber = 1 }, "CONTENT_REQUIRED" },
-        { new { content = "Điểm lẻ", questionType = "FILL_IN", answerDataType = "NUMBER", correctAnswerNumber = 1, defaultScore = 0.3 }, "SCORE_STEP_INVALID" },
     };
 
     [Fact]

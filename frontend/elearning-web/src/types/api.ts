@@ -267,7 +267,6 @@ export interface QuestionListItem {
   answerDataType: AnswerDataType | null;
   categoryId: string | null;
   categoryName: string | null;
-  defaultScore: number;
   isActive: boolean;
   createdAt: string;
   updatedAt: string | null;
@@ -298,7 +297,6 @@ export interface QuestionDetail {
   ignoreAccent: boolean;
   explanation: string | null;
   theoryBasis: string | null;
-  defaultScore: number;
   isActive: boolean;
   options: QuestionOption[];
   acceptedAnswers: string[];
@@ -321,7 +319,6 @@ export interface QuestionInput {
   contentFormat: ContentFormat;
   questionType: QuestionType;
   answerDataType: AnswerDataType | null;
-  defaultScore: number;
   explanation: string | null;
   theoryBasis: string | null;
   options: { optionCode: string; content: string; isCorrect: boolean }[];
@@ -332,6 +329,17 @@ export interface QuestionInput {
   ignoreAccent: boolean;
   rowVersion?: string;
   partialScoring: boolean;
+}
+
+/** Ngân hàng nhỏ (D-81): các câu của một file .md đã đẩy lên. */
+export interface QuestionSetItem {
+  id: string;
+  name: string;
+  sourceFileName: string | null;
+  /** Số câu đang bật. */
+  questionCount: number;
+  createdAt: string;
+  createdByName: string;
 }
 
 // ----- Đề thi -----
@@ -424,6 +432,7 @@ export interface VersionQuestion {
   contentFormat: ContentFormat;
   questionType: QuestionType;
   answerDataType: AnswerDataType | null;
+  /** 0 = chưa có điểm (D-82). */
   score: number;
   isVoided: boolean;
   options: VersionOption[];
@@ -451,6 +460,9 @@ export interface PoolRule {
   drawCount: number;
   scorePerQuestion: number;
   candidateCount: number;
+  /** Chỉ lấy câu của ngân hàng nhỏ này (D-81); null = không lọc. */
+  questionSetId: string | null;
+  questionSetName: string | null;
 }
 
 export interface PoolRuleInput {
@@ -461,6 +473,13 @@ export interface PoolRuleInput {
   questionType: QuestionType | null;
   drawCount: number;
   scorePerQuestion: number;
+  questionSetId?: string | null;
+}
+
+/** Lưu điểm nhiều câu / quy tắc pool một lần (D-82): tất cả hoặc không. */
+export interface VersionScoresInput {
+  questions: { examQuestionId: string; score: number }[];
+  poolRules: { poolRuleId: string; scorePerQuestion: number }[];
 }
 
 export type MatrixDrawMode = "STATIC" | "POOL";
@@ -559,6 +578,8 @@ export interface VersionDetail {
   rowVersion: string;
   essayGradingMode?: EssayGradingMode;
   poolRules: PoolRule[];
+  /** Số câu cố định chưa có điểm: còn thì không publish được (D-82). */
+  missingScoreCount: number;
   /** Ảnh trong nội dung: id → URL đã ký, chỉ gồm ảnh của các trường được trả về (D-27). */
   media?: MediaUrlMap;
 }
@@ -1420,7 +1441,6 @@ export interface MarkdownImportQuestionInput {
   contentFormat: ContentFormat;
   questionType: QuestionType;
   answerDataType: AnswerDataType | null;
-  defaultScore: number;
   explanation: string | null;
   theoryBasis: string | null;
   options: { optionCode: string | null; content: string; isCorrect: boolean }[] | null;
@@ -1443,6 +1463,8 @@ export interface MarkdownImportQuestion {
   code: string | null;
   question: MarkdownImportQuestionInput | null;
   issues: MarkdownImportIssue[];
+  /** Điểm của câu trong đề, lấy từ @score (D-82); null = file không ghi. */
+  score: number | null;
   /** Mã chuyên đề ghi ở @topic: trong file (null = không ghi). */
   topicCode?: string | null;
 }
@@ -1483,6 +1505,8 @@ export interface DocxAiTextResult {
 export interface MarkdownImportResult {
   dryRun: boolean;
   imported: boolean;
+  /** Ngân hàng nhỏ vừa tạo (D-81); chỉ có khi imported = true. */
+  questionSetId: string | null;
   exam: {
     title: string | null;
     code: string | null;

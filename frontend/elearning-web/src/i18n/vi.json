@@ -498,7 +498,98 @@
     "tab": "Chấm tự luận",
     "waiting": "{{count}} bài chờ chấm",
     "setting": "Giáo viên chấm tự luận",
-    "settingHint": "Bật: câu tự luận tính vào tổng điểm, bài có làm tự luận chờ giáo viên chấm xong mới có điểm. Tắt: câu tự luận không tính điểm. Khóa sau khi phát hành."
+    "settingHint": "Bật: câu tự luận tính vào tổng điểm, bài có làm tự luận chờ giáo viên chấm xong mới có điểm. Tắt: câu tự luận không tính điểm. Khóa sau khi phát hành.",
+    "scoreRange": "Từ 0 đến {{max}}, tối đa 2 chữ số thập phân."
+  },
+  "scoring": {
+    "title": "Cân đối điểm",
+    "hint": "Đặt một điểm cho cả loại câu, hoặc chia đều theo tổng điểm. Ô điểm từng câu bên dưới vẫn sửa được. Bấm Áp dụng mới lưu.",
+    "group": "Nhóm câu",
+    "count": "Số câu",
+    "perQuestion": "Điểm mỗi câu",
+    "subtotal": "Cộng",
+    "poolRow": "Pool {{order}} (bốc ngẫu nhiên)",
+    "total": "Tổng điểm cần chia",
+    "totalValue": "Tổng {{score}} điểm",
+    "notTen": "Tổng đang khác 10 (chỉ nhắc, không chặn publish).",
+    "distribute": "Chia đều theo tổng điểm",
+    "apply": "Áp dụng",
+    "unsaved": "Chưa lưu: bấm Áp dụng để lưu điểm mới cho cả đề.",
+    "essaySkipped": "Không gồm {{value}} câu tự luận: phiên bản này không tính điểm tự luận.",
+    "essayPoolSkipped": "Không gồm {{value}} quy tắc pool tự luận: phiên bản này không tính điểm tự luận.",
+    "conflict": "Người khác vừa sửa phiên bản này nên thay đổi của bạn chưa được lưu. Đã tải lại bản mới nhất, hãy kiểm tra rồi làm lại.",
+    "missing": "Chưa có điểm",
+    "notCounted": "Không tính điểm",
+    "missingCount": "{{value}} câu chưa có điểm nên chưa publish được. Nhập điểm ở từng câu hoặc dùng thẻ Cân đối điểm.",
+    "invalid": "Điểm từ 0,01 đến 100, tối đa 2 chữ số thập phân.",
+    "totalInvalid": "Tổng điểm phải là số lớn hơn 0, tối đa 2 chữ số thập phân.",
+    "poolRequired": "Pool ngẫu nhiên bắt buộc nhập điểm mỗi câu, từ 0,01 đến 100",
+    "balanceLater": "Cân đối sau",
+    "balanceLaterHint": "Để trống: cân đối điểm sau ở trang soạn đề",
+    "addPlaceholder": "Điểm (để trống: cân đối sau)",
+    "example": "VD: 0,2",
+    "distributeErrors": {
+      "NO_QUESTIONS": "Chưa có câu nào để chia điểm.",
+      "TOO_SMALL": "Tổng điểm quá nhỏ: mỗi câu được dưới 0,01 điểm.",
+      "TOO_LARGE": "Tổng điểm quá lớn: mỗi câu tối đa 100 điểm."
+    }
+  },
+  "questionSets": {
+    "label": "Ngân hàng nhỏ (file đã đẩy)",
+    "any": "Mọi file đã đẩy",
+    "search": "Tìm theo tên hoặc tên file...",
+    "detail": "{{count}} câu, đẩy lúc {{date}}",
+    "criterion": "Ngân hàng nhỏ “{{name}}”",
+    "noEssay": "Không chọn loại câu thì bỏ qua câu tự luận của file."
+  },
+  "importTarget": {
+    "label": "Cách nhập",
+    "targets": {
+      "BANK": "Chỉ nhập vào kho",
+      "EXAM_ALL": "Tạo đề gồm tất cả câu",
+      "EXAM_DRAW": "Tạo đề bốc ngẫu nhiên từ file này"
+    },
+    "bankHint": "Câu hỏi vào ngân hàng câu hỏi; sau này vẫn lập pool từ file này được ở trang soạn đề.",
+    "allHint": "Đề nháp gồm {{value}} câu, điểm mỗi câu theo @score của file.",
+    "allHintTitled": "Đề nháp \"{{title}}\" gồm {{value}} câu, điểm mỗi câu theo @score của file.",
+    "missingScores": "{{value}} câu chưa ghi điểm: cân đối ở trang soạn đề trước khi publish.",
+    "drawHint": "Cả file vào kho; mỗi lượt thi bốc riêng một bộ câu, chỉ lấy từ file này. Hợp với bài tập về nhà.",
+    "confirmBank": "Nhập vào ngân hàng câu hỏi",
+    "confirmExam": "Nhập và tạo đề thi",
+    "noScore": "chưa ghi điểm",
+    "unscored": "{{value}} câu chưa ghi điểm",
+    "examFailed": "Đã nhập xong {{value}} câu hỏi, không cần nhập lại file, nhưng chưa tạo được đề thi: {{reason}}",
+    "examIncomplete": "Đã nhập xong {{value}} câu hỏi, không cần nhập lại file, và đã tạo đề nháp nhưng chưa thêm đủ câu (lý do: {{reason}}). Thêm tiếp ở trang này."
+  },
+  "importDraw": {
+    "kind": "Loại đề:",
+    "kinds": {
+      "GRADED": "Tính điểm (1 lượt)",
+      "PRACTICE": "Luyện tập (làm lại nhiều lần, mỗi lần một bộ câu)"
+    },
+    "mode": "Cách bốc:",
+    "modes": {
+      "ALL": "Chung cả file",
+      "TYPE": "Theo loại câu",
+      "LEVEL": "Theo mức độ"
+    },
+    "group": "Nhóm câu",
+    "wholeFile": "Cả file",
+    "available": "Có trong file",
+    "draw": "Số câu bốc",
+    "summary": "Mỗi học viên làm {{questions}} câu, tổng {{score}} điểm",
+    "empty": "Chưa bốc câu nào: nhập số câu bốc lớn hơn 0.",
+    "noLevel": "Không có câu nào đã đặt mức độ. Đặt độ khó ở phần xem trước hoặc chọn cách bốc khác.",
+    "noQuestion": "File không có câu nào bốc được theo cách này.",
+    "unleveled": "{{value}} câu chưa đặt mức độ nên không bốc được. Đặt độ khó cho các câu này ở phần xem trước.",
+    "essaysSkipped": "Không gồm {{value}} câu tự luận. Muốn bốc tự luận, chọn cách bốc Theo loại câu.",
+    "essaysPractice": "Không gồm {{value}} câu tự luận: đề luyện tập không chấm tự luận.",
+    "draftHint": "Đề tạo ra là bản nháp: xem lại, giao cho lớp rồi publish.",
+    "errors": {
+      "DRAW_INVALID": "Số câu bốc phải là số nguyên từ 0.",
+      "DRAW_TOO_MANY": "File chỉ có {{available}} câu ở nhóm này.",
+      "SCORE_REQUIRED": "Nhập điểm mỗi câu từ 0,01 đến 100, tối đa 2 chữ số thập phân."
+    }
   },
   "payrollLock": {
     "setupTitle": "Đặt mật khẩu cấp 2",

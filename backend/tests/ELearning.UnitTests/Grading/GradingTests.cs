@@ -67,6 +67,19 @@ public class GradingTests
         result.MaxScore.Should().Be(1m);
     }
 
+    /// <summary>D-82: câu 0,2 chia theo số ý đúng, làm tròn 2 chữ số.</summary>
+    [Theory]
+    [InlineData(0.2, 0.05, 0.1, 0.15, 0.2)]
+    [InlineData(0.25, 0.06, 0.13, 0.19, 0.25)]
+    public void Statements_split_any_exam_score(double max, double one, double two, double three, double four)
+    {
+        string[] answers = ["{\"A\":true}", "{\"A\":true,\"B\":false}", "{\"A\":true,\"B\":false,\"C\":false}", "{\"A\":true,\"B\":false,\"C\":false,\"D\":true}"];
+        var question = Statements() with { Score = (decimal)max };
+
+        answers.Select(a => _engine.Grade(question, new StudentAnswer([], a, null)).Score)
+            .Should().Equal((decimal)one, (decimal)two, (decimal)three, (decimal)four);
+    }
+
     [Fact]
     public void Statements_left_blank_are_not_counted_as_false()
     {

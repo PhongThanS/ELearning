@@ -44,7 +44,7 @@ public class TheoryBasisTests(ApiFactory factory)
         });
         var examId = exam.Data.GetProperty("id").GetGuid();
         var versionUrl = $"/api/exams/{examId}/versions/{exam.Data.GetProperty("draftVersionId").GetGuid()}";
-        await admin.PostJsonAsync<object>($"{versionUrl}/questions", new { questionIds = new[] { question.Data.GetProperty("id").GetGuid() } });
+        await admin.PostJsonAsync<object>($"{versionUrl}/questions", new { questionIds = new[] { question.Data.GetProperty("id").GetGuid() }, score = 1 });
         var (publish, _) = await admin.PostJsonAsync<object>($"{versionUrl}/publish");
         publish.StatusCode.Should().Be(HttpStatusCode.OK);
 
@@ -175,7 +175,7 @@ public class TheoryBasisTests(ApiFactory factory)
         });
         var examId = exam.Data.GetProperty("id").GetGuid();
         var versionUrl = $"/api/exams/{examId}/versions/{exam.Data.GetProperty("draftVersionId").GetGuid()}";
-        await admin.PostJsonAsync<object>($"{versionUrl}/questions", new { questionIds });
+        await admin.PostJsonAsync<object>($"{versionUrl}/questions", new { questionIds, score = 1 });
         await admin.PostJsonAsync<object>($"{versionUrl}/publish");
 
         var (student, _, _) = await kit.CreateStudentAsync();

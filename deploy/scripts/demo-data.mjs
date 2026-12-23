@@ -211,6 +211,8 @@ const EXAMS = [
 // ---------------------------------------------------------------- Tạo
 
 const TYPE = { S: "SINGLE_CHOICE", M: "MULTIPLE_CHOICE", TF: "TRUE_FALSE", T: "FILL_IN", N: "FILL_IN", E: "ESSAY" };
+// Độ khó hiện có 10 mức; dữ liệu cũ Dễ / Trung bình / Khó tương ứng Mức 1 / 2 / 3 (docs/02 mục 4.8)
+const LEVEL = { EASY: "LEVEL1", MEDIUM: "LEVEL2", HARD: "LEVEL3" };
 const letters = "ABCDEFGHIJ";
 
 function questionBody(q, categoryId) {
@@ -220,8 +222,7 @@ function questionBody(q, categoryId) {
     content: q.content,
     contentFormat: q.md || q.content.includes("**") || q.content.includes("$") ? "MARKDOWN" : "PLAIN",
     questionType: TYPE[q.type],
-    defaultScore: q.score ?? 1,
-    difficulty: q.d,
+    difficulty: LEVEL[q.d],
     tags: q.tags,
     explanation: q.exp ?? null,
   };
@@ -384,7 +385,10 @@ async function main() {
       shuffleOptions: !!e.shuffleOptions,
     });
     const versionUrl = `/exams/${exam.id}/versions/${exam.draftVersionId}`;
-    await must(admin, "POST", `${versionUrl}/questions`, { questionIds: e.questions.map((c) => questionIds[c]) });
+    await must(admin, "POST", `${versionUrl}/questions`, {
+      // Điểm thuộc về đề (D-82): không gửi thì câu chưa có điểm và không phát hành được
+      items: e.questions.map((c) => ({ questionId: questionIds[c], score: byCode[c].score ?? 1 })),
+    });
     if ((e.accessMode ?? "ASSIGNED") === "ASSIGNED" && (e.classes || e.groups)) {
       await must(admin, "PUT", `/exams/${exam.id}/assignments`, {
         groupIds: (e.groups ?? []).map((c) => groupIds[c]),

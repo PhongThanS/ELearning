@@ -8,7 +8,8 @@ namespace ELearning.Application.Questions;
 
 /// <summary>
 /// Tên cột của file import câu hỏi (docs/02-nghiep-vu.md mục 1.4). Cột được nhận theo tiêu đề
-/// (không phân biệt hoa thường, bỏ khoảng trắng thừa) nên thứ tự cột không quan trọng.
+/// (không phân biệt hoa thường, bỏ khoảng trắng thừa) nên thứ tự cột không quan trọng. Cột lạ bị bỏ qua, kể cả cột "Điểm"
+/// của file mẫu cũ: ngân hàng câu hỏi không có điểm (D-82).
 /// </summary>
 public static class QuestionImportColumns
 {
@@ -17,7 +18,6 @@ public static class QuestionImportColumns
     public const string Type = "Loại";
     public const string Format = "Định dạng";
     public const string Content = "Nội dung";
-    public const string Score = "Điểm";
     public const string OptionPrefix = "Lựa chọn ";
     public const string Correct = "Đáp án đúng";
     public const string AnswerDataType = "Kiểu đáp án";
@@ -43,7 +43,7 @@ public static class QuestionImportColumns
     /// <summary>Thứ tự cột trong file mẫu (6 lựa chọn A–F; file tự làm có thể thêm tới J).</summary>
     public static IReadOnlyList<string> TemplateHeaders { get; } =
     [
-        Code, Category, Type, Format, Content, Score,
+        Code, Category, Type, Format, Content,
         .. OptionCodes.Take(6).Select(c => OptionPrefix + c),
         Correct, AnswerDataType, AcceptedAnswers, CorrectNumber, Tolerance, CaseSensitive, IgnoreAccent, Explanation,
         Difficulty, Tags, PartialScoring, TheoryBasis,
@@ -116,19 +116,12 @@ internal static class QuestionImportMapper
             issues.Add(new(QuestionImportColumns.Format, "CONTENT_FORMAT_INVALID", "Định dạng phải là MARKDOWN hoặc PLAIN."));
         }
 
-        var score = 1m;
-        if (Get(QuestionImportColumns.Score) is { } scoreText && !NumericAnswerParser.TryParse(scoreText, out score))
-        {
-            issues.Add(new(QuestionImportColumns.Score, "SCORE_INVALID", "Điểm phải là số (ví dụ 1 hoặc 0,5)."));
-        }
-
         var input = new QuestionInput
         {
             Code = Get(QuestionImportColumns.Code),
             Content = Get(QuestionImportColumns.Content) ?? string.Empty,
             ContentFormat = format ?? ContentFormat.Markdown,
             QuestionType = type.Value,
-            DefaultScore = score,
             Explanation = Get(QuestionImportColumns.Explanation),
             TheoryBasis = Get(QuestionImportColumns.TheoryBasis) ?? Get(QuestionImportColumns.LegacyTheoryBasis),
             Difficulty = ParseDifficulty(Get(QuestionImportColumns.Difficulty), issues),

@@ -1,5 +1,9 @@
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { Alert, Button, Form, Modal } from "react-bootstrap";
+import { useTranslation } from "react-i18next";
+import type { ExamKind, MarkdownImportQuestion } from "../../types/api";
+import { buildDrawGroups, defaultDrawInput, evaluateDraw, type DrawInput, type DrawMode, type ImportDrawRule } from "./importDraw";
+import { ImportDrawForm } from "./ImportDrawForm";
 
 /**
  * Kiểu nhập (D-56), chọn trước khi nhập:
@@ -8,10 +12,12 @@ import { Alert, Button, Form, Modal } from "react-bootstrap";
  */
 export type ImportMode = "topic" | "exam";
 
-export interface ImportChoice {
-  /** Ô "Tạo đề thi": true thì tạo luôn đề thi nháp từ các câu vừa nhập; false chỉ nhập vào ngân hàng. */
-  createExam: boolean;
-}
+/** Đích nhập (D-81): chỉ vào kho, đề gồm tất cả câu, hoặc đề bốc ngẫu nhiên từ file này. */
+export type ImportTarget = "BANK" | "EXAM_ALL" | "EXAM_DRAW";
+
+const TARGETS: ImportTarget[] = ["BANK", "EXAM_ALL", "EXAM_DRAW"];
+
+export type ImportChoice = { target: "BANK" | "EXAM_ALL" } | { target: "EXAM_DRAW"; kind: ExamKind; rules: ImportDrawRule[] };
 
 /**
  * Mã câu hỏi sinh khi nhập (khớp backend CodeGenerator): mã chuyên đề-mức độ 2 số-số thứ tự 6 số, ví dụ "12.HS-01-000001".
@@ -22,40 +28,66 @@ export function questionCodeExample(categoryCode: string, level: number, sequenc
   return `${prefix}-${String(level).padStart(2, "0")}-${String(sequence).padStart(6, "0")}`;
 }
 
-/**
- * Bấm "Import" sau khi xem trước: xác nhận chuyên đề (đã chọn ở trang nhập) và cách nhập — tích "Tạo đề thi" thì tạo luôn
- * đề thi nháp từ các câu này, không tích thì chỉ nhập vào ngân hàng câu hỏi.
- */
-export function MarkdownImportDialog({
-  show,
-  mode,
-  questionCount,
-  examTitle,
-  topic,
-  categorized,
-  onHide,
-  onConfirm,
-}: {
-  show: boolean;
+interface DialogProps {
   mode: ImportMode;
-  questionCount: number;
+  questions: MarkdownImportQuestion[];
   examTitle: string | null;
   /** Chuyên đề của cả file (Import chuyên đề). */
   topic: { code: string; name: string } | null;
   /** Import đề thi: số câu đã chọn chuyên đề (còn lại vào Chưa phân loại). */
   categorized: number;
+  /** Có quyền tạo và sửa đề; không có thì chỉ nhập được vào kho. */
+  canCreateExam: boolean;
   onHide: () => void;
   onConfirm: (choice: ImportChoice) => void;
-}) {
-  // Đề thi (giữa kỳ, cuối kỳ…) mặc định tạo luôn đề; nhập chuyên đề mặc định chỉ đưa câu hỏi vào ngân hàng
-  const [createExam, setCreateExam] = useState(mode === "exam");
-  useEffect(() => {
-    if (show) setCreateExam(mode === "exam");
-  }, [show, mode]);
+}
+
+/**
+ * Bấm "Import" sau khi xem trước: xác nhận chuyên đề (đã chọn ở trang nhập) và đích nhập. Mọi lỗi của quy tắc bốc được
+ * báo ngay ở đây, trước khi gửi gì lên server.
+ */
+export function MarkdownImportDialog({ show, ...props }: DialogProps & { show: boolean }) {
+  // Nội dung chỉ mount khi mở nên mỗi lần mở là một lựa chọn mới
+  return (
+    <Modal show={show} onHide={props.onHide} centered size="lg">
+      <DialogContent {...props} />
+    </Modal>
+  );
+}
+
+function DialogContent({ mode, questions, examTitle, topic, categorized, canCreateExam, onHide, onConfirm }: DialogProps) {
+  const { t } = useTranslation();
+  // Đề thi (giữa kỳ, cuối kỳ…) mặc định tạo luôn đề; nhập chuyên đề mặc định chỉ đưa câu hỏi vào kho
+  const [target, setTarget] = useState<ImportTarget>(mode === "exam" && canCreateExam ? "EXAM_ALL" : "BANK");
+  const [kind, setKind] = useState<ExamKind>("GRADED");
+  const [drawMode, setDrawMode] = useState<DrawMode>("ALL");
+  /** Ô đã sửa, theo khóa nhóm (khóa của ba cách bốc không trùng nhau); chưa sửa thì dùng giá trị điền sẵn. */
+  const [inputs, setInputs] = useState<Record<string, DrawInput>>({});
+  const questionCount = questions.length;
   const uncategorized = questionCount - categorized;
+  const missingScores = questions.filter((q) => q.score === null).length;
+
+  const { groups, skippedEssays, unleveled } = useMemo(() => buildDrawGroups(questions, drawMode, kind), [questions, drawMode, kind]);
+  const draw = evaluateDraw(groups, (group) => inputs[group.key] ?? defaultDrawInput(group, drawMode));
+
+  const confirm = () => {
+    if (target !== "EXAM_DRAW") {
+      onConfirm({ target });
+    } else if (draw.rules) {
+      onConfirm({ target, kind, rules: draw.rules });
+    }
+  };
+
+  const hints: Record<ImportTarget, string> = {
+    BANK: t("importTarget.bankHint"),
+    EXAM_ALL:
+      t(examTitle ? "importTarget.allHintTitled" : "importTarget.allHint", { title: examTitle, value: questionCount }) +
+      (missingScores > 0 ? ` ${t("importTarget.missingScores", { value: missingScores })}` : ""),
+    EXAM_DRAW: t("importTarget.drawHint"),
+  };
 
   return (
-    <Modal show={show} onHide={onHide} centered>
+    <>
       <Modal.Header closeButton>
         <Modal.Title as="h2" className="h5">
           {mode === "topic" ? "Import chuyên đề" : "Import đề thi"}: {questionCount} câu hỏi
@@ -82,28 +114,45 @@ export function MarkdownImportDialog({
           </Alert>
         )}
 
-        <Form.Check
-          id="md-import-create-exam"
-          className="mt-3"
-          checked={createExam}
-          onChange={(e) => setCreateExam(e.target.checked)}
-          label={<span className="fw-semibold">Tạo đề thi</span>}
-        />
-        <div className="small text-secondary ms-4">
-          {createExam
-            ? `Tạo luôn đề thi nháp${examTitle ? ` "${examTitle}"` : ""} gồm ${questionCount} câu này; các câu hỏi cũng vào ngân hàng câu hỏi.`
-            : "Không tích: chỉ nhập các câu hỏi vào ngân hàng câu hỏi."}
+        <div className="mt-3 d-grid gap-2" role="radiogroup" aria-label={t("importTarget.label")}>
+          {(canCreateExam ? TARGETS : TARGETS.slice(0, 1)).map((value) => (
+            <div key={value}>
+              <Form.Check
+                type="radio"
+                id={`md-import-${value}`}
+                name="md-import-target"
+                checked={target === value}
+                onChange={() => setTarget(value)}
+                label={<span className="fw-semibold">{t(`importTarget.targets.${value}`)}</span>}
+              />
+              <div className="small text-secondary ms-4">{hints[value]}</div>
+            </div>
+          ))}
         </div>
+        {target === "EXAM_DRAW" && (
+          <ImportDrawForm
+            kind={kind}
+            onKind={setKind}
+            mode={drawMode}
+            onMode={setDrawMode}
+            rows={draw.rows}
+            onInput={(changes) => setInputs((prev) => ({ ...prev, ...changes }))}
+            questionCount={draw.questionCount}
+            totalScore={draw.totalScore}
+            skippedEssays={skippedEssays}
+            unleveled={unleveled}
+          />
+        )}
       </Modal.Body>
       <Modal.Footer>
         <Button variant="secondary" onClick={onHide}>
           Hủy
         </Button>
-        <Button onClick={() => onConfirm({ createExam })}>
+        <Button onClick={confirm} disabled={target === "EXAM_DRAW" && !draw.rules}>
           <i className="bi bi-cloud-upload me-1" aria-hidden="true" />
-          {createExam ? "Nhập và tạo đề thi" : "Nhập vào ngân hàng câu hỏi"}
+          {t(target === "BANK" ? "importTarget.confirmBank" : "importTarget.confirmExam")}
         </Button>
       </Modal.Footer>
-    </Modal>
+    </>
   );
 }

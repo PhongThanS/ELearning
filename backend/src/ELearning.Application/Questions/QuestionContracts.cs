@@ -22,6 +22,9 @@ public sealed record QuestionListQuery : PageRequest
     public QuestionDifficulty? Difficulty { get; init; }
 
     public string? Tag { get; init; }
+
+    /// <summary>Chỉ câu của một ngân hàng nhỏ (file đã đẩy lên, D-81).</summary>
+    public Guid? QuestionSetId { get; init; }
 }
 
 public sealed record QuestionListItemDto(
@@ -32,7 +35,6 @@ public sealed record QuestionListItemDto(
     AnswerDataType? AnswerDataType,
     Guid? CategoryId,
     string? CategoryName,
-    decimal DefaultScore,
     bool IsActive,
     DateTime CreatedAt,
     DateTime? UpdatedAt,
@@ -55,7 +57,6 @@ public sealed record QuestionDetailDto(
     bool CaseSensitive,
     bool IgnoreAccent,
     string? Explanation,
-    decimal DefaultScore,
     bool IsActive,
     IReadOnlyList<QuestionOptionDto> Options,
     IReadOnlyList<string> AcceptedAnswers,
@@ -70,7 +71,7 @@ public sealed record QuestionDetailDto(
 
 public sealed record QuestionOptionInput(string? OptionCode, string Content, bool IsCorrect);
 
-/// <summary>Body tạo / sửa câu hỏi (docs/05-api.md mục 6.3).</summary>
+/// <summary>Body tạo / sửa câu hỏi (docs/05-api.md mục 6.3). Không có điểm: điểm thuộc về đề (D-82).</summary>
 public record QuestionInput
 {
     public Guid? CategoryId { get; init; }
@@ -85,8 +86,6 @@ public record QuestionInput
     public QuestionType QuestionType { get; init; }
 
     public AnswerDataType? AnswerDataType { get; init; }
-
-    public decimal DefaultScore { get; init; } = 1;
 
     public string? Explanation { get; init; }
 
@@ -153,9 +152,6 @@ internal class QuestionInputValidator<T> : AbstractValidator<T>
             .WithErrorCode("TAGS_TOO_MANY").WithMessage($"Tối đa {Question.MaxTags} tag.");
         RuleForEach(q => q.Tags).Must(t => t is null || t.Trim().Length <= Question.MaxTagLength)
             .WithErrorCode("TAG_TOO_LONG").WithMessage($"Mỗi tag tối đa {Question.MaxTagLength} ký tự.");
-        RuleFor(q => q.DefaultScore).InclusiveBetween(0.25m, 100m).WithErrorCode("SCORE_OUT_OF_RANGE")
-            .WithMessage("Điểm phải từ 0,25 đến 100.")
-            .Must(s => s * 4 % 1 == 0).WithErrorCode("SCORE_STEP_INVALID").WithMessage("Điểm phải là bội số của 0,25.");
 
         When(q => q.QuestionType is QuestionType.SingleChoice or QuestionType.MultipleChoice, () =>
         {

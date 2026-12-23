@@ -57,6 +57,8 @@ public sealed class ELearningDbContext(DbContextOptions<ELearningDbContext> opti
 
     public DbSet<Question> Questions => Set<Question>();
 
+    public DbSet<QuestionSet> QuestionSets => Set<QuestionSet>();
+
     public DbSet<Exam> Exams => Set<Exam>();
 
     public DbSet<ExamVersion> ExamVersions => Set<ExamVersion>();

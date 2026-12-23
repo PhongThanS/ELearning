@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using ELearning.Domain.Enums;
+using ELearning.Domain.Exams;
 using ELearning.Domain.Grading;
+using ELearning.Shared;
 
 namespace ELearning.Application.Questions;
 
@@ -28,6 +30,9 @@ public sealed class ExamMarkdownQuestion
     public string? Part { get; init; }
 
     public QuestionInput? Input { get; set; }
+
+    /// <summary>Điểm của câu trong đề (<c>@score</c>, D-82); null khi file không ghi. Không đi vào ngân hàng câu hỏi.</summary>
+    public decimal? Score { get; set; }
 
     /// <summary>Mã chuyên đề ghi ở <c>@topic:</c> (giao diện tự chọn chuyên đề tương ứng khi xem trước).</summary>
     public string? TopicCode { get; set; }
@@ -480,7 +485,7 @@ public static partial class ExamMarkdownParser
             tagLevel = DifficultyLevels.TryParse(tag.Groups["tag"].Value, out var parsed) ? parsed : null;
         }
 
-        var score = ParseScore(Field("score"), block, issues);
+        q.Score = ParseScore(Field("score"), block, issues);
         var difficulty = Field("difficulty") is null && tagLevel is not null ? tagLevel : ParseDifficulty(Field("difficulty"), block, issues);
         var tags = Field("tags")?.Value.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
         var answer = Field("answer");
@@ -502,7 +507,6 @@ public static partial class ExamMarkdownParser
             Code = Field("code")?.Value is { Length: > 0 } code ? code.Trim() : null,
             Content = contentText,
             ContentFormat = ContentFormat.Markdown,
-            DefaultScore = score ?? 1,
             Difficulty = difficulty,
             Tags = tags is { Count: > 0 } ? tags : null,
             Explanation = string.IsNullOrWhiteSpace(explanation) ? null : explanation,
@@ -775,20 +779,20 @@ public static partial class ExamMarkdownParser
         return value;
     }
 
+    /// <summary>Không ghi <c>@score</c> thì câu chưa có điểm, giáo viên cân đối khi tạo đề (D-82).</summary>
     private static decimal? ParseScore(Directive? field, QuestionBlock block, List<MarkdownImportIssue> issues)
     {
         if (field is null || field.Value.Length == 0)
         {
-            issues.Add(new(block.Line, "score", "SCORE_REQUIRED", $"Câu {block.Label}: thiếu @score."));
             return null;
         }
 
-        if (NumericAnswerParser.TryParse(field.Value, out var score) && score > 0)
+        if (NumericAnswerParser.TryParse(field.Value, out var score) && ExamScore.IsValid(score))
         {
             return score;
         }
 
-        issues.Add(new(field.Line, "score", "SCORE_INVALID", $"Câu {block.Label}: @score phải là số lớn hơn 0 (ví dụ 0,25)."));
+        issues.Add(new(field.Line, "score", ErrorCodes.ScoreInvalid, $"Câu {block.Label}: @score phải là số {ExamScore.Rule}."));
         return null;
     }
 

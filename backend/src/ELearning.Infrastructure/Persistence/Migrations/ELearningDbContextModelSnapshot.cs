@@ -1241,6 +1241,9 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ExamVersionId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("QuestionSetId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("QuestionType")
                         .HasMaxLength(40)
                         .IsUnicode(false)
@@ -1259,6 +1262,8 @@ namespace ELearning.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("PK_ExamPoolRules");
+
+                    b.HasIndex("QuestionSetId");
 
                     b.HasIndex("ExamVersionId", "RuleOrder")
                         .IsUnique()
@@ -1383,7 +1388,7 @@ namespace ELearning.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_ExamQuestions_ContentFormat", "\"ContentFormat\" IN ('PLAIN','MARKDOWN')");
 
-                            t.HasCheckConstraint("CK_ExamQuestions_Score", "\"Score\" > 0");
+                            t.HasCheckConstraint("CK_ExamQuestions_Score", "\"Score\" >= 0");
 
                             t.HasCheckConstraint("CK_ExamQuestions_Type", "\"QuestionType\" IN ('SINGLE_CHOICE','MULTIPLE_CHOICE','TRUE_FALSE','FILL_IN','ESSAY')");
                         });
@@ -2452,6 +2457,9 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.Property<bool>("PartialScoring")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid?>("QuestionSetId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("QuestionType")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -2480,6 +2488,10 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("UQ_Questions_Code");
 
                     b.HasIndex("CreatedBy");
+
+                    b.HasIndex("QuestionSetId")
+                        .HasDatabaseName("IX_Questions_QuestionSet")
+                        .HasFilter("\"QuestionSetId\" IS NOT NULL");
 
                     b.HasIndex("UpdatedBy");
 
@@ -2619,6 +2631,35 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("UQ_QuestionOptions_Code");
 
                     b.ToTable("QuestionOptions", (string)null);
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Questions.QuestionSet", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("SourceFileName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.HasKey("Id")
+                        .HasName("PK_QuestionSets");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.ToTable("QuestionSets", (string)null);
                 });
 
             modelBuilder.Entity("ELearning.Domain.Questions.QuestionTag", b =>
@@ -3446,6 +3487,12 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.ClientCascade)
                         .IsRequired()
                         .HasConstraintName("FK_ExamPoolRules_Version");
+
+                    b.HasOne("ELearning.Domain.Questions.QuestionSet", null)
+                        .WithMany()
+                        .HasForeignKey("QuestionSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_ExamPoolRules_QuestionSet");
                 });
 
             modelBuilder.Entity("ELearning.Domain.Exams.ExamQuestion", b =>
@@ -3818,6 +3865,12 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("FK_Questions_CreatedBy");
 
+                    b.HasOne("ELearning.Domain.Questions.QuestionSet", null)
+                        .WithMany()
+                        .HasForeignKey("QuestionSetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_Questions_QuestionSet");
+
                     b.HasOne("ELearning.Domain.Identity.User", null)
                         .WithMany()
                         .HasForeignKey("UpdatedBy")
@@ -3859,6 +3912,16 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.ClientCascade)
                         .IsRequired()
                         .HasConstraintName("FK_QuestionOptions_Question");
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Questions.QuestionSet", b =>
+                {
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_QuestionSets_CreatedBy");
                 });
 
             modelBuilder.Entity("ELearning.Domain.Questions.QuestionTag", b =>

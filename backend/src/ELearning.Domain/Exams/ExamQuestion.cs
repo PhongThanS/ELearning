@@ -57,6 +57,7 @@ public sealed class ExamQuestion : Entity
     /// <summary>Snapshot cơ sở lý thuyết (D-48). Không trả cho học viên khi đang thi.</summary>
     public string? TheoryBasis { get; private set; }
 
+    /// <summary>Điểm của câu trong đề (D-82); 0 = giáo viên chưa cho điểm.</summary>
     public decimal Score { get; private set; }
 
     public bool IsVoided { get; private set; }
@@ -76,10 +77,19 @@ public sealed class ExamQuestion : Entity
     public decimal CountedScore(EssayGradingMode essayGrading) =>
         QuestionType == QuestionType.Essay && essayGrading != EssayGradingMode.Manual ? 0m : Score;
 
-    internal static ExamQuestion Snapshot(Guid versionId, Question source, int order, decimal score, DateTime now)
+    /// <summary>Chưa cho điểm mà cần có điểm; câu tự luận của phiên bản không chấm tay thì không cần (D-82).</summary>
+    public bool IsMissingScore(EssayGradingMode essayGrading) =>
+        Score == ExamScore.Missing && (QuestionType != QuestionType.Essay || essayGrading == EssayGradingMode.Manual);
+
+    /// <param name="score">null = chưa có điểm, giáo viên cân đối sau (D-82).</param>
+    internal static ExamQuestion Snapshot(Guid versionId, Question source, int order, decimal? score, DateTime now)
     {
-        var question = new ExamQuestion { ExamVersionId = versionId, QuestionOrder = order };
-        question.SetScore(score);
+        var question = new ExamQuestion { ExamVersionId = versionId, QuestionOrder = order, Score = ExamScore.Missing };
+        if (score is { } value)
+        {
+            question.SetScore(value);
+        }
+
         question.RefreshFrom(source, now);
         return question;
     }
@@ -96,7 +106,6 @@ public sealed class ExamQuestion : Entity
         CaseSensitive,
         IgnoreAccent,
         Explanation,
-        Score,
         _options.OrderBy(o => o.DisplayOrder).Select(o => new OptionData(o.OptionCode, o.Content, o.IsCorrect)).ToList(),
         _acceptedAnswers.OrderBy(a => a.DisplayOrder).Select(a => a.AnswerText).ToList(),
         PartialScoring: PartialScoring,
@@ -120,9 +129,9 @@ public sealed class ExamQuestion : Entity
 
     internal void SetScore(decimal score)
     {
-        if (score is < 0.25m or > 100m || score * 4 % 1 != 0)
+        if (!ExamScore.IsValid(score))
         {
-            throw new DomainException(DomainErrorCodes.InvalidExam, "Điểm phải từ 0,25 đến 100 và là bội số của 0,25.");
+            throw new DomainException(DomainErrorCodes.InvalidExam, $"Điểm phải {ExamScore.Rule}.");
         }
 
         Score = score;

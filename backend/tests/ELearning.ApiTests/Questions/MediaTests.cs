@@ -167,7 +167,7 @@ public class MediaTests(ApiFactory factory)
             scoreVisibility = "IMMEDIATE",
         });
         var versionUrl = $"/api/exams/{exam.Data!.Id}/versions/{exam.Data.DraftVersionId}";
-        await admin.PostJsonAsync<object>($"{versionUrl}/questions", new { questionIds = new[] { questionId } });
+        await admin.PostJsonAsync<object>($"{versionUrl}/questions", new { questionIds = new[] { questionId }, score = 1 });
         var (publish, body) = await admin.PostJsonAsync<object>($"{versionUrl}/publish");
         publish.StatusCode.Should().Be(HttpStatusCode.OK, string.Join(",", body.Errors.Select(e => e.Code)));
         return exam.Data.Id;

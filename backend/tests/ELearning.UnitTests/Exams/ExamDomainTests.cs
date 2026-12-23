@@ -36,7 +36,7 @@ public class ExamDomainTests
     {
         var exam = NewExam(endAt: Now.AddMinutes(-1));
         var version = exam.Versions.Single();
-        version.AddQuestion(NumberQuestion(), null, Now);
+        version.AddQuestion(NumberQuestion(), 1m, Now);
 
         version.ValidateForPublish(exam, hasAssignments: true, Now).Select(i => i.Code).Should().Contain("END_AT_IN_PAST");
     }
@@ -83,7 +83,7 @@ public class ExamDomainTests
         var exam = NewExam();
         var version = exam.Versions.Single();
         version.AddQuestion(NumberQuestion(), 2m, Now);
-        version.AddQuestion(NumberQuestion(), null, Now);
+        version.AddQuestion(NumberQuestion(), 1m, Now);
 
         version.ValidateForPublish(exam, hasAssignments: true, Now).Should().BeEmpty();
         version.Publish(Admin, Now);
@@ -92,7 +92,7 @@ public class ExamDomainTests
         version.QuestionCount.Should().Be(2);
         version.MaxScore.Should().Be(3m);
         exam.Status.Should().Be(ExamStatus.Published);
-        var modify = () => version.AddQuestion(NumberQuestion(), null, Now);
+        var modify = () => version.AddQuestion(NumberQuestion(), 1m, Now);
         modify.Should().Throw<DomainException>().Which.Code.Should().Be(DomainErrorCodes.VersionImmutable);
         var settings = () => version.UpdateSettings(version.Settings with { DurationMinutes = 10 });
         settings.Should().Throw<DomainException>();
@@ -103,7 +103,7 @@ public class ExamDomainTests
     {
         var source = NumberQuestion();
         var version = NewExam().Versions.Single();
-        var snapshot = version.AddQuestion(source, null, Now)!;
+        var snapshot = version.AddQuestion(source, 1m, Now)!;
 
         source.Update(source.ToData() with { Content = "Nội dung đã sửa", CorrectAnswerNumber = 99 }, Admin, Now);
 
@@ -118,8 +118,8 @@ public class ExamDomainTests
         var source = NumberQuestion();
         var version = NewExam().Versions.Single();
 
-        version.AddQuestion(source, null, Now).Should().NotBeNull();
-        version.AddQuestion(source, null, Now).Should().BeNull();
+        version.AddQuestion(source, 1m, Now).Should().NotBeNull();
+        version.AddQuestion(source, 1m, Now).Should().BeNull();
         version.Questions.Should().ContainSingle();
     }
 
@@ -127,8 +127,8 @@ public class ExamDomainTests
     public void Reorder_requires_the_complete_list()
     {
         var version = NewExam().Versions.Single();
-        var a = version.AddQuestion(NumberQuestion(), null, Now)!.WithId();
-        var b = version.AddQuestion(NumberQuestion(), null, Now)!.WithId();
+        var a = version.AddQuestion(NumberQuestion(), 1m, Now)!.WithId();
+        var b = version.AddQuestion(NumberQuestion(), 1m, Now)!.WithId();
 
         var partial = () => version.Reorder([a.Id]);
         partial.Should().Throw<DomainException>();
@@ -186,6 +186,75 @@ public class ExamDomainTests
         exam.Assignments.Select(a => a.GroupId ?? a.UserId).Should().BeEquivalentTo(new Guid?[] { g2, u1 });
     }
 
+    [Theory]
+    [InlineData(0.01, true)]
+    [InlineData(0.2, true)]
+    [InlineData(100, true)]
+    [InlineData(0, false)]
+    [InlineData(-0.2, false)]
+    [InlineData(0.005, false)]
+    [InlineData(0.125, false)]
+    [InlineData(100.01, false)]
+    public void Exam_score_allows_two_decimals_up_to_one_hundred(double score, bool valid) =>
+        ExamScore.IsValid((decimal)score).Should().Be(valid);
+
+    [Fact]
+    public void Missing_score_is_one_publish_issue_with_the_positions_shown_in_the_builder()
+    {
+        var exam = NewExam();
+        var version = exam.Versions.Single();
+        var first = version.AddQuestion(NumberQuestion(), 1m, Now)!.WithId();
+        version.AddQuestion(NumberQuestion(), 0.2m, Now)!.WithId();
+        version.AddQuestion(NumberQuestion(), null, Now)!.WithId();
+        version.RemoveQuestion(first.Id);
+
+        var issues = version.ValidateForPublish(exam, hasAssignments: true, Now);
+
+        version.MissingScorePositions().Should().Equal([2], "số thứ tự tính lại sau khi xóa câu đầu");
+        issues.Should().ContainSingle().Which.Code.Should().Be("SCORE_MISSING");
+    }
+
+    [Fact]
+    public void All_scores_missing_does_not_also_report_a_zero_total()
+    {
+        var exam = NewExam();
+        var version = exam.Versions.Single();
+        version.AddQuestion(NumberQuestion(), null, Now)!.WithId();
+
+        version.ValidateForPublish(exam, hasAssignments: true, Now).Select(i => i.Code).Should().Equal("SCORE_MISSING");
+    }
+
+    [Fact]
+    public void Set_scores_changes_nothing_when_one_value_is_invalid()
+    {
+        var version = NewExam().Versions.Single();
+        var a = version.AddQuestion(NumberQuestion(), 1m, Now)!.WithId();
+        var b = version.AddQuestion(NumberQuestion(), 1m, Now)!.WithId();
+        var none = new Dictionary<Guid, decimal>();
+
+        var invalid = () => version.SetScores(new Dictionary<Guid, decimal> { [a.Id] = 0.5m, [b.Id] = 0m }, none);
+        var unknown = () => version.SetScores(new Dictionary<Guid, decimal> { [a.Id] = 0.5m, [Guid.NewGuid()] = 1m }, none);
+
+        invalid.Should().Throw<DomainException>();
+        unknown.Should().Throw<DomainException>();
+        (a.Score, b.Score).Should().Be((1m, 1m));
+    }
+
+    /// <summary>Trước đây tổng điểm của đề vẫn cộng tự luận bốc từ pool dù phiên bản NONE không chấm, học viên không thể đạt đủ.</summary>
+    [Theory]
+    [InlineData(EssayGradingMode.None, 1)]
+    [InlineData(EssayGradingMode.Manual, 5)]
+    public void Essay_pool_counts_in_the_total_only_when_graded_by_hand(EssayGradingMode mode, double total)
+    {
+        var version = CreateVersion(
+            NewExam(), new VersionSettings(60, 50m, ScoreVisibility.Immediate, ReviewPolicy.Never, EssayGradingMode: mode));
+        version.AddQuestion(NumberQuestion(), 1m, Now)!.WithId();
+
+        version.AddPoolRule(new PoolRuleCriteria([], [], [], QuestionType.Essay), 2, 2m, [], Now);
+
+        version.EffectiveMaxScore.Should().Be((decimal)total);
+    }
+
     private static Exam NewExam(
         int maxAttempts = 1, AccessMode accessMode = AccessMode.Public, DateTime? endAt = null) =>
         Exam.Create(
@@ -206,7 +275,7 @@ public class ExamDomainTests
         Question.Create(
             $"Q-{Guid.NewGuid():N}",
             new QuestionData(null, "2 + 2 = ?", ContentFormat.Plain, QuestionType.FillIn, AnswerDataType.Number, 4, 0, false, false,
-                null, 1m, [], []),
+                null, [], []),
             Admin,
             Now).WithId();
 }

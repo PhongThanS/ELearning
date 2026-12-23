@@ -8,11 +8,16 @@ import { formatNumber } from "../../utils/format";
 import type { SearchableOption } from "../../components/common/SearchableSelect";
 import { MAX_TAGS, normalizeTag } from "../questions/TagPicker";
 import { MultiSelect } from "../../components/common/MultiSelect";
+import { QuestionSetSelect } from "../../components/common/QuestionSetSelect";
+import { ScoreInput } from "../../components/common/ScoreInput";
+import { parseScore } from "../../utils/score";
+import type { VersionChange } from "./versionChange";
 import type { PoolRuleInput, QuestionDifficulty, QuestionType, VersionDetail } from "../../types/api";
 
 const DIFFICULTIES: QuestionDifficulty[] = ["LEVEL1", "LEVEL2", "LEVEL3", "LEVEL4", "LEVEL5", "LEVEL6", "LEVEL7", "LEVEL8", "LEVEL9", "LEVEL10"];
-const TYPES: QuestionType[] = ["SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", "FILL_IN"];
-const emptyRule = (): PoolRuleInput => ({ categoryIds: [], difficulties: [], tags: [], questionType: null, drawCount: 5, scorePerQuestion: 1 });
+const TYPES: QuestionType[] = ["SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", "FILL_IN", "ESSAY"];
+type RuleForm = Omit<PoolRuleInput, "scorePerQuestion" | "questionSetId"> & { questionSetId: string; score: string };
+const emptyRule = (): RuleForm => ({ categoryIds: [], difficulties: [], tags: [], questionType: null, questionSetId: "", drawCount: 5, score: "" });
 
 /**
  * Pool ngẫu nhiên (docs/02-nghiep-vu.md mục 4.8): mỗi lượt thi bốc drawCount câu trong các câu ứng viên của quy tắc.
@@ -28,13 +33,14 @@ export function PoolRulesCard({
   examId: string;
   version: VersionDetail;
   canEdit: boolean;
-  change: { mutate: (run: () => Promise<VersionDetail>) => void; isPending: boolean };
+  change: VersionChange;
   /** Chuyên đề của đề (D-30): quy tắc chỉ lấy câu của chuyên đề này. */
   lockedCategoryId?: string | null;
 }) {
   const { t } = useTranslation();
   const categories = useActiveCategories();
-  const [rule, setRule] = useState<PoolRuleInput>(emptyRule);
+  const [rule, setRule] = useState<RuleForm>(emptyRule);
+  const score = parseScore(rule.score);
   const rules = version.poolRules;
   // Tag đang gắn trên câu hỏi trong ngân hàng (cùng nguồn với ô lọc tag ở danh sách câu hỏi)
   const usedTags = useQuery({ queryKey: ["question-tags"], queryFn: () => questionsApi.tags(), staleTime: 60_000, enabled: canEdit });
@@ -57,6 +63,7 @@ export function PoolRulesCard({
 
   const describe = (r: VersionDetail["poolRules"][number]) =>
     [
+      r.questionSetName && t("questionSets.criterion", { name: r.questionSetName }),
       r.categoryNames.length > 0 && `Chuyên đề ${r.categoryNames.join(" hoặc ")}`,
       r.difficulties.length > 0 && r.difficulties.map((d) => t(`enums.difficulty.${d}`)).join(" hoặc "),
       r.tags.length > 0 && `tag ${r.tags.map((tag) => `“${tag}”`).join(" hoặc ")}`,
@@ -117,11 +124,21 @@ export function PoolRulesCard({
           <Form
             onSubmit={(e) => {
               e.preventDefault();
-              change.mutate(() => examsApi.addPoolRule(examId, version.id, rule));
-              setRule(emptyRule());
+              if (score === null) return;
+              const { score: _, questionSetId, ...criteria } = rule;
+              // Server từ chối (không đủ câu…) thì giữ nguyên các ô đã chọn để sửa
+              change.mutate(
+                () => examsApi.addPoolRule(examId, version.id, { ...criteria, questionSetId: questionSetId || null, scorePerQuestion: score }),
+                { onSuccess: () => setRule(emptyRule()) },
+              );
             }}
           >
             <Row className="g-2 align-items-start">
+              <Col md={12}>
+                <Form.Label htmlFor="pool-question-set" className="small mb-0">{t("questionSets.label")}</Form.Label>
+                <QuestionSetSelect id="pool-question-set" value={rule.questionSetId} onChange={(questionSetId) => setRule({ ...rule, questionSetId })} />
+                {rule.questionSetId && !rule.questionType && <Form.Text>{t("questionSets.noEssay")}</Form.Text>}
+              </Col>
               <Col md={4}>
                 <Form.Label htmlFor="pool-category" className="small mb-0">{t("nav.categories")}</Form.Label>
                 <MultiSelect
@@ -171,11 +188,10 @@ export function PoolRulesCard({
               </Col>
               <Col md={3}>
                 <Form.Label htmlFor="pool-score" className="small mb-0">Điểm mỗi câu</Form.Label>
-                <Form.Control id="pool-score" size="sm" type="number" min={0.25} max={100} step={0.25} required value={rule.scorePerQuestion}
-                  onChange={(e) => setRule({ ...rule, scorePerQuestion: Number(e.target.value) })} />
+                <ScoreInput id="pool-score" size="sm" placeholder={t("scoring.example")} value={rule.score} onChange={(text) => setRule({ ...rule, score: text })} />
               </Col>
               <Col md={2} className="align-self-end">
-                <Button type="submit" size="sm" className="w-100" disabled={change.isPending}>Thêm quy tắc</Button>
+                <Button type="submit" size="sm" className="w-100" disabled={change.isPending || score === null} title={score === null ? t("scoring.poolRequired") : undefined}>Thêm quy tắc</Button>
               </Col>
             </Row>
           </Form>

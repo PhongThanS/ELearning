@@ -20,6 +20,17 @@ internal sealed class QuestionCategoryConfiguration : IEntityTypeConfiguration<Q
     }
 }
 
+internal sealed class QuestionSetConfiguration : IEntityTypeConfiguration<QuestionSet>
+{
+    public void Configure(EntityTypeBuilder<QuestionSet> builder)
+    {
+        builder.ConfigureEntity("QuestionSets");
+        builder.Property(s => s.Name).HasMaxLength(QuestionSet.MaxNameLength).IsRequired();
+        builder.Property(s => s.SourceFileName).HasMaxLength(QuestionSet.MaxFileNameLength);
+        builder.HasUserReference(s => s.CreatedBy, "FK_QuestionSets_CreatedBy");
+    }
+}
+
 internal sealed class QuestionConfiguration : IEntityTypeConfiguration<Question>
 {
     public void Configure(EntityTypeBuilder<Question> builder)
@@ -37,6 +48,9 @@ internal sealed class QuestionConfiguration : IEntityTypeConfiguration<Question>
 
         builder.HasOne<QuestionCategory>().WithMany().HasForeignKey(q => q.CategoryId)
             .HasConstraintName("FK_Questions_Category");
+        builder.HasOne<QuestionSet>().WithMany().HasForeignKey(q => q.QuestionSetId)
+            .HasConstraintName("FK_Questions_QuestionSet");
+        builder.HasIndex(q => q.QuestionSetId).HasFilter("\"QuestionSetId\" IS NOT NULL").HasDatabaseName("IX_Questions_QuestionSet");
         builder.HasUserReference(q => q.CreatedBy, "FK_Questions_CreatedBy");
         builder.HasUserReference(q => q.UpdatedBy, "FK_Questions_UpdatedBy");
 
