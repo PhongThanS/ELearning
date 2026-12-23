@@ -16,7 +16,8 @@
 | Rate limit | `Microsoft.AspNetCore.RateLimiting` (có sẵn) |
 | Health check | `Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore` (`AddDbContextCheck`) |
 | Đồng hồ | `System.TimeProvider` (có sẵn trong .NET) |
-| Excel | `ClosedXML` (export kết quả, điểm danh; import câu hỏi, tài khoản) |
+| Excel | `ClosedXML` (export kết quả, điểm danh; import câu hỏi, tài khoản, video) |
+| Email | `MailKit` (SMTP, license MIT; D-80) |
 | Kiểm thử | xUnit, AwesomeAssertions, NSubstitute, Testcontainers (PostgreSql), `Microsoft.AspNetCore.Mvc.Testing`, `Microsoft.Extensions.TimeProvider.Testing` |
 
 ### 1.2 Frontend
@@ -24,7 +25,8 @@
 |---|---|
 | Nền tảng | React 19, TypeScript (`strict`), Vite |
 | Routing | React Router |
-| UI | Bootstrap 5 + `react-bootstrap` (không thêm UI framework thứ hai) |
+| UI | Bootstrap 5 + `react-bootstrap` (không thêm UI framework thứ hai); icon `bootstrap-icons`; phông `@fontsource/be-vietnam-pro` |
+| PDF | `pdfjs-dist` (đọc PDF trên máy người dùng để cắt hình, D-50) |
 | HTTP | Axios (một instance duy nhất) |
 | Server state | TanStack Query |
 | Form | React Hook Form + Zod |
@@ -70,6 +72,7 @@ ELearning/
 ├── deploy/
 │   ├── nginx/                       # Cấu hình Nginx (header bảo mật, proxy /api, TLS)
 │   ├── scripts/                     # backup / restore / monitor / demo-data
+│   ├── linux/                       # deploy.cmd: build image ở máy dev, gửi lên server Linux (cách đang dùng)
 │   ├── server/                      # Compose + script cập nhật cho máy chủ chỉ kéo image
 │   ├── monitor/                     # Dockerfile image giám sát
 │   └── sql/
@@ -85,7 +88,7 @@ ELearning/
 
 ## 3. Các tầng backend
 
-Chiều phụ thuộc: `Api → Application → Domain`, `Infrastructure → Application + Domain`. **Domain không phụ thuộc gì.**
+Chiều phụ thuộc: `Api → Application → Domain`, `Infrastructure → Application + Domain`. **Domain không phụ thuộc tầng nào ở trên và không dùng package ngoài**; nó chỉ tham chiếu `ELearning.Shared`.
 
 ### 3.1 `ELearning.Api`
 - Controller, middleware, cấu hình xác thực / phân quyền, OpenAPI, DI, CORS, rate limit, health check (gồm `/health/alerts`, `Monitoring/`).
@@ -100,16 +103,23 @@ Application/
 ├── Auth/  Users/  Groups/  Roles/
 ├── Classes/          # Lớp học (D-28)
 ├── Attendance/       # Điểm danh & BTVN (D-31)
-├── Questions/        # Chuyên đề, câu hỏi, import Excel, nhập đề Markdown / Word (ExamMarkdown, DocxImageExtractor,
-│                     #   MathTypeLatex, OmmlLatex: chuyển công thức Word sang LaTeX)
-├── Exams/            # Exam, ExamVersion, câu hỏi trong version, pool ngẫu nhiên, publish
-├── Attempts/         # start, lưu đáp án, nộp, sự kiện, tự nộp (AttemptFinalizer, AttemptExpirationService)
+├── Questions/        # Chuyên đề, câu hỏi, ngân hàng nhỏ (QuestionSetService, D-81), báo câu lỗi (D-46), import Excel,
+│                     #   nhập đề Markdown / Word (ExamMarkdown, DocxImageExtractor, MathTypeLatex, OmmlLatex:
+│                     #   chuyển công thức Word sang LaTeX)
+├── Exams/            # Exam, ExamVersion, câu hỏi trong version, pool ngẫu nhiên, publish;
+│                     #   gán đề và cài đặt từng dòng gán (ExamAssignmentService, ExamCloseTimes, D-78)
+├── PracticeRoom/     # Phòng luyện (D-49)
+├── Attempts/         # start, lưu đáp án, nộp, sự kiện, tự nộp (AttemptFinalizer, AttemptExpirationService), đề luyện cá nhân (D-64)
 ├── Grading/
 ├── Admin/            # Thao tác trên lượt thi, kết quả, export, sửa đáp án / chấm lại, chấm tay, dashboard, audit log
 ├── Media/            # Ảnh câu hỏi, ký URL (D-27)
 ├── AnswerImages/     # Ảnh bài làm tự luận, ký URL riêng (D-80)
 ├── Submissions/      # File bài làm .md, soạn và xếp hàng email bài nộp cho giáo viên (D-80)
-├── Videos/           # Kho video bài giảng
+├── Videos/           # Kho video bài giảng, đề luyện gắn với video (D-38)
+├── Students/         # Tổng hợp tiến độ học sinh (StudentInsightsService)
+├── Payroll/          # Chấm công, lương, mật khẩu cấp 2, thời khóa biểu (D-57, D-67)
+├── Accounting/       # Học phí, sổ thu – chi (D-72)
+├── Zalo/             # Soạn, xếp hàng và gửi tin Zalo cho phụ huynh (D-45)
 ├── Monitoring/       # OperationalMetrics (meter ELearning), AlertRules, đếm lượt quá hạn (D-26)
 ├── Audit/
 └── Common/           # Abstractions (IAppDbContext, ICurrentUser, IAttemptLock…), Options, Like (escape LIKE)
@@ -132,14 +142,16 @@ Infrastructure/
 │   ├── AttemptLock.cs       # IAttemptLock: SELECT … FOR UPDATE, nhận biết lỗi trùng khóa
 │   └── CodeGenerator.cs     # Mã câu hỏi từ sequence / theo chuyên đề
 ├── Queries/                 # Dapper: ReportQuery (dashboard, thống kê câu hỏi)
-├── Security/                # TokenService, PasswordHasher, UserAccessService (cache quyền)
+├── Security/                # TokenService, PasswordHasher, UserAccessService (cache quyền), PayrollUnlockTokenService (D-67)
 ├── Services/                # RegistrationSettingService (bật / tắt tự đăng ký)
 ├── Media/                   # FileSystemMediaStore
 ├── AnswerImages/            # FileSystemAnswerImageStore: Media:RootPath/answers (D-80)
 ├── Email/                   # SmtpEmailSender (MailKit, D-80)
 ├── Videos/                  # YoutubeOEmbedClient
-├── BackgroundJobs/          # AttemptExpirationWorker, MonitoringSnapshotWorker, SubmissionEmailWorker
-└── Excel/                   # ResultExporter, AttendanceExporter, workbook import câu hỏi / tài khoản
+├── Zalo/                    # ZnsZaloSender, LogZaloSender, ZaloTokenProvider (D-45)
+├── BackgroundJobs/          # AttemptExpirationWorker, MonitoringSnapshotWorker, SubmissionEmailWorker, ZaloSendWorker,
+│                            #   LockedUserCleanupWorker (D-41)
+└── Excel/                   # Exporter: kết quả, điểm danh, BTVN, điểm lớp, lương, kế toán; workbook import câu hỏi / tài khoản / video
 ```
 Không có thư mục `Repositories/`: service dùng `IAppDbContext` trực tiếp (D-23); thao tác cần SQL riêng nằm sau interface nhỏ (`IAttemptLock`, `ICodeGenerator`, `IReportQuery`).
 
@@ -156,19 +168,28 @@ Không viết hàng trăm lệnh `.Has...()` trong `OnModelCreating`; dùng `App
 | `IAuthService` | Đăng ký, đăng nhập, refresh, logout, đổi / đặt lại mật khẩu | Biết gì về đề thi |
 | `IUserService`, `IGroupService`, `IRoleService` | Quản lý user, nhóm, vai trò, permission | |
 | `IQuestionCategoryService`, `IQuestionService` | CRUD, bật/tắt, clone, preview câu hỏi | |
-| `IExamService` | Tạo / sửa / xóa đề nháp, đóng / mở lại, gán đề | Tính điểm học viên |
-| `IExamVersionService` | Tạo version, thêm / xóa / sắp xếp / đồng bộ câu hỏi, preview, publish | |
+| `IQuestionSetService` | Liệt kê ngân hàng nhỏ (D-81) | |
+| `IExamService` | Tạo / sửa / xóa đề, đóng / mở lại | Tính điểm học viên |
+| `IExamAssignmentService` | Gán đề cho lớp / nhóm / học viên; giờ đóng, chính sách xem lại, ghi chú của từng dòng gán (D-78) | Ghi danh sách gán mà không khóa dòng `Exams` trước |
+| `IExamVersionService` | Tạo version, thêm / xóa / sắp xếp / đồng bộ câu hỏi, điểm từng câu (D-82), preview, publish; "Sửa nội dung" đề đang mở bằng bản nháp mới (D-79) | Sửa version đã publish |
 | `IAnswerKeyService` | Sửa đáp án, hủy câu, kích hoạt chấm lại | Sửa câu trả lời của học viên |
 | `IAttemptService` | Start, tải, lưu đáp án, nộp, tự nộp, ghi sự kiện, kiểm tra quyền sở hữu và thời hạn | Tự chấm (phải gọi `IGradingService`) |
 | `IAttemptAdminService` | Gia hạn, buộc nộp, hủy, cấp thêm lượt | |
-| `IGradingService` | Tải dữ liệu chấm, chấm từng câu, tính tổng | Biết về HTTP, JWT, UI |
+| `IGradingService` | Khóa đáp án, tải dữ liệu chấm, chấm từng câu, tính tổng | Biết về HTTP, JWT, UI; chạy ngoài transaction lưu kết quả |
+| `IManualGradingService` | Chấm tay câu tự luận của phiên bản `MANUAL` (D-80) | Chấm phiên bản `NONE`; sửa bài làm |
 | `IResultService` | Lưu kết quả, lịch sử điểm, áp chính sách hiển thị, export | |
 | `IAuditService` | Ghi audit trong cùng transaction với thao tác | |
 | `IClassroomService`, `IAttendanceService` | Lớp học; điểm danh & BTVN theo buổi (D-28, D-31) | |
 | `IMediaService`, `IVideoService` | Ảnh câu hỏi (D-27); kho video bài giảng | |
 | `IAnswerImageService` | Thêm, xóa, sắp thứ tự ảnh bài làm; mở ảnh theo URL đã ký (D-80) | Đổi ảnh của lượt đã nộp |
 | `ISubmissionEmailService`, `ISubmissionFileService` | Email bài nộp cho giáo viên chủ nhiệm; file bài làm của học sinh (D-80) | Chạy trong lúc nộp bài; đưa đáp án cho người không có `Attempt.View` |
-| `IQuestionImportService`, `IExamMarkdownImportService`, `IUserImportService` | Import câu hỏi / đề / tài khoản từ file | Bỏ qua validator của chức năng tạo lẻ |
+| `IQuestionImportService`, `IExamMarkdownImportService`, `IUserImportService`, `IVideoImportService` | Import câu hỏi / đề / tài khoản / video từ file | Bỏ qua validator của chức năng tạo lẻ |
+| `IPracticeRoomService`, `IPersonalPracticeService`, `IVideoPracticeService` | Phòng luyện (D-49); đề luyện cá nhân từ câu sai (D-64); đề luyện gắn với video (D-38) | |
+| `IPayrollService`, `IPayrollLockService`, `ITimetableService`, `IAccountingService` | Chấm công và lương, mật khẩu cấp 2 (D-57, D-67); thời khóa biểu; học phí và thu – chi (D-72) | |
+| `IZaloBroadcastService`, `IZaloDispatchService` | Tạo đợt tin Zalo; gửi hàng đợi (D-45) | |
+| `IQuestionReportService` | Học sinh báo câu lỗi, giáo viên xử lý (D-46) | |
+| `IReportService`, `IDashboardInsightsService`, `IStudentInsightsService`, `IHomeworkReportService`, `IClassScoreReportService` | Số liệu tổng hợp: báo cáo và dashboard, tiến độ học sinh, báo cáo BTVN, điểm lớp | |
+| `ILockedUserCleanupService` | Xóa cứng tài khoản khóa quá hạn (D-41) | Xóa tài khoản là tác giả nội dung chung |
 
 Tên trong bảng là vai trò; tên interface thực tế có thể khác đôi chút (ví dụ `ICategoryService`, `IAdminAttemptService`, `IResultAdminService`). Xem `Application/DependencyInjection.cs` để có danh sách đăng ký đầy đủ.
 
@@ -183,15 +204,17 @@ public interface IQuestionGrader
 
 public interface IGradingService
 {
-    Task<AttemptGradingResult> GradeAttemptAsync(Guid attemptId, CancellationToken ct);
+    // Gọi trong transaction lưu kết quả: khóa đáp án giữ tới lúc commit (10-bay-ky-thuat.md mục 6)
+    Task<AttemptScore> GradeAsync(ExamAttempt attempt, CancellationToken ct);
 }
 
-public sealed record GradingResult(bool IsCorrect, decimal Score, decimal MaxScore);
+public sealed record GradingResult(bool IsCorrect, decimal Score, decimal MaxScore, bool NeedsManualGrading = false);
 ```
 
 - Có 5 implementation: `SingleChoiceGrader`, `MultipleChoiceGrader`, `TrueFalseGrader`, `FillInGrader` (bên trong xử lý cả `TEXT` và `NUMBER`) và `EssayGrader` (đọc điểm giáo viên đã chấm; theo `EssayGradingMode` của phiên bản, D-80).
-- `GradingService` chọn grader theo một `Dictionary<QuestionType, IQuestionGrader>` được dựng từ DI. Loại chưa có grader → ném exception khi khởi động (fail fast).
-- Câu bị hủy (`IsVoided`) được xử lý **trước** khi gọi grader: điểm tối đa, `IsCorrect = true`.
+- `GradingEngine` (Domain) chọn grader theo một `Dictionary<QuestionType, IQuestionGrader>`; loại chưa có grader → ném exception khi khởi tạo (fail fast). `GradingService` (Application) khóa đáp án, tải snapshot rồi gọi `GradingEngine` cho từng câu.
+- Thứ tự xét trong `GradingEngine.Grade`: (1) câu tự luận của phiên bản `NONE` → 0 trên 0, kể cả khi câu bị hủy; (2) câu bị hủy (`IsVoided`) → điểm tối đa, `IsCorrect = true`; (3) gọi grader.
+- `NeedsManualGrading = true` khi câu tự luận của phiên bản `MANUAL` đã làm mà chưa có `ManualScore`; `AttemptScore` đếm vào `PendingManualCount` và để `Passed = null`.
 - `GradingQuestion` được dựng từ `ExamQuestions` (D-01), không bao giờ dựng từ `Questions`.
 - Thêm loại câu mới: thêm strategy. **Không** gộp thành một `switch` khổng lồ.
 
@@ -200,12 +223,20 @@ public sealed class MultipleChoiceGrader : IQuestionGrader
 {
     public QuestionType Type => QuestionType.MultipleChoice;
 
-    public GradingResult Grade(GradingQuestion q, StudentAnswer a)
+    public GradingResult Grade(GradingQuestion question, StudentAnswer answer)
     {
-        var expected = q.CorrectOptionCodes.ToHashSet(StringComparer.Ordinal);
-        var actual = a.SelectedOptionCodes.ToHashSet(StringComparer.Ordinal);
-        var correct = expected.SetEquals(actual);
-        return new GradingResult(correct, correct ? q.Score : 0m, q.Score);
+        var selected = answer.SelectedOptionCodes.ToHashSet(StringComparer.Ordinal);
+        if (selected.Count > 0 && selected.SetEquals(question.CorrectOptionCodes))
+            return GradingResult.Correct(question.Score);
+
+        if (!question.PartialScoring || question.CorrectOptionCodes.Count == 0)
+            return GradingResult.Wrong(question.Score);
+
+        // Chấm từng phần (02-nghiep-vu.md mục 2.2)
+        var right = selected.Count(question.CorrectOptionCodes.Contains);
+        var wrong = selected.Count - right;
+        var ratio = Math.Max(0, right - wrong) / (decimal)question.CorrectOptionCodes.Count;
+        return new GradingResult(false, Math.Round(question.Score * ratio, 2, MidpointRounding.AwayFromZero), question.Score);
     }
 }
 ```
@@ -230,7 +261,7 @@ public async Task<Result<StudentResultDto>> SubmitAsync(Guid attemptId, Guid use
         var now = _time.GetUtcNow().UtcDateTime;
         attempt.Submit(now, _options.GraceSeconds, SubmitReason.Student); // domain chọn SUBMITTED hay AUTO_SUBMITTED
 
-        var grading = await _grading.GradeAttemptAsync(attempt.Id, ct);
+        var grading = await _grading.GradeAsync(attempt, ct);
         await _results.SaveAsync(attempt, grading, ct);
         await _audit.WriteAsync(AuditActions.AttemptSubmitted, attempt, ct);
 
@@ -247,17 +278,25 @@ Chi tiết có thể khác, nhưng bốn nguyên tắc phải giữ: transaction
 ```text
 src/
 ├── app/            App.tsx, routes.tsx, pageLoaders.ts (tách bundle theo trang), chunkReload.ts
-├── components/common/   DataTable, Feedback, MarkdownView, MediaUrls, SearchableSelect, MultiSearchableSelect, toast
+├── components/common/   DataTable, Feedback, MarkdownView, MediaUrls, SearchableSelect, MultiSearchableSelect, ScoreInput, AnswerImageGallery, autosave, toast…
+├── components/report/   ReportFrame, useImageCapture (khung và chụp ảnh báo cáo)
 ├── layouts/        Layouts.tsx (AdminLayout, StudentLayout, PlayerLayout, PublicLayout)
 ├── features/
 │   ├── auth/             # AuthContext, guards (RequireAuth, RequirePermission, RequireStudent), trang đăng nhập / hồ sơ
 │   ├── admin/            # IdentityPages (người dùng, nhóm, vai trò), ClassPages, DashboardPage, UserImportDialog
 │   ├── questions/        # Chuyên đề, câu hỏi, import Excel, nhập đề Markdown / Word
-│   ├── exams/            # Danh sách / chi tiết đề, VersionBuilderPage, pool ngẫu nhiên, kết quả, chấm tay, audit log
-│   ├── attempts/         # ExamPlayerPage (+ playerState, playerHooks), các trang của học viên
+│   ├── exams/            # Danh sách / chi tiết đề, VersionBuilderPage, pool ngẫu nhiên, kết quả, chấm tay, audit log;
+│   │                     #   AssignmentTables (D-78), EditContentTab (D-79), ScoreBalanceCard (D-82)
+│   ├── attempts/         # ExamPlayerPage (+ playerState, playerHooks), AnswerImageField (D-80), các trang của học viên
+│   ├── student/          # StudentPortal, AssignedExams: khu vực học viên
+│   ├── practiceRoom/     # Quản trị Phòng luyện (D-49)
+│   ├── questionReports/  # Báo câu lỗi (D-46)
 │   ├── attendance/       # Điểm danh (giáo viên) và lịch sử điểm danh (học viên)
+│   ├── payroll/          # Chấm công, lương, thời khóa biểu (D-57); useCellAutosave (tự lưu ô chấm công)
+│   ├── accounting/       # Học phí, sổ thu – chi (D-72)
 │   └── videos/           # Kho video bài giảng, trang xem
-├── services/       apiClient.ts (instance Axios duy nhất), api.ts (mọi lời gọi API theo nhóm)
+├── services/       apiClient.ts (instance Axios duy nhất), api.ts (mọi lời gọi API theo nhóm),
+│                   userSession.ts (số phiên đăng nhập trong tab), payrollLock.ts (mở khóa trang lương, D-67)
 ├── types/api.ts    Kiểu DTO viết tay, phải giữ khớp với backend
 ├── hooks/  utils/  constants/
 ├── i18n/           index.ts, vi.json

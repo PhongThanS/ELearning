@@ -89,6 +89,7 @@ Zalo.Send (gửi tin Zalo cho phụ huynh lớp mình chủ nhiệm; Attendance.
 QuestionReport.Manage (xem và xử lý câu hỏi bị học sinh báo lỗi, D-46; mặc định chỉ ADMIN)
 Payroll.Manage (chấm công, đơn giá, bảng lương giáo viên, D-57)  Timetable.Manage (xếp thời khóa biểu, D-57) — mặc định chỉ ADMIN; giáo viên / trợ giảng chỉ xem phiếu lương và lịch dạy của mình qua `/me`
 PracticeRoom.Manage (quản lý mục và đề của Phòng luyện, D-49; mặc định chỉ ADMIN)
+Accounting.Manage (kế toán: học phí và sổ thu – chi, D-72; mặc định chỉ ADMIN)
 ```
 
 Nguồn chuẩn: `ELearning.Domain/Identity/Permissions.cs`. Vai trò hệ thống: `ADMIN` (mọi permission), `TEACHER` (mặc định `Attendance.Take` và `Zalo.Send`), `STUDENT` (không có permission, dùng policy `StudentOnly`), `TEACHING_ASSISTANT` — Trợ giảng (D-42, không có permission mặc định, quản trị tự phân quyền).
@@ -105,8 +106,8 @@ Dùng `Microsoft.AspNetCore.RateLimiting`. Key theo IP với các endpoint chưa
 |---|---|---|
 | `auth-login` | `/api/auth/login`, `/register`, `/forgot-password` | 600 request / phút / IP |
 | `auth-refresh` | `/api/auth/refresh` | 1200 request / phút / IP |
-| `attempt-write` | lưu đáp án, sự kiện, thêm / xóa / sắp thứ tự ảnh bài làm | 60 request / phút / user (token bucket, cho phép dồn 20) |
-| `attempt-action` | start, submit | 10 request / phút / user |
+| `attempt-write` | lưu đáp án, sự kiện, thời gian từng câu, thêm / xóa / sắp thứ tự ảnh bài làm | 60 request / phút / user (token bucket, cho phép dồn 20) |
+| `attempt-action` | start, submit, mở gợi ý, tạo đề luyện từ câu sai, "Luyện đề" ở video, báo câu hỏi lỗi | 10 request / phút / user |
 | `default` | mọi endpoint khác | 300 request / phút / user |
 
 - Vượt giới hạn → 429 `RATE_LIMITED`, kèm `Retry-After`.
@@ -165,7 +166,7 @@ Audit được ghi **trong cùng transaction** với thao tác. `OldValue` / `Ne
 | Nhóm | Action |
 |---|---|
 | Xác thực | `USER_LOGIN`, `USER_LOGIN_FAILED`, `USER_LOCKED_OUT`, `USER_LOGOUT`, `USER_REGISTER`, `PASSWORD_CHANGED`, `PASSWORD_RESET_BY_ADMIN`, `REFRESH_TOKEN_REUSE` |
-| Người dùng | `USER_CREATED`, `USERS_IMPORTED`, `USER_UPDATED`, `USER_STATUS_CHANGED`, `USER_ROLES_CHANGED`, `USER_ANONYMIZED`, `REGISTRATION_POLICY_CHANGED` (bật / tắt tự đăng ký) |
+| Người dùng | `USER_CREATED`, `USERS_IMPORTED`, `USER_UPDATED`, `USER_STATUS_CHANGED`, `USER_ROLES_CHANGED`, `USER_ANONYMIZED`, `USER_DELETED` (tự xóa tài khoản khóa quá hạn, D-41), `REGISTRATION_POLICY_CHANGED` (bật / tắt tự đăng ký) |
 | Nhóm / vai trò | `GROUP_CREATED`, `GROUP_UPDATED`, `GROUP_DELETED`, `GROUP_MEMBERS_CHANGED`, `CLASSROOM_CREATED`, `CLASSROOM_UPDATED`, `CLASSROOM_STUDENTS_CHANGED`, `CLASSROOM_DELETED`, `ATTENDANCE_SESSION_RESET`, `STUDENT_CONTACT_UPDATED`, `ROLE_CREATED`, `ROLE_UPDATED`, `ROLE_PERMISSIONS_CHANGED` |
 | Ngân hàng câu hỏi | `CATEGORY_CREATED`, `CATEGORY_UPDATED`, `CATEGORY_DELETED`, `CATEGORY_STATUS_CHANGED`, `QUESTION_CREATED`, `QUESTION_UPDATED`, `QUESTION_DELETED`, `QUESTION_STATUS_CHANGED`, `QUESTIONS_IMPORTED`, `MEDIA_UPLOADED` |
 | Đề thi | `EXAM_CREATED`, `EXAM_UPDATED`, `EXAM_DELETED`, `EXAM_VERSION_CREATED`, `EXAM_PUBLISHED`, `EXAM_CLOSED`, `EXAM_REOPENED`, `EXAM_ASSIGNMENTS_CHANGED` |
@@ -173,6 +174,10 @@ Audit được ghi **trong cùng transaction** với thao tác. `OldValue` / `Ne
 | Lượt thi | `ATTEMPT_STARTED`, `ATTEMPT_SUBMITTED`, `ATTEMPT_AUTO_SUBMITTED`, `ATTEMPT_EXTENDED`, `ATTEMPT_FORCE_SUBMITTED`, `ATTEMPT_CANCELLED`, `ATTEMPTS_GRANTED` |
 | Kết quả | `RESULT_CREATED`, `RESULTS_EXPORTED` |
 | Phòng luyện | `PRACTICE_SECTION_CREATED`, `PRACTICE_SECTION_UPDATED`, `PRACTICE_SECTION_DELETED`, `PRACTICE_SECTIONS_REORDERED`, `PRACTICE_SECTION_EXAMS_CHANGED` |
+| Điểm danh, Zalo | `MONTHLY_HOMEWORK_SCORE_UPDATED`, `ATTENTION_FLAG_CHANGED`, `ZALO_BROADCAST_CREATED`, `ZALO_BROADCAST_RETRIED`, `ZALO_BROADCAST_CANCELLED` |
+| Báo câu lỗi | `QUESTION_REPORT_RESOLVED`, `QUESTION_REPORT_REOPENED` |
+| Chấm công, lương, thời khóa biểu | `TIMESHEET_MONTH_CLEARED`, `PAY_RATE_UPDATED`, `TIMETABLE_CHANGED`, `PAYROLL_PASSWORD_SET`, `PAYROLL_PASSWORD_CHANGED`, `PAYROLL_PASSWORD_RESET`, `PAYROLL_UNLOCKED`, `PAYROLL_UNLOCK_FAILED` |
+| Kế toán | `TUITION_PROFILE_UPDATED`, `TUITION_PAYMENT_UPDATED`, `TUITION_LEVELS_UPDATED`, `LEDGER_ENTRY_CREATED`, `ACCOUNTING_EXPORTED` |
 
 Không audit từng lần lưu đáp án, vì khối lượng quá lớn; dữ liệu đó đã nằm trong `AttemptAnswers.SaveCount` và `AnsweredAt`. Tương tự, không audit từng lần lưu điểm danh (D-31); dòng `AttendanceRecords` giữ `UpdatedBy` / `UpdatedAt`.
 
@@ -184,21 +189,25 @@ Không tuyên bố chống gian lận ở mức trình duyệt là tuyệt đố
   - Tính giờ và nộp bài ở server; giới hạn lượt; không lộ đáp án.
   - Chính sách xem đáp án (D-09); ghi `AttemptEvents`, IP, user agent.
   - Phát hiện nhiều tab; `sessionStorage` cho phòng máy dùng chung.
-- **Sau MVP:** xáo thứ tự câu / đáp án, pool câu hỏi, yêu cầu toàn màn hình, giới hạn IP / mạng cho phòng thi, cảnh báo lượt thi bất thường.
+- **Sau MVP, đã làm:** xáo thứ tự câu / đáp án, pool câu hỏi ngẫu nhiên (`02` mục 4.7, 4.8). **Chưa làm:** yêu cầu toàn màn hình, giới hạn IP / mạng cho phòng thi, cảnh báo lượt thi bất thường.
 
 ## 11. Dữ liệu cá nhân
 
 Tham chiếu: Nghị định 13/2023/NĐ-CP và Luật Bảo vệ dữ liệu cá nhân (cần pháp chế xác nhận chi tiết).
 
-- Chỉ thu thập: username, email, họ tên, IP / user agent khi thi, ảnh bài làm tự luận học sinh tự gửi (D-80).
+- Chỉ thu thập: username, email, họ tên, số điện thoại học sinh, tên và số điện thoại phụ huynh (D-31, D-43), điểm danh, nhận xét và học phí, IP / user agent khi thi, ảnh bài làm tự luận học sinh tự gửi (D-80).
 - Bật email bài nộp là gửi tên, lớp, bài làm và ảnh của học sinh ra khỏi hệ thống, qua máy chủ mail đã cấu hình. Hệ thống không xác minh email của giáo viên: kiểm tra địa chỉ trước khi bật.
 - Form đăng ký có ô đồng ý điều khoản và chính sách dữ liệu.
 - **Ẩn danh hóa** (`POST /api/users/{id}/anonymize`), thực hiện khi user yêu cầu xóa dữ liệu:
   - `FullName = "Người dùng đã xóa"`.
   - `UserName` và `Email` đổi thành `deleted-{Id}`.
   - `PasswordHash = NULL`, `IsActive = 0`, `AnonymizedAt = now`.
-  - Xóa IP / user agent trong `ExamAttempts`, `AttemptEvents`, `RefreshTokens` của user này.
-  - Giữ nguyên lượt thi và kết quả, vì không còn liên kết được tới người thật.
+  - Xóa IP / user agent trong `ExamAttempts`, `RefreshTokens`, `AuditLogs` và IP trong `AttemptEvents` của user này; thu hồi mọi phiên đăng nhập.
+  - Xóa số điện thoại học sinh, tên và số điện thoại phụ huynh trong `StudentContacts` (D-31, D-43).
+  - Tin Zalo của học sinh (D-45): hủy tin chưa gửi; mọi tin đổi `Phone = ANONYMIZED`, xóa tên người nhận và nội dung đã soạn.
+  - Giữ nguyên lượt thi và kết quả, để thống kê và điểm không đổi.
+  - **Chưa xử lý (hiện trạng code):** ảnh bài làm tự luận, câu trả lời tự luận, nhận xét điểm danh và ghi chú học phí vẫn giữ nguyên, có thể còn chứa thông tin nhận ra học sinh.
+- **Tự xóa tài khoản khóa quá hạn (D-41):** xóa vĩnh viễn tài khoản cùng dữ liệu của họ, kể cả lượt thi và ảnh bài làm (`02` mục 10).
 - **Thời gian lưu:** lượt thi và kết quả giữ vô thời hạn *(cần xác nhận)*; `AttemptEvents` 1 năm; `AuditLogs` 2 năm.
 
 ## 12. Logging

@@ -44,16 +44,20 @@ Khi có chi tiết chưa được đặc tả, ưu tiên theo thứ tự:
 
 ### STUDENT (học viên)
 - Đăng ký (nếu cấu hình cho phép), đăng nhập, đổi mật khẩu.
-- Xem các đề mình được phép thi và chi tiết đề.
+- Xem các đề mình được phép thi và chi tiết đề: Phòng luyện (D-49) và trang Các đề được giao (D-75).
 - Bắt đầu hoặc tiếp tục lượt thi; trả lời, chuyển câu, đánh dấu xem lại; đáp án được tự động lưu.
+- Gửi ảnh bài làm trên giấy cho câu tự luận (D-80).
 - Nộp bài; hệ thống tự nộp khi hết giờ.
-- Xem kết quả theo chính sách của đề; xem lịch sử.
-
-- Xem lớp của mình, điểm danh và điểm BTVN theo tháng (trang mặc định sau khi đăng nhập), xem video bài giảng.
+- Xem kết quả theo chính sách của đề, của lớp và của riêng mình (D-65, D-78); xem lịch sử.
+- Xem điểm danh, điểm BTVN và nhận xét theo tháng (trang Thông tin, mở đầu tiên sau khi đăng nhập), xem video bài giảng.
 
 ### TEACHER (giáo viên)
-- Vai trò hệ thống thứ ba (D-31). Mặc định chỉ có quyền `Attendance.Take`: điểm danh và chấm BTVN các lớp mình là giáo viên chủ nhiệm, sửa liên hệ phụ huynh, xuất Excel.
+- Vai trò hệ thống thứ ba (D-31). Mặc định chỉ có hai quyền: `Attendance.Take` (điểm danh và chấm BTVN các lớp mình là giáo viên chủ nhiệm, sửa liên hệ phụ huynh, xuất Excel) và `Zalo.Send` (gửi tin cho phụ huynh, D-45).
 - Admin có thể cấp thêm permission cho vai trò này (ví dụ quản lý câu hỏi, đề thi, video).
+- Nhận email bài nộp của lớp mình chủ nhiệm khi hệ thống bật email (D-80, mặc định tắt).
+
+### TEACHING_ASSISTANT (trợ giảng)
+- Vai trò hệ thống thứ tư (D-42), không có quyền mặc định. Dùng được trang Lịch dạy & lương của tôi: xem lịch và lương, tự chấm công và ghi chú dòng của chính mình (D-57).
 
 ### Vai trò tương lai
 `EXAM_MANAGER`, `GRADER`, `CONTENT_EDITOR`. Hệ thống phân quyền theo **permission**, không hard-code theo vai trò (xem `07-bao-mat.md`); admin tạo được vai trò mới và gán permission.
@@ -61,7 +65,7 @@ Khi có chi tiết chưa được đặc tả, ưu tiên theo thứ tự:
 ## 4. Nguyên tắc cốt lõi
 
 1. **Server là nguồn dữ liệu chuẩn.** Không tin client về: điểm, đáp án đúng, thời lượng, thời điểm hết hạn, số lượt, tình trạng mở đề, quyền, trạng thái nộp bài.
-2. **Version đã publish là bất biến.** Muốn thay đổi thì: `Version 1 (PUBLISHED) → tạo Version 2 (DRAFT) → sửa → publish`. Ngoại lệ duy nhất là quy trình chấm lại có kiểm soát (D-11).
+2. **Version đã publish là bất biến.** Muốn thay đổi thì: `Version 1 (PUBLISHED) → tạo Version 2 (DRAFT) → sửa → publish`. Ngoại lệ duy nhất với nội dung và đáp án là quy trình chấm lại có kiểm soát (D-11). Sửa chữ của đề đang phát hành cũng đi qua một bản nháp mới (D-79). Đổi quyền xem lại (D-37, D-65, D-78) không đụng tới câu hỏi, đáp án hay điểm.
 3. **Snapshot tại thời điểm publish.** Nội dung và đáp án được copy vào `ExamQuestions`. Lượt thi tham chiếu snapshot này, không bao giờ tham chiếu ngân hàng câu hỏi (D-01).
 4. **Backend chấm điểm.** `Câu trả lời → API → Grading Engine → Result`. Frontend không bao giờ tính điểm chính thức.
 5. **Modular monolith.** `React → ASP.NET Core → PostgreSQL`. Ranh giới module có thể tách sau này: Identity, Question/Exam, Attempt/Grading, Notification, Reporting.
@@ -84,10 +88,12 @@ Khi có chi tiết chưa được đặc tả, ưu tiên theo thứ tự:
 **Sau MVP:**
 - ~~Ngẫu nhiên câu hỏi từ pool~~, ~~xáo thứ tự câu / đáp án~~, ~~độ khó, tag~~ — **đã làm** (xem `02-nghiep-vu.md` mục 4.7, 4.8). Chấm từng phần: xem mục 2.
 - ~~Import câu hỏi từ Excel~~ — **đã làm** (xem `02-nghiep-vu.md` mục 1.3).
-- ~~Lớp học, giáo viên~~ — **đã làm**: lớp học và gán đề theo lớp (D-28), điểm danh & BTVN (D-31), kho video bài giảng, chuyên đề 2 cấp (D-32), đề luyện (D-33), nhập đề từ file Markdown / Word (D-29), import tài khoản từ Excel. Khóa học, bảng xếp hạng, chứng chỉ: chưa làm.
-- Email, thông báo, SignalR, Redis.
+- ~~Lớp học, giáo viên~~ — **đã làm**: lớp học và gán đề theo lớp (D-28), điểm danh & BTVN (D-31), kho video bài giảng, chuyên đề 2 cấp (D-32), đề luyện (D-33), nhập đề từ file Markdown / Word (D-29), import tài khoản từ Excel, bảng xếp hạng tháng của lớp (D-75). Khóa học, chứng chỉ: chưa làm.
+- Vận hành trung tâm — **đã làm**: Phòng luyện (D-49), chấm công, lương và thời khóa biểu (D-57), kế toán học phí (D-72), học sinh cần chú ý (D-73).
+- Ngân hàng nhỏ theo từng lần nhập file, bốc ngẫu nhiên từ file và thang điểm theo đề (D-81, D-82) — **đã làm** (xem `02-nghiep-vu.md` mục 4.8).
+- ~~Email, thông báo~~: đã có tin Zalo cho phụ huynh (D-45) và email bài nộp cho giáo viên chủ nhiệm (D-80), cả hai mặc định tắt. SignalR, Redis: chưa làm.
 - Chống gian lận nâng cao, thống kê nâng cao.
-- ~~Câu tự luận và chấm tay~~, ~~chấm từng phần~~ — **đã làm** (xem `02-nghiep-vu.md` mục 2.2, 2.3). ~~Ảnh trong câu hỏi~~ — **đã làm** (đề, lựa chọn, giải thích; xem `02-nghiep-vu.md` mục 1.4). Đính kèm file khác (PDF, âm thanh): chưa làm.
+- ~~Câu tự luận và chấm tay~~, ~~chấm từng phần~~ — **đã làm** (xem `02-nghiep-vu.md` mục 2.2, 2.3). ~~Ảnh trong câu hỏi~~ — **đã làm** (đề, lựa chọn, giải thích; xem `02-nghiep-vu.md` mục 1.4). ~~Ảnh bài làm tự luận~~ — **đã làm** (D-80). Đính kèm file khác vào câu hỏi hoặc bài làm (PDF, âm thanh): chưa làm. "Bài tập về nhà" của video chỉ là liên kết tài liệu để xem (D-39), không làm bài, nộp hay chấm trên hệ thống.
 
 ## 6. Yêu cầu phi chức năng
 
@@ -116,7 +122,9 @@ Dùng thống nhất trong UI (tiếng Việt) và code (tiếng Anh).
 |---|---|---|
 | Ngân hàng câu hỏi | Question Bank | |
 | Câu hỏi | Question | |
-| Danh mục | QuestionCategory | |
+| Chuyên đề (tài liệu cũ: danh mục) | QuestionCategory | 2 cấp (D-32) |
+| Ngân hàng nhỏ | QuestionSet | Một lần nhập file (D-81) |
+| Gợi ý | TheoryBasis | D-63 |
 | Lựa chọn / phương án | Option | Mã A, B, C… |
 | Đáp án đúng | Correct answer | `IsCorrect`, `AcceptedAnswers` |
 | Đề thi | Exam | |
@@ -133,6 +141,11 @@ Dùng thống nhất trong UI (tiếng Việt) và code (tiếng Anh).
 | Đánh dấu xem lại | Mark for review | |
 | Nhóm người dùng | UserGroup | |
 | Gán đề | ExamAssignment | |
+| Giờ đóng riêng (Đóng đề lúc) | CloseAt | Theo lớp / học viên (D-78) |
+| Ảnh bài làm | AttemptAnswerImage | Câu tự luận (D-80) |
+| Phòng luyện | PracticeSection | D-49 |
+| Bài tập về nhà (ở video) | HomeworkUrl | Chỉ là liên kết tài liệu (D-39) |
+| BTVN (ở Điểm danh) | HomeworkScore | Điểm bài giao trên lớp do giáo viên nhập (D-31); không liên quan mục trên |
 | Học viên | Student | Role code `STUDENT` |
 | Quản trị viên | Admin | Role code `ADMIN` |
 | Nhật ký hệ thống | Audit log | |

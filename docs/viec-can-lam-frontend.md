@@ -2,6 +2,8 @@
 
 Kết quả review nhanh ngày 17/11/2026 trên `frontend/elearning-web`. Số liệu lấy bằng lệnh đếm, chưa đọc kỹ từng file, nên trước khi làm mỗi mục hãy chạy lại lệnh "Tìm" để có danh sách chính xác.
 
+> **Ghi chú 23/12/2026:** các con số (số chỗ, số dòng, số file test) là của ngày 17/11/2026, nay đã tăng nhiều sau D-75…D-83. Mục 1 vẫn chưa làm (chưa có `src/services/queryKeys.ts`, khoảng 230 chỗ viết `queryKey` bằng tay). Các mục khác chưa kiểm lại.
+
 Hiện trạng tốt, giữ nguyên: `typecheck` và `lint` sạch, không có `any` / `ts-ignore`, chỉ một instance Axios.
 
 **Quy tắc chung cho mọi mục**

@@ -28,11 +28,11 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
 - `OptionCode` là chữ cái in hoa `A`–`J` (hoặc `TRUE` / `FALSE`), duy nhất trong một câu.
 - Nội dung câu hỏi: 1–10.000 ký tự. Nội dung option: 1–2.000 ký tự.
 - Câu trong ngân hàng **không có điểm**; điểm là của câu trong đề (D-82, mục 4.4).
-- `Code` của câu hỏi là duy nhất và không được dùng lại, kể cả khi câu hỏi đã tắt. Nếu để trống, hệ thống tự sinh `Q000123`.
+- `Code` của câu hỏi là duy nhất trong các câu đang tồn tại, kể cả câu đã tắt; mã của câu đã xóa cứng dùng lại được (mục 10). Nếu để trống, hệ thống tự sinh `Q000123`.
 
 ### 1.2 Nội dung câu hỏi (D-17)
 
-- **Cơ sở lý thuyết (`TheoryBasis`, D-48):** lý thuyết / định lý / công thức áp dụng cho câu, không bắt buộc, cùng định dạng và giới hạn độ dài với `Explanation`, dùng được ảnh (mục 1.4). Học viên **chỉ thấy ở đề luyện** (`PRACTICE`, D-58), trong khung nổi bật: lúc đang làm bài thì bấm mở từng câu (D-63), khi xem lại bài thì theo cùng chính sách với `Explanation` (mục `ReviewPolicy`); đề tính điểm (`GRADED`) không trả về kể cả khi được xem lại. Màn hình quản trị luôn thấy.
+- **Gợi ý (`TheoryBasis`, D-48; trước D-62 giao diện gọi là "Cơ sở lý thuyết"):** lý thuyết / định lý / công thức áp dụng cho câu, không bắt buộc, cùng định dạng và giới hạn độ dài với `Explanation`, dùng được ảnh (mục 1.4). Học viên **chỉ thấy ở đề luyện** (`PRACTICE`, D-58), trong khung nổi bật: lúc đang làm bài thì bấm mở từng câu (D-63), khi xem lại bài thì theo cùng chính sách với `Explanation` (mục `ReviewPolicy`); đề tính điểm (`GRADED`) không trả về kể cả khi được xem lại. Màn hình quản trị luôn thấy.
 
 - `ContentFormat`: `PLAIN` hoặc `MARKDOWN`.
 - Markdown được hỗ trợ: đoạn văn, xuống dòng, **đậm**, *nghiêng*, `inline code`, code block có ngôn ngữ, danh sách, bảng.
@@ -43,7 +43,7 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
 
 - File `.xlsx` tối đa 5 MB, tối đa 1.000 câu mỗi lần. Đọc sheet `CauHoi` (không có thì sheet đầu tiên). Cột được nhận theo **tiêu đề**, không theo vị trí.
 - File mẫu (`GET /api/questions/import/template`) có sẵn sheet hướng dẫn và danh sách mã danh mục đang hoạt động.
-- Cột: `Mã`, `Danh mục` (mã), `Loại`, `Định dạng`, `Nội dung`, `Lựa chọn A` … `Lựa chọn J`, `Đáp án đúng`, `Kiểu đáp án`, `Đáp án chấp nhận` (cách nhau bởi `|` hoặc xuống dòng), `Đáp án số`, `Sai số`, `Phân biệt hoa thường`, `Bỏ qua dấu`, `Giải thích`, `Cơ sở lý thuyết` (không bắt buộc, D-48).
+- Cột: `Mã`, `Danh mục` (mã), `Loại`, `Định dạng`, `Nội dung`, `Lựa chọn A` … `Lựa chọn J`, `Đáp án đúng`, `Kiểu đáp án`, `Đáp án chấp nhận` (cách nhau bởi `|` hoặc xuống dòng), `Đáp án số`, `Sai số`, `Phân biệt hoa thường`, `Bỏ qua dấu`, `Giải thích`, `Gợi ý` (không bắt buộc, D-48; file cũ ghi cột `Cơ sở lý thuyết` vẫn nhận, D-62), `Độ khó`, `Tag`, `Chấm từng phần`.
 - Không có cột điểm (D-82). File theo mẫu cũ còn cột `Điểm` vẫn nhập được, giá trị cột đó bị bỏ qua.
 - `Loại` nhận mã enum hoặc tên tiếng Việt. Đúng / Sai nhận `Đúng` / `Sai` / `TRUE` / `FALSE`. Số nhận dấu phẩy hoặc dấu chấm thập phân. Định dạng mặc định là `MARKDOWN`.
 - Mỗi dòng đi qua **đúng validator và domain của chức năng tạo câu hỏi**. Không có quy tắc hợp lệ riêng cho import.
@@ -74,7 +74,7 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
   - `@part` mở một phần, có thể khai mặc định `@type` / `@score` / `@difficulty` / `@tags` / `@topic` cho các câu trong phần.
   - Mỗi câu: `@question`, `@type` (`SINGLE_CHOICE`, `MULTIPLE_CHOICE`, `TRUE_FALSE`, `NUMBER`, `TEXT`, `ESSAY`), `@score`,
     `@content`, `@option A..J` / `@statement a..f`, `@answer` (`B`; `A, C`; `a=Đ, b=S…`; số; `chữ | chữ`), `@tolerance`,
-    `@ignore_accent`, `@case_sensitive`, `@partial`, `@explanation`, `@theory` (cơ sở lý thuyết, D-48), `@difficulty`, `@tags`, `@topic` (mã chuyên đề của câu, D-69), `@code`.
+    `@ignore_accent`, `@case_sensitive`, `@partial`, `@explanation`, `@theory` (gợi ý, D-48), `@difficulty`, `@tags`, `@topic` (mã chuyên đề của câu, D-69), `@code`.
   - `@score` là điểm của câu **trong đề**, không ghi vào ngân hàng (D-82): từ 0,01 đến 100, tối đa 2 chữ số thập phân, dấu phẩy hoặc dấu chấm. Không ghi hoặc để trống thì câu vào đề ở trạng thái chưa có điểm (mục 4.4). Ghi sai → `SCORE_INVALID` kèm số dòng.
   - `@topic` chỉ đọc, không kiểm tra ở backend: kết quả xem trước trả `topicCode` cho từng câu; ở kiểu **Import đề thi** giao diện tự chọn sẵn chuyên đề có mã đó (không phân biệt hoa thường, chỉ chuyên đề lá) một lần cho mỗi file, người dùng vẫn đổi được. Mã không khớp → cảnh báo, câu để "Chưa phân loại". Prompt AI (mục B5c) ghi `@topic` / `@difficulty` từ bảng phân dạng người dùng gửi.
   - `NUMBER` / `TEXT` tạo câu `FILL_IN` kiểu số / chữ. Mọi câu nhập có `ContentFormat = MARKDOWN`.
@@ -92,15 +92,16 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
   của câu trong file `.md`; có thêm "đặt độ khó cho tất cả câu". Mọi thay đổi sửa thẳng vào nội dung file (dòng
   `@difficulty` riêng của câu, hoặc thay cả khối câu) rồi server kiểm tra lại cả file như lúc mới chọn — không có
   đường nhập nào bỏ qua kiểm tra. Bỏ độ khó riêng thì câu theo mặc định của `@part` (nếu có). Tải được file `.md` đã sửa.
-- **Kiểu import (D-56, thay phần chọn chuyên đề trong hộp thoại của D-53):** trước khi nhập chọn **Import chuyên đề** (cả file một chuyên đề, bắt buộc chọn trên trang) hoặc **Import đề thi** (giữa kỳ, cuối kỳ…: mỗi câu chọn chuyên đề riêng ở phần xem trước, có ô đặt chung cho tất cả câu; câu không chọn vào "Chưa phân loại"). Hộp thoại Import chỉ còn tóm tắt và ô "Tạo đề thi".
-- **Chuyên đề và cách nhập nhanh (D-53):** trang không chọn chuyên đề trước. Xem trước xong bấm **Import** → hộp thoại có ô **chuyên đề (không bắt buộc)** và ô **"Tạo đề thi"** (tích sẵn). Không chọn chuyên đề: câu hỏi vào mục **"Chưa phân loại"** của ngân hàng câu hỏi (`CategoryId` trống, mã tự sinh `Q000123`; độ khó chưa đặt vẫn nhập được) để phân loại sau; API nhập thật không còn `CATEGORY_REQUIRED`. Tích "Tạo đề thi": tạo câu hỏi rồi tạo luôn đề thi nháp (thuộc chuyên đề nếu có chọn, D-30) để kịp dùng; không tích: chỉ nhập vào ngân hàng. Xong thì mở đề vừa tạo, hoặc mở mục "Chưa phân loại" nếu chỉ nhập câu hỏi. Ngân hàng câu hỏi lọc được "Chưa phân loại" (`uncategorized=true`). Có chọn chuyên đề thì hành vi như cũ: mã theo chuyên đề, kiểm tra `CATEGORY_HAS_CHILDREN`. Bản kiểm tra (dryRun) dùng `@category` nếu có.
+- **Kiểu import (D-56, thay phần chọn chuyên đề trong hộp thoại của D-53):** trước khi nhập chọn **Import chuyên đề** (cả file một chuyên đề, bắt buộc chọn trên trang) hoặc **Import đề thi** (giữa kỳ, cuối kỳ…: mỗi câu chọn chuyên đề riêng ở phần xem trước, có ô đặt chung cho tất cả câu; câu không chọn vào "Chưa phân loại").
+- **Hộp thoại Import có ba lựa chọn (D-81, thay ô "Tạo đề thi" của D-53 / D-56):** *Chỉ nhập vào kho* (mặc định của Import chuyên đề), *Tạo đề gồm tất cả câu* (mặc định của Import đề thi), *Tạo đề bốc ngẫu nhiên từ file này* (mục 1.6).
+- **Câu chưa phân loại (D-53):** API nhập thật không bắt buộc chuyên đề. Câu không có chuyên đề vào mục **"Chưa phân loại"** của ngân hàng câu hỏi (`CategoryId` trống, mã tự sinh `Q000123`; độ khó chưa đặt vẫn nhập được), lọc bằng `uncategorized=true` để phân loại sau. Có chuyên đề thì mã sinh theo chuyên đề và kiểm tra `CATEGORY_HAS_CHILDREN`. Bản kiểm tra (dryRun) dùng `@category` nếu có.
 - **Mã câu hỏi sinh theo chuyên đề:** `<mã chuyên đề>-<mức độ 2 số>-<số thứ tự 6 số>`, ví dụ chuyên đề `12.HS` →
   `12.HS-01-000001`. Mức độ trống → `00`. Số thứ tự **đếm chung cả chuyên đề**, nối tiếp số lớn nhất đã có (không trùng;
   khóa `pg_advisory_xact_lock` theo chuyên đề khi nhập song song). Ký tự ngoài `A-Z a-z 0-9 . _ -` trong mã chuyên đề (`#`, `+`)
   đổi thành `_`. `@code` của từng câu trong file bị bỏ qua.
 - **Ảnh:** đề ghi `![mô tả](ten-file.png)`; người dùng chọn các file ảnh cùng tên ở màn hình nhập. Ảnh chỉ được tải lên
-- **Cắt hình từ đề PDF (D-50):** ở bước chọn hình, chọn file PDF (tối đa 50 MB) → hộp thoại hiện từng trang và danh sách hình file `.md` cần (kèm số câu, đã có / còn thiếu). Chọn hình, kéo chuột hoặc ngón tay khoanh vùng, lưu: ảnh PNG rộng tối đa 1.200 px (quá 2 MB thì JPEG) mang đúng tên trong `.md`, tự chuyển sang hình thiếu kế tiếp; khoanh lại thì thay ảnh cũ. File PDF chỉ đọc trên máy, không tải lên server.
   (D-27) khi bấm nhập, rồi tên file được thay bằng `media:<id>`. Thiếu ảnh hoặc ảnh từ trang ngoài (`http…`) thì không nhập được.
+- **Cắt hình từ đề PDF (D-50):** ở bước chọn hình, chọn file PDF (tối đa 50 MB) → hộp thoại hiện từng trang và danh sách hình file `.md` cần (kèm số câu, đã có / còn thiếu). Chọn hình, kéo chuột hoặc ngón tay khoanh vùng, lưu: ảnh PNG rộng tối đa 1.200 px (quá 2 MB thì JPEG) mang đúng tên trong `.md`, tự chuyển sang hình thiếu kế tiếp; khoanh lại thì thay ảnh cũ. File PDF chỉ đọc trên máy, không tải lên server.
 - **Lấy hình từ file Word gốc (không AI):** người dùng chọn file `.docx` gốc ở bước chọn ảnh; server đọc file (không lưu),
   lấy các hình vẽ (ảnh DrawingML / VML, **bỏ** ảnh xem trước của công thức MathType) theo thứ tự trong đề và đặt tên theo
   vị trí: phần từ dòng "PHẦN I/II/…" (I → 1; chưa có dòng phần → 1), câu từ dòng "Câu 3." / "Bài 3:" hoặc từ số Word
@@ -140,7 +141,6 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
   (MĐ1 → 1, MĐ2 → 2, MĐ3 → 3, MĐ4 → 4; parser cũng nhận thẳng các nhãn này, NB / TH / VD / VDC, và giá trị cũ EASY / MEDIUM / HARD = 1 / 2 / 3); "Lời giải … Chọn C" dưới từng câu →
   `@answer` + `@explanation`; câu Đúng/Sai dạng bảng "Mệnh đề | Đúng | Sai" và bảng đáp án "a) Đúng b) Sai…" (parser
   nhận cả `@answer: a) Đúng b) Sai …` chép nguyên từ đề); "Trả lời: 2,1" → câu `NUMBER`.
-- **Hộp thoại Import có ba lựa chọn (D-81, thay ô tích "Tạo đề thi"):** *Chỉ nhập vào kho* (mặc định của Import chuyên đề), *Tạo đề gồm tất cả câu* (mặc định của Import đề thi), *Tạo đề bốc ngẫu nhiên từ file này* (mục 1.6).
 - **Tạo đề gồm tất cả câu:** sau khi nhập câu hỏi, giao diện tạo đề theo mặc định D-71 (mọi học viên, 1 lượt, đạt 70%, hiện điểm và
   xem đáp án ngay sau khi nộp), thời lượng theo `@duration` (không có thì 50 phút), thêm các câu theo đúng thứ tự trong file với điểm `@score`; admin kiểm tra rồi publish như thường. Mã đề lấy `@code` của file; file không có `@code` (nhập đề nhanh) hoặc mã sai định dạng thì tự đặt `DE-yyyyMMdd-HHmm`, mã đã trùng đề khác thì thêm hậu tố `-2`, `-3`… (thử tối đa 5 lần) — trước đây trường hợp này báo `CODE_REQUIRED` và chỉ nhập câu hỏi mà không tạo đề.
 - **Công thức toán:** nội dung Markdown hiển thị LaTeX trong `$...$` / `$$...$$` bằng KaTeX (mọi nơi dùng `MarkdownView`);
@@ -299,12 +299,18 @@ Mỗi câu `FILL_IN` + `TEXT` có từ 1 đến 20 đáp án chấp nhận (bả
 
 | Nằm ở `Exams` (sửa được sau publish, có audit) | Nằm ở `ExamVersions` (bất biến sau publish) |
 |---|---|
-| `Code`, `Name`, `Description`, `Instructions` | `DurationMinutes` |
+| `Name`, `Description`, `Instructions` | `DurationMinutes` |
 | `StartAt`, `EndAt` | `PassPercentage` |
 | `MaxAttempts` | `ScoreVisibility`, `ReviewPolicy` |
 | `AccessMode`, danh sách gán đề | `ShuffleQuestions`, `ShuffleOptions` (mặc định `false`, xem mục 4.7) |
 | `RetakeScoringPolicy` (khóa khi đã có lượt thi) | Danh sách câu hỏi và điểm |
-| `CategoryId` — chuyên đề của đề (D-30, mục 4.4) | |
+| `CategoryId` — chuyên đề của đề (D-30, mục 4.4) | Quy tắc pool `ExamPoolRules` (mục 4.8) |
+| | `HintsEnabled`, `MaxHints` (D-62, mục 4.7) |
+| | `EssayGradingMode` (D-80, mục 2.3) |
+
+`Code` và `Kind` (đề tính điểm / đề luyện, D-33) cũng nằm ở `Exams` nhưng **chỉ sửa được khi đề còn `DRAFT`**. Đề đã publish thì đổi mã → 409 `EXAM_NOT_DRAFT`, đổi loại → 409 `EXAM_KIND_LOCKED`.
+
+`ReviewPolicy` là ngoại lệ: đổi được sau publish qua thao tác riêng (D-37, mục 7).
 
 ### 4.2 Trạng thái đề thi (D-04)
 
@@ -312,10 +318,12 @@ Mỗi câu `FILL_IN` + `TEXT` có từ 1 đến 20 đáp án chấp nhận (bả
             publish (version đầu tiên)
   DRAFT ─────────────────────────────► PUBLISHED ◄──── reopen ────┐
     │                                      │                      │
-    │ delete (chỉ khi chưa từng publish)   └──── close ────► CLOSED
+    │ delete                               └──── close ────► CLOSED
     ▼
  (xóa cứng)
 ```
+
+Xóa được ở cả ba trạng thái khi không còn lượt đang làm; đề đã có lượt thi thì phải xác nhận xóa luôn kết quả (mục 10).
 
 | Trạng thái | Ý nghĩa |
 |---|---|
@@ -351,7 +359,7 @@ DRAFT ──publish──► PUBLISHED ──(publish version mới)──► AR
   - Không thêm trùng một câu hỏi nguồn (unique index có điều kiện).
 - **Điểm (D-82)** do người soạn đề đặt, từ 0,01 đến 100, tối đa 2 chữ số thập phân; áp dụng cho câu trong đề, quy tắc pool, ma trận và `@score`.
   - Thêm câu hoặc bốc ma trận cố định mà không nhập điểm: câu **chưa có điểm** (lưu `Score = 0`). Quy tắc pool luôn phải có điểm.
-  - **Cân đối điểm:** đặt điểm nhiều câu cố định và nhiều quy tắc pool trong một lần lưu, lưu tất cả hoặc không. Đổi điểm quy tắc thì mọi câu ứng viên của quy tắc đổi theo. Hai người cân đối cùng lúc: người lưu sau nhận 409 `CONCURRENCY_CONFLICT`.
+  - **Cân đối điểm:** đặt điểm nhiều câu cố định và nhiều quy tắc pool trong một lần lưu, lưu tất cả hoặc không. Đổi điểm quy tắc thì mọi câu ứng viên của quy tắc đổi theo. Hai lần lưu chạy đúng cùng lúc thì một lần nhận 409 `CONCURRENCY_CONFLICT`. Request không mang `rowVersion`, nên nếu hai người cùng mở đề rồi lưu lần lượt thì người lưu sau **ghi đè** điểm của người trước mà không được báo.
   - Đồng bộ từ ngân hàng và làm mới pool giữ điểm trong đề.
 - Nếu câu hỏi trong ngân hàng thay đổi sau khi được thêm (so sánh `RowVersion`): UI hiển thị cảnh báo "Câu hỏi gốc đã thay đổi". Admin có thể chạy "Đồng bộ từ ngân hàng" cho từng câu hoặc toàn bộ.
 - Khi publish, `ExamQuestions` bị khóa. **Publish không tự động đồng bộ**: admin publish đúng những gì đang thấy trong preview.
@@ -376,8 +384,8 @@ Không cho publish nếu gặp bất kỳ lỗi nào sau đây (trả về danh 
 5. `StartAt ≥ EndAt`, hoặc `EndAt` đã ở quá khứ.
 6. `PassPercentage` ngoài khoảng 0–100.
 7. `ReviewPolicy = AFTER_EXAM_END` hoặc `ScoreVisibility = AFTER_EXAM_END` nhưng `EndAt` là null.
-8. `ReviewPolicy = AFTER_SUBMIT` nhưng `MaxAttempts > 1` (người thi xem đáp án rồi làm lại).
-9. `AccessMode = ASSIGNED` nhưng chưa gán cho nhóm hoặc người nào.
+8. `ReviewPolicy = AFTER_SUBMIT` nhưng `MaxAttempts > 1` (người thi xem đáp án rồi làm lại). Đề luyện được miễn (D-33).
+9. `AccessMode = ASSIGNED` nhưng chưa gán cho lớp, nhóm hoặc người nào.
 
 Các bước publish, trong **một transaction**:
 1. Khóa đề (kiểm tra `RowVersion`).
@@ -414,7 +422,7 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - **Giữ D-01:** khi thêm quy tắc (hoặc bấm "Làm mới"), các câu **đang hoạt động** khớp tiêu chí được **snapshot** vào `ExamQuestions` với `PoolRuleId` (câu ứng viên). Chấm điểm, sửa đáp án, hủy câu, thống kê vẫn chỉ đọc snapshot.
 - Câu đã có trong version (cố định hoặc thuộc quy tắc khác) bị loại khỏi ứng viên → một lượt thi không gặp trùng câu. Tối đa **500** câu ứng viên mỗi quy tắc; vượt thì báo `POOL_TOO_LARGE` để admin lọc thêm.
 - Chỉ sửa được khi version là DRAFT. Câu ứng viên không sửa điểm / xóa riêng lẻ (điểm theo quy tắc); đồng bộ nội dung vẫn dùng được.
-- **Publish:** mỗi quy tắc phải có số câu ứng viên ≥ `DrawCount` (`POOL_TOO_SMALL`). `QuestionCount` = số câu cố định + Σ `DrawCount`; `MaxScore` = điểm câu cố định + Σ `DrawCount × ScorePerQuestion`. Mọi lượt thi có cùng số câu và cùng điểm tối đa.
+- **Publish:** mỗi quy tắc phải có số câu ứng viên ≥ `DrawCount` (`POOL_TOO_SMALL`). `QuestionCount` = số câu cố định + Σ `DrawCount`; `MaxScore` = điểm câu cố định + Σ `DrawCount × ScorePerQuestion`; phiên bản `NONE` bỏ câu tự luận cố định và quy tắc loại Tự luận (mục 2.3). Mọi lượt thi có cùng số câu và cùng điểm tối đa.
 - **Bắt đầu lượt thi:** câu cố định theo thứ tự trong đề, sau đó mỗi quy tắc (theo thứ tự quy tắc) bốc ngẫu nhiên `DrawCount` câu; rồi áp dụng xáo (mục 4.7) nếu bật. Bộ câu được chốt vào `AttemptQuestions`.
 - **Xem trước:** bốc thử một bộ; bản nháp có pool thiếu câu thì bốc hết số đang có (không báo lỗi).
 - Clone đề / tạo version mới sao chép cả quy tắc lẫn câu ứng viên.
@@ -427,7 +435,7 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - `Exam.AccessMode`:
   - `PUBLIC`: mọi user đang hoạt động có role `STUDENT`.
   - `ASSIGNED`: chỉ những user được gán trực tiếp, hoặc thuộc một nhóm / lớp học được gán (bảng `ExamAssignments`).
-- Nhóm người dùng (`UserGroups`, `UserGroupMembers`) do admin quản lý. Một user có thể thuộc nhiều nhóm.
+- Nhóm người dùng (`UserGroups`, `UserGroupMembers`) do admin quản lý. Một user có thể thuộc nhiều nhóm. **Giao diện nhóm đang ẩn** (`Features.userGroups = false`); API, dữ liệu và quyền dự thi theo nhóm vẫn hoạt động.
 - **Cài đặt riêng của dòng gán (D-78):** lớp và học viên có giờ đóng (`CloseAt`) và `ReviewPolicy` riêng, học viên có thêm ghi chú tối đa 500 ký tự. Để trống = theo lớp, không có thì theo đề. Dòng gán theo nhóm không có cài đặt riêng. Bỏ gán rồi gán lại thì mất cài đặt.
   - Giờ riêng phải sau `StartAt` và không muộn hơn `EndAt`; đặt ở quá khứ được phép (đóng ngay). Sửa `EndAt` sớm hơn giờ riêng thì giờ hiệu lực tự lùi theo. Đề `PUBLIC` bỏ qua giờ riêng.
   - **Giờ đóng của một học viên:** giờ của dòng gán trực tiếp; không có thì giờ muộn nhất trong các lớp đang hoạt động được gán mà học viên thuộc (lớp để trống tính bằng `EndAt`, bỏ qua nhóm); không thuộc lớp nào thì `EndAt`. Không bao giờ vượt `EndAt`.
@@ -455,10 +463,14 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 
 ### 5.2 Điểm danh & BTVN theo buổi (D-31)
 
+"BTVN" ở mục này là bài giao trên lớp, giáo viên tự chấm. Nó không liên quan tới nút "Bài tập về nhà" của bài giảng (mục 5.2e).
+
 - **Ai điểm danh:** người có `Attendance.Take` điểm danh các lớp mình là **giáo viên chủ nhiệm** (`HomeroomTeacherId`); thêm `Attendance.ManageAll` thì điểm danh mọi lớp. Lớp ngoài phạm vi → 404 `CLASSROOM_NOT_FOUND`. Danh sách lớp chỉ gồm lớp đang hoạt động (tối đa 100).
 - **Buổi học** = một lớp + một ngày (lịch Việt Nam). Mỗi lớp tối đa một buổi mỗi ngày; buổi được tạo ở lần lưu đầu tiên. Không điểm danh ngày tương lai (cho lệch 1 ngày vì múi giờ) → 400, trường `date`.
-- Mỗi buổi có **nội dung bài học** (≤ 500 ký tự) và **BTVN giao cho buổi sau** (≤ 1000).
-- Mỗi học sinh trong buổi: trạng thái `PRESENT` (có mặt) / `LATE` (đi muộn) / `ONLINE` (học trực tuyến, tính là có tham gia) / `EXCUSED` (vắng có phép) / `UNEXCUSED` (vắng không phép) hoặc chưa điểm danh (NULL); mức BTVN `EXCELLENT` / `DONE` / `PARTIAL` / `MISSING` hoặc chưa chấm; **điểm BTVN 0–10, tối đa 2 chữ số thập phân** (`decimal`); nhận xét ≤ 1000 ký tự. Sai → 400 (`SCORE_INVALID`, …).
+- Mỗi buổi có **nội dung bài học** (≤ 500 ký tự), **BTVN giao cho buổi sau** (`NextHomework`, ≤ 1000), hạn nộp (≤ 200) và chú ý (≤ 1000).
+- **BTVN giao cho buổi sau** là chữ giáo viên gõ. Nó chỉ hiện ở trang Điểm danh, báo cáo và tin Zalo cho phụ huynh, file Excel của buổi. Cổng học viên **không** hiện và API học viên không trả trường này.
+- **Điểm BTVN** (`HomeworkScore`) do giáo viên nhập tay ở trang Điểm danh. Điểm thi, điểm đề luyện **không** tự chuyển sang; link "Bài tập về nhà" của bài giảng (mục 5.2e) cũng không sinh ra điểm. Người dùng quyết định giữ nguyên cách này (23/12/2026).
+- Mỗi học sinh trong buổi: trạng thái `PRESENT` (có mặt) / `LATE` (đi muộn) / `ONLINE` (học trực tuyến, tính là có tham gia) / `EXCUSED` (vắng có phép) / `UNEXCUSED` (vắng không phép) hoặc chưa điểm danh (NULL); mức BTVN `EXCELLENT` / `DONE` / `PARTIAL` / `MISSING` hoặc chưa chấm; **điểm BTVN 0–10, tối đa 2 chữ số thập phân** (`decimal`); nhận xét ≤ 5000 ký tự (nhận xét chung của nhóm cũng ≤ 5000). Sai → 400 (`SCORE_INVALID`, …).
 - **Điểm KTĐG** (kiểm tra đánh giá) của từng học sinh trong buổi: 0–10, tối đa 2 chữ số thập phân, giáo viên nhập tay (`AssessmentScore`), độc lập với điểm BTVN; hiện ở báo cáo học tập ngày. Trên bảng điểm danh, cột chọn mức BTVN được thay bằng cột nhập điểm KTĐG; mức BTVN vẫn được gợi ý tự động theo điểm BTVN khi chưa chọn.
 - **Danh sách học sinh** của buổi = thành viên hiện tại của lớp + học sinh đã rời lớp nhưng còn dữ liệu ở buổi đó (`inClass = false`). Chỉ ghi được cho hai nhóm này; học sinh khác → 400, trường `records`. Thứ tự STT theo tên gọi (từ cuối của họ tên), rồi họ tên — theo collation `vi-VN`.
 - **Lưu tự động:** client gửi nội dung buổi + các học sinh vừa đổi; server ghi đè dòng của từng học sinh (lần lưu sau thắng). Hai người lưu buổi mới cùng lúc → 409, client lưu lại. Không audit từng lần lưu (giống lưu đáp án, docs/07 mục 9); mỗi dòng có `UpdatedBy` / `UpdatedAt`.
@@ -491,6 +503,8 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 
 ### 5.2b Nhắn Zalo từng phụ huynh (miễn phí, bán tự động)
 
+**Hiện đang ẩn trên giao diện** (`Features.zaloPerParent = false` trong `src/constants/features.ts`); phần dưới mô tả hành vi khi bật lại.
+
 - Nút **"Nhắn từng PH"** ở trang Điểm danh, không cần quyền `Zalo.Send` và không cần OA / ZNS. Thầy cô gõ nội dung **một lần** (mẫu "Thông báo chung" hoặc "Báo cáo buổi học"), chèn chỗ trống `{phụ huynh}`, `{học sinh}`, `{lớp}`, `{ngày}`, `{điểm danh}`, `{BTVN}`, `{điểm}`, `{nhận xét}`, `{nội dung}`, `{bài tập}`; phần mềm điền theo từng học sinh (thiếu tên phụ huynh → "em <tên học sinh>", thiếu dữ liệu → "—").
 - Số điện thoại lấy từ `StudentContacts.ParentPhone`. Bấm vào **số điện thoại** phụ huynh: tin của đúng học sinh được sao chép và mở `https://zalo.me/<số>` (Zalo PC / app); thầy cô dán và tự bấm gửi từ Zalo của mình. Zalo không cho điền sẵn nội dung qua link; gửi tự động tới số điện thoại chỉ có qua ZNS (5.2a, tính phí). Server chạy http thì sao chép dùng `execCommand` vì không có Clipboard API.
 - Thầy cô tự tích ô **"Đã gửi"** sau khi gửi; đánh dấu theo lớp + ngày chỉ lưu trên trình duyệt (localStorage) để tránh nhắn trùng; không ghi gì vào server.
@@ -519,7 +533,7 @@ Trang **Lớp học** (người có `Attendance.Take`, cùng phạm vi lớp v�
 
 ### 5.4 Chấm công, lương giáo viên và thời khóa biểu (D-57)
 
-- **Ai:** quản lý có `Payroll.Manage` (chấm công, đơn giá, tổng hợp, xuất Excel) và `Timetable.Manage` (xếp thời khóa biểu). Giáo viên / trợ giảng (vai trò `TEACHER` / `TEACHING_ASSISTANT`) chỉ xem **phiếu lương và lịch dạy của mình** ở trang "Lịch dạy & lương của tôi"; trợ giảng chưa có quyền nào thì đăng nhập vào thẳng trang này.
+- **Ai:** quản lý có `Payroll.Manage` (chấm công, đơn giá, tổng hợp, xuất Excel) và `Timetable.Manage` (xếp thời khóa biểu). Giáo viên / trợ giảng (vai trò `TEACHER` / `TEACHING_ASSISTANT`) xem **phiếu lương và lịch dạy của mình** ở trang "Lịch dạy & lương của tôi". Riêng **trợ giảng** còn tự chấm công và ghi chú tháng cho **dòng của mình** ở trang này, không cần `Payroll.Manage` hay mật khẩu cấp 2; ca dạy thay, thưởng và đơn giá vẫn do quản lý nhập. Giáo viên chỉ xem (gọi API tự chấm công → 403). Trợ giảng chưa có quyền nào thì đăng nhập vào thẳng trang này.
 - **Chấm công theo tháng dương lịch**, 3 bảng: THCS, THPT, Tăng cường (giáo viên × ngày). Ô ghi số ca (`1`, `1,5`…, 0–10), `x` = nghỉ phép, `TC` = 1 ca tăng cường ghi ngay ở bảng THCS / THPT. Ô tự lưu; giá trị sai bị báo, không lưu. Mỗi tháng mỗi người thêm **số ca dạy thay** và **thưởng** (số âm = khấu trừ).
 - **Lương:** Lương THCS = ca THCS × đơn giá ca chính; Lương THPT = (ca THPT + dạy thay) × đơn giá ca chính; Lương TC = (ca bảng TC + số ô `TC`) × đơn giá TC; **Thực lĩnh** = lương cứng + tổng ba khoản + thưởng. Làm tròn tới đồng. **Lương cứng** là số tiền cố định mỗi tháng đặt riêng từng người (mặc định 0), không phụ thuộc số ca hay ngày nghỉ; "Áp dụng cho toàn bộ GV" chỉ đổi đơn giá ca, giữ nguyên lương cứng.
 - **Đơn giá:** mỗi người một đơn giá ca chính + một đơn giá ca TC (kèm chức danh, ghi chú). Chưa đặt thì dùng đơn giá mặc định; "Áp dụng cho tất cả" ghi đè đơn giá của mọi người. Đổi đơn giá thì bảng lương **mọi tháng** tính lại theo đơn giá mới (chưa có lịch sử đơn giá / khóa kỳ).
@@ -550,6 +564,7 @@ Trang **Lớp học** (người có `Attendance.Take`, cùng phạm vi lớp v�
 - **Phòng luyện**: nút lọc theo mục gốc; mỗi ô có thanh tiến độ = số đề đã nộp ít nhất một lượt / số đề học viên thấy (gồm mục con).
 - **Lịch sử thi**: hai khung "Đề chấm điểm" và "Đề luyện" (kèm số lượt), sắp xếp theo Điểm / Đánh giá trên các dòng đã tải ("Xem thêm" tải tiếp).
 - **Màn xem bài giảng**: thanh trên có cụm bật / tắt "Video" và "Tài liệu" (luôn còn ít nhất một khung), "Luyện đề", "Bài tập về nhà" và nút ✕ đóng. Khung bên phải có các thẻ Tài liệu PDF / Bài tập về nhà / Luyện đề. Học viên bấm "Luyện đề" thì đề mở (hoặc tiếp tục lượt đang làm) và làm ngay trong khung bên phải, không rời trang video; nộp xong hiện điểm (nếu được xem), "Xem kết quả chi tiết" (tab mới) và "Làm lại" (hỏi trước khi xóa kết quả cũ, D-38). Mọi quy tắc làm bài (tự lưu, nộp idempotent, chấm ở server) giữ nguyên.
+- **"Bài tập về nhà" của bài giảng chỉ là link tài liệu** (`VideoLessons.HomeworkUrl`, Google Drive / Docs, D-39): học viên xem PDF hoặc mở trong Drive. Không làm bài, không nộp, không chấm trên hệ thống; muốn học viên làm và có điểm thì gắn đề luyện vào bài giảng ("Luyện đề") hoặc giao đề. Người dùng quyết định tạm giữ nguyên (23/12/2026).
 - **Video bài giảng**: bảng 20 bài/trang, lọc theo từ khóa, chuyên đề, lớp của tôi và tháng (ngày tạo bài, giờ Việt Nam). Học viên chỉ thấy và mở được bài đang bật, là bài chung hoặc gắn với một lớp **đang hoạt động** của mình; danh sách, trang xem và "Luyện đề" dùng cùng quy tắc, khác thì 404.
 
 ### 5.3 Import tài khoản từ Excel
@@ -557,14 +572,14 @@ Trang **Lớp học** (người có `Attendance.Take`, cùng phạm vi lớp v�
 - File `.xlsx` (≤ 5 MB, tối đa **500** tài khoản): dòng đầu tiên có dữ liệu là tiêu đề, mỗi dòng bên dưới là một tài khoản.
   Cột nhận theo tiêu đề (không phân biệt hoa thường), thứ tự cột tùy ý. File mẫu có sheet `TaiKhoan`, `HuongDan`,
   `VaiTro` (bảng số vai trò) và `Lop` (lớp đang hoạt động). Sheet `TaiKhoan` chỉ có tiêu đề; ví dụ ở cuối sheet `HuongDan`.
-- Cột: **Tên đăng nhập** (bắt buộc), **Mật khẩu**, **Họ tên** (bắt buộc), **Email**, **Vai trò**, **Lớp**.
+- Cột: **Tên đăng nhập** (bắt buộc), **Mật khẩu**, **Họ tên** (bắt buộc), **Email**, **Vai trò**, **Lớp**, và ba cột liên hệ không bắt buộc **SĐT học sinh**, **Tên phụ huynh**, **SĐT phụ huynh** (D-43).
   - Mỗi dòng đi qua đúng validator của chức năng tạo user (tên đăng nhập, email, họ tên, chính sách mật khẩu).
   - Mật khẩu trống → sinh mật khẩu tạm 12 ký tự, trả về **một lần** trong kết quả import.
   - **Không bắt đổi mật khẩu** (`MustChangePassword = false` cho mọi tài khoản import, kể cả mật khẩu tạm): người dùng
     đăng nhập rồi tự đổi ở trang hồ sơ. Khác với admin tạo lẻ / đặt lại mật khẩu (vẫn bắt đổi).
   - Email trống → `<tên đăng nhập>@elearning.local` (email là bắt buộc và duy nhất trong hệ thống).
-  - Vai trò ghi **số**: `0` = `ADMIN` (Quản trị viên), `1` = `TEACHER` (Giáo viên), `2` = `STUDENT` (Học viên); trống → `2`.
-    Số khác → `ROLE_NOT_FOUND`. File mẫu có danh sách chọn 0 / 1 / 2 ở cột này.
+  - Vai trò ghi **số**: `0` = `ADMIN` (Quản trị viên), `1` = `TEACHER` (Giáo viên), `2` = `STUDENT` (Học viên), `3` = `TEACHING_ASSISTANT` (Trợ giảng, D-43); trống → `2`.
+    Số khác → `ROLE_NOT_FOUND`. File mẫu có danh sách chọn ở cột này.
   - Lớp ghi **mã lớp** đang hoạt động (không phân biệt hoa thường), nhiều lớp cách nhau dấu phẩy. Chỉ xếp lớp cho tài khoản
     có vai trò `STUDENT` (như mục 5.1); người import phải có thêm quyền `Class.Manage`.
 - Trùng tên đăng nhập / email với tài khoản đã có (`USERNAME_TAKEN`, `EMAIL_TAKEN`) hoặc trùng nhau trong file
@@ -589,10 +604,11 @@ Trang **Lớp học** (người có `Attendance.Take`, cùng phạm vi lớp v�
 - Học viên mới: tài khoản học viên tạo trong 30 ngày gần nhất.
 - "Điểm TB ĐGĐG" = trung bình điểm KTĐG (`AssessmentScore`) các buổi trong tháng, bỏ buổi trống; không tính vào top theo lớp.
 
-### 5.4 Phòng luyện (D-49)
+### 5.9 Phòng luyện (D-49)
 
-- Trang "Phòng luyện" của học viên chia thành các **mục** do quản trị quản lý (có sẵn: Toán 10, Toán 11, Toán 12, HSA, Đề thi THPT Quốc gia). Tối đa 30 mục, mỗi mục tối đa 500 đề; tên mục không trùng nhau (không phân biệt hoa thường). Mỗi mục gốc có thể có **mục con** (D-52), ví dụ Toán 10 gồm Đề GK1, Đề CK1, Đề GK2, Đề CK2, Chuyên đề; học viên chọn mục con qua các nút tag dưới tiêu đề mục gốc.
-- Trang Phòng luyện chỉ xem trước **3 đề** mỗi mục; mục có nhiều hơn thì có nút **Xem thêm** mở trang riêng của mục đó (`/student/exams/sections/{sectionId}`), **9 đề mỗi trang**, tìm kiếm trong mục; trang và từ khóa nằm trên URL.
+- Trang "Phòng luyện" của học viên chia thành các **mục** do quản trị quản lý (có sẵn: Toán 10, Toán 11, Toán 12, HSA, Đề thi THPT Quốc gia). Tối đa 100 mục (gồm cả mục con, D-52), mỗi mục tối đa 500 đề; tên mục không trùng nhau trong cùng mục cha (không phân biệt hoa thường). Mỗi mục gốc có thể có **mục con** (D-52), ví dụ Toán 10 gồm Đề GK1, Đề CK1, Đề GK2, Đề CK2, Chuyên đề.
+- Trang Phòng luyện hiện **lưới ô, mỗi mục gốc một ô** (tên, số đề, số mục con, tiến độ), có nút lọc theo mục gốc; không liệt kê đề. Gõ tìm kiếm thì tìm đề trong toàn Phòng luyện (hiện tối đa 30 đề).
+- Bấm ô mở trang riêng của mục (`/student/exams/sections/{sectionId}`). Mục có mục con thì hiện lưới ô mục con, thêm ô "Đề chung" (`?own=1`) nếu có đề đặt thẳng vào mục gốc. Mục không có mục con thì hiện danh sách đề, **9 đề mỗi trang**, tìm kiếm trong mục; trang và từ khóa nằm trên URL.
 - Chỉ đề **đã được thêm vào mục** mới hiện ở Phòng luyện, theo thứ tự quản trị sắp. Một đề được nằm ở nhiều mục. Chuyên đề của đề (D-30) không còn quyết định đề hiện ở đâu.
 - Mục **không cấp quyền**: danh sách trong mục = đề trong mục ∩ đề học viên được thấy (mục 5; đề còn `DRAFT` không bao giờ hiện). Số đề ghi trên mỗi mục chỉ đếm đề học viên đó thấy được. Muốn học viên làm đề `ASSIGNED` thì vẫn phải gán đề.
 - Chỉ thêm được đề đã publish (`PUBLISHED` hoặc `CLOSED`), cả `GRADED` lẫn `PRACTICE`. Thêm theo lô là "tất cả hoặc không" (tối đa 100 đề mỗi lần); đề đã có trong mục được bỏ qua.
@@ -637,12 +653,13 @@ IN_PROGRESS ──submit──────────────────�
 - `Exam.Status = PUBLISHED`.
 - `now ≥ StartAt` (nếu có) và `now <` giờ đóng của học viên (nếu có; mục 5, D-78).
 - User có quyền dự thi (mục 5).
-- Số lượt đã dùng < `MaxAttempts + ExtraAttempts` của user.
+- Số lượt đã dùng < `MaxAttempts + ExtraAttempts` của user (mục 6.3; không áp dụng cho đề luyện, D-33).
 
 ### 6.3 Đếm lượt và lượt song song (D-07)
 
-- `MaxAttempts` nằm trong khoảng 1–50. MVP **không có** "không giới hạn".
-- Số lượt đã dùng = số lượt có trạng thái **khác** `CANCELLED`. Vì vậy admin hủy một lượt tương đương với trả lại lượt đó cho học viên.
+- `MaxAttempts` nằm trong khoảng 1–50. Đề tính điểm **không có** "không giới hạn"; đề luyện bỏ qua `MaxAttempts` và làm lại không giới hạn (D-33).
+- Số lượt đã dùng = số lượt **trên version đang PUBLISHED** có trạng thái **khác** `CANCELLED`. Vì vậy admin hủy một lượt tương đương với trả lại lượt đó cho học viên.
+- Phát hành version mới thì đếm lại từ đầu: học viên đã hết lượt ở version cũ được làm version mới.
 - Admin cấp thêm lượt cho từng người qua bảng `ExamUserOverrides.ExtraAttempts`.
 - Mỗi `(UserId, ExamId)` có **tối đa 1 lượt `IN_PROGRESS`**, được enforce bằng unique index có điều kiện (partial index).
 - Gọi `start` khi đã có lượt đang làm → trả về lượt đó (HTTP 200, `resumed: true`) thay vì tạo mới. UI hiển thị nút "Tiếp tục bài đang làm".
@@ -735,7 +752,7 @@ Trong một transaction:
 | Giá trị | Ý nghĩa |
 |---|---|
 | `NEVER` | Không bao giờ |
-| `AFTER_SUBMIT` | Ngay sau khi nộp; chỉ cho phép khi `MaxAttempts = 1` |
+| `AFTER_SUBMIT` | Ngay sau khi nộp; lúc publish chỉ cho phép khi `MaxAttempts = 1`, trừ đề luyện (D-33) |
 | `AFTER_EXAM_END` | Khi giờ đóng cuối của đề (mục 5) đã qua **và** đề không còn lượt `IN_PROGRESS` ở version nào (D-78) |
 | `AFTER_LAST_ATTEMPT` | Khi học viên đã dùng hết lượt, hoặc theo điều kiện của `AFTER_EXAM_END` |
 
@@ -760,7 +777,7 @@ Trong một transaction:
 
 ## 8. Chấm lại và hủy câu (D-11)
 
-Đây là **ngoại lệ có kiểm soát duy nhất** đối với nguyên tắc version bất biến.
+Đây là **ngoại lệ duy nhất đổi được đáp án và điểm** của version đã publish. Ngoại lệ còn lại chỉ đổi chính sách xem lại bài (D-37, D-65, D-78; mục 7), không đụng điểm.
 
 - Permission: `Exam.Regrade`.
 - Thao tác trên một `ExamQuestion` của version PUBLISHED hoặc ARCHIVED:
@@ -797,9 +814,14 @@ Mọi thao tác đều yêu cầu lý do và ghi audit.
 
 ## 10. Xóa dữ liệu (D-16, D-36)
 
-- **Không bao giờ xóa:** lượt thi, câu trả lời, kết quả, snapshot của version đã publish, ảnh (`MediaFiles`), ảnh bài làm (`AttemptAnswerImages`; học sinh chỉ xóa được khi đang làm bài), audit log, người dùng. Ngoại lệ: tài khoản khóa quá hạn (D-41) bị xóa cùng lượt thi, ảnh bài làm (cả file) và các dòng email.
+- **Không xóa:** lượt thi, câu trả lời, kết quả, snapshot của version đã publish, ảnh (`MediaFiles`), ảnh bài làm (`AttemptAnswerImages`; học sinh chỉ xóa được khi đang làm bài), audit log, người dùng. Có **hai ngoại lệ** xóa vĩnh viễn cả lượt thi, kết quả, lịch sử điểm, ảnh bài làm (cả file) và các dòng email:
+  - tài khoản khóa quá hạn (D-41). Hiện trạng code: job chưa xử lý dữ liệu học phí, sổ thu – chi (D-72) và cờ "Cần chú ý" (D-73), nên tài khoản có các dữ liệu này có thể không xóa được do khóa ngoại;
+  - xóa đề kèm kết quả (`force`, D-54, xem "Đề thi" bên dưới).
 - **Người dùng:** tắt bằng `IsActive`. Khi user yêu cầu xóa dữ liệu cá nhân: **ẩn danh hóa** (xem `07-bao-mat.md`), giữ nguyên lượt thi.
-- **Đề thi:** xóa cứng được **chỉ khi chưa từng publish** (đã publish → 409 `EXAM_NOT_DRAFT`). Sau đó chỉ đóng được.
+- **Đề thi** (quyền `Exam.Delete`, xóa một đề hoặc tối đa 100 đề mỗi lần, D-54), ở mọi trạng thái của đề:
+  - Còn lượt đang làm → 409 `EXAM_HAS_ACTIVE_ATTEMPTS`, kể cả khi có `force`; phải buộc nộp trước.
+  - Đã có lượt thi (tính cả lượt đã hủy) → 409 `EXAM_HAS_ATTEMPTS`; gọi lại với `force=true` thì xóa luôn mọi lượt thi, kết quả, lịch sử điểm, báo lỗi câu hỏi và lịch sử sửa đáp án của đề. **Không khôi phục được**; audit `EXAM_DELETED` chỉ ghi mã, tên đề và số lượt đã xóa.
+  - Video và Phòng luyện chỉ mất liên kết tới đề. Muốn giữ kết quả thì đóng đề thay vì xóa.
 - **Câu hỏi:** cách thường dùng là bật / tắt. Xóa cứng được qua `DELETE /api/questions/{id}` (quyền `Question.Update`):
   - Câu đang nằm trong version của đề nào đó → 409 `QUESTION_IN_USE` kèm tên đề; gọi lại với `?force=true` mới xóa.
   - Snapshot trong đề **giữ nguyên nội dung và đáp án**, chỉ mất liên kết về câu gốc (`ExamQuestions.SourceQuestionId = NULL`). Chấm điểm và xem lại bài không đổi (D-01).
@@ -829,7 +851,7 @@ Mọi thao tác đều yêu cầu lý do và ghi audit.
 - **(M4) Xóa câu khỏi bản nháp** không đánh lại số thứ tự (có thể có khoảng trống); thứ tự hiển thị luôn sắp theo `QuestionOrder`, và lượt thi đánh số lại 1..N khi bắt đầu.
 - **(M4) Xóa version nháp** chỉ được khi đề đã từng publish; đề chưa publish chỉ có một version, muốn bỏ thì xóa cả đề.
 - **(M4) Clone đề:** tạo đề DRAFT mới, copy cấu hình và câu hỏi từ version đang publish (hoặc version mới nhất). Không copy lịch thi và danh sách gán. Mã mặc định là `<mã cũ>-COPY`.
-- **(M4) Sửa đề đã publish** được kiểm tra chéo với version đang publish: `AFTER_SUBMIT` chỉ cho 1 lượt; `AFTER_EXAM_END` cần `EndAt`; `ASSIGNED` phải có người được gán.
+- **(M4) Sửa đề đã publish** được kiểm tra chéo với version đang publish: `AFTER_SUBMIT` chỉ cho 1 lượt (hiện trạng code: bước này chưa miễn cho đề luyện như lúc publish); `AFTER_EXAM_END` cần `EndAt`; `ASSIGNED` phải có người được gán.
 
 - **D-01 — Chỉ snapshot một lần.**
   - Spec gốc copy nội dung hai lần (vào `ExamQuestions` và `AttemptQuestions`), nhưng `AttemptQuestions` lại không lưu đáp án cho câu trắc nghiệm, còn cột `SourceExamQuestionId` thì cho phép NULL.

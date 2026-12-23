@@ -10,7 +10,7 @@ Mọi AI agent làm việc trên repository này phải tuân thủ:
 4. Không đưa đáp án đúng hay giải thích vào DTO của học viên.
 5. Không tính điểm chính thức ở frontend.
 6. Không tin thời gian do client gửi để quyết định việc hết giờ.
-7. Không sửa version đã publish, trừ qua `IAnswerKeyService` (D-11) và đổi `ReviewPolicy` (D-37). Không thêm ngoại lệ mới.
+7. Không sửa version đã publish, trừ qua `IAnswerKeyService` (D-11) và đổi quyền xem lại, vốn không đụng tới câu hỏi hay điểm (D-37; theo lớp / học viên: D-65, D-78). Sửa chữ của đề đang phát hành là tạo bản nháp mới (D-79). Không thêm ngoại lệ mới.
 8. Không sửa câu trả lời hay kết quả lịch sử, trừ quy trình chấm lại (D-11).
 9. Mọi timestamp đều là UTC; JSON luôn có `Z`.
 10. Quy tắc nghiệp vụ nằm trong domain / application service, không nằm trong controller.
@@ -32,7 +32,7 @@ Mọi AI agent làm việc trên repository này phải tuân thủ:
 1. Không tin điểm từ client.
 2. Không tin timer từ client.
 3. Không lộ đáp án khi lượt thi đang diễn ra.
-4. Không sửa version đã publish (ngoại lệ duy nhất: D-11, có audit).
+4. Không sửa câu hỏi, đáp án, điểm của version đã publish (ngoại lệ duy nhất: D-11, có audit; quyền xem lại đổi được, xem quy tắc 7 mục 1).
 5. Không dùng nội dung hiện tại của ngân hàng câu hỏi để chấm lượt thi cũ.
 6. Không sửa câu trả lời của lượt thi đã nộp.
 7. Không lưu mật khẩu dạng rõ.
@@ -196,6 +196,9 @@ Admin đăng nhập → tạo danh mục → tạo đủ 4 loại câu hỏi (c�
 - [ ] Version, snapshot, publish, đóng / mở lại, gán đề.
 - [ ] Start / lưu đáp án / nộp bài / tự nộp, ân hạn, `clientSeq`.
 - [ ] Chính sách hiển thị, điểm chính thức, chấm lại, thao tác admin.
+- [ ] Giờ đóng và quyền xem lại theo lớp / học viên (D-78); sửa chữ qua bản nháp mới (D-79).
+- [ ] Chấm tay tự luận, ảnh bài làm, email bài nộp (D-80).
+- [ ] Bốc câu từ ngân hàng nhỏ (D-81); điểm thuộc đề, câu thiếu điểm chặn publish (D-82).
 
 **Bảo mật**
 - [ ] Băm mật khẩu, băm refresh token, phát hiện dùng lại token, khóa tài khoản.

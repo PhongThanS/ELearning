@@ -2,6 +2,8 @@
 
 Tài liệu này ghi lại chi tiết các thay đổi nhằm bảo đảm **tất cả Chuyên đề và Lớp học trong tính năng Video đều lấy trực tiếp và đồng bộ từ mục Chuyên đề (`QuestionCategories`) và mục Lớp học (`Classrooms`)**.
 
+> **Đây là ghi chú lúc làm tính năng (10/2026), không phải đặc tả hiện hành.** Nay một video gắn được nhiều lớp. Đặc tả hiện tại: `04a`, `05`, `06`.
+
 ---
 
 ## 1. Mục Đích & Yêu Cầu Nghiệp Vụ

@@ -1,6 +1,6 @@
 # 04b — Cơ sở dữ liệu (phần 2): lượt thi, kết quả, audit, index
 
-Quy ước chung xem `04a-csdl-danh-muc-de-thi.md` mục 1. Database là **PostgreSQL**; các khối DDL dưới đây còn viết theo ký hiệu SQL Server, đọc kiểu dữ liệu theo bảng quy đổi ở `04a` mục 1 (`UNIQUEIDENTIFIER` = `uuid`, `DATETIME2(3)` = `timestamptz`, `BIT` = `boolean`, `ROWVERSION` = `bytea` do ứng dụng ghi, không có `DEFAULT` trong DB…).
+Quy ước chung xem `04a-csdl-danh-muc-de-thi.md` mục 1. Database là **PostgreSQL**; các khối DDL dưới đây còn viết theo ký hiệu SQL Server, đọc kiểu dữ liệu theo bảng quy đổi ở `04a` mục 1 (`UNIQUEIDENTIFIER` = `uuid`, `DATETIME2(3)` = `timestamptz`, `BIT` = `boolean`, `ROWVERSION` = `bytea` do ứng dụng ghi; `DEFAULT` không có trong DB trừ các cột liệt kê ở `04a` mục 1…).
 
 ## 1. Lượt thi
 
@@ -115,7 +115,8 @@ CREATE INDEX IX_AttemptEvents_Attempt ON AttemptEvents(AttemptId, ServerTime);
 | CreatedAt | timestamptz | |
 
 - Thêm / xóa / sắp thứ tự khóa dòng `ExamAttempts` như lưu đáp án (D-21) và ghi lại `AttemptAnswers.ImageCount`, `IsAnswered` trong cùng transaction. Câu chỉ có ảnh vẫn là đã trả lời, kể cả sau lần tự lưu tiếp theo.
-- Ngoại lệ của D-16: học sinh xóa được ảnh khi đang làm bài; dọn tài khoản khóa quá hạn (D-41) xóa cả dòng và file.
+- Ngoại lệ của D-16: học sinh xóa được ảnh khi đang làm bài; xóa đề kèm kết quả (D-54) và dọn tài khoản khóa quá hạn (D-41) xóa cả dòng và file. File luôn bị xóa **sau** khi transaction commit; xóa file lỗi thì chỉ ghi cảnh báo.
+- Giới hạn 10 MB mỗi ảnh kiểm ở ứng dụng, không có CHECK.
 
 ### 1.2 Ghi chú
 
@@ -168,6 +169,10 @@ CREATE TABLE ExamResultHistory (                   -- D-11: điểm trước m�
 CREATE INDEX IX_ExamResultHistory_Result ON ExamResultHistory(ExamResultId);
 ```
 
+- `TotalQuestion` và `MaxScore` không gồm câu tự luận của phiên bản `NONE` (D-70, D-80); `AnsweredCount` vẫn đếm câu tự luận đã làm.
+- Còn câu chờ chấm (`PendingManualCount` > 0) thì `TotalScore` là tạm tính và `Passed` = NULL.
+- **Chấm tay (D-80)** tính lại điểm tổng trên `ExamResults` nhưng không tăng `GradingRevision` và không ghi `ExamResultHistory`; điểm cũ và mới nằm ở audit `ANSWER_MANUALLY_GRADED`. `ExamResultHistory` chỉ dành cho chấm lại do sửa đáp án / hủy câu.
+
 **Điểm chính thức theo `RetakeScoringPolicy` (D-08)** được tính khi truy vấn:
 
 ```sql
@@ -205,7 +210,9 @@ Với `LATEST`, biểu thức `CASE` trả về NULL nên thứ tự chỉ còn 
 | CreatedAt, SentAt | timestamptz | |
 
 - `UQ_SubmissionEmails_Attempt_Recipient` (`NULLS NOT DISTINCT`) chặn gửi trùng, kể cả dòng không có người nhận. `IX_SubmissionEmails_Queue (NextTryAt)` chỉ trên `PENDING`, `SENDING`.
+- `ErrorCode` khi `SKIPPED`: xem `02` mục 2.4. Khi gửi lỗi: `SMTP_NOT_CONFIGURED`, `SMTP_UNAVAILABLE`, `SMTP_TIMEOUT`, `SMTP_AUTH_FAILED`, `SMTP_TLS_FAILED`, `SENDER_REJECTED`, `COMPOSE_ERROR` (thử lại được); `RECIPIENT_REJECTED`, `MESSAGE_REJECTED` (thử lại khi máy chủ mail trả mã dưới 500); `INVALID_ADDRESS` (không thử lại). `INTERRUPTED`: tiến trình dừng giữa chừng.
 - Không lưu địa chỉ email: lấy từ `Users` lúc gửi.
+- Xóa đề kèm kết quả (D-54) xóa các dòng của lượt thi; dọn tài khoản khóa quá hạn (D-41) xóa dòng của lượt thi và dòng gửi tới tài khoản đó.
 
 ## 3. Audit log
 
@@ -339,10 +346,10 @@ Index: `UQ_QuestionReports_Attempt_Question` (AttemptId, ExamQuestionId) UNIQUE 
 | **TeacherPayRates** | `TeacherId` PK FK → Users, `MainRate` decimal(12,0), `TcRate` decimal(12,0), `BaseSalary` decimal(12,0) mặc định 0 (lương cứng / tháng), `Title` varchar(100)?, `Note` varchar(500)?, `UpdatedBy`?, `UpdatedAt` | Đơn giá riêng; không có dòng = dùng mặc định |
 | **PayrollPasswords** | `UserId` PK FK → Users, `PasswordHash` varchar(500), `Stamp` uuid, `AccessFailedCount`, `LockoutEnd`?, `CreatedAt`, `UpdatedAt` | D-67: mật khẩu cấp 2 của trang lương (migration `PayrollSecondPassword`). `Stamp` đổi mỗi lần đặt mật khẩu để hủy phiên mở khóa cũ |
 | **TimesheetEntries** | `Id`, `TeacherId` FK → Users, `WorkDate` date, `Sheet` (`THCS` / `THPT` / `TC`, CHECK), `Value` varchar(10) (số ca dạng `1.5`, `X`, `TC`), `UpdatedBy`, `UpdatedAt` | `UQ_TimesheetEntries_Teacher_Date_Sheet` UNIQUE, `IX_TimesheetEntries_WorkDate`. Ô trống = không có dòng |
-| **TimesheetMonths** | PK (`TeacherId`, `Year`, `Month`), `SubstituteShifts` decimal(6,2), `Bonus` decimal(14,0), `Note` varchar(500)?, `UpdatedBy`, `UpdatedAt` | Dạy thay + thưởng theo tháng; `CK_TimesheetMonths_Month` |
+| **TimesheetMonths** | PK (`TeacherId`, `Year`, `Month`), `SubstituteShifts` decimal(6,2), `Bonus` decimal(14,0), `Note` varchar(500)?, `UpdatedBy`, `UpdatedAt` | Dạy thay + thưởng theo tháng; `CK_TimesheetMonths_Month`; `IX_TimesheetMonths_Period` (`Year`, `Month`) |
 | **TimetableSlots** | `Id`, `WeekStart` date (Thứ 2 của tuần, CHECK `ISODOW = 1`), `DayOfWeek` 1–7 (1 = Thứ 2, 7 = CN, CHECK), `ShiftCode` varchar(30), `Level` (`THCS` / `THPT`, CHECK), `IsTc`, `Subject`?, `ClassName`, `Room`?, `TeacherId`? / `Assistant1Id`? / `Assistant2Id`? FK → Users, `CreatedBy` / `CreatedAt`, `UpdatedBy`? / `UpdatedAt`? | `IX_TimetableSlots_Week_Day_Shift` (`WeekStart`, `DayOfWeek`, `ShiftCode`). Trùng phòng / trùng người kiểm ở ứng dụng |
 
-Cấu hình trong `SystemSettings`: `Payroll.DefaultRates` (`{ mainRate, tcRate }`), `Timetable.Shifts` (`[{ code, label, time }]`, rỗng khi chưa tạo), `Timetable.Layout` (`{ days: [1..7], thcsRooms: [], thptRooms: [] }`). Tài khoản có dữ liệu ở 4 bảng này không bị xóa tự động khi khóa quá 90 ngày (D-41).
+Cấu hình trong `SystemSettings`: `Payroll.DefaultRates` (`{ mainRate, tcRate }`), `Timetable.Shifts` (`[{ code, label, time }]`, rỗng khi chưa tạo), `Timetable.Layout` (`{ days: [1..7], thcsRooms: [], thptRooms: [] }`). Tài khoản có dữ liệu ở một trong 5 bảng này không bị xóa tự động khi khóa quá 90 ngày (D-41).
 
 ## 3d2. Học sinh cần chú ý (D-73)
 
@@ -355,10 +362,12 @@ Cấu hình trong `SystemSettings`: `Payroll.DefaultRates` (`{ mainRate, tcRate 
 | Bảng | Cột chính | Ghi chú |
 |---|---|---|
 | `TuitionProfiles` | `StudentId` (PK, FK `Users`), `DiscountLevel` (0–3), `Note`, `UpdatedBy`, `UpdatedAt` | Chưa có dòng = mức 1. `CK_TuitionProfiles_Level` |
-| `TuitionPayments` | `Id`, `StudentId`, `Year`, `Month` (1–12), `FeeOverride` (decimal 12,0, null = theo mức CK), `IsPaid`, `PaidDate`, `Method`, `Note`, `RecordedBy`, `UpdatedAt` | Unique `(StudentId, Year, Month)`; không có dòng = chưa thu |
-| `LedgerEntries` | `Id`, `EntryDate`, `Kind` (`INCOME` / `EXPENSE`), `Content`, `Amount` (decimal 14,0, > 0), `CreatedBy`, `CreatedAt` | Chỉ thêm. Index `EntryDate` |
+| `TuitionPayments` | `Id`, `StudentId`, `Year`, `Month` (1–12), `FeeOverride` (decimal 12,0, null = theo mức CK), `IsPaid`, `PaidDate`, `Method`, `Note`, `RecordedBy`, `UpdatedAt` | `UQ_TuitionPayments_Student_Period` (`StudentId`, `Year`, `Month`) UNIQUE; `IX_TuitionPayments_Period` (`Year`, `Month`); `CK_TuitionPayments_Month`. Không có dòng = chưa thu |
+| `LedgerEntries` | `Id`, `EntryDate`, `Kind` (`INCOME` / `EXPENSE`), `Content`, `Amount` (decimal 14,0; > 0 kiểm ở ứng dụng, không có CHECK), `CreatedBy`, `CreatedAt` | Chỉ thêm. `IX_LedgerEntries_EntryDate`, `CK_LedgerEntries_Kind` |
 
 Số tiền của mức CK 1–3 lưu ở `SystemSettings` khóa `Accounting.DiscountLevels` (JSON `{ level1, level2, level3 }`).
+
+**Hiện trạng:** job dọn tài khoản khóa quá hạn (D-41) chưa xử lý các bảng ở mục 3d2 và 3e, trong khi FK tới `Users` là `NO ACTION` (`02` mục 10).
 
 ## 4. Tổng hợp index
 
@@ -373,6 +382,9 @@ Số tiền của mức CK 1–3 lưu ở `SystemSettings` khóa `Accounting.Dis
 | `IX_ExamResults_Exam`, `IX_ExamResults_User` | Báo cáo, lịch sử học viên |
 | `IX_UserGroupMembers_User`, `IX_ExamAssignments_*` | Lọc đề mà học viên được thi |
 | `IX_PracticeSectionExams_Section_SortOrder`, `IX_PracticeSectionExams_ExamId` | Đề theo mục Phòng luyện (D-49) |
+| `IX_Questions_QuestionSet`, `IX_ExamPoolRules_QuestionSetId` | Lọc câu và quy tắc pool theo ngân hàng nhỏ (D-81) |
+| `IX_AttemptAnswerImages_Answer`, `UQ_AttemptAnswerImages_StorageKey` | Ảnh của một câu; tên file không trùng (D-80) |
+| `UQ_SubmissionEmails_Attempt_Recipient`, `IX_SubmissionEmails_Queue` | Chặn gửi trùng; hàng đợi email (D-80) |
 | `IX_AuditLogs_*` | Tra cứu audit |
 
 **Đã bỏ so với spec gốc** vì trùng với index mà unique constraint tự tạo:
@@ -394,10 +406,13 @@ Users ──< UserRoles >── Roles ──< RolePermissions >── Permission
 
 QuestionCategories ──< Questions ──< QuestionOptions
                                  └──< QuestionAcceptedAnswers
+QuestionSets ──< Questions            (ngân hàng nhỏ, D-81)
+     └──< ExamPoolRules
 
 Exams ──< ExamVersions ──< ExamQuestions ──< ExamQuestionOptions
-  │                           │         └──< ExamQuestionAcceptedAnswers
-  │                           └──< AnswerKeyCorrections
+  │            │              │         └──< ExamQuestionAcceptedAnswers
+  │            │              └──< AnswerKeyCorrections
+  │            └──< ExamPoolRules ──< ExamQuestions (câu ứng viên)
   ├──< ExamAssignments
   └──< ExamUserOverrides
 
@@ -411,9 +426,9 @@ ExamAttempts ──< AttemptQuestions ──> ExamQuestions   (tham chiếu snap
 
 ## 6. Các ràng buộc bất biến
 
-1. Version đã publish không bị sửa, trừ `IsCorrect`, đáp án chấp nhận, `CorrectAnswerNumber`, `NumericTolerance` và `IsVoided`, qua `IAnswerKeyService` (D-11).
+1. Version đã publish không bị sửa, trừ `IsCorrect`, đáp án chấp nhận, `CorrectAnswerNumber`, `NumericTolerance` và `IsVoided`, qua `IAnswerKeyService` (D-11); `ReviewPolicy` (D-37); và tham chiếu về ngân hàng khi câu / chuyên đề gốc bị xóa (D-36). Chi tiết ở `04a` mục 4 "Tính bất biến".
 2. Một lượt thi thuộc đúng một user và một version.
-3. Mỗi `ExamQuestion` của version xuất hiện đúng một lần trong mỗi lượt thi.
+3. Mỗi câu cố định của version xuất hiện đúng một lần trong mỗi lượt thi; câu ứng viên của pool xuất hiện tối đa một lần, chỉ khi được bốc.
 4. Mỗi câu của lượt thi có đúng một `AttemptAnswers`.
 5. Lượt thi đã nộp hoặc đã hủy thì không nhận thêm câu trả lời hay ảnh bài làm.
 6. Mỗi lượt thi có tối đa một `ExamResults`.

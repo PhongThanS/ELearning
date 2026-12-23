@@ -1,9 +1,3 @@
-| GET | `/api/attendance/classes/{classId}/homework-report?month=yyyy-MM` → `HomeworkReportDto { classroomId, classroomCode, classroomName, teacherName, teacherUserName, year, month, classAverage, sessions[{ sessionDate, topic }], students[{ userId, userName, fullName, parentName, parentPhone, rank, scores[] (thẳng hàng với sessions, null = KP), submittedCount, totalHomework, homeworkAverage, finalScore, total, grade (EXCELLENT / GOOD / PASS / WEAK / PENDING) }] }`, xếp `total` cao → thấp (`02` mục 5.2c) | `Attendance.Take` (lớp chủ nhiệm; `Attendance.ManageAll` mọi lớp) |
-| PUT | `/api/attendance/classes/{classId}/homework-report/{year}/{month}/students/{studentId}` `{ finalScore }` (0–10, tối đa 2 chữ số thập phân; null = xóa) → `HomeworkReportDto` (cả bảng, đã tính lại hạng); học viên không thuộc lớp → 404 | `Attendance.Take` |
-| GET | `/api/attendance/classes/{classId}/homework-report/export?month=yyyy-MM` → file `.xlsx` (sheet "Tổng hợp") | `Attendance.Take` |
-| GET | `/api/attendance/classes/{classId}/gradebook?month=yyyy-MM` → `ClassGradebookDto { classroomId, classroomCode, classroomName, year, month, sessions: [{ sessionDate, topic }], students: [{ userId, userName, fullName, order, cells: [{ status, assessmentScore, homeworkScore } \| null], sessionAverage, finalScore, monthScore, rank, absences }], classAverage }`. Bảng điểm lớp theo tháng (D-74, `02` mục 5.2d); cùng quyền / phạm vi với báo cáo BTVN. KT tháng sửa qua `PUT …/homework-report/{year}/{month}/students/{studentId}` |
-| GET | `/api/classes/{id}/score-report?month=yyyy-MM` (bỏ trống = tháng hiện tại; sai định dạng → 400) → `ClassScoreReportDto { classroomId, classroomCode, classroomName, year, month, classAverage10, students[{ userId, userName, fullName, countedExams, totalScore10, average10, items[{ examId, examCode, examName, attemptId, submittedAt, submittedDate, totalScore, maxScore, score10, pendingManual }] }] }`, học viên xếp `average10` cao → thấp (`02` mục 5.1a) | `Class.View` |
-| GET | `/api/classes/{id}/score-report/export?month=yyyy-MM` → file `.xlsx` (sheet "Chi tiết", "Xếp hạng") | `Class.View` |
 # 05 — API
 
 ## 1. Quy ước chung
@@ -70,7 +64,7 @@ Lỗi nghiệp vụ (422):
 |---|---|---|
 | `VALIDATION_FAILED` | 400 | Lỗi validation chung (chi tiết nằm trong `errors[]`) |
 | `INVALID_VALUE` | 400 | Giá trị không đọc được khi binding (sai kiểu, JSON hỏng) |
-| `MEDIA_FILE_REQUIRED` / `MEDIA_TOO_LARGE` / `MEDIA_TYPE_NOT_ALLOWED` | 400 | Upload ảnh: thiếu file, quá `Media:MaxBytes`, không phải PNG / JPEG / GIF / WebP |
+| `MEDIA_FILE_REQUIRED` / `MEDIA_TOO_LARGE` / `MEDIA_TYPE_NOT_ALLOWED` | 400 | Upload ảnh: thiếu file, quá dung lượng, sai loại. Ảnh đề: `Media:MaxBytes`, PNG / JPEG / GIF / WebP. Ảnh bài làm (D-80): 10 MB, chỉ JPEG / PNG |
 | `MEDIA_NOT_FOUND` | 400 / 404 | Nội dung câu hỏi tham chiếu ảnh không tồn tại (400); URL ảnh sai chữ ký, hết hạn hoặc không có ảnh (404) |
 | `METHOD_NOT_ALLOWED` | 405 | Phương thức HTTP không được hỗ trợ trên route |
 | `UNAUTHENTICATED` | 401 | Thiếu token hoặc chưa đăng nhập |
@@ -80,7 +74,7 @@ Lỗi nghiệp vụ (422):
 | `TOKEN_INVALID` | 401 | Access / refresh token không hợp lệ hoặc hết hạn |
 | `REGISTRATION_DISABLED` | 403 | Đang tắt chức năng tự đăng ký |
 | `FORBIDDEN` | 403 | Thiếu permission |
-| `NOT_FOUND` | 404 | Chung. Có thêm biến thể `EXAM_NOT_FOUND`, `ATTEMPT_NOT_FOUND`, `QUESTION_NOT_FOUND`, `CLASSROOM_NOT_FOUND` |
+| `NOT_FOUND` | 404 | Chung. Có thêm biến thể `EXAM_NOT_FOUND`, `ATTEMPT_NOT_FOUND`, `QUESTION_NOT_FOUND`, `CLASSROOM_NOT_FOUND`, `USER_NOT_FOUND`, `QUESTION_REPORT_NOT_FOUND` |
 | `CONCURRENCY_CONFLICT` | 409 | Dữ liệu đã bị người khác sửa |
 | `DUPLICATE_CODE` | 409 | Trùng `Code` (hoặc bất kỳ unique index nào: PostgreSQL SQLSTATE `23505`) |
 | `QUESTION_IN_USE` | 409 | Xóa câu hỏi đang nằm trong version đề; gọi lại với `?force=true` để xóa (D-36) |
@@ -90,6 +84,7 @@ Lỗi nghiệp vụ (422):
 | `PRACTICE_SECTION_NOT_FOUND` / `PRACTICE_SECTION_EXAM_NOT_FOUND` | 404 | Mục Phòng luyện không tồn tại / đề không còn trong mục (D-49) |
 | `PRACTICE_SECTION_NAME_EXISTS` | 409 | Trùng tên mục Phòng luyện |
 | `PRACTICE_SECTION_LIMIT` / `INVALID_PRACTICE_SECTION` | 422 | Quá 100 mục / quá 500 đề trong một mục hoặc dữ liệu mục sai |
+| `PRACTICE_SECTION_PARENT_INVALID` / `PRACTICE_SECTION_HAS_CHILDREN` | 422 | Mục cha không phải mục gốc / xóa mục còn mục con (D-52) |
 | `PRACTICE_ROOM_EXAM_NOT_ALLOWED` | 422 | Thêm vào mục đề không tồn tại hoặc còn nháp (cả lô không được thêm) |
 | `ATTEMPT_NOT_IN_PROGRESS` | 409 | Lượt thi đã nộp hoặc đã hủy |
 | `VERSION_IMMUTABLE` | 409 | Sửa version không còn ở DRAFT |
@@ -98,16 +93,18 @@ Lỗi nghiệp vụ (422):
 | `EXAM_HAS_ACTIVE_ATTEMPTS` | 409 | Đề đang có học sinh làm bài: phải bắt nộp bài trước khi xóa (force cũng không bỏ qua) |
 | `DRAFT_VERSION_EXISTS` | 409 | Đã có version DRAFT |
 | `RETAKE_POLICY_LOCKED` | 409 | Đổi `RetakeScoringPolicy` khi đề đã có lượt thi |
+| `EXAM_KIND_LOCKED` | 409 | Đổi `kind` (đề tính điểm / đề luyện) khi đề không còn ở DRAFT (D-33) |
 | `EXAM_NOT_AVAILABLE` | 422 | Đề chưa mở, đã đóng hoặc ngoài khung giờ |
 | `MAX_ATTEMPTS_EXCEEDED` | 422 | Hết lượt |
 | `ATTEMPT_EXPIRED` | 422 | Hết giờ (đã qua ân hạn); lượt thi đã được tự nộp |
 | `INVALID_OPTION` | 422 | Mã option không thuộc câu hỏi |
-| `INVALID_ANSWER_SHAPE` | 422 | Câu trả lời không khớp loại câu hỏi |
+| `INVALID_ANSWER_SHAPE` | 422 / 400 | Câu trả lời không khớp loại câu hỏi (422); tải ảnh bài làm lên câu không phải tự luận (400, D-80) |
 | `INVALID_NUMBER_FORMAT` | 422 | Câu điền số sai định dạng |
 | `SCORE_INVALID` | 400 | Điểm ngoài 0,01–100 hoặc quá 2 chữ số thập phân (D-82) |
 | `QUESTION_SET_NOT_FOUND` | 400 | Quy tắc pool chọn ngân hàng nhỏ không tồn tại (D-81) |
 | `INSUFFICIENT_POOL_CANDIDATES` | 400 | Ngân hàng nhỏ (D-81) hoặc ma trận không đủ câu để bốc |
 | `PUBLISH_VALIDATION_FAILED` | 422 | Không publish được; `errors[]` liệt kê toàn bộ lỗi |
+| `NO_ASSIGNMENTS` | 422 | Đề `ASSIGNED` đã phát hành phải còn ít nhất một lớp, nhóm hoặc người được gán (D-78); cũng là một lỗi trong `errors[]` khi `validate` / `publish` |
 | `INVALID_STATE_TRANSITION` | 422 | Chuyển trạng thái không hợp lệ |
 | `RESULT_NOT_AVAILABLE` | 422 | Chưa đến lúc được xem điểm / xem lại bài |
 | `HINT_LIMIT_REACHED` | 422 | Đã mở đủ số câu gợi ý cho phép của lượt thi (D-62) |
@@ -125,6 +122,12 @@ Lỗi nghiệp vụ (422):
 | `INVALID_CURRENT_PASSWORD` | 422 | Mật khẩu hiện tại không đúng khi đổi mật khẩu |
 | `CANNOT_MODIFY_SELF` | 422 | Tự vô hiệu hóa / tự gỡ ADMIN / tự ẩn danh hóa |
 | `USER_ANONYMIZED` | 422 | Thao tác trên user đã bị ẩn danh hóa |
+| `COMMENT_TOO_LONG` | 400 | Nhận xét khi chấm tay quá dài (D-80) |
+| `QUESTION_REPORT_NOT_ALLOWED` / `QUESTION_REPORT_CLOSED` | 422 | Báo câu lỗi khi chưa nộp hoặc lượt đã hủy / báo lỗi đã được xử lý (D-46, mục 6.8c) |
+| `ZALO_ALREADY_SENT` | 409 | Báo cáo của buổi đã gửi, chưa có `force` (D-45, mục 6.8b2) |
+| `ZALO_NOT_CONFIGURED` / `ZALO_NO_RECIPIENTS` | 422 | Chưa cấu hình gửi Zalo / không có người nhận hợp lệ (D-45) |
+| `PAYROLL_LOCKED` | 403 | Thiếu hoặc hết hạn token mở khóa trang lương (D-67, mục 6.8d) |
+| `PAYROLL_PASSWORD_INCORRECT` / `_LOCKED_OUT` / `_ALREADY_SET` / `_NOT_SET` | 422 | Mật khẩu cấp 2: sai, tạm khóa, đã đặt, chưa đặt (D-67) |
 | `PASSWORD_CHANGE_REQUIRED` | 403 | Tài khoản phải đổi mật khẩu trước khi dùng chức năng khác |
 | `CSRF_CHECK_FAILED` | 403 | Refresh/logout thiếu header `X-Requested-With` hoặc sai `Origin` |
 | `RATE_LIMITED` | 429 | Gửi quá nhiều request |
@@ -175,7 +178,7 @@ Refresh token **không nằm trong body**; nó được set qua `Set-Cookie` (xe
 | GET | `/api/users/{id}` | `User.View` |
 | POST | `/api/users` | `User.Create` |
 | GET | `/api/users/import/template` → file `.xlsx` (sheet `TaiKhoan`, `HuongDan`, `VaiTro`, `Lop`) | `User.Create` |
-| POST | `/api/users/import?dryRun=` (multipart, trường `file`) → `UserImportResult { dryRun, imported, totalRows, validRows, importedCount, rows[{ rowNumber, userName, fullName, roles, classes, temporaryPassword, issues[{ field, code, message }] }] }`. `temporaryPassword` chỉ có sau import thật, với dòng để trống mật khẩu. Lỗi file: 400 `IMPORT_FILE_REQUIRED` / `IMPORT_FILE_INVALID` / `IMPORT_COLUMNS_MISSING` / `IMPORT_EMPTY`. Quy tắc: `02` mục 5.2 | `User.Create` (+ `Class.Manage` nếu xếp lớp) |
+| POST | `/api/users/import?dryRun=` (multipart, trường `file`) → `UserImportResult { dryRun, imported, totalRows, validRows, importedCount, rows[{ rowNumber, userName, fullName, roles, classes, temporaryPassword, issues[{ field, code, message }] }] }`. `temporaryPassword` chỉ có sau import thật, với dòng để trống mật khẩu. Lỗi file: 400 `IMPORT_FILE_REQUIRED` / `IMPORT_FILE_INVALID` / `IMPORT_COLUMNS_MISSING` / `IMPORT_EMPTY`. Quy tắc: `02` mục 5.3 | `User.Create` (+ `Class.Manage` nếu xếp lớp) |
 | PUT | `/api/users/{id}` | `User.Update` |
 | PATCH | `/api/users/{id}/status` `{ isActive, reason }` | `User.Update` |
 | POST | `/api/users/bulk-status` `{ userIds, isActive, reason? }` → `{ changed, unchanged, skipped }` (D-40): khóa / mở khóa hàng loạt, tối đa 1000 id; rỗng hoặc quá 1000 → 400 `VALIDATION_FAILED`. `skipped` = tài khoản của chính mình, không tồn tại, hoặc đã ẩn danh hóa khi mở khóa | `User.Update` |
@@ -196,11 +199,13 @@ Refresh token **không nằm trong body**; nó được set qua `Set-Cookie` (xe
 | GET/POST | `/api/classes` (lọc `keyword`, `schoolYear`, `isActive`; sort `code`, `name`, `schoolYear`, `createdAt`) | `Class.View` / `Class.Manage` |
 | GET/PUT | `/api/classes/{id}` (PUT kèm `rowVersion`; mã lớp không đổi) | `Class.View` / `Class.Manage` |
 | PATCH | `/api/classes/{id}/status` `{ isActive }` | `Class.Manage` |
-| DELETE | `/api/classes/{id}` → 204; còn gán cho đề → 409 `CLASSROOM_IN_USE` | `Class.Manage` |
+| DELETE | `/api/classes/{id}` → 204; còn gán cho đề, video hoặc đã có buổi điểm danh → 409 `CLASSROOM_IN_USE` | `Class.Manage` |
 | GET | `/api/classes/{id}/students` | `Class.View` |
 | POST | `/api/classes/{id}/students` `{ userIds }` (chỉ role `STUDENT`, tối đa 500) | `Class.Manage` |
 | DELETE | `/api/classes/{id}/students/{userId}` | `Class.Manage` |
 | GET | `/api/classes/{id}/students/{userId}/progress` → `StudentClassProgressDto` (tiến độ làm các đề được gán cho lớp của một học viên) | `Class.View` |
+| GET | `/api/classes/{id}/score-report?month=yyyy-MM` (bỏ trống = tháng hiện tại; sai định dạng → 400) → `ClassScoreReportDto { classroomId, classroomCode, classroomName, year, month, classAverage10, students[{ userId, userName, fullName, countedExams, totalScore10, average10, items[{ examId, examCode, examName, attemptId, submittedAt, submittedDate, totalScore, maxScore, score10, pendingManual }] }] }`, học viên xếp `average10` cao → thấp (`02` mục 5.1a) | `Class.View` |
+| GET | `/api/classes/{id}/score-report/export?month=yyyy-MM` → file `.xlsx` (sheet "Chi tiết", "Xếp hạng") | `Class.View` |
 | GET | `/api/roles`, `/api/permissions` | `Role.View` |
 | POST/PUT | `/api/roles`, `/api/roles/{id}` | `Role.Manage` (không sửa được role `IsSystem`) |
 | PUT | `/api/roles/{id}/permissions` `{ permissionIds }` | `Role.Manage` |
@@ -258,14 +263,14 @@ Câu hỏi không có điểm (D-82). Client cũ gửi `defaultScore` thì bị 
 ### 6.4 Đề thi và version
 | Method | Route | Quyền |
 |---|---|---|
-| GET | `/api/exams` (lọc `status`, `keyword`, `categoryId`; mỗi dòng có `categoryId`, `categoryName`) | `Exam.View` |
+| GET | `/api/exams` (lọc `status`, `keyword`, `categoryId`, `kind`; mỗi dòng có `categoryId`, `categoryName`) | `Exam.View` |
 | GET | `/api/exams/{id}` (gồm version PUBLISHED / DRAFT hiện tại) | `Exam.View` |
 | POST | `/api/exams` (tạo đề DRAFT kèm version 1 DRAFT; `categoryId?` = chuyên đề của đề, D-30, phải đang hoạt động; `kind?` = `GRADED` mặc định / `PRACTICE` đề luyện, D-33 — PUT cũng nhận `kind`; DTO đề, đề của học viên và lượt thi có `kind`) | `Exam.Create` |
-| PUT | `/api/exams/{id}` (các trường của `Exams`, kèm `rowVersion`) | `Exam.Update` |
-| DELETE | `/api/exams/{id}` (chỉ khi chưa từng publish) | `Exam.Delete` |
+| PUT | `/api/exams/{id}` (các trường của `Exams`, kèm `rowVersion`). Đề không còn ở DRAFT: đổi `kind` → 409 `EXAM_KIND_LOCKED`, đổi `code` → 409 `EXAM_NOT_DRAFT` | `Exam.Update` |
+| DELETE | `/api/exams/{id}?force=` → 204, ở mọi trạng thái của đề. Còn lượt đang làm → 409 `EXAM_HAS_ACTIVE_ATTEMPTS`; đã có lượt thi mà không có `force=true` → 409 `EXAM_HAS_ATTEMPTS`; `force=true` xóa vĩnh viễn cả lượt thi và kết quả (`02` mục 10) | `Exam.Delete` |
 | POST | `/api/exams/delete-check` `{ examIds }` (≤ 100) → `[{ id, code, name, status, attemptCount, studentCount, activeAttemptCount }]` — kiểm tra trước khi xóa nhiều đề (D-54) | `Exam.Delete` |
 | POST | `/api/exams/bulk-delete` `{ examIds, force }` → `{ deleted, deletedAttempts }`. Có lượt đang làm → 409 `EXAM_HAS_ACTIVE_ATTEMPTS` (không xóa đề nào); đã có lượt thi mà `force = false` → 409 `EXAM_HAS_ATTEMPTS`; `examIds` rỗng / > 100 → 400 | `Exam.Delete` |
-| POST | `/api/exams/{id}/clone` (**clone thành một đề mới**, lấy version mới nhất) | `Exam.Create` |
+| POST | `/api/exams/{id}/clone` `{ code?, name? }` (**clone thành một đề mới**, lấy version mới nhất) | `Exam.Create` |
 | POST | `/api/exams/{id}/close` `{ forceSubmitInProgress }` | `Exam.Close` |
 | POST | `/api/exams/{id}/reopen` | `Exam.Close` |
 | PATCH | `/api/exams/{id}/review-policy` `{ reviewPolicy }` → `ExamDetail`. Đổi `ReviewPolicy` của **mọi version** của đề, kể cả đã publish (D-37) | `Exam.Update` |
@@ -280,20 +285,20 @@ Câu hỏi không có điểm (D-82). Client cũ gửi `defaultScore` thì bị 
 | POST | `/api/exams/{id}/versions/{versionId}/validate` (kiểm tra thử, không publish) | `Exam.Update` |
 | POST | `/api/exams/{id}/versions/{versionId}/publish` | `Exam.Publish` |
 | GET | `/api/exams/{id}/assignments` (mỗi lớp trong `classrooms[]` có `reviewPolicy`, `closeAt`, null = theo đề; mỗi người trong `users[]` có `classCodes`: mã các lớp đang hoạt động, `reviewPolicy`, `closeAt`, `note`; lớp và người có `rowVersion` của **dòng gán**; cả đề có `lastCloseAt`: giờ đóng cuối, null = còn dòng không giới hạn, và `inProgressCount`: số lượt đang làm ở mọi version, D-78) | `Exam.View` |
-| PUT | `/api/exams/{id}/assignments` `{ groupIds, userIds, classroomIds }` (thay toàn bộ danh sách; dòng vẫn còn trong danh sách giữ cài đặt riêng). Giao diện chỉ dùng lúc vừa tạo đề | `Exam.Assign` |
+| PUT | `/api/exams/{id}/assignments` `{ groupIds, userIds, classroomIds, accessMode? }` (thay toàn bộ danh sách, tối đa 1000 dòng; dòng vẫn còn trong danh sách giữ cài đặt riêng). Danh sách rỗng với đề `ASSIGNED` đã phát hành → 422 `NO_ASSIGNMENTS`. Giao diện chỉ dùng lúc vừa tạo đề | `Exam.Assign` |
 | POST, DELETE | `/api/exams/{id}/assignments/classrooms/{classroomId}`, `…/assignments/users/{userId}` → như `GET assignments` (D-78). Gán / bỏ gán **một** dòng. Gán dòng đã có → 200, giữ cài đặt; bỏ dòng không còn → 200; lớp / người không tồn tại → 404; bỏ dòng cuối của đề `ASSIGNED` đã phát hành → 422 `NO_ASSIGNMENTS` | `Exam.Assign` |
-| PATCH | `/api/exams/{id}/assignments/classrooms/{classroomId}` `{ closeAt, reviewPolicy, rowVersion }`, `…/assignments/users/{userId}` `{ closeAt, reviewPolicy, note, rowVersion }` → như `GET assignments` (D-78). Gửi đủ mọi trường, null = xóa cài đặt riêng. Giờ ngoài khoảng cho phép → 400 `VALIDATION_FAILED` trường `closeAt`; dòng chưa gán → 404; `rowVersion` cũ → 409 `CONCURRENCY_CONFLICT`. Không đổi `rowVersion` của đề | `Exam.Update` |
+| PATCH | `/api/exams/{id}/assignments/classrooms/{classroomId}` `{ closeAt, reviewPolicy, rowVersion }`, `…/assignments/users/{userId}` `{ closeAt, reviewPolicy, note, rowVersion }` → như `GET assignments` (D-78). Gửi đủ mọi trường, null = xóa cài đặt riêng; `note` tối đa 500 ký tự. Giờ ngoài khoảng cho phép → 400 `VALIDATION_FAILED` trường `closeAt`; dòng chưa gán → 404; `rowVersion` cũ → 409 `CONCURRENCY_CONFLICT`. Không đổi `rowVersion` của đề | `Exam.Update` |
 | PATCH | `/api/exams/{id}/assignments/access-mode` `{ accessMode }` → như `GET assignments` (D-78). Không đụng danh sách gán; chuyển sang `ASSIGNED` khi đề đã phát hành mà chưa gán ai → 422 `NO_ASSIGNMENTS`. Đổi `rowVersion` của đề | `Exam.Assign` |
 | PATCH | `/api/exams/{id}/classrooms/{classroomId}/review-policy` `{ reviewPolicy }` → như `GET assignments`. Chính sách xem lại bài và đáp án riêng cho lớp (D-65); `null` = theo đề. Lớp chưa được gán đề → 404 `CLASSROOM_NOT_FOUND` | `Exam.Update` |
-| POST | `/api/exams/{id}/versions/{versionId}/pool-rules` `{ categoryIds?, difficulties?, tags?, questionType?, drawCount, scorePerQuestion, questionSetId? }` (D-61, D-81) → `VersionDetail` (có `poolRules[]`, mỗi quy tắc có `tags[]`, `questionSetId`, `questionSetName`). `tags`: câu mang một trong các tag, tối đa 10; trường cũ `tag` (một tag) vẫn nhận và gộp vào `tags`. Lỗi: `POOL_TOO_LARGE`, `TAGS_TOO_MANY`, `TAG_TOO_LONG`; 400 `QUESTION_SET_NOT_FOUND` (trường `questionSetId`); 400 `INSUFFICIENT_POOL_CANDIDATES` (trường `drawCount`, chỉ khi có `questionSetId`) | `Exam.Update` |
+| POST | `/api/exams/{id}/versions/{versionId}/pool-rules` `{ categoryIds?, difficulties?, tags?, questionType?, drawCount, scorePerQuestion, questionSetId? }` (D-61, D-81) → `VersionDetail` (có `poolRules[]`, mỗi quy tắc có `tags[]`, `questionSetId`, `questionSetName`). `tags`: câu mang một trong các tag, tối đa 10; trường cũ `tag` (một tag) vẫn nhận và gộp vào `tags`. Lỗi: `POOL_TOO_LARGE`, `TAGS_TOO_MANY`, `TAG_TOO_LONG`; 400 `QUESTION_SET_NOT_FOUND` (trường `questionSetId`); 400 `INSUFFICIENT_POOL_CANDIDATES` (trường `drawCount`, chỉ khi có `questionSetId`); 422 `INVALID_EXAM` khi `drawCount` hoặc `scorePerQuestion` ngoài khoảng cho phép; 422 `QUESTION_CATEGORY_MISMATCH` (D-30) | `Exam.Update` |
 | POST | `/api/exams/{id}/versions/{versionId}/pool-rules/{ruleId}/refresh` (snapshot lại câu ứng viên) | `Exam.Update` |
 | DELETE | `/api/exams/{id}/versions/{versionId}/pool-rules/{ruleId}` | `Exam.Update` |
 | GET | `/api/exams/{id}/versions/{versionId}/matrix-stats` (số câu đang có trong ngân hàng theo từng mức độ, theo bộ lọc chuyên đề / tag / loại câu — để nhập ma trận) | `Exam.View` |
-| POST | `/api/exams/{id}/versions/{versionId}/matrix-draw` (tạo đề theo ma trận: số câu mỗi mức `level1Count`…`level5Count`, theo chuyên đề / tag / loại câu, `mode` = bốc cố định ngay hoặc tạo quy tắc ngẫu nhiên; `02` mục 4.8). `scorePerQuestion` null: chế độ `STATIC` thêm câu chưa có điểm, chế độ `POOL` → 400 `SCORE_REQUIRED_FOR_POOL` (D-82). Chi tiết body: `MatrixDrawRequest` trong OpenAPI | `Exam.Update` |
+| POST | `/api/exams/{id}/versions/{versionId}/matrix-draw` (tạo đề theo ma trận: số câu mỗi mức `level1Count`…`level10Count`, theo chuyên đề / tag / loại câu, `mode` = bốc cố định ngay hoặc tạo quy tắc ngẫu nhiên; `02` mục 4.8). `scorePerQuestion` null: chế độ `STATIC` thêm câu chưa có điểm, chế độ `POOL` → 400 `SCORE_REQUIRED_FOR_POOL` (D-82). Chi tiết body: `MatrixDrawRequest` trong OpenAPI | `Exam.Update` |
 | GET | `/api/admin/exams/{examId}/manual-grading?status=PENDING\|GRADED\|ALL&examQuestionId=&page=` → câu tự luận cần / đã chấm của các phiên bản `MANUAL`, có `answerText`, `images[]`, `explanation` (đáp án mẫu), `manualScore`, `manualComment` | `Attempt.Grade` |
-| POST | `/api/admin/attempts/{attemptId}/questions/{attemptQuestionId}/manual-grade` `{ score, comment }` → tổng điểm mới, `pendingManualCount` (D-80). Điểm từ 0 đến điểm tối đa, tối đa 2 chữ số thập phân. Lỗi: `ESSAY_NOT_GRADED`, `NOT_ESSAY_QUESTION`, `ANSWER_EMPTY`, `RESULT_NOT_AVAILABLE` (lượt chưa nộp hoặc đã hủy) | `Attempt.Grade` |
+| POST | `/api/admin/attempts/{attemptId}/questions/{attemptQuestionId}/manual-grade` `{ score, comment }` → `{ attemptId, totalScore, maxScore, percentage, passed, pendingManualCount }` (D-80). Điểm từ 0 đến điểm tối đa, tối đa 2 chữ số thập phân, sai → 422 `INVALID_ATTEMPT`; `comment` tối đa 2000 ký tự, quá → 400 `COMMENT_TOO_LONG`. Lỗi khác: `ESSAY_NOT_GRADED`, `NOT_ESSAY_QUESTION`, `ANSWER_EMPTY`, `RESULT_NOT_AVAILABLE` (lượt chưa nộp hoặc đã hủy) | `Attempt.Grade` |
 | POST | `/api/admin/attempts/{attemptId}/submission-email/resend` → `{ emailStatus, queuedCount }` (D-80, `02` mục 2.4). Người đã nhận không nhận lại. Lỗi: `EMAIL_*` ở mục 4 | `Attempt.Grade` |
-| GET | `/api/exams/{id}/user-overrides?page=&pageSize=` | `Exam.View` | Học viên đang được cấp thêm lượt (`extraAttempts > 0`), mới nhất trước |
+| GET | `/api/exams/{id}/user-overrides?page=&pageSize=` (học viên đang được cấp thêm lượt, `extraAttempts > 0`, mới nhất trước) | `Exam.View` |
 | PUT | `/api/exams/{id}/user-overrides/{userId}` `{ extraAttempts, note }` | `Attempt.Manage` |
 
 ### 6.4a Quản lý Phòng luyện (D-49)
@@ -302,7 +307,7 @@ Mọi endpoint cần quyền `PracticeRoom.Manage` (không cần `Exam.View`); c
 
 | Method + path | Ghi chú |
 |---|---|
-| GET `/api/practice-room/sections` | Mọi mục theo thứ tự (tối đa 30): `{ id, name, description, isActive, sortOrder, examCount, rowVersion }` |
+| GET `/api/practice-room/sections` | Mọi mục theo thứ tự (tối đa 100, gồm mục con): `{ id, name, description, isActive, sortOrder, examCount, rowVersion, parentId }` |
 | POST `/api/practice-room/sections` `{ name, description?, isActive }` | 201; mục mới xếp cuối |
 | PUT `/api/practice-room/sections/{id}` `{ name, description?, isActive, rowVersion }` | Đổi tên, mô tả, ẩn / hiện |
 | DELETE `/api/practice-room/sections/{id}` | 204; không xóa đề |
@@ -321,7 +326,7 @@ Mỗi dòng đề: `{ examId, code, name, kind, status, accessMode, assignmentCo
 | GET | `/api/exams/{id}/versions/{versionId}/questions` (kèm cờ `sourceChanged`) | `Exam.View` |
 | POST | `/api/exams/{id}/versions/{versionId}/questions` `{ questionIds: [...], score? }` **hoặc** `{ items: [{ questionId, score? }] }` (điểm từng câu, giữ thứ tự gửi lên), tối đa 500 câu. Không có `score` = chưa có điểm (D-82). Lỗi 400: `SCORE_INVALID` (`score` hoặc `items[i].score`), `QUESTION_IDS_REQUIRED` khi rỗng cả hai, `VALIDATION_FAILED` khi gửi cả hai dạng hoặc `items` trùng câu | `Exam.Update` |
 | PATCH | `/api/exams/{id}/versions/{versionId}/questions/{examQuestionId}` `{ score }` (0,01–100, tối đa 2 chữ số thập phân; sai → 422 `INVALID_EXAM`) | `Exam.Update` |
-| PUT | `/api/exams/{id}/versions/{versionId}/scores` `{ questions?: [{ examQuestionId, score }], poolRules?: [{ poolRuleId, scorePerQuestion }] }` → `VersionDetail` (cân đối điểm, D-82). Lưu tất cả hoặc không; câu / quy tắc không gửi thì giữ nguyên; đổi điểm quy tắc thì mọi câu ứng viên đổi theo. 400 `SCORE_INVALID` (trường `questions[i].score`, `poolRules[i].scorePerQuestion`); 400 `VALIDATION_FAILED` khi rỗng cả hai, trùng, không thuộc phiên bản, hoặc là câu ứng viên của pool; 409 `VERSION_IMMUTABLE` khi đã publish; 409 `CONCURRENCY_CONFLICT` khi người khác vừa lưu cùng lúc | `Exam.Update` |
+| PUT | `/api/exams/{id}/versions/{versionId}/scores` `{ questions?: [{ examQuestionId, score }], poolRules?: [{ poolRuleId, scorePerQuestion }] }` → `VersionDetail` (cân đối điểm, D-82). Lưu tất cả hoặc không; câu / quy tắc không gửi thì giữ nguyên; đổi điểm quy tắc thì mọi câu ứng viên đổi theo. 400 `SCORE_INVALID` (trường `questions[i].score`, `poolRules[i].scorePerQuestion`); 400 `VALIDATION_FAILED` khi rỗng cả hai, trùng, không thuộc phiên bản, hoặc là câu ứng viên của pool; 409 `VERSION_IMMUTABLE` khi đã publish; 409 `CONCURRENCY_CONFLICT` chỉ khi hai request chạy chồng nhau. Body không có `rowVersion`: lưu từ trang mở trước khi người khác lưu thì ghi đè, không báo | `Exam.Update` |
 | DELETE | `/api/exams/{id}/versions/{versionId}/questions/{examQuestionId}` | `Exam.Update` |
 | PUT | `/api/exams/{id}/versions/{versionId}/questions/order` `{ examQuestionIds: [...] }` (thứ tự đầy đủ) | `Exam.Update` |
 | POST | `/api/exams/{id}/versions/{versionId}/questions/sync` `{ examQuestionIds?: [...] }` (đồng bộ từ ngân hàng) | `Exam.Update` |
@@ -346,7 +351,7 @@ Response: số lượt đã chấm lại, và số học viên có điểm hoặ
 | GET | `/api/student/classes` (lớp đang hoạt động của tôi, D-28) | Student |
 | GET | `/api/student/attendance/classes/{classId}/history?month=yyyy-MM` (điểm danh + điểm BTVN tháng của chính tôi, thứ hạng ĐTB trong lớp; lớp tôi không học → 404; không trả SĐT phụ huynh). Là trang mặc định của học viên sau khi đăng nhập | Student |
 | GET | `/api/student/category-scores` (bảng điểm theo chuyên đề ở trang "Thông tin": mỗi đề một điểm chính thức, chỉ điểm được phép xem, bỏ lượt hủy / còn chờ chấm) → `[{ categoryId, categoryName, parentName, examCount, averagePercentage, bestPercentage }]` (`categoryId` null = đề chưa gắn chuyên đề) | Student |
-| GET | `/api/student/practice-room` (các mục Phòng luyện đang hiện, theo thứ tự, D-49; `examCount` chỉ đếm đề học viên thấy được; `doneCount` = số đề trong đó học viên đã nộp ít nhất một lượt, D-75) → `[{ id, name, description, examCount }]` | Student |
+| GET | `/api/student/practice-room` (các mục Phòng luyện đang hiện, theo thứ tự, D-49; `examCount` chỉ đếm đề học viên thấy được; `doneCount` = số đề trong đó học viên đã nộp ít nhất một lượt, D-75) → `[{ id, name, description, examCount, parentId, doneCount }]` | Student |
 | GET | `/api/student/exams` (`classroomId` tùy chọn: chỉ đề gán cho lớp đó, học viên phải thuộc lớp; `sectionId` tùy chọn: đề trong mục Phòng luyện đang hiện, theo thứ tự của mục; `inPracticeRoom=true`: đề nằm trong ít nhất một mục đang hiện; `kind=GRADED\|PRACTICE`; `keyword` tìm theo mã, tên đề và tên chuyên đề; luôn chỉ trong số đề học viên được thấy). Mỗi đề có thêm `categoryName`, `officialMaxScore` (null khi `officialScore` bị ẩn), `assignedByName`, `assignedAt` (chỉ từ dòng gán áp dụng cho học viên); `latestAttemptId` tính cả lượt hệ thống tự nộp. Thứ tự: giờ mở mới nhất trước, rồi tên, rồi `id` nên chia trang không trùng, không sót (D-76) | Student |
 | GET | `/api/student/exams/{examId}` (`endAt` ở đây và ở danh sách là giờ đóng của **chính học viên đó**, D-78) | Student |
 | POST | `/api/student/exams/{examId}/start` | Student |
@@ -357,7 +362,7 @@ Response: số lượt đã chấm lại, và số học viên có điểm hoặ
 | DELETE | `/api/student/attempts/{attemptId}/questions/{questionId}/images/{imageId}` → danh sách ảnh còn lại | Student (chủ sở hữu) |
 | PUT | `/api/student/attempts/{attemptId}/questions/{questionId}/images/order` `{ imageIds }` (đúng và đủ ảnh của câu) → danh sách ảnh | Student (chủ sở hữu) |
 | GET | `/api/attempt-images/{id}?exp=&sig=` (ảnh bài làm; URL lấy từ `images[].url`, hạn 1–2 giờ; sai chữ ký, hết hạn → 404) | Chữ ký trong URL |
-| GET | `/api/student/results/{attemptId}/submission-file` → file `.md` bài làm của mình, **không có đáp án, đúng / sai, điểm từng câu** (D-80). Lượt đang làm hoặc đã hủy → 422 `RESULT_NOT_AVAILABLE` | Student (chủ sở hữu) |
+| GET | `/api/student/results/{attemptId}/submission-file` → file `.md` bài làm của mình, **không có đáp án, đúng / sai, điểm từng câu** (D-80). Lượt đang làm hoặc đã hủy → 422 `RESULT_NOT_AVAILABLE`. *Lệch chưa xử lý (12/2026):* code mới chặn lượt đang làm; lượt đã hủy vẫn tải được qua API, giao diện thì đã ẩn nút | Student (chủ sở hữu) |
 | POST | `/api/student/attempts/{attemptId}/question-times` | Student (chủ sở hữu). Body `{ items: [{ questionId, seconds }] }` (1–200 câu, giây ≥ 0, cộng dồn) → `{ updated }`. Lượt đã nộp → `updated = 0`. Review / chi tiết lượt thi admin trả thêm `timeSpentSeconds`, `slowThresholdSeconds` mỗi câu (02 mục 6.8) |
 | POST | `/api/student/attempts/{attemptId}/submit` | Student (chủ sở hữu) |
 | GET | `/api/student/attempts/{attemptId}/result` | Student (chủ sở hữu) |
@@ -426,17 +431,17 @@ Response: số lượt đã chấm lại, và số học viên có điểm hoặ
   "correctCount": 8, "totalQuestion": 10, "passed": true,
   "reviewAvailable": false, "reviewAvailableAt": "2026-09-30T10:00:00.000Z", "questions": null }
 ```
-- Khi `scoreVisible = false`: các trường điểm là `null`.
-- Đề chấm tay (D-80): còn câu chờ chấm thì `pendingManualGrading = true`, `totalScore`, `percentage`, `passed`, `questions` là `null`. `autoScore` / `autoMaxScore` là điểm phần tự động chấm, có ngay sau khi nộp nếu chính sách cho xem điểm.
+- Khi `scoreVisible = false`: `totalScore`, `maxScore`, `percentage`, `correctCount`, `passed` là `null`; `totalQuestion` vẫn có.
+- Đề chấm tay (D-80): còn câu chờ chấm thì `pendingManualGrading = true`, `scoreVisible = false` và `questions` là `null`. `autoScore` / `autoMaxScore` là điểm phần tự động chấm, có ngay sau khi nộp nếu chính sách cho xem điểm.
 - Khi `reviewAvailable = true`: `questions` gồm, cho từng câu, câu trả lời đã chọn, đáp án đúng, `isCorrect`, `score`, `explanation`, `theoryBasis` (D-48; luôn `null` với đề tính điểm, D-58).
 
 ### 6.8 Admin: lượt thi, kết quả, báo cáo
 | Method | Route | Quyền |
 |---|---|---|
-| GET | `/api/admin/exams/{examId}/attempts` (lọc `status`, `userId`, `keyword`; mỗi dòng có `emailStatus`, `emailErrorCode` của email bài nộp, null = chưa có, D-80) | `Attempt.View` |
-| GET | `/api/admin/exams/{examId}/results` (`official=true` chỉ lấy điểm chính thức) | `Result.View` |
-| GET | `/api/admin/exams/{examId}/results/export` → file `.xlsx` | `Result.Export` |
-| GET | `/api/admin/exams/{examId}/results/matrix?versionId=&sortBy=totalScore\|userName&sortDir=&page=&pageSize=` → `{ versionId, versionNumber, versions: [{ versionId, versionNumber, resultCount }], questions: [{ examQuestionId, order, type, isVoided, contentPreview, attemptCount, correctCount, averageTimeSeconds }], rows: Paged<{ attemptId, userId, userName, fullName, attemptNumber, submittedAt, durationSeconds, totalScore, maxScore, cells }> }` (D-76). Bảng học sinh × câu của các lượt **chính thức**; `cells` cùng thứ tự `questions`, mỗi ô `{ state: CORRECT\|WRONG\|BLANK\|ESSAY, timeSpentSeconds, score }`, null = lượt không có câu đó. `score` chỉ có ở câu tự luận của đề chấm tay; câu tự luận được một phần điểm là `ESSAY` (D-80). `correctCount` là null với câu đã hủy và câu tự luận của đề không chấm tay. Tổng theo câu tính trên mọi lượt, không chỉ trang đang xem. `sortBy` khác → 400 `SORT_INVALID`; phiên bản không thuộc đề → 404 | `Result.View` |
+| GET | `/api/admin/exams/{examId}/attempts` (lọc `status`, `userId`, `keyword`; mỗi dòng có `emailStatus`, `emailErrorCode` của email bài nộp, null = chưa có, D-80. `emailStatus`: `PENDING`, `SENDING`, `SENT`, `FAILED`, `SKIPPED`; nhãn của các mã lỗi ở `i18n/vi.json`, khối `submissionEmail.reason`) | `Attempt.View` |
+| GET | `/api/admin/exams/{examId}/results` (`official=true` chỉ lấy điểm chính thức; lượt còn câu tự luận chờ chấm chưa phải điểm chính thức, D-80; mỗi dòng có `pendingManualCount`) | `Result.View` |
+| GET | `/api/admin/exams/{examId}/results/export?official=` → file `.xlsx` | `Result.Export` |
+| GET | `/api/admin/exams/{examId}/results/matrix?versionId=&sortBy=totalScore\|userName&sortDir=&page=&pageSize=` → `{ versionId, versionNumber, versions: [{ versionId, versionNumber, resultCount }], questions: [{ examQuestionId, order, type, isVoided, contentPreview, attemptCount, correctCount, averageTimeSeconds }], rows: Paged<{ attemptId, userId, userName, fullName, attemptNumber, submittedAt, durationSeconds, totalScore, maxScore, cells }> }` (D-76). Bảng học sinh × câu của các lượt **chính thức**. Không gửi `versionId` thì lấy phiên bản đang phát hành, không có thì phiên bản mới nhất không phải nháp; mặc định điểm cao trước. `cells` cùng thứ tự `questions`, mỗi ô `{ state: CORRECT\|WRONG\|BLANK\|ESSAY, timeSpentSeconds, score }`, null = lượt không có câu đó. `score` chỉ có ở câu tự luận của đề chấm tay; câu tự luận được một phần điểm là `ESSAY` (D-80). `correctCount` là null với câu đã hủy và câu tự luận của đề không chấm tay. Tổng theo câu tính trên mọi lượt, không chỉ trang đang xem. `sortBy` khác → 400 `SORT_INVALID`; phiên bản không thuộc đề → 404 | `Result.View` |
 | GET | `/api/admin/attempts/{attemptId}` (chi tiết, đáp án, sự kiện; mỗi câu có `questionOrder` = thứ tự gốc trong phiên bản, `order` = thứ tự trong lượt thi; câu tự luận có `images[]`, `manualScore`, `manualComment`, D-80) | `Attempt.View` |
 | POST | `/api/admin/attempts/{attemptId}/extend` `{ minutes, reason }` | `Attempt.Manage` |
 | POST | `/api/admin/attempts/{attemptId}/force-submit` `{ reason }` | `Attempt.Manage` |
@@ -468,7 +473,7 @@ classrooms: [{ id, code, name }], durationMinutes, displayOrder, isActive, creat
 (`classrooms` rỗng = bài chung). Lọc `classroomId` trả các bài có gắn lớp đó.
 `documentUrl` (tài liệu PDF đi kèm, không bắt buộc) phải là link `https://drive.google.com` / `https://docs.google.com`,
 sai → 400 `INVALID_DOCUMENT_URL`; gửi rỗng là bỏ tài liệu.
-`homeworkUrl` (bài tập về nhà, D-39) cùng quy tắc link, sai → 400 `INVALID_HOMEWORK_URL`; gửi rỗng là gỡ bài tập.
+`homeworkUrl` (bài tập về nhà, D-39) cùng quy tắc link, sai → 400 `INVALID_HOMEWORK_URL`; gửi rỗng là gỡ bài tập. Đây chỉ là link để học viên mở xem: không có endpoint nộp hay chấm bài tập về nhà.
 
 ### 6.8b Điểm danh & BTVN (D-31)
 
@@ -477,14 +482,20 @@ Mọi route cần `Attendance.Take`; lớp không do mình chủ nhiệm (và kh
 | Method | Route | Ghi chú |
 |---|---|---|
 | GET | `/api/attendance/classes?keyword=` | Lớp đang hoạt động được điểm danh (tối đa 100): `{ id, code, name, schoolYear, isActive, studentCount, homeroomTeacherName }` |
-| GET | `/api/attendance/classes/{classId}/sessions/{date}` | `AttendanceSessionDto { classroomId, classroomCode, classroomName, sessionDate, saved, topic, nextHomework, homeworkDeadline, parentNote, updatedAt, updatedByName, students: [{ studentId, userName, fullName, parentName, parentPhone, status, homeworkStatus, homeworkScore, note, inClass, studentPhone, level }], levelComments: [5 phần tử, loại 1..5], combinesComments }`. `combinesComments` = buổi in cả nhận xét riêng lẫn nhận xét nhóm (D-77). Ngày tương lai → 400 |
-| PUT | `/api/attendance/classes/{classId}/sessions/{date}` `{ topic, nextHomework, homeworkDeadline, parentNote, levelComments?, records: [{ studentId, status, homeworkStatus, homeworkScore, note, level }] }` | Lưu tự động: `topic` / `nextHomework` / `homeworkDeadline` (≤ 200 ký tự, 400 `DEADLINE_TOO_LONG`) / `parentNote` (≤ 1000, 400 `PARENT_NOTE_TOO_LONG`) luôn ghi; `levelComments` (đúng 5 phần tử, mỗi cái ≤ 500 ký tự) bỏ qua = giữ nguyên (400 `LEVEL_COMMENTS_INVALID`); `level` 1–5 hoặc null (400 `LEVEL_INVALID`); `records` chỉ cần học sinh vừa đổi (≤ 500). → `{ updatedAt, savedRecords }`. Điểm sai → 400 `SCORE_INVALID`; học sinh không thuộc lớp → 400 (`records`) |
+| GET | `/api/attendance/classes/{classId}/sessions/{date}` | `AttendanceSessionDto { classroomId, classroomCode, classroomName, sessionDate, saved, topic, nextHomework, homeworkDeadline, parentNote, updatedAt, updatedByName, students: [{ studentId, userName, fullName, parentName, parentPhone, status, homeworkStatus, homeworkScore, note, inClass, studentPhone, level, assessmentScore, needsAttention }], levelComments: [5 phần tử, loại 1..5], combinesComments }`. `combinesComments` = buổi in cả nhận xét riêng lẫn nhận xét nhóm (D-77). Ngày tương lai → 400 |
+| PUT | `/api/attendance/classes/{classId}/sessions/{date}` `{ topic, nextHomework, homeworkDeadline, parentNote, levelComments?, records: [{ studentId, status, homeworkStatus, homeworkScore, note, level, assessmentScore }] }` | Lưu tự động: `topic` / `nextHomework` / `homeworkDeadline` (≤ 200 ký tự, 400 `DEADLINE_TOO_LONG`) / `parentNote` (≤ 1000, 400 `PARENT_NOTE_TOO_LONG`) luôn ghi; `levelComments` (đúng 5 phần tử, mỗi cái ≤ 5000 ký tự; `note` cũng ≤ 5000) bỏ qua = giữ nguyên (400 `LEVEL_COMMENTS_INVALID` khi sai số phần tử, `LEVEL_COMMENT_TOO_LONG` khi quá dài); `level` 1–5 hoặc null (400 `LEVEL_INVALID`); `records` chỉ cần học sinh vừa đổi (≤ 500). → `{ updatedAt, savedRecords }`. Điểm sai → 400 `SCORE_INVALID`; học sinh không thuộc lớp → 400 (`records`) |
 | POST | `/api/attendance/classes/{classId}/sessions/{date}/reset` | Làm mới buổi → `AttendanceSessionDto` |
 | GET | `/api/attendance/classes/{classId}/sessions/{date}/export` | File .xlsx (buổi + tổng hợp tháng) |
 | PUT | `/api/attendance/classes/{classId}/students/{studentId}/contact` `{ fullName?, studentPhone, parentName, parentPhone }` | → `{ studentId, parentName, parentPhone, studentPhone, fullName }`; `fullName` (bỏ qua = giữ nguyên): giáo viên của lớp / quản trị đổi họ tên học sinh, rỗng → 400 `FULLNAME_REQUIRED`, ghi audit `USER_UPDATED`. Học sinh không có API tự đổi họ tên (chỉ `PUT /api/users/{id}` cần `User.Update`). SĐT sai → 400 `PHONE_INVALID`; học sinh không trong lớp / lớp không phụ trách → 404 |
-| GET | `/api/attendance/classes/{classId}/students/{studentId}/history?month=yyyy-MM` (xem thêm mục "Gửi tin Zalo" ngay dưới bảng này) | `{ studentId, userName, fullName, parentName, parentPhone, classroomName, year, month, averageScore, classRank, rankedCount, items: [{ sessionDate, topic, status, homeworkStatus, homeworkScore, note }] }`. `note` là nhận xét đã ghép theo D-77: buổi mới gồm nhận xét riêng và nhận xét nhóm, mỗi phần một dòng |
+| GET | `/api/attendance/classes/{classId}/students/{studentId}/history?month=yyyy-MM` | `{ studentId, userName, fullName, parentName, parentPhone, classroomName, year, month, averageScore, classRank, rankedCount, items: [{ sessionDate, topic, status, homeworkStatus, homeworkScore, note, assessmentScore }] }`. `note` là nhận xét đã ghép theo D-77: buổi mới gồm nhận xét riêng và nhận xét nhóm, mỗi phần một dòng |
+| GET | `/api/attendance/classes/{classId}/homework-report?month=yyyy-MM` | `HomeworkReportDto { classroomId, classroomCode, classroomName, teacherName, teacherUserName, year, month, classAverage, sessions[{ sessionDate, topic }], students[{ userId, userName, fullName, parentName, parentPhone, rank, scores[] (thẳng hàng với sessions, null = KP), submittedCount, totalHomework, homeworkAverage, finalScore, total, grade (EXCELLENT / GOOD / PASS / WEAK / PENDING) }] }`, xếp `total` cao → thấp (`02` mục 5.2c) |
+| PUT | `/api/attendance/classes/{classId}/homework-report/{year}/{month}/students/{studentId}` `{ finalScore }` | 0–10, tối đa 2 chữ số thập phân; null = xóa → `HomeworkReportDto` (cả bảng, đã tính lại hạng); học viên không thuộc lớp → 404 |
+| GET | `/api/attendance/classes/{classId}/homework-report/export?month=yyyy-MM` | File `.xlsx` (sheet "Tổng hợp") |
+| GET | `/api/attendance/classes/{classId}/gradebook?month=yyyy-MM` | `ClassGradebookDto { classroomId, classroomCode, classroomName, year, month, sessions: [{ sessionDate, topic }], students: [{ userId, userName, fullName, order, cells: [{ status, assessmentScore, homeworkScore } \| null], sessionAverage, finalScore, monthScore, rank, absences }], classAverage }`. Bảng điểm lớp theo tháng (D-74, `02` mục 5.2d). KT tháng sửa qua `PUT …/homework-report/{year}/{month}/students/{studentId}` |
 
-### 6.8b Gửi tin Zalo cho phụ huynh (D-45)
+`homeworkScore` chỉ đến từ request lưu buổi này; không endpoint nào ghi nó từ lượt thi hay đề luyện. `nextHomework` chỉ có trong `AttendanceSessionDto`, không có trong lịch sử học sinh và mọi API học viên (`02` mục 5.2).
+
+### 6.8b2 Gửi tin Zalo cho phụ huynh (D-45)
 
 Mọi route cần `Zalo.Send`; lớp không do mình chủ nhiệm (và không có `Attendance.ManageAll`) → 404 `CLASSROOM_NOT_FOUND`. Gửi thật là bất đồng bộ: tạo đợt chỉ đưa tin vào hàng đợi, job nền gửi dần.
 
@@ -527,7 +538,7 @@ Người xử lý (quyền `QuestionReport.Manage`):
 | POST | `/api/payroll/lock/unlock` `{ password }` | `Payroll.Manage` → `{ token, expiresAt }`. 422 `PAYROLL_PASSWORD_INCORRECT` / `PAYROLL_PASSWORD_LOCKED_OUT` / `PAYROLL_PASSWORD_NOT_SET` |
 | PUT | `/api/payroll/lock/password` `{ currentPassword, newPassword }` | `Payroll.Manage` → token mới; token cũ hết hiệu lực |
 | GET / DELETE | `/api/payroll/lock/users`, `/api/payroll/lock/users/{userId}` | `Payroll.Manage` + đã mở khóa: quản trị khác đã đặt mật khẩu cấp 2 / đặt lại cho người quên (không tự đặt lại được → 404) |
-| GET | `/api/payroll/months/{year}/{month}` | `Payroll.Manage` → `{ year, month, days, teachers: [{ id, userName, fullName, roles, isActive, mainRate, tcRate, title, note, hasCustomRate }], cells: [{ teacherId, date, sheet, value }], adjustments: [{ teacherId, substituteShifts, bonus, note }], defaults }` |
+| GET | `/api/payroll/months/{year}/{month}` | `Payroll.Manage` → `{ year, month, days, teachers: [{ id, userName, fullName, roles, isActive, mainRate, tcRate, title, note, hasCustomRate, baseSalary }], cells: [{ teacherId, date, sheet, value }], adjustments: [{ teacherId, substituteShifts, bonus, note }], defaults }` |
 | PUT | `/api/payroll/months/{year}/{month}/cells` `{ cells: [{ teacherId, date, sheet, value }] }` (≤ 2000; `value` trống = xóa ô) | `Payroll.Manage` → `{ saved, cells }` (đã chuẩn hóa). 400 `VALUE_INVALID` / `DATE_OUT_OF_PERIOD` / `TEACHER_INVALID` / `SHEET_INVALID` |
 | PUT | `/api/payroll/months/{year}/{month}/teachers/{teacherId}` `{ substituteShifts, bonus, note }` | `Payroll.Manage` |
 | DELETE | `/api/payroll/months/{year}/{month}` | `Payroll.Manage`: xóa chấm công + dạy thay + thưởng của tháng → số dòng đã xóa |
@@ -548,7 +559,7 @@ Người xử lý (quyền `QuestionReport.Manage`):
 
 Mọi endpoint `Payroll.Manage` ở bảng trên (trừ `/lock`, `/lock/setup`, `/lock/unlock`, `/lock/password`) đòi header `X-Payroll-Unlock: <token>`; thiếu, hết hạn (30 phút) hoặc mật khẩu đã đổi → 403 `PAYROLL_LOCKED` (D-67). `/me` không cần.
 
-`Payslip = { teacherId, userName, fullName, title, thcsShifts, thptShifts, substituteShifts, tcShifts, leaveDays, mainRate, tcRate, thcsAmount, thptAmount, tcAmount, bonus, total, note }`.
+`Payslip = { teacherId, userName, fullName, title, thcsShifts, thptShifts, substituteShifts, tcShifts, leaveDays, mainRate, tcRate, thcsAmount, thptAmount, tcAmount, bonus, total, note, baseSalary }`.
 
 ### 6.8d2 Cần chú ý và Tổng quan theo tháng (D-73)
 
@@ -593,12 +604,15 @@ Kiểm tra quyền luôn dựa trên **permission**. Bảng dưới chỉ thể 
 | Quản lý đề, version, publish, gán đề | Có | Không |
 | Sửa đáp án / chấm lại | Có | Không |
 | Quản lý Phòng luyện (`PracticeRoom.Manage`, D-49) | Có | Không |
+| Câu hỏi bị báo lỗi (`QuestionReport.Manage`, D-46) | Có | Không |
+| Chấm công & lương, thời khóa biểu (`Payroll.Manage`, `Timetable.Manage`, D-57) | Có | Không |
+| Kế toán (`Accounting.Manage`, D-72) | Có | Không |
 | Danh sách đề được thi, start, lưu đáp án, nộp bài | Không | Có (chỉ đề được phép) |
 | Kết quả của chính mình | Không | Có (theo chính sách hiển thị) |
 | Tất cả kết quả, export, thao tác trên lượt thi | Có | Không |
 | Báo cáo, dashboard, audit log | Có | Không |
 
-Vai trò `TEACHER` (seed): `Attendance.Take` — điểm danh lớp mình chủ nhiệm (D-31) — và `Zalo.Send` — gửi tin Zalo cho phụ huynh lớp đó (D-45); cả hai chỉ được cấp một lần khi permission được tạo. ADMIN có thêm `Attendance.ManageAll`, mở rộng cả hai ra mọi lớp.
+Vai trò `TEACHER` (seed): `Attendance.Take` — điểm danh lớp mình chủ nhiệm (D-31) — và `Zalo.Send` — gửi tin Zalo cho phụ huynh lớp đó (D-45); cả hai chỉ được cấp một lần khi permission được tạo. ADMIN có thêm `Attendance.ManageAll`, mở rộng cả hai ra mọi lớp. Vai trò `TEACHING_ASSISTANT` (seed, D-42) không có quyền mặc định. Giáo viên và trợ giảng xem phiếu lương, lịch dạy của mình qua các endpoint `/me` (kiểm tra theo vai trò); trợ giảng còn tự chấm công và ghi chú dòng của mình.
 
 ADMIN không thi thay học viên. Muốn thử đề thì dùng `preview`.
 

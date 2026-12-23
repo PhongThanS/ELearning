@@ -32,6 +32,7 @@
   Máy khác thì ghi đè bằng user-secrets hoặc biến môi trường `ConnectionStrings__DefaultConnection`.
 - `Include Error Detail=true` đưa giá trị dữ liệu vào thông báo lỗi của PostgreSQL (và vào log). Hữu ích khi dev; các file compose hiện cũng bật ở Production — nên tắt khi dữ liệu thật nhạy cảm.
 - Gửi tin Zalo: section `Zalo` (mặc định tắt) — xem mục 7b.
+- Email bài nộp: section `Email` (mặc định `Mode = OFF`) — xem mục 5.5. Khối trên chỉ ghi các khóa chính; còn `Email:Host`, `Username`, `Password`, `From` (đặt bằng biến môi trường), `WorkerEnabled`, `PollSeconds` (15), `BatchSize` (50).
 - Tùy chọn ít dùng: `Exam:ExpirationWorkerEnabled` (tắt job tự nộp trên một instance), `Monitoring:SnapshotEnabled`.
 - `UserRetention:DeleteLockedAfterDays` (mặc định 90, 0 = tắt), `UserRetention:SweepIntervalMinutes` (360), `UserRetention:BatchSize` (100): tự động **xóa vĩnh viễn** tài khoản khóa quá hạn cùng toàn bộ bài thi, điểm, điểm danh của họ (D-41). Muốn giữ lịch sử của học sinh nghỉ thì đặt 0 hoặc không khóa tài khoản.
 
@@ -45,7 +46,8 @@ Tạo builder
 → TimeProvider.System
 → Xác thực (JWT) → Phân quyền (policy theo permission, FallbackPolicy)
 → Application services, validators, graders
-→ BackgroundService: AttemptExpirationWorker, MonitoringSnapshotWorker
+→ BackgroundService: AttemptExpirationWorker, MonitoringSnapshotWorker, ZaloSendWorker (D-45),
+                     SubmissionEmailWorker (D-80), LockedUserCleanupWorker (D-41)
 → Rate limiter, ForwardedHeaders, CORS (nếu cần), OpenAPI (không bật ở Production)
 → Health checks
 → Build
@@ -96,7 +98,7 @@ Nginx (TLS, gzip, CSP/HSTS headers, rate limit thô)
    ├── /          → file tĩnh React (index.html không cache; asset có hash cache 1 năm)
    └── /api, /health → ASP.NET Core (Kestrel, HTTP nội bộ)
                           ↓
-                      PostgreSQL 17  (+ thư mục ảnh câu hỏi MEDIA_DIR trên đĩa)
+                      PostgreSQL 17  (+ thư mục MEDIA_DIR trên đĩa: ảnh câu hỏi, ảnh bài làm trong answers/)
 ```
 
 Máy chủ hiện tại không mở cổng ra Internet mà đi qua **Cloudflare Tunnel** (service `tunnel` trong `deploy/server/docker-compose.yml`, trỏ tới `http://web:80`); HTTPS do Cloudflare lo, Nginx chạy HTTP. Chi tiết: `deploy/server/README.md` mục 6.
@@ -155,7 +157,7 @@ docker compose up -d --build
 
 **Ghi chú:**
 - API tin `X-Forwarded-For` chỉ từ mạng compose `172.28.0.0/24` (`ReverseProxy:KnownNetworks`); Nginx **ghi đè** header này bằng IP thật của client, nên client không giả mạo được IP (rate limit theo IP phụ thuộc vào điều này).
-- Nginx: CSP `default-src 'self'` (chỉ `style-src` có `'unsafe-inline'` cho thuộc tính style của React), `X-Frame-Options DENY`, `nosniff`, HSTS chỉ qua HTTPS; `index.html` không cache, `/assets/*` cache 1 năm; `client_max_body_size 6m` cho import Excel, riêng `/api/questions/import-markdown/docx-*` (file đề Word, API nhận tối đa 30 MB) là `31m`; rate limit thô 200 request/giây/IP cho `/api`; trang 50x tĩnh.
+- Nginx: CSP `default-src 'self'` (chỉ `style-src` có `'unsafe-inline'` cho thuộc tính style của React), `X-Frame-Options DENY`, `nosniff`, HSTS chỉ qua HTTPS; `index.html` không cache, `/assets/*` cache 1 năm; `client_max_body_size 6m` cho import Excel, riêng `/api/questions/import-markdown/docx-*` (file đề Word, API nhận tối đa 30 MB) là `31m` và đường tải ảnh bài làm `/api/student/attempts/{id}/questions/{id}/images` (D-80, API nhận tối đa 10 MB mỗi ảnh) là `11m`; rate limit thô 200 request/giây/IP cho `/api`, trừ hai đường xem ảnh qua URL đã ký `/api/media/` và `/api/attempt-images/`; trang 50x tĩnh.
 - **Docker Desktop (Windows / Mac) chuyển tiếp cổng qua proxy**, nên mọi client hiện ra cùng một IP gateway (`172.28.0.1`) → rate limit theo IP gom chung. Chỉ dùng để chạy thử; máy chủ Linux (Docker Engine) giữ nguyên IP thật của client.
 - CI (`docker.yml`) dựng cả stack này trên mỗi thay đổi liên quan: kiểm tra file compose, build image, `/health/ready`, header CSP, `/health/alerts` bị chặn từ ngoài, một vòng `monitor`, và 4 kịch bản k6 ở chế độ smoke.
 - Image `postgres:17-alpine`; không có giới hạn dung lượng theo license như SQL Server Express.
@@ -210,14 +212,14 @@ Các bước bật lần đầu:
 > - `deploy/scripts/backup.sh`, `restore.sh`, `restore-test.sh` và `deploy/scripts/windows/register-backup-tasks.ps1` vẫn viết cho SQL Server (`sqlcmd`, service `sqlserver`, file `.bak` / `.trn`) và **không chạy được** với compose hiện tại.
 > - Vì vậy mục tiêu RPO / RTO bên dưới **chưa được đáp ứng**, và chưa có lần thử khôi phục nào trên PostgreSQL. Để `BACKUP_FULL_MAX_AGE_HOURS` và `BACKUP_LOG_MAX_AGE_MINUTES` rỗng trong `.env` để `monitor` không báo lỗi backup giả.
 
-**Sao lưu và khôi phục thủ công (dùng được ngay):**
+**Sao lưu và khôi phục thủ công (dùng được ngay):** (các lệnh trong file này dùng tên mặc định `elearning_db`, `postgres`; máy nào đặt `DB_NAME`, `POSTGRES_USER` khác trong `.env` thì thay theo)
 ```bash
 # Sao lưu (định dạng custom, nén) vào BACKUP_DIR của máy chủ
 docker compose exec -T postgres pg_dump -U postgres -d elearning_db -Fc -f /backups/manual-$(date +%Y%m%d-%H%M).dump
 # Khôi phục đè lên database đang có (dừng api trước: docker compose stop api)
 docker compose exec -T postgres pg_restore -U postgres -d elearning_db --clean --if-exists /backups/<tên file>.dump
 ```
-Thư mục ảnh `MEDIA_DIR` phải được chép cùng (`deploy/scripts/media-sync.sh <MEDIA_DIR> <đích>` chép tăng dần, dùng được độc lập với database).
+Thư mục ảnh `MEDIA_DIR` (gồm cả ảnh bài làm của học viên trong `answers/`, D-80) phải được chép cùng (`deploy/scripts/media-sync.sh <MEDIA_DIR> <đích>` chép tăng dần, dùng được độc lập với database).
 
 **Mục tiêu thiết kế** (giữ làm đích khi viết lại script): RPO 15 phút (5 phút trong ngày thi), RTO 1 giờ *(cần xác nhận)*.
 
@@ -235,7 +237,7 @@ Chỉ `pg_dump` theo lịch thì RPO bằng khoảng cách giữa hai lần dump
 
 **Công cụ của bản SQL Server (M10) — KHÔNG còn chạy được, giữ lại làm đặc tả cho bản PostgreSQL cần viết lại** (cùng hành vi: kiểm tra bản sao lưu, xóa bản quá hạn, báo webhook khi lỗi, thử khôi phục vào database tạm và so số dòng):
 - `deploy/scripts/backup.sh full|diff|log`: backup `WITH CHECKSUM`, kiểm tra `RESTORE VERIFYONLY`, xóa bản quá hạn (full 30 ngày, diff / log 7 ngày). Lịch chạy bằng cron của máy chủ (ví dụ ở đầu script).
-- **Máy Windows chạy Docker Desktop** (không có cron): `powershell -ExecutionPolicy Bypass -File deployscriptswindowsegister-backup-tasks.ps1` đăng ký 3 task trong Task Scheduler (`ELearningBackup full|diff|log`, cùng lịch như trên). Task chạy `backup.sh` qua Git Bash, ẩn cửa sổ (`run-backup.vbs`), chạy bù khi lỡ lịch, ghi log vào `backupsackup.log`; chỉ chạy khi người dùng đã đăng nhập (Docker Desktop cũng vậy), nên bật "Start Docker Desktop when you sign in".
+- **Máy Windows chạy Docker Desktop** (không có cron): `powershell -ExecutionPolicy Bypass -File deploy/scripts/windows/register-backup-tasks.ps1` đăng ký 3 task trong Task Scheduler (`ELearningBackup full|diff|log`, cùng lịch như trên). Task chạy `backup.sh` qua Git Bash, ẩn cửa sổ (`run-backup.vbs`), chạy bù khi lỡ lịch, ghi log vào `backups/backup.log`; chỉ chạy khi người dùng đã đăng nhập (Docker Desktop cũng vậy), nên bật "Start Docker Desktop when you sign in".
 - `deploy/scripts/restore.sh --target <db> [--replace] full.bak [diff.bak] [log.trn ...]`: khôi phục một chuỗi backup.
 - `deploy/scripts/restore-test.sh`: lấy full mới nhất + diff mới nhất sau nó + mọi log sau đó, khôi phục vào `<DB>_RestoreTest`, so số dòng các bảng chính với bản gốc, chạy `DBCC CHECKDB`, in thời gian khôi phục, rồi xóa database thử. **Chạy mỗi tháng** và ghi kết quả vào sổ vận hành.
 - File backup nằm ở `BACKUP_DIR` trên máy chủ; cần đồng bộ ra nơi khác (offsite).

@@ -53,7 +53,7 @@ Danh sách các lỗi cụ thể, rất dễ mắc khi triển khai stack này. 
   var strategy = db.Database.CreateExecutionStrategy();
   await strategy.ExecuteAsync(async () => { await using var tx = await db.Database.BeginTransactionAsync(ct); ... });
   ```
-- Khối bên trong phải an toàn khi bị chạy lại: không gửi email, không gọi dịch vụ ngoài bên trong khối.
+- Khối bên trong phải an toàn khi bị chạy lại: không gửi email, không gọi dịch vụ ngoài bên trong khối (mục 19d); gọi `db.ChangeTracker.Clear()` ở đầu khối nếu trước đó đã nạp entity.
 
 ## 6. Khóa dòng khi nộp bài / lưu đáp án (D-21)
 
@@ -83,6 +83,7 @@ Danh sách các lỗi cụ thể, rất dễ mắc khi triển khai stack này. 
 - **Cách làm đúng:** nhận biết qua `IAttemptLock.IsUniqueViolation(ex)` tại `IAttemptService.StartAsync`, rồi trả về lượt đang làm. Không để lỗi lọt ra thành 500.
 - Lỗi trùng `Code` không được bắt riêng thì `GlobalExceptionHandler` chuyển mọi `23505` thành 409 `DUPLICATE_CODE`.
 - EF: khai báo partial index bằng `.HasFilter("\"Status\" = 'IN_PROGRESS'")` — tên cột trong filter phải nháy kép kiểu PostgreSQL, không dùng `[Status]`.
+- **Unique index có cột cho phép NULL:** mặc định PostgreSQL coi các NULL là khác nhau, nên hai dòng `(X, NULL)` không bị chặn. Cần chặn thì thêm `.AreNullsDistinct(false)` (`NULLS NOT DISTINCT`), như `UQ_SubmissionEmails_Attempt_Recipient` và `UX_PracticeSections_Parent_Name`.
 - **Sau một lỗi trong transaction, PostgreSQL hủy cả transaction** (`25P02: current transaction is aborted`): không chạy tiếp được câu lệnh nào trên transaction đó. Phải rollback rồi làm lại trên transaction mới.
 
 ## 8. Sắp xếp lại thứ tự vi phạm unique
@@ -135,6 +136,9 @@ Danh sách các lỗi cụ thể, rất dễ mắc khi triển khai stack này. 
 - **Nhiều instance Axios hoặc refresh song song:** dùng một instance duy nhất và một promise refresh dùng chung.
 - **`setInterval` làm nguồn thời gian:** timer bị trễ khi tab ở nền. Luôn tính lại từ `expiredAt` và `clockOffsetMs`.
 - **Race khi autosave:** mỗi thời điểm chỉ một request lưu đang chạy; dùng `clientSeq`.
+- **Autosave không có `clientSeq`** (ô chấm công, `useCellAutosave`): server ghi đè theo thứ tự xử lý, nên mọi lần lưu phải nối đuôi trong một hàng đợi chung, kể cả khi đổi tab hay đổi tháng. Lấy giá trị **lúc tới lượt gửi**, không phải lúc xếp hàng. Số vừa gõ chỉ thôi hiện khi dữ liệu mới đã tải về. Đổi người đăng nhập (`userSession.version()`) thì bỏ phần chưa gửi.
+- **Ảnh xem trước dùng `blob:` bị CSP chặn:** `img-src` của Nginx chỉ có `'self'`, `data:` và vài host ảnh, còn dev server không đặt CSP nên lỗi chỉ lộ sau Nginx. Dùng `data:` (`utils/answerImage.ts`).
+- **Kiểm tra loại file bằng `file.type`:** Windows thường để trống `type` của file HEIC. Xét thêm phần mở rộng.
 - **`parseFloat` cho số kiểu Việt:** xem mục 3.
 - **`dangerouslySetInnerHTML` / `rehype-raw`:** cấm với nội dung câu hỏi.
 - **Mất dữ liệu form:** React Hook Form với `shouldUnregister: false` khi đổi loại câu hỏi, và hỏi xác nhận trước khi xóa option.
@@ -152,6 +156,7 @@ Danh sách các lỗi cụ thể, rất dễ mắc khi triển khai stack này. 
 - Không sửa migration đã được áp dụng; tạo migration mới.
 - Partial index, CHECK constraint và cột `RowVersion` phải được khai báo trong EF configuration (`HasFilter`, `ToTable(t => t.HasCheckConstraint(...))`, `IsConcurrencyToken()`), không chèn tay vào migration, để model và DB không lệch nhau.
 - **`RowVersion` không tự tăng trên PostgreSQL** (không có kiểu tương đương `rowversion`; dự án không dùng cột hệ thống `xmin`). Cột là `bytea` + `IsConcurrencyToken()`, và `ELearningDbContext.SaveChanges[Async]` ghi 16 byte mới cho mọi entity `IHasRowVersion` đang `Added` / `Modified`. Hệ quả: `ExecuteUpdateAsync` và SQL tay bỏ qua bước này — nếu cần chặn người đang mở form thì tự gán `RowVersion` mới trong câu lệnh.
+- **Thêm `RowVersion` vào bảng đã có dữ liệu:** migration sinh ra điền mảng rỗng cho dòng cũ, còn API từ chối `rowVersion` rỗng nên các dòng đó không sửa được. Migration phải ghi giá trị khác rỗng, ví dụ `UPDATE "ExamAssignments" SET "RowVersion" = uuid_send("Id")` (`ExamAssignmentSettings`).
 - Lịch sử migration bắt đầu từ `InitialPostgreSql` (D-35). Database SQL Server cũ không nâng cấp được bằng migration; phải chuyển dữ liệu riêng.
 
 ## 17. Phát hiện khi triển khai M1
@@ -159,7 +164,9 @@ Danh sách các lỗi cụ thể, rất dễ mắc khi triển khai stack này. 
 - **Hai filtered index trên cùng cột bị EF gộp làm một.** `HasIndex(v => v.ExamId)` gọi hai lần trả về cùng một index builder, nên filter và tên của lần gọi sau ghi đè lần trước. Phải dùng overload có tên: `HasIndex(v => v.ExamId, "UX_ExamVersions_OnePublished")`.
 - **CHECK constraint trên cột enum:** trên PostgreSQL so sánh chuỗi phân biệt hoa thường nên `'Published'` bị CHECK chặn đúng, không cần collation riêng. (Bản SQL Server từng phải đặt collation nhị phân cho cột enum; hằng `EnumCollation` còn sót trong `ELearningDbContext` không được dùng.) CHECK sinh từ enum bằng `HasEnumCheck<TEnum>()`, tên cột trong biểu thức phải nháy kép.
 - **Sắp theo họ tên tiếng Việt:** collation mặc định của image PostgreSQL sắp theo mã ký tự, nên "Âu", "Đặng", "Đỗ" đứng sau "Vũ". Dùng `EF.Functions.Collate(u.FullName, VietnameseText.Collation)` (ICU `vi-x-icu` có sẵn trong PostgreSQL), và thêm khóa phụ duy nhất (`ThenBy(u => u.Id)`) khi có phân trang để người trùng tên không lặp hoặc sót giữa hai trang.
-- **DB default với `bool` / `int`:** nếu cấu hình `HasDefaultValue(true)` cho `IsActive`, EF coi giá trị `false` là "chưa gán" và để DB ghi `true`. Không cấu hình DB default cho những cột này; gán giá trị trong constructor của entity.
+- **DB default với `bool` / `int`:** nếu cấu hình `HasDefaultValue(true)` cho `IsActive`, EF coi giá trị `false` là "chưa gán" và để DB ghi `true`. Không cấu hình DB default cho những cột này; gán giá trị trong constructor của entity. Chỉ an toàn trong hai trường hợp:
+  - Default trùng giá trị mặc định của CLR: `ImageCount` 0, `BaseSalary` 0.
+  - Enum không có giá trị 0 và khai báo thêm `HasSentinel((TEnum)0)`, để mọi giá trị thật đều được ghi: `EssayGradingMode`.
 - **Code do EF sinh (migration) vi phạm analyzer**, ví dụ CA1861. Thư mục `Persistence/Migrations` được đánh dấu `generated_code` trong `.editorconfig`.
 - **`dotnet ef migrations script --no-build` dùng bản build cũ**: sau khi thêm migration phải build lại trước khi sinh script.
 
@@ -187,12 +194,23 @@ Danh sách các lỗi cụ thể, rất dễ mắc khi triển khai stack này. 
 
 - **Entity mới có Id gán sẵn bị EF coi là entity đã tồn tại.** `ExamPoolRule` sinh Id trong domain (để câu ứng viên tham chiếu ngay). Với khóa cấu hình "sinh khi thêm", EF thấy khóa đã có giá trị trong collection nên sinh UPDATE → `DbUpdateConcurrencyException` (0 dòng). Cách làm: `Property(x => x.Id).ValueGeneratedNever()` cho entity tự sinh Id.
 - **Thuộc tính tính toán kiểu `IEnumerable<Entity>`** (ví dụ `ExamVersion.FixedQuestions`) bị EF hiểu là navigation và tạo FK bóng `ExamVersionId1`. Phải `Ignore(...)` trong configuration.
-- **Enum mới phải thêm vào `DomainEnums`** của DbContext, nếu không cột thành `int` thay vì `VARCHAR(40)` UPPER_SNAKE_CASE.
+- **Enum mới phải thêm vào `DomainEnums`** của DbContext, nếu không cột thành `int` thay vì `VARCHAR(40)` UPPER_SNAKE_CASE (cột nào cần ngắn hơn thì đặt `HasMaxLength` riêng).
 
 ## 19c. Phát hiện khi triển khai Docker / Nginx
 
 - **`location /x/` (có `/` cuối) + `proxy_pass` làm Nginx trả 301 cho request `/x`** (không có `/` cuối). Với `location /api/media/`, `POST /api/media` (upload ảnh) bị chuyển hướng và hỏng — chỉ lộ ra khi đi qua Nginx, không lộ khi dev qua Vite proxy. Cách làm: thêm `location = /api/media` khớp chính xác; bật `absolute_redirect off` để redirect giữ đúng host / cổng (container nghe 80, bên ngoài 8080).
 - **Ảnh `loading="lazy"` không tải khi tab bị ẩn**: kiểm tra tự động trên trình duyệt ẩn sẽ thấy ảnh `complete=false` dù server trả đúng — không phải lỗi.
+
+## 19d. Phát hiện khi làm ảnh bài làm, email và ngân hàng nhỏ (D-80, D-81)
+
+- **File và transaction không cùng commit.** Thêm ảnh: ghi file trước, lưu DB sau, không lưu được thì xóa file. Xóa ảnh: xóa dòng, commit, rồi mới xóa file. Làm ngược lại thì transaction hỏng sẽ mất ảnh của bài vẫn còn.
+- **Gửi email không được trùng và không được nằm trong transaction** (`SubmissionEmailService`):
+  - Nhận dòng bằng `ExecuteUpdateAsync` có điều kiện `Status = PENDING`; trả 0 dòng nghĩa là tiến trình khác đã nhận.
+  - Gửi thư và ghi kết quả bằng `CancellationToken.None`: hủy giữa chừng khi ứng dụng dừng thì không biết thư đã đi hay chưa.
+  - Dòng kẹt ở `SENDING` chuyển `FAILED`, không tự gửi lại.
+  - Không log exception gốc của máy chủ mail, vì thông báo có thể chứa địa chỉ người nhận.
+- **Cắt chuỗi theo độ dài có thể cắt đôi một cặp surrogate** (emoji); PostgreSQL từ chối chuỗi hỏng đó. Kiểm tra `char.IsHighSurrogate` ở ký tự cuối trước khi cắt (`QuestionSet`).
+- **`deploy/scripts/media-sync.sh` chỉ chép file ở đúng độ sâu 2** dưới thư mục media. File bài làm phải nằm thẳng trong `answers/`; chia thêm thư mục con thì bản sao lưu bỏ sót.
 
 ## 20. Quyết định / Giả định
 

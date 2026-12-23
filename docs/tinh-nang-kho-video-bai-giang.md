@@ -2,6 +2,11 @@
 
 Tài liệu ghi lại toàn bộ thay đổi, thiết kế kỹ thuật và hướng dẫn sử dụng tính năng **Kho Video Bài Giảng** vừa được bổ sung vào hệ thống ELearning.
 
+> **Đây là ghi chú lúc làm tính năng (10/2026), không phải đặc tả hiện hành.** Schema, API và giao diện hiện tại: `04a`, `05`, `06`. Những điểm đã đổi:
+> - Một video gắn được nhiều lớp, có tài liệu PDF và gắn được nhiều đề luyện (D-66).
+> - Có liên kết **Bài tập về nhà** (`HomeworkUrl`, D-39): chỉ mở file để xem, không làm bài, nộp hay chấm.
+> - Học viên xem ở trang riêng `/student/videos/:id/watch`, không còn popup.
+
 ---
 
 ## 1. Mục Tiêu & Nghiệp Vụ

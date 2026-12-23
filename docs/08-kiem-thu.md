@@ -26,11 +26,12 @@
 | FILL_IN TEXT | Khớp chính xác; khác hoa thường; khoảng trắng thừa / tab / NBSP; **NFC khớp NFD**; khớp đáp án chấp nhận thứ 2; sai; rỗng; `CaseSensitive = true` mà khác hoa thường → sai; `IgnoreAccent = true`: "Hà Nội" khớp "ha noi", **"Đà Nẵng" khớp "da nang"** |
 | FILL_IN NUMBER | Khớp chính xác; trong sai số; đúng biên sai số; ngoài sai số; `"3,5"` = `3.5`; `"-0,25"`; số âm |
 | Parse số | `"3,5"` → 3.5 (**không phải 35**); `"1,000.5"` → lỗi; `"1e3"` → lỗi; `" 42 "` → 42; `"+7"` → 7; `"abc"` → lỗi; `""` → chưa trả lời |
+| ESSAY | `NONE`: 0 trên 0, kể cả khi hủy câu; `MANUAL`: có chữ hoặc ảnh thì chờ chấm, bỏ trống thì 0 điểm, hủy câu thì trọn điểm (`02-nghiep-vu.md` mục 2.3) |
 | Tổng kết | Tổng điểm; phần trăm làm tròn `AwayFromZero`; `Passed` đúng tại biên (= ngưỡng thì đạt); `PassPercentage` null → `Passed` null; câu bị hủy được tính vào `CorrectCount` |
 
 ## 3. Unit test — nghiệp vụ
 
-- **Publish:** kiểm tra từng lỗi ở `02-nghiep-vu.md` mục 4.5; trả về đủ danh sách lỗi; `AFTER_SUBMIT` + `MaxAttempts > 1` → lỗi.
+- **Publish:** kiểm tra từng lỗi ở `02-nghiep-vu.md` mục 4.5; trả về đủ danh sách lỗi; `AFTER_SUBMIT` + `MaxAttempts > 1` → lỗi; nhiều câu thiếu điểm → một lỗi `SCORE_MISSING` (D-82).
 - **Chuyển trạng thái:** mọi chuyển trạng thái hợp lệ và không hợp lệ của Exam, ExamVersion, Attempt.
 - **Tính `ExpiredAt`:** không có `EndAt`; `EndAt` cắt ngắn thời gian; gia hạn vượt `EndAt`.
 - **Ân hạn:** lưu đáp án tại `ExpiredAt + 29s` → chấp nhận; tại `+31s` → `ATTEMPT_EXPIRED`.
@@ -76,6 +77,14 @@
 - **Chấm tay tự luận (D-80):** `NONE` và `MANUAL` cho tổng điểm khác nhau; chờ chấm thì API học viên không có điểm; chấm xong có điểm; sửa đáp án câu khác giữ nguyên điểm chấm tay.
 - **Ảnh bài làm (D-80):** hai request song song không vượt 10 ảnh; sau khi nộp không đổi được; người khác → 404; URL sai chữ ký / hết hạn → 404; dọn tài khoản (D-41) xóa cả file.
 - **Email bài nộp (D-80):** chạy với máy chủ SMTP giả trong tiến trình test (`FakeSmtpServer`), không bao giờ gửi ra ngoài. Không gửi trùng; người không có `Attempt.View` nhận thư giống nhau ở hai đề chỉ khác đáp án đúng; log không có bí mật.
+- **Bảng học sinh × câu (D-76)** (`ResultMatrixTests`, `ResultMatrixScaleTests`): dùng lượt chính thức; dòng tổng tính trên mọi trang; đề xáo câu vẫn theo cột gốc; câu không bốc trúng để trống; đúng quyền.
+- **Danh sách đề và lịch sử của học viên (D-76)** (`StudentExamListTests`): người giao chỉ lấy từ dòng gán áp dụng cho chính học viên; lọc `kind`; phân trang không sót đề; lọc tháng theo giờ Việt Nam.
+- **Excel kế toán (D-76)** (`AccountingTests`): mỗi tab một sheet, tổng khớp màn hình.
+- **Ghép nhận xét (D-77)** (unit, `AttendanceCommentsTests`): buổi đúng ngày mốc tính là buổi mới; nhận xét riêng đứng trước nhận xét nhóm.
+- **Giờ đóng và quyền xem lại theo lớp / học viên (D-78)** (`AssignmentSettingsTests`, `AssignmentScheduleTests`): dòng gán trực tiếp có đặt riêng thì thắng dòng lớp; học viên nhiều lớp thì **giờ đóng** theo lớp muộn nhất, còn **quyền xem lại** chỉ cần một lớp mở; với `AFTER_EXAM_END`, đáp án chỉ mở khi mọi lớp đã đóng và không còn lượt đang làm; lượt đang làm giữ hạn cũ; hai admin sửa cùng lúc không ghi đè nhau.
+- **Sửa chữ của đề đang phát hành (D-79)** (`ContentRevisionTests`, `ContentEditSafetyTests`): tạo đúng một bản nháp, phiên bản cũ và câu trong ngân hàng không đổi; phiên bản có xáo câu hoặc bốc ngẫu nhiên thì bị từ chối. Sửa đáp án song song: `AnswerKeyConcurrencyTests`.
+- **Ngân hàng nhỏ (D-81)** (`QuestionSetPoolTests`): file 200 câu, mỗi học viên 10 câu ngẫu nhiên; chỉ lấy câu của file, kể cả sau khi làm mới; tự luận chỉ được bốc khi quy tắc ghi rõ loại; bốc quá số câu có thì bị từ chối; học viên không xem được danh sách.
+- **Thang điểm theo đề (D-82)** (`ExamScoringTests`, `QuestionScorelessBankTests`): 50 câu × 0,2 = 10; thiếu điểm chặn publish; lưu điểm tất cả hoặc không câu nào; hai lần sửa song song không trộn vào nhau; ngân hàng câu hỏi bỏ qua điểm gửi lên và không trả điểm. Migration của D-81, D-82: `QuestionSetsAndExamScoresMigrationTests`.
 - **DateTime:** mọi thời gian trong JSON đều kết thúc bằng `Z` (test duyệt response).
 - **Migration:** áp dụng từ DB rỗng thành công; script idempotent chạy được hai lần.
 
@@ -92,8 +101,13 @@
   - Khôi phục từ `sessionStorage` khi backup có `clientSeq` lớn hơn.
 - **Ảnh bài làm:** chỉ có ảnh vẫn là đã trả lời; đang tải thì chưa nộp được; lỗi thì thử lại hoặc nộp không kèm ảnh.
 - **Timer:** tính từ `clockOffsetMs` (giả lập đồng hồ máy lệch 10 phút vẫn hiển thị đúng); hết giờ thì gọi submit.
-- Hộp thoại nộp bài liệt kê câu chưa trả lời.
+- Hộp thoại nộp bài ghi số câu chưa trả lời, đang đánh dấu và chưa lưu.
 - Trang kết quả: điểm bị ẩn; xem lại bài.
+- **Tab Sửa nội dung (D-79)** (`editContent.test.tsx`): sửa đáp án hỏi lý do một lần; sửa chữ tạo bản nháp; lỗi giữa chừng không gửi lại câu đã lưu; rời trang khi chưa lưu thì hỏi lại.
+- **Cân đối điểm (D-82)** (`scoreBalance.test.ts`, `scoreBalanceCard.test.tsx`): 10 điểm chia 30 câu ra đúng tổng 10; chỉ lưu khi bấm Áp dụng.
+- **Nhập file `.md` (D-81)** (`importDraw.test.ts`, `markdownImportPage.test.tsx`): ba lựa chọn khi nhập; bốc quá số câu hoặc thiếu điểm thì khóa nút; không có quyền tạo đề thì chỉ nhập vào kho.
+- **Cổng học viên (D-75, D-76, D-83)** (`studentPages.test.tsx`, `studentBadges.test.tsx`): Các đề được giao, lịch sử hai khung, Điểm tháng, màu nhãn.
+- **Tự lưu chấm công** (`autosaveError.test.tsx`): sửa lại ô khi đang lưu; lưu lỗi thì giữ số vừa gõ và thử lại được; rời trang vẫn gửi số cuối.
 
 ## 6. E2E (Playwright)
 

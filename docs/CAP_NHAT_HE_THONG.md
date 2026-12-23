@@ -2,6 +2,10 @@
 
 Tài liệu này tổng hợp toàn bộ các tính năng, cải tiến giao diện, sửa lỗi và đồng bộ hạ tầng CI/CD đã thực hiện.
 
+> **Đây là nhật ký tháng 10/2026, không phải đặc tả hiện hành.** Chỗ nào khác thì theo `00…11`. Những điểm đã đổi:
+> - Quyền xem lại: `NEVER` chỉ còn là mặc định của API; đề tạo trên giao diện mặc định `AFTER_SUBMIT` (D-71). Quyền này còn đặt được theo lớp và từng học viên (D-65, D-78).
+> - Video mở ở trang xem riêng, không còn là popup (`02-nghiep-vu.md` mục 5.2e, `06-frontend.md`).
+
 ---
 
 ## 1. Quyền xem kết quả bài thi của học sinh (Admin mở trạng thái)
