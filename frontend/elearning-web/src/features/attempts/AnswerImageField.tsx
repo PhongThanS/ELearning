@@ -37,16 +37,11 @@ export function AnswerImageField({ questionId, images, uploads }: { questionId: 
         onDragLeave={() => setDragging(false)}
         onDrop={drop}
       >
-        <i className="bi bi-camera answer-upload-icon" aria-hidden="true" />
+        <i className="bi bi-images answer-upload-icon" aria-hidden="true" />
         <div className="answer-upload-title">{t("answerImages.title")}</div>
         <p className="answer-upload-text">{t("answerImages.hint")}</p>
         <div className="answer-upload-actions">
           <label className={`btn btn-primary${full ? " disabled" : ""}`}>
-            <i className="bi bi-camera me-1" aria-hidden="true" />
-            {t("answerImages.takePhoto")}
-            <input type="file" className="visually-hidden" accept="image/*" capture="environment" disabled={full} onChange={pick} />
-          </label>
-          <label className={`btn btn-outline-primary${full ? " disabled" : ""}`}>
             <i className="bi bi-image me-1" aria-hidden="true" />
             {t("answerImages.chooseFiles")}
             <input type="file" className="visually-hidden" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" multiple disabled={full} onChange={pick} />

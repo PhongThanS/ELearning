@@ -213,7 +213,7 @@ ExamPlayer
 │   └── SaveStatusIndicator      (Đã lưu / Đang lưu / Chưa lưu – mất kết nối)
 ├── QuestionPanel
 │   ├── AnswerInput → SingleChoiceInput | MultipleChoiceInput | TrueFalseInput | FillInInput
-│   └── AnswerImageField         (ảnh bài làm của câu tự luận, D-80)
+│   └── AnswerImageField         (ảnh bài làm của câu tự luận, D-80; chỉ chọn ảnh từ máy, không có nút chụp ảnh)
 ├── QuestionNavigator
 ├── MarkForReviewToggle
 └── SubmitExamDialog             (liệt kê câu chưa trả lời và câu đánh dấu xem lại)

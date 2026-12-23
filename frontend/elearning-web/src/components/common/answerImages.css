@@ -103,6 +103,7 @@
 .answer-image figcaption {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 0.25rem;
   padding: 0.3rem 0.5rem;
@@ -114,8 +115,9 @@
   position: absolute;
   top: 6px;
   right: 6px;
-  width: 28px;
-  height: 28px;
+  width: 44px;
+  height: 44px;
+  font-size: 1.1rem;
   padding: 0;
   line-height: 1;
   color: #fff;
@@ -124,11 +126,22 @@
   border-radius: 50%;
 }
 
+/* Nút đổi thứ tự nằm riêng một hàng, đủ lớn để bấm bằng ngón tay (tối thiểu 44px) */
+.answer-image-move {
+  display: flex;
+  gap: 0.4rem;
+  width: 100%;
+}
+
 .answer-image-move button {
-  padding: 0 0.3rem;
+  flex: 1;
+  min-height: 44px;
+  padding: 0;
+  font-size: 1rem;
   color: inherit;
-  background: none;
-  border: 0;
+  background: var(--bs-body-bg);
+  border: 1px solid var(--bs-border-color);
+  border-radius: 8px;
 }
 
 .answer-image-move button:disabled {

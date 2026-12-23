@@ -117,7 +117,7 @@ Khi bấm **Bắt đầu làm bài**, học viên sẽ bước vào giao diện 
 | **Trắc nghiệm nhiều đáp án (Multiple Choice)** | Click vào ô vuông (Checkbox) của các phương án đúng. Câu hỏi có thể có 2, 3 hoặc nhiều đáp án đúng. | Hỗ trợ Chấm từng phần: Chọn đúng một phần vẫn được cộng điểm tương ứng. |
 | **Đúng / Sai (True / False)** | Click chọn nút "Đúng" hoặc nút "Sai" theo nhận định của đề bài. | Chấm điểm chuẩn xác theo đáp án. |
 | **Điền từ ngữ / Số học (Fill In)** | Nhập trực tiếp câu trả lời vào ô trống. Với câu hỏi số học, có thể nhập số nguyên hoặc thập phân (hỗ trợ dấu chấm hoặc dấu phẩy). | Hỗ trợ dung sai sai số (Tolerance) và không phân biệt chữ hoa/thường. |
-| **Tự luận (Essay)** | Gõ bài làm vào khung, hoặc bấm **Chụp ảnh** / **Chọn ảnh từ máy** để gửi ảnh bài làm trên giấy (tối đa 10 ảnh mỗi câu, mỗi ảnh 10 MB). Có thể xóa, đổi thứ tự trang trước khi nộp. | Đầu câu ghi rõ số điểm hoặc "không tính điểm". Câu có điểm được giáo viên chấm sau khi nộp. |
+| **Tự luận (Essay)** | Gõ bài làm vào khung, hoặc bấm **Chọn ảnh từ máy** để gửi ảnh bài làm trên giấy (tối đa 10 ảnh mỗi câu, mỗi ảnh 10 MB). Có thể xóa, đổi thứ tự trang trước khi nộp. | Đầu câu ghi rõ số điểm hoặc "không tính điểm". Câu có điểm được giáo viên chấm sau khi nộp. |
 
 > 💡 **Cơ chế Lưu bài tự động (Autosave):**  
 > Mỗi khi bạn chọn đáp án hoặc gõ một ký tự, hệ thống sẽ gửi tín hiệu lưu ngầm về máy chủ trong vài mili-giây. Bạn không cần lo lắng về sự cố mất mạng, tắt máy hay sập nguồn. Khi đăng nhập lại trên bất kỳ thiết bị nào, toàn bộ câu trả lời đã làm sẽ được khôi phục nguyên vẹn 100%!
