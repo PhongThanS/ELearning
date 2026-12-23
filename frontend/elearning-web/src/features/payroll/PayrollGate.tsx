@@ -6,13 +6,27 @@ import { payrollLockApi } from "../../services/api";
 import { payrollLock } from "../../services/payrollLock";
 import { ConfirmDialog, ErrorAlert, Loading } from "../../components/common/Feedback";
 import { useToast } from "../../components/common/toast";
+import { cellSavesSettled } from "./useCellAutosave";
 import type { PayrollLockUser, PayrollUnlock } from "../../types/api";
 
 /** Khớp PayrollLockService.UnlockLifetime ở backend; hết hạn thì giấu số liệu dù chưa gọi API nào. */
 const UNLOCK_MS = 30 * 60_000;
 /** Chờ ô chấm công đang gõ tự lưu xong (PayrollPage tự lưu sau 700 ms) rồi mới bỏ token. */
 const FLUSH_MS = 1000;
-let leaveTimer: number | undefined;
+/** Còn lần lưu ô chấm công đang xếp hàng thì giữ token thêm, tối đa chừng này. */
+const SAVE_WAIT_MS = 10_000;
+/** Tăng mỗi lần vào / rời trang: vào lại trang thì lệnh khóa của lần rời trước hết hiệu lực. */
+let visit = 0;
+
+/** Khóa trang lương khi các ô chấm công đã lưu xong. Đã khóa rồi mở lại (token mới) thì lệnh này hết hiệu lực. */
+function lockAfterSaves(stillWanted: () => boolean = () => true) {
+  const token = payrollLock.token();
+  const lock = () => {
+    if (payrollLock.token() === token && stillWanted()) payrollLock.set(null);
+  };
+  window.setTimeout(() => void cellSavesSettled().then(lock), FLUSH_MS);
+  window.setTimeout(lock, SAVE_WAIT_MS);
+}
 
 const open = (unlock: PayrollUnlock) => payrollLock.set(unlock.token);
 
@@ -23,9 +37,10 @@ export function PayrollGate({ children }: { children: ReactNode }) {
 
   // Rời trang lương là khóa lại (hoãn một nhịp để các ô đang chờ được lưu)
   useEffect(() => {
-    window.clearTimeout(leaveTimer);
+    visit++;
     return () => {
-      leaveTimer = window.setTimeout(() => payrollLock.set(null), FLUSH_MS);
+      const left = ++visit;
+      lockAfterSaves(() => visit === left);
     };
   }, []);
 
@@ -151,7 +166,7 @@ function UnlockedBar() {
   const [locking, setLocking] = useState(false);
   const lock = () => {
     setLocking(true);
-    window.setTimeout(() => payrollLock.set(null), FLUSH_MS);
+    lockAfterSaves();
   };
 
   return (
@@ -160,7 +175,7 @@ function UnlockedBar() {
         <i className="bi bi-unlock me-1" aria-hidden="true" />
         {t("payrollLock.unlocked")}
       </span>
-      <Button size="sm" variant="outline-secondary" onClick={() => setManage(true)}>
+      <Button size="sm" variant="outline-secondary" onClick={() => setManage(true)} disabled={locking}>
         <i className="bi bi-key me-1" aria-hidden="true" />
         {t("payrollLock.manage")}
       </Button>

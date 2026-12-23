@@ -72,6 +72,31 @@ body[data-portal="admin"] .sclass-search:focus-within { border-radius: 7px; }
 /* Tên dài cắt bằng "…" để thanh đầu trang không tràn ngang; tên đầy đủ có trong menu xổ xuống */
 .user-menu-text { display: block; max-width: clamp(8rem, 100vw - 53rem, 20rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Nền mờ sau hộp thoại và Tìm nhanh: xanh navy, cùng màu với nền sau ngăn trượt */
+body[data-portal] .modal-backdrop { --bs-backdrop-bg: #07153b; --bs-backdrop-opacity: 0.45; }
+
+/* ---------- Cổng học viên: màu nền, màu chữ ---------- */
+/* Ô nhập, bảng, hộp thoại nền trắng; nền trang do styles-clean.css đặt riêng nên không đổi */
+body[data-portal="student"] { --bs-body-bg: #fff; --bs-body-bg-rgb: 255, 255, 255; --sclass-ink: #0f172a; }
+body[data-portal="student"] .lesson-side-practice { background: #f5f7fb; }
+:where(body[data-portal="student"]) .form-check-input:where(:not(:checked, :focus, .form-switch > *)) { border-color: #cbd5e1; }
+
+/* ---------- Cổng học viên: nút (D-83) ---------- */
+/* Xanh dương theo file thiết kế, khác nút navy của quản trị. Khu vực cần màu khác thì gán lại các biến --sp-* trên khung chứa
+   (màn làm bài: styles-exam.css, nút chọn ảnh: answerImages.css). !important vì styles.css, styles-clean.css đặt màu nút bằng !important.
+   Khi di chuột, viền của nút viền giữ --sp-outline-border. */
+body[data-portal="student"] .btn-primary { background: var(--sp-btn, #2563eb) !important; border-color: var(--sp-btn, #2563eb) !important; }
+body[data-portal="student"] .btn-primary:is(:hover, :focus-visible, :active, .active, .show) { background: var(--sp-btn-hover, #1d4ed8) !important; border-color: var(--sp-btn-hover, #1d4ed8) !important; }
+body[data-portal="student"] .btn-primary:focus-visible { box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.35); }
+body[data-portal="student"] .btn-outline-primary {
+  --bs-btn-color: var(--sp-outline-text, #1d4ed8); --bs-btn-bg: var(--sp-outline-bg, #fff); --bs-btn-border-color: var(--sp-outline-border, #2563eb);
+  --bs-btn-hover-color: var(--sp-outline-hover-text, #1d4ed8); --bs-btn-hover-bg: var(--sp-outline-hover-bg, #eff4ff); --bs-btn-hover-border-color: var(--bs-btn-border-color);
+  --bs-btn-active-color: var(--bs-btn-hover-color); --bs-btn-active-bg: var(--bs-btn-hover-bg); --bs-btn-active-border-color: var(--bs-btn-hover-border-color);
+  --bs-btn-disabled-color: var(--bs-btn-color); --bs-btn-disabled-bg: var(--bs-btn-bg); --bs-btn-disabled-border-color: var(--bs-btn-border-color);
+  color: var(--bs-btn-color) !important; border-color: var(--bs-btn-border-color) !important;
+}
+body[data-portal="student"] .btn-outline-primary:is(:hover, :focus-visible, :active, .active, .show) { background-color: var(--bs-btn-hover-bg) !important; border-color: var(--bs-btn-hover-border-color) !important; color: var(--bs-btn-hover-color) !important; }
+
 /* ---------- Cổng học viên: phông chữ ---------- */
 /* Nội dung câu hỏi (.md-content) giữ Arial như docs/06-frontend.md mục 7 */
 body[data-portal="student"] { --bs-body-font-family: var(--sclass-font-display); }

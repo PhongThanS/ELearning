@@ -1,6 +1,7 @@
 import { useEffect, useState, useId, useMemo } from "react";
 import { VideoImportDialog } from "./VideoImportDialog";
 import { PracticeExamPicker } from "./PracticeExamPicker";
+import { ErrorAlert } from "../../components/common/Feedback";
 import { useToast } from "../../components/common/toast";
 import {
   Button,
@@ -103,7 +104,7 @@ export function AdminVideoPages() {
   // Toàn bộ lớp học (mục Lớp học), không giới hạn 100 lớp đầu
   const { data: allClassrooms } = useAllClassrooms();
 
-  const { data: videosData, isLoading } = useQuery({
+  const { data: videosData, isLoading, error: videosError, refetch: refetchVideos } = useQuery({
     queryKey: ["admin-videos", page, keyword, selectedCategory, selectedClassroom, activeFilter],
     queryFn: () =>
       videosApi.list({
@@ -246,6 +247,8 @@ export function AdminVideoPages() {
           <Spinner animation="border" variant="primary" />
           <div className="text-secondary mt-2 small">Đang tải danh sách video bài giảng...</div>
         </div>
+      ) : videosError ? (
+        <ErrorAlert error={videosError} onRetry={() => void refetchVideos()} />
       ) : videos.length === 0 ? (
         <Card className="border-0 shadow-sm text-center py-5">
           <Card.Body>

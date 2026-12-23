@@ -5,18 +5,18 @@ import { formatReportDate, wrap } from "./dailyReport";
 
 const WIDTH = 900;
 const PAD = 28;
-// Cùng bảng màu với thời khóa biểu và phiếu điểm danh (attendanceReport.ts)
+// Bảng màu của thời khóa biểu (payroll.css); nhãn điểm danh lấy từ phiếu điểm danh (attendanceReport.ts)
 const TEAL = "#0f766e";
 const BORDER = "#eaecf0";
 const TEXT = "#101828";
 const MUTED = "#667085";
 const LINE = 18;
 const CELL_PAD = 8;
-/** Cột bảng từng buổi: [tiêu đề, độ rộng]; Nhận xét lấy phần còn lại. */
+/** Cột bảng từng buổi: [tiêu đề, độ rộng]; Nhận xét lấy phần còn lại. Điểm danh đủ chỗ cho nhãn dài nhất "Vắng không phép". */
 const COLS: [string, number][] = [
   ["Ngày", 92],
   ["Nội dung", 190],
-  ["Điểm danh", 122],
+  ["Điểm danh", 142],
   ["BTVN", 92],
   ["Điểm", 60],
   ["Nhận xét", 0],

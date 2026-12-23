@@ -10,9 +10,20 @@
 .asg-card .asg-add { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 12px 16px; border-top: 1px solid #e5e9f0; background: #fafbfd; }
 .asg-card .asg-pick { width: 100%; max-width: 280px; }
 .asg-card h2 .badge { font-size: 11.5px; }
+.asg-card .table-card .btn.asg-unassign { color: #e11d48; border-color: #e11d48; background: transparent; }
+.asg-card .table-card .btn.asg-unassign:not(:disabled):is(:hover, :focus-visible, :active) { color: #fff; border-color: #e11d48; background: #e11d48; }
 .asg-note { font-size: 12.5px; color: #64748b; }
 .asg-rv.on { border-color: #16a34a; color: #15803d; font-weight: 600; }
 .asg-rv.off { border-color: #e11d48; color: #be123c; font-weight: 600; }
+
+/* Lượt thi: 10 cột vừa khung ở màn 1366–1440, menu "…" không bị khuất */
+@media (min-width: 768px) and (max-width: 1499.98px) {
+  .attempts-list .table-card .table > :not(caption) > * > * { padding-left: 8px; padding-right: 8px; }
+  .attempts-list .table-card .table > thead th { white-space: normal; }
+}
+@media (min-width: 768px) and (max-width: 1399.98px) {
+  .attempts-list .table-card .table > :not(caption) > * > * { padding-left: 6px; padding-right: 6px; }
+}
 
 /* Thống kê câu hỏi: bảng học sinh × câu */
 .sm-lg { display: flex; gap: 16px; align-items: center; font-size: 12.5px; color: #64748b; margin: 0 0 10px; flex-wrap: wrap; }

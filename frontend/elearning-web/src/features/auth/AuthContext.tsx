@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useQueryClient } from "@tanstack/react-query";
 import { authApi } from "../../services/api";
 import { refreshSession, setSessionHandlers, tokenStore } from "../../services/apiClient";
+import { userSession } from "../../services/userSession";
 import type { AuthResponse, AuthUser } from "../../types/api";
 import { AuthContext, type AuthContextValue, type AuthStatus, type SessionEnd } from "./useAuth";
 
@@ -22,6 +23,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const applySession = useCallback((session: AuthResponse) => {
     tokenStore.set(session.accessToken);
+    userSession.setUser(session.user.id);
     userIdRef.current = session.user.id;
     setUser(session.user);
     setSessionEnd(null);
@@ -31,6 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const clearSession = useCallback(
     (reason: SessionEnd["reason"]) => {
       tokenStore.set(null);
+      userSession.setUser(null);
       setSessionEnd(reason === "EXPIRED" ? { reason, userId: userIdRef.current } : { reason });
       userIdRef.current = null;
       setUser(null);

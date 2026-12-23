@@ -136,7 +136,7 @@ export function sortReportRows<T extends { score: number | null; firstName: stri
 const COLORS = {
   title: "#0c2363",
   label: "#143b87",
-  value: "#212529",
+  value: "#0f172a",
   header: "#0c2363",
   headerBorder: "#143b87",
   headerText: "#ffffff",

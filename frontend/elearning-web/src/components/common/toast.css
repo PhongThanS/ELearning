@@ -1,0 +1,4 @@
+/* Thông báo nổi: giữ màu theo loại, đậm hơn màu chung để chữ trắng đạt tương phản 4,5:1. */
+.app-toast.bg-success { background-color: #15803d !important; }
+.app-toast.bg-info { background-color: #0369a1 !important; }
+.app-toast.bg-danger { background-color: #be123c !important; }

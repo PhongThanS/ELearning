@@ -122,7 +122,7 @@ function WatchHeader({ video, student, showVideo, showSide, hasSide, onToggleVid
       {onHomework && (
         <button
           type="button"
-          className={`btn btn-sm btn-success fw-semibold text-nowrap ${homeworkActive ? "active" : ""}`}
+          className={`btn btn-sm btn-success btn-strong fw-semibold text-nowrap ${homeworkActive ? "active" : ""}`}
           aria-pressed={homeworkActive}
           onClick={onHomework}
         >

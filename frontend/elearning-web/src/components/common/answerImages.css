@@ -11,13 +11,13 @@
 
 .answer-upload.is-dragging {
   background: #e0edff;
-  border-color: var(--bs-primary);
+  border-color: #2563eb;
 }
 
 .answer-upload-icon {
   font-size: 2rem;
   line-height: 1;
-  color: var(--bs-primary);
+  color: #2563eb;
 }
 
 .answer-upload-title {
@@ -32,7 +32,10 @@
   color: var(--bs-secondary-color);
 }
 
+/* Nút "Chọn ảnh từ máy" là nút duy nhất của khung nên giữ nền navy (D-83), không theo nút xanh dương của cổng học viên */
 .answer-upload-actions {
+  --sp-btn: #143b87;
+  --sp-btn-hover: #0c2363;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;

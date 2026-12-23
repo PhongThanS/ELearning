@@ -25,6 +25,8 @@
 - Backend kiểm tra ở mọi endpoint lương của quản trị; token mở khóa là JWT audience riêng `payroll-unlock` (không thay được access token), gắn user + `Stamp` của mật khẩu, sống 30 phút.
 - Sai `Auth:LockoutMaxFailedAttempts` lần thì khóa `Auth:LockoutMinutes` phút; lượt thử được đếm bằng một câu UPDATE nguyên tử.
 - Đặt / đổi / đặt lại / mở khóa / nhập sai đều ghi audit (`PAYROLL_*`), không ghi mật khẩu.
+- **Khóa lại ở trình duyệt:** rời trang lương hoặc bấm nút khóa thì bỏ token sau 1 giây, để ô chấm công vừa gõ kịp tự lưu. Còn lần lưu chưa xong thì chờ lưu xong, tối đa 10 giây tính từ lúc rời trang hoặc bấm khóa. Rời trang rồi mở lại trang lương trước khi khóa xong thì không phải nhập lại mật khẩu cấp 2; đã bấm nút khóa thì vẫn khóa dù mở lại trang. Thời hạn 30 phút của token ở server không đổi (`PayrollGate.tsx`).
+- **Đăng xuất, hết phiên hoặc đổi người trong cùng tab:** bỏ token ngay, không chờ. Số chấm công đã gõ mà chưa gửi thì bỏ, để không ghi bằng phiên của người sau; lần lưu đã gửi đi trước đó vẫn được server xử lý cho người trước (`services/userSession.ts`, `useCellAutosave.ts`).
 - **Giới hạn đã biết:** audit log của thao tác đổi đơn giá vẫn chứa số tiền (ai có quyền xem audit thì thấy); quản trị chưa đặt mật khẩu cấp 2 thì người biết mật khẩu đăng nhập của họ đặt được.
 
 ## 3. Token (D-15)

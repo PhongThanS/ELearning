@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Alert, Button, Card, Form } from "react-bootstrap";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,13 +15,13 @@ import {
   formatVnd,
   isWeekend,
   mondayOf,
-  normalizeCell,
   weekdayShort,
   type YearMonth,
 } from "./payrollShared";
 import { signedVnd, taughtRows, weeksOfMonth } from "./myTeaching";
 import { MonthPicker, TimetableGrid, WeekPicker } from "./PayrollWidgets";
 import { SaveBadge } from "./PayrollPage";
+import { useCellAutosave } from "./useCellAutosave";
 
 /** Giáo viên / trợ giảng xem phiếu lương tháng và lịch dạy của chính mình trên một trang (D-57). */
 export function MyTeachingPage() {
@@ -199,7 +199,6 @@ function TaughtDaysCard({ ym, days }: { ym: YearMonth; days: MyPayslip["days"] }
   );
 }
 
-const AUTOSAVE_MS = 700;
 const cellKey = (date: string, sheet: TimesheetSheet) => `${date}|${sheet}`;
 
 const ROWS: { sheet: TimesheetSheet; label: string }[] = [
@@ -220,31 +219,21 @@ function daysOf(ym: YearMonth): string[] {
  * mỗi bảng (THCS / THPT / Tăng cường) một hàng. Ô tự lưu qua <c>/api/payroll/me/.../cells</c>.
  */
 function MyTimesheetGrid({ ym, data }: { ym: YearMonth; data: MyPayslip }) {
-  const toast = useToast();
   const queryClient = useQueryClient();
   const days = useMemo(() => daysOf(ym), [ym]);
-  const [values, setValues] = useState<Record<string, string>>(() => {
-    const init: Record<string, string> = {};
-    data.days.forEach((d) => {
-      if (d.thcs) init[cellKey(d.date, "THCS")] = d.thcs;
-      if (d.thpt) init[cellKey(d.date, "THPT")] = d.thpt;
-      if (d.tc) init[cellKey(d.date, "TC")] = d.tc;
+  const saved = data.days;
+  const server = useMemo(() => {
+    const cells: Record<string, string> = {};
+    saved.forEach((d) => {
+      if (d.thcs) cells[cellKey(d.date, "THCS")] = d.thcs;
+      if (d.thpt) cells[cellKey(d.date, "THPT")] = d.thpt;
+      if (d.tc) cells[cellKey(d.date, "TC")] = d.tc;
     });
-    return init;
-  });
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [invalid, setInvalid] = useState<Set<string>>(new Set());
-  const [state, setState] = useState<"idle" | "pending" | "saving" | "saved" | "error">("idle");
-  const pending = useRef(new Map<string, string>());
-  const timer = useRef<number | undefined>(undefined);
-
-  const flush = useCallback(async () => {
-    window.clearTimeout(timer.current);
-    if (pending.current.size === 0) return;
-    const batch = [...pending.current.entries()];
-    pending.current.clear();
-    setState("saving");
-    try {
+    return cells;
+  }, [saved]);
+  const { values, drafts, setDraft, invalid, state, commit, retry } = useCellAutosave({
+    server,
+    send: async (batch) => {
       const result = await payrollApi.saveMyCells(
         ym.year,
         ym.month,
@@ -253,52 +242,11 @@ function MyTimesheetGrid({ ym, data }: { ym: YearMonth; data: MyPayslip }) {
           return { date, sheet, value };
         }),
       );
-      setValues((v) => {
-        const next = { ...v };
-        result.cells.forEach((c) => {
-          const k = cellKey(c.date, c.sheet);
-          if (c.value) next[k] = c.value;
-          else delete next[k];
-        });
-        return next;
-      });
-      setState("saved");
-      void queryClient.invalidateQueries({ queryKey: ["my-payslip", ym.year, ym.month] });
-    } catch (e) {
-      batch.forEach(([k, v]) => pending.current.set(k, v));
-      setState("error");
-      toast.error(e);
-    }
-  }, [ym.year, ym.month, queryClient, toast]);
-
-  useEffect(() => () => void flush(), [flush]);
-
-  const commit = (key: string, sheet: TimesheetSheet) => {
-    const draft = drafts[key];
-    if (draft === undefined) return;
-    setDrafts((d) => {
-      const rest = { ...d };
-      delete rest[key];
-      return rest;
-    });
-    const normalized = normalizeCell(draft, sheet);
-    if (normalized === null) {
-      setInvalid((s) => new Set(s).add(key));
-      toast.info(sheet === "TC" ? "Ghi số ca (0 – 10, VD 1 hoặc 1,5) hoặc x (nghỉ)." : "Ghi số ca (0 – 10, VD 1 hoặc 1,5), x (nghỉ) hoặc TC.");
-      return;
-    }
-    setInvalid((s) => {
-      const next = new Set(s);
-      next.delete(key);
-      return next;
-    });
-    if ((values[key] ?? "") === normalized) return;
-    setValues((v) => ({ ...v, [key]: normalized }));
-    pending.current.set(key, normalized);
-    setState("pending");
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => void flush(), AUTOSAVE_MS);
-  };
+      return result.cells.map((c) => [cellKey(c.date, c.sheet), c.value]);
+    },
+    // "all": đã sang tháng khác thì vẫn tải lại, để lúc quay lại có số mới
+    onSaved: () => queryClient.invalidateQueries({ queryKey: ["my-payslip", ym.year, ym.month], refetchType: "all" }),
+  });
 
   const onKey = (e: React.KeyboardEvent<HTMLInputElement>, row: number, col: number) => {
     const moves: Record<string, [number, number]> = { Enter: [1, 0], ArrowDown: [1, 0], ArrowUp: [-1, 0], ArrowRight: [0, 1], ArrowLeft: [0, -1] };
@@ -332,7 +280,7 @@ function MyTimesheetGrid({ ym, data }: { ym: YearMonth; data: MyPayslip }) {
             Enter / phím mũi tên để di chuyển; tự lưu.
           </div>
         </div>
-        <SaveBadge state={state} />
+        <SaveBadge state={state} onRetry={retry} />
       </div>
       <div className="table-responsive timesheet-wrap">
         <table className="table table-sm mb-0 timesheet-grid">
@@ -375,7 +323,7 @@ function MyTimesheetGrid({ ym, data }: { ym: YearMonth; data: MyPayslip }) {
                           value={value}
                           aria-label={`${label} ngày ${Number(d.slice(8))}`}
                           maxLength={6}
-                          onChange={(e) => setDrafts((x) => ({ ...x, [key]: e.target.value }))}
+                          onChange={(e) => setDraft(key, e.target.value)}
                           onBlur={() => commit(key, sheet)}
                           onFocus={(e) => e.currentTarget.select()}
                           onKeyDown={(e) => {

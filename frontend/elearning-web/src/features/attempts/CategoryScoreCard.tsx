@@ -1,17 +1,19 @@
-import { Badge, Card, Table } from "react-bootstrap";
+import { Card, Table } from "react-bootstrap";
 import { useQuery } from "@tanstack/react-query";
 import { studentApi } from "../../services/api";
 import { Empty, ErrorAlert, Loading } from "../../components/common/Feedback";
 import { formatNumber } from "../../utils/format";
-import { scoreVariant } from "../attendance/attendanceLogic";
+import { SpBadge } from "../student/StudentUi";
+import { evaluateScore } from "../student/studentPortalLogic";
 import type { StudentCategoryScore } from "../../types/api";
 
 /** Phần trăm → thang 10, tối đa 2 chữ số thập phân. */
 const toTen = (percentage: number) => Math.round(percentage * 10) / 100;
 
+/** Màu theo cùng thang với cột "Đánh giá" (D-75), để một điểm không mang hai màu trên cùng trang. */
 function Score({ percentage }: { percentage: number }) {
   const value = toTen(percentage);
-  return <Badge bg={scoreVariant(value)}>{formatNumber(value)}</Badge>;
+  return <SpBadge tone={evaluateScore(value).tone}>{formatNumber(value)}</SpBadge>;
 }
 
 /** Tên chuyên đề con bỏ phần lặp tên cha: "Toán 12 - Xác suất" dưới "Toán 12" hiện "Xác suất". */

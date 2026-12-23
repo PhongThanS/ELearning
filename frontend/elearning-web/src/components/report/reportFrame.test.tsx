@@ -95,4 +95,23 @@ describe("ReportFrame", () => {
     await userEvent.click(screen.getByRole("button", { name: "Quay lại" }));
     expect(screen.getAllByRole("row")).toHaveLength(4);
   });
+
+  it("mặc định tông xanh đậm; tone green đổi khung và nút đóng, không đổi nội dung", () => {
+    const frame = (tone?: "green") => (
+      <ToastProvider>
+        <ReportFrame title="Báo cáo" tone={tone} onHide={() => undefined} render={() => Promise.reject(new Error("không vẽ"))} fileName="bao-cao">
+          {() => <p>Nội dung</p>}
+        </ReportFrame>
+      </ToastProvider>
+    );
+    const { rerender } = render(frame());
+    const box = document.querySelector(".rpt-box")!;
+    expect(box).not.toHaveClass("rpt-green");
+    expect(box.querySelector(".btn-close")).toHaveClass("btn-close-white");
+
+    rerender(frame("green"));
+    expect(document.querySelector(".rpt-box")).toHaveClass("rpt-green");
+    expect(document.querySelector(".rpt-box .btn-close")).not.toHaveClass("btn-close-white");
+    expect(screen.getByText("Nội dung")).toBeInTheDocument();
+  });
 });

@@ -6,7 +6,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { studentApi } from "../../services/api";
 import { ConfirmDialog, Empty, ErrorAlert, Loading } from "../../components/common/Feedback";
 import { describeError } from "../../utils/errors";
-import { availabilityVariant } from "../../constants/ui";
+import { availabilityText, availabilityVariant } from "../../constants/ui";
 import { MarkdownView } from "../../components/common/MarkdownView";
 import { MediaUrls } from "../../components/common/MediaUrls";
 import { Pager } from "../../components/common/DataTable";
@@ -320,7 +320,7 @@ function ExamCard({ exam }: { exam: StudentExamItem }) {
           </span>
           <div className="min-w-0 flex-grow-1">
             <Card.Title as="h3" className="h6 mb-1">{exam.name}</Card.Title>
-            <Badge bg={availabilityVariant[exam.availability]}>{t(`enums.availability.${exam.availability}`)}</Badge>
+            <Badge bg={availabilityVariant[exam.availability]} text={availabilityText[exam.availability]}>{t(`enums.availability.${exam.availability}`)}</Badge>
             <ExamKindBadge kind={exam.kind} />
           </div>
         </div>
@@ -525,7 +525,7 @@ export function StudentExamDetailPage() {
         <Col md={4}>
           <Card>
             <Card.Body>
-              <Badge bg={availabilityVariant[exam.availability]} className="mb-3">
+              <Badge bg={availabilityVariant[exam.availability]} text={availabilityText[exam.availability]} className="mb-3">
                 {t(`enums.availability.${exam.availability}`)}
               </Badge>
               {shortTime && exam.endAt && (
@@ -923,7 +923,7 @@ function HistoryEvaluation({ status, score }: { status: string; score: number | 
 /** Nhãn loại đề cho học viên (D-33). */
 function ExamKindBadge({ kind }: { kind?: string }) {
   return kind === "PRACTICE" ? (
-    <Badge bg="info" className="ms-1">
+    <Badge bg="info" text="dark" className="ms-1">
       Đề luyện
     </Badge>
   ) : (

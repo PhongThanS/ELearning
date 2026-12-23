@@ -75,6 +75,26 @@ describe("ExamResultsPage", () => {
     expect(total.slice(1, 4)).toEqual(["1/2", "", ""]);
   });
 
+  it("thống kê từng câu vẽ công thức; công thức bị API cắt dở thì bỏ, không hiện mã $ (C3)", async () => {
+    const cut = `Tính ${"a ".repeat(80)}$u_1$ và $\\frac{x`.padEnd(200, "9");
+    const stat = { type: "SINGLE_CHOICE", isVoided: false, attemptCount: 2, correctCount: 1, wrongCount: 1, blankCount: 0, correctRate: 50, optionDistribution: [] };
+    show("/admin/exams/e1/results?tab=stats");
+    vi.spyOn(adminApi, "questionStats").mockResolvedValue([
+      { ...stat, examQuestionId: "q1", order: 1, contentPreview: "Cho **dãy** $(u_n)$ có\n$u_1 = 2$" },
+      { ...stat, examQuestionId: "q2", order: 2, contentPreview: cut },
+      { ...stat, examQuestionId: "q3", order: 3, contentPreview: "Vé giá 5$ một lượt" },
+    ] as never);
+    const cell = async (n: number) => within((await screen.findByRole("columnheader", { name: "Phân bố lựa chọn" })).closest("table")!).getAllByRole("row")[n]!.children[1]!;
+    const first = await cell(1);
+    expect(first.querySelectorAll(".katex")).toHaveLength(2);
+    expect(first.textContent).not.toMatch(/\$|\*\*/);
+    const second = await cell(2);
+    expect(second.querySelectorAll(".katex")).toHaveLength(1);
+    expect(second.textContent).toMatch(/và…$/);
+    expect(second.textContent).not.toMatch(/\$|frac/);
+    expect((await cell(3)).textContent).toContain("Vé giá 5$ một lượt");
+  });
+
   it("bấm Điểm để đổi thứ tự trên toàn bộ dữ liệu", async () => {
     const load = show("/admin/exams/e1/results?tab=stats");
     await userEvent.click(await screen.findByRole("button", { name: /^Điểm/ }));

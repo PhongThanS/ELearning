@@ -92,7 +92,7 @@ export function ReportQuestionButton({
   }
   return (
     <Button
-      variant={report ? "outline-warning" : "outline-secondary"}
+      variant={report ? "warning" : "outline-secondary"}
       size="sm"
       className="py-0 px-2"
       onClick={() => onReport(order)}

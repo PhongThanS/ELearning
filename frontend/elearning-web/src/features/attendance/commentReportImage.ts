@@ -25,10 +25,14 @@ const PILL_H = 36;
 const COLUMN_SHARES = [0.12, 0.24, 0.13, 0.09, 0.09];
 const COLUMN_KEYS = ["colDate", "colTopic", "colAttendance", "colAssessment", "colHomework", "colComment"];
 
+/** `line`: khung ngoài; `thLine`: vạch và khung của hàng đầu bảng. Vạch trong thân bảng dùng CELL_LINE. */
 const TONES = {
-  navy: { th: "#0c2363", thText: "#ffffff", line: "#c9d3ea", even: "#f3f6fc" },
-  teal: { th: "#f0fdfa", thText: "#0f766e", line: "#99f6e4", even: "#fafafa" },
+  navy: { th: "#0c2363", thText: "#ffffff", thLine: "#143b87", line: "#c9d3ea", even: "#f3f6fc" },
+  teal: { th: "#f0fdfa", thText: "#0f766e", thLine: "#99f6e4", line: "#99f6e4", even: "#fafafa" },
 } as const;
+const CELL_LINE = "#e2e8f0";
+/** Khoảng cách giữa số thứ tự và tên bài. */
+const NUM_GAP = 6;
 
 const font = (weight: number, size: number) => `${weight} ${size}px "Be Vietnam Pro", "Segoe UI", Arial, sans-serif`;
 
@@ -100,10 +104,12 @@ export async function renderMonthlyCommentReport(
 
   const rows = data.rows.map((item, index) => {
     ctx.font = font(600, 15);
-    const topic = wrap(ctx, `${index + 1}. ${item.topic ?? "—"}`, widths[1]! - 2 * CELL_X);
+    const num = `${index + 1}.`;
+    const numW = ctx.measureText(num).width + NUM_GAP;
+    const topic = wrap(ctx, item.topic ?? "—", widths[1]! - 2 * CELL_X, numW);
     ctx.font = font(400, 15);
     const note = wrap(ctx, item.note ?? "", widths[5]! - 2 * CELL_X);
-    return { item, topic, note, height: Math.max(topic.length, note.length, 2) * LINE + 2 * CELL_Y };
+    return { item, num, numW, topic, note, height: Math.max(topic.length, note.length, 2) * LINE + 2 * CELL_Y };
   });
   const bodyH = rows.length ? rows.reduce((sum, r) => sum + r.height, 0) : 60;
   const tableBottom = tableTop + HEAD_ROW + bodyH;
@@ -155,9 +161,9 @@ export async function renderMonthlyCommentReport(
 
   // Bảng
   const lefts = widths.map((_, i) => PAD + widths.slice(0, i).reduce((a, b) => a + b, 0));
-  const drawCell = (column: number, text: string, y: number, left: boolean) => {
+  const drawCell = (column: number, text: string, y: number, left: boolean, offset = 0) => {
     ctx.textAlign = left ? "left" : "center";
-    ctx.fillText(text, left ? lefts[column]! + CELL_X : lefts[column]! + widths[column]! / 2, y, widths[column]! - 8);
+    ctx.fillText(text, left ? lefts[column]! + CELL_X + offset : lefts[column]! + widths[column]! / 2, y, widths[column]! - 8 - offset);
   };
   ctx.fillStyle = style.th;
   ctx.fillRect(PAD, tableTop, tableW, HEAD_ROW);
@@ -185,11 +191,14 @@ export async function renderMonthlyCommentReport(
     ctx.font = font(400, 13);
     drawCell(0, weekday, middle + 11, false);
 
-    const block = (lines: string[], column: number) =>
-      lines.forEach((line, i) => drawCell(column, line, middle + (i - (lines.length - 1) / 2) * LINE, true));
-    ctx.fillStyle = "#0f172a";
+    const lineY = (lines: string[], i: number) => middle + (i - (lines.length - 1) / 2) * LINE;
+    const block = (lines: string[], column: number, firstOffset = 0) =>
+      lines.forEach((line, i) => drawCell(column, line, lineY(lines, i), true, i === 0 ? firstOffset : 0));
     ctx.font = font(600, 15);
-    block(r.topic, 1);
+    ctx.fillStyle = "#94a3b8";
+    drawCell(1, r.num, lineY(r.topic, 0), true);
+    ctx.fillStyle = "#0f172a";
+    block(r.topic, 1, r.numW);
     ctx.fillStyle = "#1e293b";
     ctx.font = font(400, 15);
     block(r.note, 5);
@@ -205,19 +214,24 @@ export async function renderMonthlyCommentReport(
       drawCell(3 + i, formatReportScore(score), middle, false);
     });
     y += r.height;
-    ctx.fillStyle = "#e2e8f0";
+    ctx.fillStyle = CELL_LINE;
     ctx.fillRect(PAD, y - 1, tableW, 1);
   });
 
-  ctx.strokeStyle = style.line;
-  ctx.lineWidth = 1;
-  ctx.strokeRect(PAD + 0.5, tableTop + 0.5, tableW - 1, tableBottom - tableTop - 1);
-  ctx.beginPath();
+  // Vạch dọc: đầu bảng và thân bảng khác màu; khung ngoài vẽ sau cùng
+  const bodyTop = tableTop + HEAD_ROW;
   lefts.slice(1).forEach((x) => {
-    ctx.moveTo(x + 0.5, tableTop);
-    ctx.lineTo(x + 0.5, rows.length ? tableBottom : tableTop + HEAD_ROW);
+    ctx.fillStyle = style.thLine;
+    ctx.fillRect(x, tableTop, 1, HEAD_ROW);
+    if (!rows.length) return;
+    ctx.fillStyle = CELL_LINE;
+    ctx.fillRect(x, bodyTop, 1, tableBottom - bodyTop);
   });
-  ctx.stroke();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = style.line;
+  ctx.strokeRect(PAD + 0.5, tableTop + 0.5, tableW - 1, tableBottom - tableTop - 1);
+  ctx.strokeStyle = style.thLine;
+  ctx.strokeRect(PAD + 0.5, tableTop + 0.5, tableW - 1, HEAD_ROW - 1);
 
   // Chân báo cáo
   ctx.fillStyle = "#e2e8f0";

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { toApiError } from "../../services/apiClient";
 import { describeError } from "../../utils/errors";
 import { ToastContext, type ToastVariant } from "./toast";
+import "./toast.css";
 
 export function Loading({ text }: { text?: string }) {
   const { t } = useTranslation();
@@ -81,6 +82,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <Toast
             key={item.id}
             bg={item.variant}
+            className="app-toast"
             autohide
             delay={4000}
             onClose={() => setItems((current) => current.filter((i) => i.id !== item.id))}

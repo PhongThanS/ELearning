@@ -202,7 +202,7 @@ function Watchlist({ d, canOpen, onOpen }: { d: DashboardInsights; canOpen: bool
         Danh sách lấy từ cột <b>Cần chú ý</b> khi trợ giảng điểm danh. Bỏ đánh dấu bên Điểm danh thì học sinh sẽ rời khỏi danh sách.
       </p>
       <div className="dash-tbl">
-        <table>
+        <table className="watch-t">
           <thead>
             <tr>
               <th>STT</th>

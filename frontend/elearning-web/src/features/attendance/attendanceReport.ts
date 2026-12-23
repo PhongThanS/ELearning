@@ -20,14 +20,14 @@ export interface AttendanceReportOptions {
 
 export const REPORT_STATUSES: AttendanceStatus[] = ["PRESENT", "LATE", "ONLINE", "EXCUSED", "UNEXCUSED"];
 
-/** Nhãn và màu (nền / chữ / viền) của từng trạng thái trên phiếu — cùng tông với thời khóa biểu (payroll.css: tone-amber, tone-violet, tone-sky); Đúng giờ xanh lá như ô "Có mặt" ở trang điểm danh. */
+/** Nhãn và màu (nền / chữ / viền) của từng trạng thái trên phiếu, theo file thiết kế (RPT_ST); chữ "Đúng giờ" đậm hơn thiết kế để đủ tương phản (D-83). Ảnh tổng kết tháng dùng chung. */
 export const ATTENDANCE_REPORT_STYLE: Record<AttendanceStatus | "NONE", { label: string; bg: string; fg: string; border: string }> = {
-  PRESENT: { label: "Đúng giờ", bg: "#f0fdf4", fg: "#15803d", border: "#22c55e" },
-  LATE: { label: "Đi muộn", bg: "#fef3c7", fg: "#b45309", border: "#fde68a" },
-  ONLINE: { label: "Online", bg: "#f3e8ff", fg: "#6d28d9", border: "#ddd6fe" },
-  EXCUSED: { label: "Vắng có phép", bg: "#e0f2fe", fg: "#0369a1", border: "#bae6fd" },
-  UNEXCUSED: { label: "Vắng không phép", bg: "#fee4e2", fg: "#b42318", border: "#fecdd3" },
-  NONE: { label: "Chưa điểm danh", bg: "#f2f4f7", fg: "#98a2b3", border: "#e4e7ec" },
+  PRESENT: { label: "Đúng giờ", bg: "#f0fdf4", fg: "#15803d", border: "#86efac" },
+  LATE: { label: "Đi muộn", bg: "#fffbeb", fg: "#b45309", border: "#fcd34d" },
+  ONLINE: { label: "Online", bg: "#f5f3ff", fg: "#7c3aed", border: "#c4b5fd" },
+  EXCUSED: { label: "Vắng có phép", bg: "#f0f9ff", fg: "#0369a1", border: "#7dd3fc" },
+  UNEXCUSED: { label: "Vắng không phép", bg: "#fef2f2", fg: "#b91c1c", border: "#fca5a5" },
+  NONE: { label: "Chưa điểm danh", bg: "#f1f5f9", fg: "#94a3b8", border: "#e2e8f0" },
 };
 
 const STATUS_ORDER: Record<AttendanceStatus, number> = { PRESENT: 1, ONLINE: 2, LATE: 3, EXCUSED: 4, UNEXCUSED: 5 };
@@ -89,14 +89,16 @@ const GAP = 14;
 const ROW_H = 32;
 const HEADER_H = 34;
 const STATUS_COL = 140;
-// Bảng màu chung với thời khóa biểu (payroll.css): xanh ngọc chủ đạo, viền xám nhạt, đầu bảng nền ngọc nhạt
+// Theo file thiết kế (.ar-*): xanh ngọc chủ đạo, đường kẻ xám nhạt, khung ngoài và đầu bảng nền ngọc nhạt
 const TEAL = "#0f766e";
 const TEAL_SOFT = "#f0fdfa";
 const TEAL_LINE = "#99f6e4";
-const BORDER = "#eaecf0";
-const TEXT = "#101828";
-const MUTED = "#667085";
-const SUBTLE = "#475467";
+const BORDER = "#e2e8f0";
+const TEXT = "#0f172a";
+const MUTED = "#64748b";
+const SUBTLE = "#475569";
+const FAINT = "#94a3b8";
+const NOTE = "#334155";
 
 function font(weight: number, size: number) {
   return `${weight} ${size}px "Be Vietnam Pro", "Segoe UI", Arial, sans-serif`;
@@ -140,6 +142,7 @@ function pill(ctx: CanvasRenderingContext2D, text: string, x: number, cy: number
 }
 
 function drawTable(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, list: AttendanceReportStudent[], rowCount: number) {
+  ctx.lineWidth = 1;
   ctx.fillStyle = TEAL_SOFT;
   ctx.fillRect(x, y, w, HEADER_H);
   ctx.strokeStyle = TEAL_LINE;
@@ -157,16 +160,14 @@ function drawTable(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   for (let i = 0; i < rows; i++) {
     const top = y + HEADER_H + i * ROW_H;
     const st = list[i];
-    ctx.fillStyle = i % 2 === 1 ? "#fcfcfd" : "#ffffff";
-    ctx.fillRect(x, top, w, ROW_H);
-    ctx.strokeStyle = BORDER;
-    ctx.strokeRect(x + 0.5, top + 0.5, w - STATUS_COL, ROW_H);
-    ctx.strokeRect(x + w - STATUS_COL + 0.5, top + 0.5, STATUS_COL, ROW_H);
+    ctx.fillStyle = BORDER;
+    if (i > 0) ctx.fillRect(x, top, w, 1);
+    ctx.fillRect(x + w - STATUS_COL, top + (i > 0 ? 0 : 1), 1, ROW_H);
     const cy = top + ROW_H / 2;
     if (!st) {
       if (list.length === 0 && i === 0) {
         ctx.font = font(400, 12);
-        ctx.fillStyle = "#98a2b3";
+        ctx.fillStyle = FAINT;
         ctx.textAlign = "center";
         ctx.fillText("Trống", x + w / 2, cy);
       }
@@ -175,7 +176,7 @@ function drawTable(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.font = font(400, 13);
-    ctx.fillStyle = "#98a2b3";
+    ctx.fillStyle = FAINT;
     const num = `${st.order}.`;
     ctx.fillText(num, x + 10, cy);
     const numW = ctx.measureText(num).width + 6;
@@ -185,6 +186,8 @@ function drawTable(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
     const style = ATTENDANCE_REPORT_STYLE[st.status ?? "NONE"];
     pill(ctx, style.label, x + w - STATUS_COL / 2, cy, style, 11, true);
   }
+  ctx.strokeStyle = TEAL_LINE;
+  ctx.strokeRect(x + 0.5, y + 0.5, w, HEADER_H + rows * ROW_H);
 }
 
 /** Vẽ phiếu điểm danh thành canvas độ phân giải gấp đôi cho ảnh nét. */
@@ -257,7 +260,7 @@ export async function renderAttendanceReport(
   ctx.textAlign = "left";
   ctx.fillText("Trung tâm Luyện thi Toán SClass", PAD, footY + 16);
   ctx.textAlign = "right";
-  ctx.fillStyle = SUBTLE;
+  ctx.fillStyle = NOTE;
   ctx.fillText(fit(ctx, header.footerNote, WIDTH - 2 * PAD - 260), WIDTH - PAD, footY + 16);
   return canvas;
 }

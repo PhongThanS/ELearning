@@ -3,6 +3,36 @@
    navy + cyan của SClass, mảng pastel, thẻ bo lớn. Biến màu (--sclass-*, --accent*) khai báo ở styles.css / theme.scss.
    ========================================================================== */
 
+/* ---------- Màu nút của màn làm bài (D-83) ----------
+   Cổng học viên dùng nút xanh dương; riêng màn làm bài và hộp thoại của nó dùng navy #0f1e3d.
+   styles-shell.css đọc các biến này. Hộp thoại gắn thẳng vào body nên cần class .player-modal. */
+.player-body,
+.player-modal {
+  --sp-btn: #0f1e3d;
+  --sp-btn-hover: #1e2f57;
+  --sp-outline-text: #0f1e3d;
+  --sp-outline-border: #0f1e3d;
+  --sp-outline-bg: #ffffff;
+  --sp-outline-hover-bg: #eef2f8;
+  --sp-outline-hover-text: #0f1e3d;
+}
+
+/* Nút xanh lá chữ trắng: #16a34a với chữ trắng chỉ đạt 3,30:1, #15803d đạt 5,02:1 */
+.btn-success.btn-strong {
+  --bs-btn-color: #ffffff;
+  --bs-btn-bg: #15803d;
+  --bs-btn-border-color: #15803d;
+  --bs-btn-hover-color: #ffffff;
+  --bs-btn-hover-bg: #166534;
+  --bs-btn-hover-border-color: #166534;
+  --bs-btn-active-color: #ffffff;
+  --bs-btn-active-bg: #166534;
+  --bs-btn-active-border-color: #166534;
+  --bs-btn-disabled-color: #ffffff;
+  --bs-btn-disabled-bg: #15803d;
+  --bs-btn-disabled-border-color: #15803d;
+}
+
 /* ---------- Trang làm bài: thanh trên kính mờ + tiến độ ---------- */
 .player-header {
   background: rgba(255, 255, 255, 0.86) !important;
@@ -19,8 +49,10 @@
   justify-content: center;
   border-radius: 0.8rem;
   color: #ffffff;
-  background: linear-gradient(135deg, #1a47a6, #0c2363);
-  box-shadow: 0 6px 14px -6px rgba(12, 35, 99, 0.6);
+}
+
+.player-header .player-header-icon {
+  background: #0f1e3d;
 }
 
 .player-header-sub {
@@ -76,9 +108,9 @@
 
 .player-timer-free {
   font-size: 0.85rem;
-  background: var(--sclass-pastel-mint);
-  border-color: #a7e9cf;
-  color: #0f5f46;
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #047857;
 }
 
 @keyframes timerPulse {
@@ -96,7 +128,7 @@
   content: "";
   display: block;
   height: 5px;
-  background: linear-gradient(90deg, #00c2ee, #2563eb, #6d5df5);
+  background: linear-gradient(90deg, #22d3ee, #6366f1);
 }
 
 .player-main > .card > .card-body {
@@ -154,6 +186,43 @@
   box-shadow: 0 8px 18px -12px rgba(37, 99, 235, 0.6);
 }
 
+/* Nút "Xem gợi ý": giữ nguyên màu cam khi di chuột */
+.player-main .btn-warning {
+  --bs-btn-hover-bg: #f59e0b;
+  --bs-btn-hover-border-color: #f59e0b;
+  --bs-btn-active-bg: #f59e0b;
+  --bs-btn-active-border-color: #f59e0b;
+}
+
+/* Khi làm bài: di chuột chỉ đổi viền, đang chọn nền xanh nhạt. Bản xem trước đề ở trang quản trị giữ kiểu chung ở trên. */
+.player-main .option-item:hover {
+  background-color: #ffffff !important;
+  border-color: #93c5fd !important;
+  transform: none;
+}
+
+.player-main .option-item:has(input:checked) {
+  background: #eff4ff !important;
+  border-color: #2563eb !important;
+}
+
+.player-main .option-item .form-check-input:not(:checked) {
+  border-color: #cbd5e1;
+}
+
+/* Công tắc "Đánh dấu xem lại": vàng như ô câu được đánh dấu */
+.player-mark.form-switch .form-check-input {
+  --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%2394a3b8'/%3e%3c/svg%3e");
+  background-color: #e2e8f0;
+  border-color: #e2e8f0;
+}
+
+.player-mark.form-switch .form-check-input:checked {
+  --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23f59e0b'/%3e%3c/svg%3e");
+  background-color: #fde68a;
+  border-color: #fde68a;
+}
+
 /* ---------- Bảng câu hỏi bên phải ---------- */
 .player-navigator {
   position: sticky;
@@ -181,7 +250,7 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: conic-gradient(#16a34a calc(var(--value) * 1%), #e8ecf8 0);
+  background: conic-gradient(#2563eb calc(var(--value) * 1%), #e2e8f0 0);
 }
 
 .navigator-ring span {
@@ -213,15 +282,37 @@
   font-weight: 700;
 }
 
-.nav-question.is-answered:not(.is-current) {
-  background: var(--sclass-pastel-mint);
-  border-color: #86d9b4;
-  color: #0f5f46;
+/* Màu ô câu, theo thứ tự ưu tiên: đang mở (navy, từ .btn-primary) > đánh dấu (vàng) > đã trả lời (xanh lá) > chưa trả lời.
+   Cả nền, viền và chữ giữ nguyên khi di chuột. overflow: styles-effects.css cắt phần tràn của .btn-primary, làm mất cờ ở góc. */
+.navigator-grid .nav-question.btn {
+  overflow: visible;
 }
 
-.nav-question.is-current {
-  box-shadow: 0 6px 14px -6px rgba(12, 35, 99, 0.6);
-  transform: translateY(-1px);
+.navigator-grid .nav-question.btn:not(.is-current) {
+  --nav-bg: #ffffff;
+  --nav-border: #cbd5e1;
+  --nav-text: #475569;
+  color: var(--nav-text);
+  background: var(--nav-bg);
+  border-color: var(--nav-border);
+}
+
+.navigator-grid .nav-question.btn.is-answered:not(.is-current) {
+  --nav-bg: #dcfce7;
+  --nav-border: #86efac;
+  --nav-text: #166534;
+}
+
+.navigator-grid .nav-question.btn.is-marked:not(.is-current) {
+  --nav-bg: #fef3c7;
+  --nav-border: #fcd34d;
+  --nav-text: #92400e;
+}
+
+.navigator-grid .nav-question.btn:focus-visible {
+  box-shadow: none;
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
 }
 
 .nav-question-flag {
@@ -235,7 +326,7 @@
   place-items: center;
   font-size: 0.65rem;
   color: #7a4d00;
-  background: #ffd666;
+  background: #fcd34d;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
 }
 
@@ -259,14 +350,14 @@
 }
 
 .legend-swatch.is-answered {
-  background: var(--sclass-pastel-mint);
-  border-color: #86d9b4;
+  background: #dcfce7;
+  border-color: #86efac;
 }
 
 .legend-swatch.is-marked {
   border-radius: 50%;
-  background: #ffd666;
-  border-color: #f5b82e;
+  background: #fcd34d;
+  border-color: #f59e0b;
 }
 
 /* ---------- Bố cục trang làm bài theo thiết kế (D-76) ----------
@@ -322,8 +413,7 @@
   flex-wrap: wrap;
   padding: 1.1rem 1.4rem;
   border-radius: var(--sclass-radius-card);
-  background: linear-gradient(110deg, #ffffff 0%, #f3fbf6 60%, #e9f8ef 100%);
-  border: 1px solid #cdeedb;
+  border: 1px solid #e5e9f0;
   box-shadow: var(--sclass-shadow-soft);
 }
 
@@ -337,13 +427,18 @@
   justify-content: center;
   font-size: 1.3rem;
   color: #15803d;
-  background: var(--sclass-pastel-mint);
+  background: #dcfce7;
 }
 
 .player-finish-title {
   font-family: var(--sclass-font-display);
   font-weight: 700;
   color: var(--sclass-ink);
+}
+
+/* Hộp nộp bài: số câu còn trống */
+.player-missing {
+  color: #dc2626;
 }
 
 .btn-success.btn-cta {

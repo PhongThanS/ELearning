@@ -1,0 +1,9 @@
+/* Popup Chỉnh sửa lớp trên điện thoại: hai nút xếp dọc, thấy đủ "Đổi tên" và "Xóa" mà không phải cuộn ngang */
+@media (max-width: 575.98px) {
+  .ce-t > :not(caption) > * > * { padding-left: 4px; padding-right: 4px; }
+  .ce-t thead th { width: auto !important; }
+  .ce-t thead th:nth-child(2) { width: 100% !important; }
+  .ce-t .ce-in { min-width: 0; }
+  .ce-actions .btn { display: block; width: 100%; margin: 0 !important; }
+  .ce-actions .btn + .btn { margin-top: 4px !important; }
+}

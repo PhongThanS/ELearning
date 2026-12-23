@@ -299,7 +299,7 @@ export function PracticeLeaderboard() {
         <div className="sp-rank-list">
           {board.data?.top.map((e) => (
             <div className="sp-rk" key={e.studentId}>
-              <div className="av" aria-hidden="true">{initial(e.fullName)}</div>
+              <div className="av" aria-hidden="true">🧑</div>
               <div className="min-w-0">
                 <span className={`pos ${e.rank <= 3 ? "" : "n"}`}>{rankLabel(e.rank)}</span>
                 <b title={e.fullName}>{e.fullName}</b>

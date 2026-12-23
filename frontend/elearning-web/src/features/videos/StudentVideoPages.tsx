@@ -89,43 +89,52 @@ export function StudentVideoPages() {
           }}
           placeholder="Tìm kiếm video theo tiêu đề, nội dung..."
         />
-        <SearchableSelect
-          value={selectedCategory}
-          onChange={(val) => {
-            setSelectedCategory(val);
-            setPage(1);
-          }}
-          options={categoryOptions}
-          placeholder="-- Tất cả chuyên đề --"
-          searchPlaceholder="Tìm theo mã hoặc tên chuyên đề..."
-          clearable={true}
-        />
-        <SearchableSelect
-          value={selectedClassroom}
-          onChange={(val) => {
-            setSelectedClassroom(val);
-            setPage(1);
-          }}
-          options={classOptions}
-          placeholder="-- Tất cả lớp của tôi --"
-          searchPlaceholder="Tìm theo mã hoặc tên lớp..."
-          clearable={true}
-        />
-        <Form.Select
-          aria-label="Lọc theo tháng"
-          value={month}
-          onChange={(e) => {
-            setMonth(e.target.value);
-            setPage(1);
-          }}
-        >
-          <option value="">-- Tất cả thời gian --</option>
-          {recentMonths(vnDate().slice(0, 7)).map((m) => (
-            <option key={m} value={m}>
-              {monthLabel(m)}
-            </option>
-          ))}
-        </Form.Select>
+        <div className="sp-sel">
+          <i className="bi bi-folder" aria-hidden="true" />
+          <SearchableSelect
+            value={selectedCategory}
+            onChange={(val) => {
+              setSelectedCategory(val);
+              setPage(1);
+            }}
+            options={categoryOptions}
+            placeholder="-- Tất cả chuyên đề --"
+            searchPlaceholder="Tìm theo mã hoặc tên chuyên đề..."
+            clearable={true}
+          />
+        </div>
+        <div className="sp-sel">
+          <i className="bi bi-bank" aria-hidden="true" />
+          <SearchableSelect
+            value={selectedClassroom}
+            onChange={(val) => {
+              setSelectedClassroom(val);
+              setPage(1);
+            }}
+            options={classOptions}
+            placeholder="-- Tất cả lớp của tôi --"
+            searchPlaceholder="Tìm theo mã hoặc tên lớp..."
+            clearable={true}
+          />
+        </div>
+        <div className="sp-sel">
+          <i className="bi bi-calendar3" aria-hidden="true" />
+          <Form.Select
+            aria-label="Lọc theo tháng"
+            value={month}
+            onChange={(e) => {
+              setMonth(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">-- Tất cả thời gian --</option>
+            {recentMonths(vnDate().slice(0, 7)).map((m) => (
+              <option key={m} value={m}>
+                {monthLabel(m)}
+              </option>
+            ))}
+          </Form.Select>
+        </div>
       </Card>
 
       {/* Danh sách video dạng bảng */}

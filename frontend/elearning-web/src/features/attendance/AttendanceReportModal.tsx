@@ -62,6 +62,7 @@ function AttendanceReport({ onHide, className, date, dateLabel, students }: Atte
     <ReportFrame
       title="Báo cáo điểm danh đầu giờ"
       icon="bi-pin-angle"
+      tone="green"
       onHide={onHide}
       fileName={`diem-danh-${className.trim().replace(/\s+/g, "-")}-${date}`}
       render={() => renderAttendanceReport(header, data, onlyRecorded)}

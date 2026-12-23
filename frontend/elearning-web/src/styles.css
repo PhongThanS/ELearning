@@ -1106,7 +1106,7 @@ body {
   justify-content: center;
   width: 10px;
   cursor: col-resize;
-  background: #1f2937;
+  background: #1e293b;
   touch-action: none;
   user-select: none;
 }
@@ -1115,17 +1115,20 @@ body {
   height: 12px;
   cursor: row-resize;
 }
-.split-view-handle:hover,
-.split-view-handle:focus-visible,
-.split-view-dragging .split-view-handle {
-  background: var(--bs-primary);
-  outline: none;
+.split-view-handle:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: -2px;
 }
 .split-view-grip {
   width: 4px;
   height: 40px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.6);
+  background: #94a3b8;
+}
+.split-view-handle:hover .split-view-grip,
+.split-view-handle:focus-visible .split-view-grip,
+.split-view-dragging .split-view-grip {
+  background: #38bdf8;
 }
 .split-view-stacked .split-view-grip {
   width: 40px;

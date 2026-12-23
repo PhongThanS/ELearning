@@ -69,6 +69,32 @@ describe("Trang làm bài", () => {
     expect(marked).toHaveTextContent("⚑");
   });
 
+  it("ô câu mang đủ trạng thái để tô màu; bật Đánh dấu xem lại thì ô câu đang mở có cờ (D-83)", async () => {
+    setup();
+    const side = await screen.findByRole("complementary", { name: "Danh sách câu" });
+    const cell = (order: number) => within(side).getByRole("listitem", { name: new RegExp(`^Câu ${order},`) });
+    expect(cell(1)).toHaveClass("is-current");
+    expect(cell(2)).toHaveClass("is-answered", "is-marked");
+    expect(cell(3)).not.toHaveClass("is-answered");
+    expect(cell(3)).not.toHaveClass("is-marked");
+
+    const mark = screen.getByRole("checkbox", { name: "Đánh dấu xem lại" });
+    expect(mark.closest(".player-mark")).not.toBeNull();
+    await userEvent.click(mark);
+    expect(cell(1)).toHaveClass("is-current", "is-marked");
+    expect(cell(1)).toHaveTextContent("⚑");
+  });
+
+  it("hộp nộp bài nhận màu của màn làm bài và chỉ nhấn con số câu còn trống (D-83)", async () => {
+    setup();
+    await userEvent.click(await screen.findByRole("button", { name: "Nộp bài" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveClass("player-modal");
+    expect(within(dialog).getByText("2")).toHaveClass("player-missing");
+    expect(within(dialog).getByRole("button", { name: "Làm tiếp" })).toHaveClass("btn-outline-primary");
+    expect(within(dialog).getByRole("button", { name: "Nộp bài" })).toHaveClass("btn-success", "btn-strong");
+  });
+
   it("hộp nộp bài: số câu đã làm, số câu trống, câu đánh dấu; Làm tiếp thì chưa nộp", async () => {
     const submit = vi.spyOn(studentApi, "submit").mockResolvedValue({} as never);
     setup();

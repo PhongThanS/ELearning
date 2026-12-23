@@ -221,10 +221,32 @@ function AttemptsTab({ examId }: { examId: string }) {
           </Form.Select>
         </Col>
       </Row>
-      <DataTable data={query.data} columns={columns} rowKey={(a) => a.attemptId} isLoading={query.isLoading} error={query.error} sort={list.state} onSort={list.toggleSort} onPage={list.setPage} />
+      <div className="attempts-list">
+        <DataTable data={query.data} columns={columns} rowKey={(a) => a.attemptId} isLoading={query.isLoading} error={query.error} sort={list.state} onSort={list.toggleSort} onPage={list.setPage} />
+      </div>
       {dialog && <AttemptActionDialogs {...dialog} onClose={() => setDialog(null)} />}
     </>
   );
+}
+
+/** Số ký tự đầu của nội dung câu mà API thống kê trả về (contentPreview). */
+const PREVIEW_LENGTH = 200;
+
+/**
+ * Đoạn trích một dòng, giữ nguyên công thức $…$ để vẽ bằng KaTeX.
+ * Nội dung bị API cắt giữa một công thức thì bỏ phần công thức dở và thêm dấu "…".
+ */
+function mathExcerpt(preview: string): string {
+  const formulas: string[] = [];
+  let text = preview.replace(/\\[\s\S]|\$\$[\s\S]+?\$\$|\$[^$]+\$/g, (m) => {
+    formulas.push(m.replace(/\s+/g, " "));
+    return `\uE000${formulas.length - 1}\uE001`;
+  });
+  const open = text.indexOf("$");
+  if (open >= 0 && preview.length >= PREVIEW_LENGTH) {
+    text = `${text.slice(0, open).trimEnd()}…`;
+  }
+  return markdownExcerpt(text).replace(/\uE000(\d+)\uE001/g, (_, i: string) => formulas[Number(i)] ?? "");
 }
 
 function StatsTab({ examId }: { examId: string }) {
@@ -254,7 +276,7 @@ function StatsTab({ examId }: { examId: string }) {
             <tr key={s.examQuestionId}>
               <td>{s.order}{s.isVoided && <Badge bg="dark" className="ms-1">hủy</Badge>}</td>
               <td className="small">
-                <Badge bg="light" text="dark">{t(`enums.questionType.${s.type}`)}</Badge> {markdownExcerpt(s.contentPreview)}
+                <Badge bg="light" text="dark">{t(`enums.questionType.${s.type}`)}</Badge> <MarkdownView content={mathExcerpt(s.contentPreview)} inline />
               </td>
               <td>{s.attemptCount}</td>
               <td>{s.correctCount} / {s.wrongCount} / {s.blankCount}</td>
@@ -384,7 +406,10 @@ export function AttemptAdminPage() {
           )
         }
       >
-        <Badge bg={attemptVariant[a.status]}>{t(`enums.attemptStatus.${a.status}`)}</Badge>{" "}
+        {/* Nền cam / xanh trời cần chữ tối mới đủ tương phản */}
+        <Badge bg={attemptVariant[a.status]} text={a.status === "IN_PROGRESS" || a.status === "AUTO_SUBMITTED" ? "dark" : undefined}>
+          {t(`enums.attemptStatus.${a.status}`)}
+        </Badge>{" "}
         {a.submitReason && <span className="small text-secondary">{t(`enums.submitReason.${a.submitReason}`)}</span>}
       </PageHeader>
       <Card className="result-summary mb-3">

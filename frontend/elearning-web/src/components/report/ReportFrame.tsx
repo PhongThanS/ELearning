@@ -6,13 +6,15 @@ import { useImageCapture } from "./useImageCapture";
 import "./report.css";
 
 /**
- * Khung báo cáo xanh đậm dùng chung (D-76): đầu trang, tùy chọn, thanh chọn đoạn, bước xem trước, chụp / tải ảnh.
+ * Khung báo cáo dùng chung (D-76), mặc định tông xanh đậm: đầu trang, tùy chọn, thanh chọn đoạn, bước xem trước, chụp / tải ảnh.
  * Màn dùng khung tự vẽ bảng trong `children` và cung cấp hàm vẽ ảnh `render`; `range` null = chụp toàn bộ.
  * Không truyền `selection` thì khung chỉ có Tải ảnh PNG và Chụp ảnh gửi Zalo.
+ * `tone="green"`: thanh đầu xanh lá nhạt, nút chụp xanh lá (báo cáo điểm danh).
  */
 export function ReportFrame({
   title,
   icon = "bi-file-earmark-bar-graph",
+  tone = "navy",
   onHide,
   options,
   hint,
@@ -26,6 +28,7 @@ export function ReportFrame({
 }: {
   title: ReactNode;
   icon?: string;
+  tone?: "navy" | "green";
   onHide: () => void;
   /** Hàng ô tích (class `rpt-opts` do khung đặt sẵn). */
   options?: ReactNode;
@@ -60,8 +63,8 @@ export function ReportFrame({
   );
 
   return (
-    <Modal show onHide={onHide} dialogClassName="rpt-dialog" contentClassName="rpt-box" centered scrollable>
-      <Modal.Header closeButton closeVariant="white" className="rpt-top">
+    <Modal show onHide={onHide} dialogClassName="rpt-dialog" contentClassName={tone === "green" ? "rpt-box rpt-green" : "rpt-box"} centered scrollable>
+      <Modal.Header closeButton closeVariant={tone === "green" ? undefined : "white"} className="rpt-top">
         <Modal.Title as="h2">
           <i className={`bi ${icon} me-2`} aria-hidden="true" />
           {title}

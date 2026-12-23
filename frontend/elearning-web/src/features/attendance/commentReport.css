@@ -1,4 +1,4 @@
-/* Báo cáo nhận xét học tập tháng (D-76): tông navy cho quản trị, tông teal cho cổng học viên */
+/* Báo cáo nhận xét học tập tháng (D-76): tông navy cho quản trị, tông teal cho cổng học viên. Bản navy dùng phông đọc Arial như file thiết kế, tiêu đề vẫn là phông tiêu đề chung. */
 .rp-dialog { max-width: min(1300px, calc(100% - 40px)); }
 .rp-dialog-teal { max-width: min(1400px, calc(100% - 48px)); }
 .rp-box.modal-content { background: #fff; border: 0; border-radius: 12px !important; max-height: 94vh; overflow: hidden; box-shadow: 0 25px 60px rgba(0, 0, 0, 0.3); }
@@ -12,7 +12,8 @@
 .rp-box:has(.rp-toolbar) .rp-x-navy,
 .rp-box:not(:has(.rp-report)) .rp-x-navy { background: #f1f5f9; color: #475569; }
 
-.rp-report { font-family: "Be Vietnam Pro", Arial, sans-serif; color: #0f172a; }
+.rp-report { font-family: Arial, sans-serif; color: #0f172a; }
+.rp-teal { font-family: "Be Vietnam Pro", Arial, sans-serif; }
 .rp-head { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
 .rp-head h2 { font-size: 28px; font-weight: 700; margin: 0; }
 .rp-head p { font-size: 16px; font-weight: 500; margin: 8px 0 0; }
@@ -59,13 +60,14 @@
   .rp-content { padding: 0 12px 16px; }
   .rp-toolbar { padding: 12px 60px 8px 12px; }
   .rp-head { flex-wrap: wrap; gap: 8px; }
-  .rp-head h2, .rp-teal .rp-head h2 { font-size: 18px; }
-  .rp-head p, .rp-teal .rp-head p { font-size: 13.5px; margin-top: 4px; }
-  .rp-tag, .rp-teal .rp-tag { font-size: 12px; padding: 5px 12px; }
+  /* Bản navy giữ cỡ chữ như trên máy tính (file thiết kế); chỉ bản teal thu nhỏ */
+  .rp-teal .rp-head h2 { font-size: 18px; }
+  .rp-teal .rp-head p { font-size: 13.5px; margin-top: 4px; }
+  .rp-teal .rp-tag { font-size: 12px; padding: 5px 12px; }
   .rp-navy .rp-head { padding: 16px 56px 14px 14px; }
   .rp-teal .rp-head { margin: 0 12px; padding: 16px 48px 12px 0; }
-  .rp-pills { gap: 6px; margin: 12px 0; }
-  .rp-pills span { font-size: 12.5px; padding: 3px 10px; }
+  .rp-teal .rp-pills { gap: 6px; margin: 12px 0; }
+  .rp-teal .rp-pills span { font-size: 12.5px; padding: 3px 10px; }
   .rp-t { min-width: 760px; }
   .rp-actions > span { flex: 1 1 100%; }
   .rp-actions .btn { flex: 1 1 0; }

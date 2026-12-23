@@ -121,6 +121,7 @@ export function ClassGradebook({ classId }: { classId: string }) {
         </Form.Select>
         <Button
           size="sm"
+          variant="navy"
           className="ms-auto cl-repbtn"
           disabled={!book?.students.length}
           onClick={() => setReporting(true)}
@@ -506,7 +507,13 @@ function MonthReportModal({
                       </td>
                     )}
                     <td>
-                      <b className={low(r.monthScore)}>
+                      <b
+                        className={
+                          r.monthScore == null
+                            ? undefined
+                            : low(r.monthScore) || "mr-month"
+                        }
+                      >
                         {score(r.monthScore, true)}
                       </b>
                     </td>
@@ -531,7 +538,7 @@ function MonthReportModal({
               )}
             </tbody>
           </table>
-          <div className="small text-secondary fst-italic mt-2">
+          <div className="mr-note">
             Điểm từng buổi = (KTĐG + BTVN) / 2 · V = vắng · Điểm tháng = (Điểm
             TB buổi + Điểm KT tháng) / 2; chưa có KT tháng thì Điểm tháng = Điểm
             TB buổi và xếp sau các bạn đã có KT tháng.

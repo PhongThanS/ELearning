@@ -1,4 +1,4 @@
-/* Khung báo cáo dùng chung (D-76) — nền xanh đậm như thanh trên cùng. Bảng trong khung dùng class rpt-t gr-t, dòng đang chọn gr-sel. */
+/* Khung báo cáo dùng chung (D-76) — nền xanh đậm như thanh trên cùng; .rpt-green ở cuối file là tông xanh lá của báo cáo điểm danh. Bảng trong khung dùng class rpt-t gr-t, dòng đang chọn gr-sel. */
 .rpt-dialog { max-width: min(1140px, calc(100% - 40px)); }
 .rpt-box.modal-content { background: #f8fafc; border: 0; border-radius: 12px !important; max-height: 94vh; overflow: hidden; box-shadow: 0 25px 60px rgba(0, 0, 0, 0.3); }
 .rpt-top.modal-header { background: linear-gradient(90deg, #07153b, #0c2363 45%, #143b87); color: #fff; border-bottom: 3px solid #00d2ff; border-radius: 0; padding: 12px 16px; }
@@ -8,7 +8,7 @@
 .rpt-opts .form-check { margin: 0; min-height: 0; }
 .rpt-opts .form-check-input { width: 18px; height: 18px; margin-top: 0.2em; }
 .rpt-hint { text-align: right; font-size: 14px; color: #64748b; margin: 8px 0 6px; }
-.rpt-paper { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; margin-top: 16px; padding: 36px 42px; overflow-x: auto; }
+.rpt-paper { background: #fff; color: #0f172a; border: 1px solid #e2e8f0; border-radius: 10px; margin-top: 16px; padding: 36px 42px; overflow-x: auto; }
 .rpt-foot.modal-footer { gap: 8px; padding: 12px 16px; border-top: 1px solid #e2e8f0; background: #f8fafc; color: #475569; font-size: 14.5px; border-radius: 0; }
 .rpt-foot > * { margin: 0; }
 .rpt-btn { padding: 8px 20px; font-size: 15px; }
@@ -39,6 +39,14 @@ button.gr-mk:hover { border-color: #143b87; color: #143b87; }
 .btn.gr-part { background: #fff; border: 1.5px solid #0c2363; color: #0c2363; }
 .btn.gr-part:hover, .btn.gr-part:focus-visible { background: #eef2fb; color: #0c2363; }
 .btn.gr-part:disabled { background: #fff; opacity: 0.45; border-color: #94a3b8; color: #64748b; }
+
+.rpt-green .rpt-top.modal-header { background: #d1f0dc; color: #0f172a; border-bottom: 1px solid #e2e8f0; }
+.rpt-green .rpt-top .modal-title { color: #0f172a; }
+.rpt-green .rpt-top .modal-title i { color: #16a34a; }
+.rpt-green .rpt-top .btn-close { --bs-btn-close-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%2316a34a'%3e%3cpath d='M.293.293a1 1 0 0 1 1.414 0L8 6.586 14.293.293a1 1 0 1 1 1.414 1.414L9.414 8l6.293 6.293a1 1 0 0 1-1.414 1.414L8 9.414l-6.293 6.293a1 1 0 0 1-1.414-1.414L6.586 8 .293 1.707a1 1 0 0 1 0-1.414z'/%3e%3c/svg%3e"); opacity: 1; }
+/* Chữ đen như file thiết kế: 6,4:1 trên #16a34a, chữ trắng chỉ 3,3:1 */
+.rpt-green .btn.gr-go, .rpt-green .btn.gr-go:disabled { background: #16a34a; border-color: #16a34a; color: #000; }
+.rpt-green .btn.gr-go:hover, .rpt-green .btn.gr-go:focus-visible { background: #39b165; border-color: #2dac5c; color: #000; }
 
 @media (max-width: 767.98px) {
   .rpt-dialog { max-width: none; margin: 6px; }

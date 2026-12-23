@@ -182,7 +182,7 @@ describe("Bảng điểm theo đề của tháng", () => {
 });
 
 describe("Bảng xếp hạng tháng", () => {
-  it("nhãn hạng theo thiết kế, vòng tròn là chữ cái đầu tên", async () => {
+  it("nhãn hạng và ảnh đại diện hình người theo thiết kế", async () => {
     const entry = (rank: number, fullName: string) => ({ rank, studentId: fullName, fullName, examCount: 7, averageScore: 8.25 });
     vi.spyOn(studentApi, "leaderboard").mockResolvedValue({
       year: 2026, month: 12, studentCount: 9, me: null, top: [entry(1, "Lê Minh"), entry(1, "Trần Bình"), entry(3, "Vũ Cường"), entry(4, "Hồ Dung")],
@@ -192,7 +192,8 @@ describe("Bảng xếp hạng tháng", () => {
     expect(screen.getByText("🥉 Hạng 3")).toBeInTheDocument();
     expect(screen.getByText("#4")).toBeInTheDocument();
     const card = within(screen.getByText("Lê Minh").closest<HTMLElement>(".sp-rk")!);
-    expect(card.getByText("M")).toBeInTheDocument();
+    expect(card.getByText("🧑")).toHaveAttribute("aria-hidden", "true");
+    expect(card.queryByText("M")).toBeNull();
     expect(card.getByText("Số đề đã làm: 7 đề")).toBeInTheDocument();
     expect(card.getByText("Điểm trung bình: 8,25")).toBeInTheDocument();
   });

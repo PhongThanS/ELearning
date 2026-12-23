@@ -9,6 +9,7 @@ import { useToast } from "../../components/common/toast";
 import { describeError } from "../../utils/errors";
 import type { Classroom } from "../../types/api";
 import { classCodeFromName } from "./classCode";
+import "./classEdit.css";
 
 const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase("vi") === b.trim().toLocaleLowerCase("vi");
 
@@ -214,7 +215,7 @@ function ClassRow({
         />
       </td>
       <td className="text-center">{classroom.studentCount}</td>
-      <td className="text-end text-nowrap">
+      <td className="text-end text-nowrap ce-actions">
         {confirming ? (
           <>
             <Button
@@ -236,9 +237,11 @@ function ClassRow({
         ) : (
           <>
             <Button size="sm" variant="outline-primary" className="me-1" disabled={busy} onClick={() => onRename(name)}>
+              <i className="bi bi-check2 me-1" aria-hidden="true" />
               {t("classEdit.rename")}
             </Button>
             <Button size="sm" variant="outline-danger" disabled={busy} onClick={() => setConfirming(true)}>
+              <i className="bi bi-trash me-1" aria-hidden="true" />
               {t("classEdit.delete")}
             </Button>
           </>

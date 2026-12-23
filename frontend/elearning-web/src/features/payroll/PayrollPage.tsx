@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Alert, Badge, Button, Col, Form, Modal, Row, Spinner, Table } from "react-bootstrap";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { payrollApi } from "../../services/api";
@@ -14,7 +15,6 @@ import {
   formatShifts,
   formatVnd,
   isWeekend,
-  normalizeCell,
   parseMoney,
   roleTitle,
   weekdayShort,
@@ -23,12 +23,12 @@ import {
 import { Avatar, MonthPicker, StatCard } from "./PayrollWidgets";
 import { StaffNotes } from "./StaffNotes";
 import { TimetablePanel } from "./TimetablePage";
+import { useCellAutosave, type SaveState } from "./useCellAutosave";
 import { Permissions } from "../../constants/permissions";
 import { useAuth } from "../auth/useAuth";
 
 type Tab = "summary" | TimesheetSheet | "rates" | "timetable";
 const cellKey = (teacherId: string, date: string, sheet: TimesheetSheet) => `${teacherId}|${date}|${sheet}`;
-const AUTOSAVE_MS = 700;
 
 /**
  * Bảng chấm công & lương giáo viên (D-57), bố cục theo template "Bảng Chấm Công Giáo Viên — SClass":
@@ -311,26 +311,12 @@ function TimesheetGrid({
   search: string;
   onSaved: () => void;
 }) {
-  const toast = useToast();
   const queryClient = useQueryClient();
-  const initial = useMemo(
-    () => Object.fromEntries(month.cells.filter((c) => c.sheet === sheet).map((c) => [cellKey(c.teacherId, c.date, sheet), c.value])),
-    [month, sheet],
-  );
-  const [values, setValues] = useState<Record<string, string>>(initial);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [invalid, setInvalid] = useState<Set<string>>(new Set());
-  const [state, setState] = useState<"idle" | "pending" | "saving" | "saved" | "error">("idle");
-  const pending = useRef(new Map<string, string>());
-  const timer = useRef<number | undefined>(undefined);
-
-  const flush = useCallback(async () => {
-    window.clearTimeout(timer.current);
-    if (pending.current.size === 0) return;
-    const batch = [...pending.current.entries()];
-    pending.current.clear();
-    setState("saving");
-    try {
+  const { cells } = month;
+  const server = useMemo(() => Object.fromEntries(cells.filter((c) => c.sheet === sheet).map((c) => [cellKey(c.teacherId, c.date, sheet), c.value])), [cells, sheet]);
+  const { values, drafts, setDraft, invalid, state, commit, retry } = useCellAutosave({
+    server,
+    send: async (batch) => {
       const result = await payrollApi.saveCells(
         ym.year,
         ym.month,
@@ -339,53 +325,14 @@ function TimesheetGrid({
           return { teacherId: teacherId!, date: date!, sheet, value };
         }),
       );
-      setValues((v) => {
-        const next = { ...v };
-        result.cells.forEach((c) => {
-          const k = cellKey(c.teacherId, c.date, sheet);
-          if (c.value) next[k] = c.value;
-          else delete next[k];
-        });
-        return next;
-      });
-      setState("saved");
-      void queryClient.invalidateQueries({ queryKey: ["payroll-month", ym.year, ym.month] });
+      return result.cells.map((c) => [cellKey(c.teacherId, c.date, sheet), c.value]);
+    },
+    onSaved: () => {
       onSaved();
-    } catch (e) {
-      batch.forEach(([k, v]) => pending.current.set(k, v));
-      setState("error");
-      toast.error(e);
-    }
-  }, [ym.year, ym.month, sheet, queryClient, onSaved, toast]);
-
-  useEffect(() => () => void flush(), [flush]);
-
-  const commit = (key: string) => {
-    const draft = drafts[key];
-    if (draft === undefined) return;
-    setDrafts((d) => {
-      const rest = { ...d };
-      delete rest[key];
-      return rest;
-    });
-    const normalized = normalizeCell(draft, sheet);
-    if (normalized === null) {
-      setInvalid((s) => new Set(s).add(key));
-      toast.info(sheet === "TC" ? "Ghi số ca (0 – 10, VD 1 hoặc 1,5) hoặc x (nghỉ)." : "Ghi số ca (0 – 10, VD 1 hoặc 1,5), x (nghỉ) hoặc TC.");
-      return;
-    }
-    setInvalid((s) => {
-      const next = new Set(s);
-      next.delete(key);
-      return next;
-    });
-    if ((values[key] ?? "") === normalized) return;
-    setValues((v) => ({ ...v, [key]: normalized }));
-    pending.current.set(key, normalized);
-    setState("pending");
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => void flush(), AUTOSAVE_MS);
-  };
+      // "all": đã sang tháng khác hay bảng khác thì vẫn tải lại, để lúc quay lại có số mới
+      return queryClient.invalidateQueries({ queryKey: ["payroll-month", ym.year, ym.month], refetchType: "all" });
+    },
+  });
 
   const onKey = (e: React.KeyboardEvent<HTMLInputElement>, row: number, col: number) => {
     const moves: Record<string, [number, number]> = { Enter: [1, 0], ArrowDown: [1, 0], ArrowUp: [-1, 0], ArrowRight: [0, 1], ArrowLeft: [0, -1] };
@@ -421,7 +368,7 @@ function TimesheetGrid({
           )}
           . Enter / phím mũi tên để di chuyển; tự lưu.
         </div>
-        <SaveBadge state={state} />
+        <SaveBadge state={state} onRetry={retry} />
       </div>
       <div className="table-responsive timesheet-wrap">
         <table className="table table-sm mb-0 timesheet-grid">
@@ -481,11 +428,11 @@ function TimesheetGrid({
                           value={value}
                           aria-label={`${t.fullName} ngày ${Number(d.slice(8))}`}
                           maxLength={6}
-                          onChange={(e) => setDrafts((x) => ({ ...x, [key]: e.target.value }))}
-                          onBlur={() => commit(key)}
+                          onChange={(e) => setDraft(key, e.target.value)}
+                          onBlur={() => commit(key, sheet)}
                           onFocus={(e) => e.currentTarget.select()}
                           onKeyDown={(e) => {
-                            if (e.key === "Enter") commit(key);
+                            if (e.key === "Enter") commit(key, sheet);
                             onKey(e, row, col);
                           }}
                         />
@@ -508,7 +455,8 @@ function TimesheetGrid({
 const matches = (t: { fullName: string; userName: string }, search: string) =>
   !search || `${t.fullName} ${t.userName}`.toLowerCase().includes(search.trim().toLowerCase());
 
-export function SaveBadge({ state }: { state: "idle" | "pending" | "saving" | "saved" | "error" }) {
+export function SaveBadge({ state, onRetry }: { state: SaveState; onRetry: () => void }) {
+  const { t } = useTranslation();
   if (state === "idle") return null;
   const map = {
     pending: ["secondary", "Chờ lưu…"],
@@ -518,10 +466,17 @@ export function SaveBadge({ state }: { state: "idle" | "pending" | "saving" | "s
   } as const;
   const [bg, text] = map[state];
   return (
-    <Badge bg={bg} className="fw-normal">
-      {state === "saving" && <Spinner size="sm" className="me-1" style={{ width: 10, height: 10 }} />}
-      {text}
-    </Badge>
+    <>
+      <Badge bg={bg} className="fw-normal">
+        {state === "saving" && <Spinner size="sm" className="me-1" style={{ width: 10, height: 10 }} />}
+        {text}
+      </Badge>
+      {state === "error" && (
+        <Button size="sm" variant="outline-danger" className="py-0" onClick={onRetry}>
+          {t("common.retry")}
+        </Button>
+      )}
+    </>
   );
 }
 

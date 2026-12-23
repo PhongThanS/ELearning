@@ -407,7 +407,7 @@ function LedgerEntryModal({ ym, classCodes, onClose }: { ym: YearMonth; classCod
         )}
       </Modal.Body>
       <Modal.Footer>
-        <Button variant="outline-secondary" onClick={onClose}>
+        <Button variant="secondary" onClick={onClose}>
           Hủy
         </Button>
         <Button disabled={!valid || save.isPending} onClick={() => save.mutate()}>

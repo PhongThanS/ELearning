@@ -428,7 +428,7 @@ function UnassignButton({ label, onClick }: { label: string; onClick: () => Prom
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   return (
-    <Button size="sm" variant="outline-danger" className="py-0" title={t("examAssign.unassign")} aria-label={t("examAssign.unassignOf", { name: label })} disabled={busy}
+    <Button size="sm" variant="outline-danger" className="asg-unassign py-0" title={t("examAssign.unassign")} aria-label={t("examAssign.unassignOf", { name: label })} disabled={busy}
       onClick={() => {
         setBusy(true);
         void onClick().finally(() => setBusy(false));

@@ -23,7 +23,7 @@ describe("Video bài giảng của học viên", () => {
       page: 1, pageSize: 20, totalCount: 1, totalPages: 1,
     });
     const popup = vi.spyOn(window, "open").mockReturnValue(null);
-    render(
+    const { container } = render(
       <QueryClientProvider client={new QueryClient()}>
         <ToastProvider>
           <MemoryRouter><StudentVideoPages /></MemoryRouter>
@@ -35,6 +35,9 @@ describe("Video bài giảng của học viên", () => {
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
       "STT", "Ngày", "Tên bài", "Xem video", "Link tài liệu", "Link BTVN", "Đề luyện",
     ]);
+    // Ba ô lọc có biểu tượng thư mục, lớp, lịch; ô tháng vẫn đọc được tên
+    expect([...container.querySelectorAll(".sp-sel > .bi")].map((i) => i.classList[1])).toEqual(["bi-folder", "bi-bank", "bi-calendar3"]);
+    expect(screen.getByRole("combobox", { name: "Lọc theo tháng" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Tài liệu PDF/ }));
     expect(popup).toHaveBeenLastCalledWith("/student/videos/v1/watch?open=document", "_blank", "noopener");
     await userEvent.click(screen.getByRole("button", { name: /Xem video/ }));

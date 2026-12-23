@@ -184,6 +184,8 @@ function Player({ attempt, onFinished }: { attempt: Attempt; onFinished?: (attem
 
   const answeredCount = questions.filter((q) => isAnswered(state.answers[q.id], q.images?.length)).length;
   const missingCount = questions.length - answeredCount;
+  // Chỉ tô đỏ con số trong câu "còn N câu bỏ trống"
+  const [missingBefore, missingAfter] = t("player.confirmMissing", { missing: missingCount }).split(String(missingCount));
   const markedCount = questions.filter((q) => state.answers[q.id]?.isMarkedForReview).length;
 
   return (
@@ -267,7 +269,7 @@ function Player({ attempt, onFinished }: { attempt: Attempt; onFinished?: (attem
         </div>
       </div>
 
-      <Modal show={showConfirm} onHide={() => !submitting && setShowConfirm(false)} centered>
+      <Modal show={showConfirm} onHide={() => !submitting && setShowConfirm(false)} centered className="player-modal">
         <Modal.Header closeButton={!submitting}>
           <Modal.Title as="h2" className="h5">
             {t("player.confirmTitle")}
@@ -279,7 +281,9 @@ function Player({ attempt, onFinished }: { attempt: Attempt; onFinished?: (attem
             {t("player.confirmSummary", { answered: answeredCount, total: questions.length })}
             {missingCount > 0 && (
               <>
-                , <b className="text-danger">{t("player.confirmMissing", { missing: missingCount })}</b>
+                , {missingBefore}
+                <b className="player-missing">{missingCount}</b>
+                {missingAfter}
               </>
             )}
             .
@@ -309,10 +313,10 @@ function Player({ attempt, onFinished }: { attempt: Attempt; onFinished?: (attem
           )}
         </Modal.Body>
         <Modal.Footer>
-          <Button variant="secondary" onClick={() => setShowConfirm(false)} disabled={submitting}>
+          <Button variant="outline-primary" className="player-step" onClick={() => setShowConfirm(false)} disabled={submitting}>
             {t("player.keepWorking")}
           </Button>
-          <Button variant="success" onClick={() => void submit()} disabled={submitting || pendingImageCount > 0}>
+          <Button variant="success" className="btn-strong player-step" onClick={() => void submit()} disabled={submitting || pendingImageCount > 0}>
             {submitting && <Spinner size="sm" animation="border" className="me-2" />}
             {t("player.submit")}
           </Button>
@@ -520,6 +524,7 @@ export function QuestionCard({
           {!readOnly && (
             <Form.Check
               type="switch"
+              className="player-mark"
               id={`${name}-mark`}
               label={draft.isMarkedForReview ? t("player.marked") : t("player.mark")}
               checked={draft.isMarkedForReview}

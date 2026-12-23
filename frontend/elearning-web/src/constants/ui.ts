@@ -17,3 +17,6 @@ export const availabilityVariant: Record<ExamAvailability, string> = {
   ENDED: "dark",
   CLOSED: "dark",
 };
+
+/** Màu chữ của nhãn đi cùng `availabilityVariant`: nền vàng cần chữ tối mới đủ tương phản. */
+export const availabilityText: Partial<Record<ExamAvailability, "dark">> = { IN_PROGRESS: "dark" };
