@@ -14,6 +14,31 @@ const leaveOnKey = (e: KeyboardEvent<HTMLInputElement>) => {
 };
 
 /**
+ * Chữ trong một ô tự lưu. Chữ người dùng gõ được giữ tới khi server có đúng chữ đó: kết quả của lần lưu trước về muộn không được
+ * xóa phần gõ thêm. Không có gì đang sửa thì ô theo dữ liệu server.
+ */
+function useDraft(serverValue: string, send: (value: string) => Promise<unknown>) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [focused, setFocused] = useState(false);
+  const [sending, setSending] = useState<{ value: string } | null>(null);
+
+  // Đang ở trong ô thì chỉ bỏ khi giống hệt, để không nuốt dấu cách vừa gõ
+  if (draft !== null && !sending && (focused ? draft : draft.trim()) === serverValue) setDraft(null);
+
+  const commit = (value: string) => {
+    // So với lần gửi gần nhất: dữ liệu server còn cũ khi lần gửi đó chưa xong
+    if (value === (sending?.value ?? serverValue)) return;
+    const job = { value };
+    setSending(job);
+    const done = () => setSending((s) => (s === job ? null : s));
+    // Lỗi đã báo ở onError; chữ còn trong ô, rời ô lần nữa thì gửi lại
+    send(value).then(done, done);
+  };
+
+  return { value: draft ?? serverValue, setDraft, setFocused, commit };
+}
+
+/**
  * Tên và SĐT phụ huynh trong popup lịch sử học phí (D-97), tự lưu khi rời ô. Mỗi lần sửa là một lệnh gửi đúng ô vừa đổi; số liệu
  * học phí không đổi nên không tải lại bảng tháng. Cùng scope với các lệnh lưu học phí vì chúng trả về cả hai trường này.
  */
@@ -36,13 +61,16 @@ export function ParentFields({ history, historyKey }: { history: TuitionHistory;
     onError: (e) => toast.error(e),
   });
 
+  const name = useDraft(parentName ?? "", (value) => save.mutateAsync({ parentName: value }));
+  const phone = useDraft(parentPhone ?? "", (value) => save.mutateAsync({ parentPhone: value }));
+
   const commitPhone = (raw: string) => {
     const value = raw.trim();
     const invalid = value !== "" && !isValidPhone(value);
     setPhoneInvalid(invalid);
     // Bấm thẳng "Xong" thì popup đóng ngay, lỗi cạnh ô không kịp thấy
     if (invalid) toast.error(t("accounting.parentPhoneInvalid"));
-    else if (value !== (parentPhone ?? "")) save.mutate({ parentPhone: value });
+    else phone.commit(value);
   };
 
   return (
@@ -50,31 +78,38 @@ export function ParentFields({ history, historyKey }: { history: TuitionHistory;
       <Form.Group controlId="kh-parent-name">
         <Form.Label>{t("accounting.parentName")}</Form.Label>
         <Form.Control
-          key={parentName ?? ""}
           size="sm"
           autoComplete="off"
-          defaultValue={parentName ?? ""}
+          value={name.value}
           maxLength={MAX_PARENT_NAME_LENGTH}
+          onChange={(e) => name.setDraft(e.target.value)}
           onKeyDown={leaveOnKey}
+          onFocus={() => name.setFocused(true)}
           onBlur={(e) => {
-            const value = e.target.value.trim();
-            if (value !== (parentName ?? "")) save.mutate({ parentName: value });
+            name.setFocused(false);
+            name.commit(e.target.value.trim());
           }}
         />
       </Form.Group>
       <Form.Group controlId="kh-parent-phone">
         <Form.Label>{t("accounting.parentPhone")}</Form.Label>
         <Form.Control
-          key={parentPhone ?? ""}
           size="sm"
           type="tel"
           autoComplete="off"
-          defaultValue={parentPhone ?? ""}
+          value={phone.value}
           maxLength={MAX_PHONE_LENGTH}
           isInvalid={phoneInvalid}
-          onChange={() => setPhoneInvalid(false)}
+          onChange={(e) => {
+            phone.setDraft(e.target.value);
+            setPhoneInvalid(false);
+          }}
           onKeyDown={leaveOnKey}
-          onBlur={(e) => commitPhone(e.target.value)}
+          onFocus={() => phone.setFocused(true)}
+          onBlur={(e) => {
+            phone.setFocused(false);
+            commitPhone(e.target.value);
+          }}
         />
         <Form.Control.Feedback type="invalid">{t("accounting.parentPhoneInvalid")}</Form.Control.Feedback>
       </Form.Group>

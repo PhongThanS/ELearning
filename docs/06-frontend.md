@@ -228,7 +228,7 @@ Quy tắc tính ở `02` mục 5.4 và 5.7. Chuỗi, ô nhập và tự lưu n�
 - **Chấm công & lương** (`PayrollPage.tsx`): mở khóa bằng mật khẩu cấp 2 trước (`PayrollGate.tsx`, `07` mục 2.1). Thẻ số liệu tháng; tab Tổng hợp, Khối THCS, Khối THPT, Tăng cường, Bảng hệ số & đơn giá, và Phân công chuyên môn (khi có `Timetable.Manage`). Ô chấm công tự lưu; có xóa trắng tháng (hỏi xác nhận) và xuất Excel.
 - **Thời khóa biểu** (`TimetablePage.tsx`): lịch theo tuần, từng khối; tự tạo thứ, phòng, khung giờ; chép lịch giữa các tuần.
 - **Lịch dạy & lương của tôi** (`MyTeachingPage.tsx`): ca dạy và phiếu lương của mình; trợ giảng tự chấm công và ghi chú.
-- **Kế toán** (`AccountingPage.tsx`): mở khóa bằng mật khẩu cấp 2 trước, dùng chung với trang Chấm công & lương (`AccountingRoute.tsx` bọc `PayrollGate.tsx`, D-85, `07` mục 2.1); chọn tháng; học phí theo lớp, học viên (mức CK, học phí, trạng thái thu, ghi chú tự lưu), sổ thu – chi; xuất Excel (D-76). Popup lịch sử học phí có thêm Tên và SĐT phụ huynh (`ParentFields.tsx`, D-97): lưu khi rời ô, Enter hoặc Esc; mỗi lần chỉ gửi ô vừa đổi, SĐT sai thì báo và không gửi, lưu xong không tải lại bảng tháng.
+- **Kế toán** (`AccountingPage.tsx`): mở khóa bằng mật khẩu cấp 2 trước, dùng chung với trang Chấm công & lương (`AccountingRoute.tsx` bọc `PayrollGate.tsx`, D-85, `07` mục 2.1); chọn tháng; học phí theo lớp, học viên (mức CK, học phí, trạng thái thu, ghi chú tự lưu), sổ thu – chi; xuất Excel (D-76). Popup lịch sử học phí có thêm Tên và SĐT phụ huynh (`ParentFields.tsx`, D-97): lưu khi rời ô, Enter hoặc Esc; mỗi lần chỉ gửi ô vừa đổi, SĐT sai thì báo và không gửi, lưu xong không tải lại bảng tháng; quay lại ô khi lần lưu trước chưa xong thì phần gõ thêm được giữ và lưu tiếp.
 
 ## 4. Exam player (học viên)
 

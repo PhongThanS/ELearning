@@ -32,13 +32,15 @@ function setup(now = "2026-12-17T03:00:00Z", student: Partial<AccountingOverview
     const h = history(1);
     vi.spyOn(accountingApi, "history").mockResolvedValue({ ...h, months: h.months.map((x) => (x.month === 12 ? { ...x, ...patch } : x)) });
   }
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <ToastProvider>
         <AccountingPage />
       </ToastProvider>
     </QueryClientProvider>,
   );
+  return client;
 }
 
 afterEach(() => {
@@ -305,11 +307,11 @@ describe("phụ huynh trong popup lịch sử (D-97)", () => {
       const { parentName, parentPhone } = server;
       return new Promise((resolve) => setTimeout(() => resolve({ studentId, parentName, parentPhone }), 60));
     });
-    setup();
+    const client = setup();
     await userEvent.click(await screen.findByRole("button", { name: "Học viên (1)" }));
     await userEvent.click(screen.getByText("Nguyễn Văn An"));
     const name = await screen.findByLabelText("Tên phụ huynh");
-    return { update, name, phone: screen.getByLabelText("SĐT phụ huynh") };
+    return { client, update, name, phone: screen.getByLabelText("SĐT phụ huynh") };
   };
 
   it("hiện dữ liệu đã có; rời ô mà không đổi thì không gọi API", async () => {
@@ -366,6 +368,101 @@ describe("phụ huynh trong popup lịch sử (D-97)", () => {
     await userEvent.click(name);
     await userEvent.tab();
     await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+  });
+
+  /** BUG-01: ô từng bị tạo lại khi lần lưu trước xong nên mất phần gõ thêm. Lệnh lưu chỉ trả lời khi test gọi `finish`. */
+  describe("quay lại ô vừa sửa khi lần lưu trước chưa xong (BUG-01)", () => {
+    const openHeld = async (parent?: Partial<TuitionHistory>) => {
+      const opened = await open(parent);
+      const reply = opened.update.getMockImplementation()!;
+      const waiting: (() => void)[] = [];
+      opened.update.mockImplementation(async (id, body) => {
+        const result = reply(id, body);
+        await new Promise<void>((resolve) => waiting.push(resolve));
+        return result;
+      });
+      const finish = async () => {
+        await waitFor(() => expect(waiting).toHaveLength(1));
+        waiting.shift()!();
+      };
+      return { ...opened, finish };
+    };
+
+    it.each([
+      ["Tên phụ huynh", "parentName", "Mẹ", " Lan"],
+      ["SĐT phụ huynh", "parentPhone", "0912345678", "9"],
+    ] as const)("%s: giữ và lưu phần gõ thêm", async (label, field, first, more) => {
+      const { update, finish } = await openHeld();
+      const box = screen.getByLabelText(label);
+      await userEvent.type(box, first);
+      await userEvent.tab();
+      await userEvent.type(box, more);
+      await finish();
+      // Chờ kết quả lần đầu về tới màn hình
+      await waitFor(() => expect(server[field]).toBe(first));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(screen.getByLabelText(label)).toHaveValue(first + more);
+      expect(screen.getByLabelText(label)).toHaveFocus();
+      await userEvent.tab();
+      await finish();
+      await waitFor(() => expect(server[field]).toBe(first + more));
+      expect(update.mock.calls).toEqual([["s1", { [field]: first }], ["s1", { [field]: first + more }]]);
+      expect(screen.getByLabelText(label)).toHaveValue(first + more);
+    });
+
+    it("dừng gõ ngay sau dấu cách thì dấu cách không bị nuốt", async () => {
+      const { name, finish } = await openHeld();
+      await userEvent.type(name, "Mẹ");
+      await userEvent.tab();
+      await userEvent.type(name, " ");
+      await finish();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await userEvent.keyboard("Lan");
+      expect(screen.getByLabelText("Tên phụ huynh")).toHaveValue("Mẹ Lan");
+    });
+
+    it("sửa về giá trị cũ khi đang lưu thì vẫn gửi; qua lại ô không sửa thì không gửi lại", async () => {
+      const { update, name, finish } = await openHeld({ parentName: "Mẹ Lan" });
+      await userEvent.type(name, " Anh");
+      await userEvent.tab();
+      await userEvent.click(name);
+      await userEvent.tab();
+      await userEvent.clear(name);
+      await userEvent.type(name, "Mẹ Lan");
+      await userEvent.tab();
+      await finish();
+      await finish();
+      await waitFor(() => expect(server.parentName).toBe("Mẹ Lan"));
+      expect(update.mock.calls).toEqual([["s1", { parentName: "Mẹ Lan Anh" }], ["s1", { parentName: "Mẹ Lan" }]]);
+      expect(screen.getByLabelText("Tên phụ huynh")).toHaveValue("Mẹ Lan");
+    });
+
+    it("gõ thêm thành số sai: giữ chữ, báo lỗi, không gửi", async () => {
+      const { update, phone, finish } = await openHeld();
+      await userEvent.type(phone, "0912345678");
+      await userEvent.tab();
+      await userEvent.type(phone, "x");
+      await userEvent.tab();
+      await finish();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(screen.getByLabelText("SĐT phụ huynh")).toHaveValue("0912345678x");
+      expect(screen.getByLabelText("SĐT phụ huynh")).toHaveClass("is-invalid");
+      expect(update).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("lưu xong rồi dữ liệu mới từ server về thì hai ô hiện dữ liệu mới", async () => {
+    const { client, update, name, phone } = await open();
+    await userEvent.type(name, "Mẹ Lan");
+    await userEvent.type(phone, "0912345678");
+    await userEvent.tab();
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    server = { ...server, parentName: "Bố Hùng", parentPhone: "0987654321" };
+    await client.invalidateQueries({ queryKey: ["accounting", "history"] });
+    await waitFor(() => expect(screen.getByLabelText("Tên phụ huynh")).toHaveValue("Bố Hùng"));
+    expect(screen.getByLabelText("SĐT phụ huynh")).toHaveValue("0987654321");
+    expect(update).toHaveBeenCalledTimes(2);
   });
 
   it("quy tắc số điện thoại giống backend", () => {
