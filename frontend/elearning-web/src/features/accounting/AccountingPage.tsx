@@ -9,6 +9,7 @@ import type { AccountingOverview, AccountingStudent, LedgerKind, TuitionHistory,
 import { MonthPicker } from "../payroll/PayrollWidgets";
 import { currentYearMonth, formatVnd, parseMoney, type YearMonth } from "../payroll/payrollShared";
 import { ClassFeeTable, LedgerTable, SummaryCells } from "./AccountingTables";
+import { ParentFields } from "./ParentFields";
 import { MAX_CONTENT_LENGTH, contentWithClass, defaultEntryDate, isPastMonth } from "./accountingLogic";
 import { TUITION_SCOPE, saveLevel, savePayment, saveProfile } from "./tuitionSave";
 import "./accounting.css";
@@ -490,6 +491,7 @@ function HistoryModal({ studentId, ym, onClose }: { studentId: string; ym: YearM
                 </Form.Select>
               </div>
             </div>
+            <ParentFields history={h} historyKey={key} />
             <div className="kh-sum">
               <div>
                 <span>Đã đóng</span>

@@ -4,11 +4,23 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { ToastProvider } from "../../components/common/Feedback";
 import { categoriesApi, classesApi, examsApi, questionsApi } from "../../services/api";
-import { CreateExamModal } from "./ExamPages";
+import { CreateExamModal, VersionSettingsFields } from "./ExamPages";
 
 vi.mock("../auth/useAuth", () => ({ useAuth: () => ({ hasPermission: () => true }) }));
 
 const page = <T,>(items: T[]) => ({ items, page: 1, pageSize: 100, totalCount: items.length, totalPages: 1 });
+
+describe("VersionSettingsFields", () => {
+  it.each([true, false])("công tắc Giáo viên chấm tự luận bị khóa khi phiên bản không sửa được, practice=%s (D-93)", (practice) => {
+    const value = {
+      durationMinutes: 50, passPercentage: 70, scoreVisibility: "IMMEDIATE", reviewPolicy: "AFTER_SUBMIT", shuffleQuestions: false,
+      shuffleOptions: false, hintsEnabled: true, maxHints: null, essayGradingMode: "MANUAL",
+    } as const;
+    render(<VersionSettingsFields value={value} onChange={() => {}} practice={practice} disabled />);
+    expect(screen.getByLabelText("Giáo viên chấm tự luận")).toBeChecked();
+    expect(screen.getByLabelText("Giáo viên chấm tự luận")).toBeDisabled();
+  });
+});
 
 describe("CreateExamModal", () => {
   it("picks classes in the audience box and assigns them to the new exam", async () => {
@@ -65,6 +77,42 @@ describe("CreateExamModal", () => {
       passPercentage: 70,
       scoreVisibility: "IMMEDIATE",
       reviewPolicy: "AFTER_SUBMIT",
+      essayGradingMode: "MANUAL",
     });
+  }, 20_000);
+
+  it("đề luyện: có công tắc Giáo viên chấm tự luận, mặc định bật, tắt thì gửi NONE (D-93)", async () => {
+    vi.spyOn(categoriesApi, "listAll").mockResolvedValue(page([]) as never);
+    vi.spyOn(questionsApi, "list").mockResolvedValue(page([]) as never);
+    vi.spyOn(classesApi, "list").mockResolvedValue(page([]) as never);
+    const create = vi.spyOn(examsApi, "create").mockResolvedValue({ id: "e3", draftVersionId: "v3" } as never);
+    create.mockClear();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ToastProvider>
+          <MemoryRouter>
+            <CreateExamModal show onHide={() => {}} />
+          </MemoryRouter>
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+
+    await userEvent.type(screen.getByLabelText(/^Mã/), "DE-3");
+    await userEvent.type(screen.getByLabelText(/^Tên/), "Đề ba");
+    await userEvent.click(screen.getByRole("radio", { name: /^Đề luyện/ }));
+    const essayGrading = () => screen.getByLabelText("Giáo viên chấm tự luận");
+    expect(essayGrading()).toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Tạo đề thi" }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0]![0]).toMatchObject({ kind: "PRACTICE", essayGradingMode: "MANUAL" });
+
+    // Đổi loại đề qua lại không tự đổi công tắc
+    await userEvent.click(essayGrading());
+    await userEvent.click(screen.getByRole("radio", { name: /^Đề tính điểm/ }));
+    await userEvent.click(screen.getByRole("radio", { name: /^Đề luyện/ }));
+    expect(essayGrading()).not.toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Tạo đề thi" }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    expect(create.mock.calls[1]![0]).toMatchObject({ kind: "PRACTICE", essayGradingMode: "NONE" });
   }, 20_000);
 });

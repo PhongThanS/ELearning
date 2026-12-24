@@ -117,6 +117,7 @@ public static class AuditActions
     public const string QuestionsImported = "QUESTIONS_IMPORTED";
     public const string MediaUploaded = "MEDIA_UPLOADED";
     public const string AnswerManuallyGraded = "ANSWER_MANUALLY_GRADED";
+    public const string EssayGradingExported = "ESSAY_GRADING_EXPORTED";
     public const string SubmissionEmailResent = "SUBMISSION_EMAIL_RESENT";
 
     public const string ExamCreated = "EXAM_CREATED";

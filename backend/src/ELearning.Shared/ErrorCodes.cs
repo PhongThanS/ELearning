@@ -13,6 +13,8 @@ public static class ErrorCodes
     public const string MediaTooLarge = "MEDIA_TOO_LARGE";
     public const string MediaTypeNotAllowed = "MEDIA_TYPE_NOT_ALLOWED";
     public const string TooManyAnswerImages = "TOO_MANY_ANSWER_IMAGES";
+    public const string GradingFileInvalid = "GRADING_FILE_INVALID";
+    public const string GradingFileWrongExam = "GRADING_FILE_WRONG_EXAM";
     public const string MethodNotAllowed = "METHOD_NOT_ALLOWED";
 
     // 401
@@ -57,6 +59,7 @@ public static class ErrorCodes
     public const string RetakePolicyLocked = "RETAKE_POLICY_LOCKED";
     public const string UserNameTaken = "USERNAME_TAKEN";
     public const string EmailTaken = "EMAIL_TAKEN";
+    public const string GradeChanged = "GRADE_CHANGED";
 
     // 422
     public const string ExamNotAvailable = "EXAM_NOT_AVAILABLE";
@@ -72,6 +75,7 @@ public static class ErrorCodes
     public const string EssayNotGraded = "ESSAY_NOT_GRADED";
     public const string NotEssayQuestion = "NOT_ESSAY_QUESTION";
     public const string AnswerEmpty = "ANSWER_EMPTY";
+    public const string GradingPackageEmpty = "GRADING_PACKAGE_EMPTY";
     public const string EmailNotEnabled = "EMAIL_NOT_ENABLED";
     public const string EmailNoRecipient = "EMAIL_NO_RECIPIENT";
     public const string EmailResendNotAllowed = "EMAIL_RESEND_NOT_ALLOWED";

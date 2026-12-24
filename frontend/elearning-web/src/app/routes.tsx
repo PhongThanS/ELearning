@@ -126,7 +126,7 @@ export const routes: RouteObject[] = [
             element: <EssayLinkRedirect>{guard(Permissions.ExamView, page(results, "ExamResultsPage"))}</EssayLinkRedirect>,
           },
           { path: "attempts/:attemptId", element: guard(Permissions.AttemptView, page(results, "AttemptAdminPage")) },
-          // Chấm tự luận chỉ cần quyền chấm; backend giới hạn theo lớp chủ nhiệm (D-90)
+          // Chấm tự luận chỉ cần quyền chấm; có quyền là chấm được bài của mọi lớp (D-92)
           { path: "essay-grading", element: guard(Permissions.AttemptGrade, page(essayGrading, "EssayGradingPage")) },
           { path: "essay-grading/:examId", element: guard(Permissions.AttemptGrade, page(essayGrading, "EssayGradingExamPage")) },
           { path: "essay-grading/:examId/students/:userId", element: guard(Permissions.AttemptGrade, page(essayGrading, "EssayGradingStudentPage")) },

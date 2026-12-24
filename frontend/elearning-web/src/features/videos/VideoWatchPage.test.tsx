@@ -3,10 +3,11 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import i18n from "../../i18n";
 import { studentApi, videosApi } from "../../services/api";
 import { LessonWatchView, StudentVideoWatchPage, openLessonInNewTab } from "./VideoWatchPage";
 import { ToastProvider } from "../../components/common/Feedback";
-import type { VideoLesson } from "../../types/api";
+import type { StudentResult, VideoLesson } from "../../types/api";
 
 const lesson = {
   id: "v1",
@@ -105,12 +106,12 @@ describe("LessonWatchView", () => {
 
   describe("nộp đề luyện trong khung", () => {
     const practiceExams = [{ id: "e1", code: "L1", name: "Luyện giới hạn" }];
-    const submitPractice = async (video: VideoLesson) => {
+    const submitPractice = async (video: VideoLesson, result: Partial<StudentResult> = { scoreVisible: false }) => {
       vi.spyOn(videosApi, "startPractice").mockResolvedValue({ examId: "e1", ready: true, alreadyAttempted: false } as never);
       vi.spyOn(studentApi, "start").mockResolvedValue({ attemptId: "a1" } as never);
       // Lượt đã kết thúc: khung chuyển ngay sang màn "Đã nộp bài"
       vi.spyOn(studentApi, "attempt").mockResolvedValue({ attemptId: "a1", status: "SUBMITTED" } as never);
-      vi.spyOn(studentApi, "result").mockResolvedValue({ scoreVisible: false } as never);
+      vi.spyOn(studentApi, "result").mockResolvedValue(result as StudentResult);
       wrap(<LessonWatchView video={video} student />);
       await userEvent.click(screen.getByRole("button", { name: "Luyện đề" }));
       expect(await screen.findByRole("heading", { name: "Đã nộp bài" })).toBeInTheDocument();
@@ -131,6 +132,21 @@ describe("LessonWatchView", () => {
     it("bài không có tài liệu thì không có nút đó", async () => {
       await submitPractice({ ...lesson, documentUrl: null, practiceExams } as unknown as VideoLesson);
       expect(screen.queryByRole("button", { name: "Quay lại tài liệu" })).toBeNull();
+    });
+
+    const waitingForTeacher = () => screen.queryByText(i18n.t("result.pendingManual"));
+    const hiddenByPolicy = () => screen.queryByText("Điểm sẽ hiện khi giáo viên cho phép xem.");
+
+    it("bài có tự luận chờ chấm: ghi đang chờ chấm, không ghi chờ giáo viên cho phép xem (D-93)", async () => {
+      await submitPractice({ ...lesson, practiceExams } as unknown as VideoLesson, { scoreVisible: false, pendingManualGrading: true });
+      await vi.waitFor(() => expect(waitingForTeacher()).toBeInTheDocument());
+      expect(hiddenByPolicy()).toBeNull();
+    });
+
+    it("điểm bị ẩn theo cài đặt của đề, không chờ chấm: giữ câu cũ", async () => {
+      await submitPractice({ ...lesson, practiceExams } as unknown as VideoLesson, { scoreVisible: false, pendingManualGrading: false });
+      await vi.waitFor(() => expect(hiddenByPolicy()).toBeInTheDocument());
+      expect(waitingForTeacher()).toBeNull();
     });
   });
 });

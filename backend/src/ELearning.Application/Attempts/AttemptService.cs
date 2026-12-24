@@ -1061,6 +1061,9 @@ internal sealed class AttemptService(
             .ToDictionaryAsync(q => q.Id, ct);
         var difficulties = await QuestionDifficulties.LoadAsync(db, snapshot.Values, ct);
         var images = await imageLinks.LoadAsync(db, QuestionsWithImages(attempt), ct);
+        // Cùng điều kiện với nhận xét: người gọi đã kiểm chính sách xem lại và không còn câu chờ chấm (D-95)
+        var gradedImages = await imageLinks.LoadGradedAsync(
+            db, attempt.Questions.Where(q => q.Answer.ManualScore is not null).Select(q => q.Id).ToList(), ct);
 
         return attempt.Questions.OrderBy(q => q.QuestionOrder).Select(q =>
         {
@@ -1089,7 +1092,8 @@ internal sealed class AttemptService(
                 hintsAllowed ? eq.TheoryBasis : null,
                 q.TimeSpentSeconds,
                 QuestionTimeLimits.SlowThresholdSeconds(eq.QuestionType, QuestionDifficulties.Of(difficulties, eq)),
-                images[q.Id].ToList());
+                images[q.Id].ToList(),
+                gradedImages[q.Id].ToList());
         }).ToList();
     }
 }

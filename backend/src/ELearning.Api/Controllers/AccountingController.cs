@@ -46,6 +46,13 @@ public sealed class AccountingController(IAccountingService accounting) : ApiCon
         Guid studentId, [FromQuery] int year, [FromQuery] int month, UpdateTuitionProfileRequest request, CancellationToken ct) =>
         ToResponse(await accounting.UpdateProfileAsync(studentId, year, month, request, ct));
 
+    /// <summary>Sửa tên / SĐT phụ huynh của học viên (D-97); trường không gửi thì giữ nguyên, chuỗi rỗng thì xóa.</summary>
+    [HttpPatch("students/{studentId:guid}/parent")]
+    [HasPermission(Permissions.AccountingManage)]
+    [ProducesResponseType<ApiResponse<TuitionParentDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> UpdateParent(Guid studentId, UpdateTuitionParentRequest request, CancellationToken ct) =>
+        ToResponse(await accounting.UpdateParentAsync(studentId, request, ct));
+
     /// <summary>Ghi nhận thu / chưa thu và học phí sửa tay của tháng <c>year/month</c>; trả lại lịch sử đến tháng <c>viewYear/viewMonth</c>.</summary>
     [HttpPut("students/{studentId:guid}/payments/{year:int}/{month:int}")]
     [HasPermission(Permissions.AccountingManage)]

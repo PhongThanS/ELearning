@@ -2,8 +2,10 @@ using System.Net;
 using ClosedXML.Excel;
 using ELearning.ApiTests.Admin;
 using ELearning.ApiTests.Attempts;
+using ELearning.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Time.Testing;
@@ -23,7 +25,9 @@ public sealed record AcOverview(int Year, int Month, AcLevels Levels, List<AcCla
 
 public sealed record AcMonth(int Year, int Month, decimal Fee, decimal? FeeOverride, bool IsPaid, DateOnly? PaidDate, string? Method, string? Note = null);
 
-public sealed record AcHistory(Guid StudentId, int DiscountLevel, string? Note, List<AcMonth> Months);
+public sealed record AcHistory(Guid StudentId, int DiscountLevel, string? Note, List<AcMonth> Months, string? ParentName = null, string? ParentPhone = null);
+
+public sealed record AcParent(Guid StudentId, string? ParentName, string? ParentPhone);
 
 /// <summary>Kế toán học phí và sổ thu – chi (D-72).</summary>
 [Collection(ApiCollection.Name)]
@@ -242,6 +246,114 @@ public class AccountingTests(ApiFactory factory)
         (await student.GetAsync(url)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
+    /// <summary>D-97: popup lịch sử học phí dùng chung StudentContacts với trang Người dùng; mỗi ô lưu riêng, không ghi đè ô kia.</summary>
+    [Fact]
+    public async Task Parent_contact_is_shared_with_user_page_and_each_field_saves_alone()
+    {
+        var kit = await CreateUnlockedKitAsync();
+        var (student, studentId) = await StudentInClassAsync(kit);
+        var historyUrl = $"/api/accounting/students/{studentId}/history?year={_year}&month=12";
+        var parentUrl = $"/api/accounting/students/{studentId}/parent";
+        (await kit.Admin.GetJsonAsync<AcHistory>(historyUrl)).Item2.Data!.Should().Match<AcHistory>(h => h.ParentName == null && h.ParentPhone == null);
+
+        // Chưa có dòng liên hệ: ô đầu tiên tạo dòng; ô sau chỉ gửi phần của nó
+        (await PatchAsync(new { parentName = "  Mẹ Lan  " })).Should().Be(new AcParent(studentId, "Mẹ Lan", null));
+        (await PatchAsync(new { parentPhone = "0912 345 678" })).Should().Be(new AcParent(studentId, "Mẹ Lan", "0912 345 678"));
+
+        // Trang Người dùng sửa thì popup thấy, và ngược lại; SĐT học sinh không bị đụng tới
+        await kit.Admin.SendJsonAsync<UserContactView>(
+            HttpMethod.Put, $"/api/users/{studentId}/contact", new { studentPhone = "0900000111", parentName = "Mẹ Lan", parentPhone = "0987654321" });
+        (await kit.Admin.GetJsonAsync<AcHistory>(historyUrl)).Item2.Data!.ParentPhone.Should().Be("0987654321");
+        (await PatchAsync(new { parentName = "Bố Hùng" })).Should().Be(new AcParent(studentId, "Bố Hùng", "0987654321"));
+        (await PatchAsync(new { parentPhone = "" })).Should().Be(new AcParent(studentId, "Bố Hùng", null));
+        (await kit.Admin.GetJsonAsync<UserContactView>($"/api/users/{studentId}")).Item2.Data
+            .Should().Be(new UserContactView(studentId, "0900000111", "Bố Hùng", null));
+
+        // Lưu học phí trả lại lịch sử kèm liên hệ hiện tại
+        var (_, profile) = await kit.Admin.SendJsonAsync<AcHistory>(
+            HttpMethod.Put, $"/api/accounting/students/{studentId}/profile?year={_year}&month=12", new { discountLevel = 2 });
+        profile.Data!.ParentName.Should().Be("Bố Hùng");
+
+        // Danh sách cả tháng không mang theo liên hệ; học viên không gọi được
+        var overview = await kit.Admin.GetStringAsync($"/api/accounting/overview?year={_year}&month=12");
+        overview.Should().NotContain("parentName").And.NotContain("parentPhone").And.NotContain("Bố Hùng");
+        (await student.GetAsync(historyUrl)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await student.SendJsonAsync<object>(HttpMethod.Patch, parentUrl, new { parentName = "x" })).Item1.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        async Task<AcParent> PatchAsync(object body)
+        {
+            var (response, saved) = await kit.Admin.SendJsonAsync<AcParent>(HttpMethod.Patch, parentUrl, body);
+            response.StatusCode.Should().Be(HttpStatusCode.OK, string.Join(",", saved.Errors.Select(e => e.Code)));
+            return saved.Data!;
+        }
+    }
+
+    [Fact]
+    public async Task Parent_contact_is_validated_and_needs_the_second_password()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var (_, studentId) = await StudentInClassAsync(kit);
+        var url = $"/api/accounting/students/{studentId}/parent";
+
+        var (locked, lockedBody) = await kit.Admin.SendJsonAsync<object>(HttpMethod.Patch, url, new { parentName = "Mẹ Lan" });
+        locked.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        lockedBody.Errors.Should().Contain(e => e.Code == "PAYROLL_LOCKED");
+        await PayrollLockTests.UnlockAsync(kit.Admin, ApiFactory.AdminPassword);
+
+        foreach (var (body, code) in new (object, string)[]
+        {
+            (new { parentPhone = "abc" }, "PHONE_INVALID"),
+            (new { parentPhone = "1234567" }, "PHONE_INVALID"),
+            (new { parentPhone = new string('0', 21) }, "PHONE_INVALID"),
+            (new { parentName = new string('a', 201) }, "PARENT_NAME_TOO_LONG"),
+        })
+        {
+            var (bad, badBody) = await kit.Admin.SendJsonAsync<object>(HttpMethod.Patch, url, body);
+            bad.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            badBody.Errors.Single().Code.Should().Be(code);
+        }
+
+        (await kit.Admin.SendJsonAsync<AcParent>(HttpMethod.Patch, url, new { parentName = new string('a', 200), parentPhone = "+84 912.345-678" }))
+            .Item1.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Học viên không thuộc lớp đang hoạt động nào, hoặc không tồn tại
+        var (_, outsiderId, _) = await kit.CreateStudentAsync();
+        foreach (var id in new[] { outsiderId, Guid.NewGuid() })
+        {
+            (await kit.Admin.SendJsonAsync<object>(HttpMethod.Patch, $"/api/accounting/students/{id}/parent", new { parentName = "Mẹ" }))
+                .Item1.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        }
+    }
+
+    [Fact]
+    public async Task Parent_contact_audit_masks_the_phone_and_skips_unchanged_saves()
+    {
+        var kit = await CreateUnlockedKitAsync();
+        var (_, studentId) = await StudentInClassAsync(kit);
+        var url = $"/api/accounting/students/{studentId}/parent";
+        foreach (var body in new object[]
+        {
+            new { parentName = "", parentPhone = " " },
+            new { },
+            new { parentPhone = "0912 345 678" },
+            new { parentPhone = "0912 345 678 " },
+            new { parentPhone = "0987.654.321" },
+        })
+        {
+            (await kit.Admin.SendJsonAsync<object>(HttpMethod.Patch, url, body)).Item1.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var logs = await scope.ServiceProvider.GetRequiredService<ELearningDbContext>().AuditLogs.AsNoTracking()
+            .Where(l => l.Action == "STUDENT_CONTACT_UPDATED" && l.EntityId == studentId).OrderBy(l => l.Id)
+            .Select(l => new { l.OldValue, l.NewValue }).ToListAsync();
+
+        logs.Should().HaveCount(2, "lần gửi không đổi gì thì không ghi");
+        logs[1].OldValue.Should().Contain("***678");
+        logs[1].NewValue.Should().Contain("***321").And.Contain("ACCOUNTING");
+        string.Concat(logs.Select(l => l.OldValue + l.NewValue)).Should().NotContain("0912").And.NotContain("0987").And.NotContain("654");
+    }
+
     [Fact]
     public async Task Accounting_stays_locked_until_the_second_password_is_entered()
     {
@@ -255,6 +367,14 @@ public class AccountingTests(ApiFactory factory)
 
         await PayrollLockTests.UnlockAsync(kit.Admin, ApiFactory.AdminPassword);
         (await kit.Admin.GetJsonAsync<object>(url)).Item1.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    private static async Task<(HttpClient Client, Guid Id)> StudentInClassAsync(AttemptTestKit kit)
+    {
+        var (client, studentId, _) = await kit.CreateStudentAsync();
+        var (_, cls) = await kit.Admin.PostJsonAsync<ClassItem>("/api/classes", new { code = ApiClientExtensions.UniqueName("KTP-"), name = "Lớp phụ huynh" });
+        await kit.Admin.PostJsonAsync<object>($"/api/classes/{cls.Data!.Id}/students", new { userIds = new[] { studentId } });
+        return (client, studentId);
     }
 
     private async Task<AttemptTestKit> CreateUnlockedKitAsync()

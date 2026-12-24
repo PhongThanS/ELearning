@@ -171,7 +171,7 @@ function PracticePane({ video, attemptId, finished, onStart, onFinished, onBackT
     <div className="p-4 text-center">
       <div className="display-6 text-warning mb-2"><i className="bi bi-pencil-square" aria-hidden="true" /></div>
       <h2 className="h5">Luyện đề ngay cạnh video</h2>
-      <p className="text-secondary small">Vừa xem bài giảng vừa làm đề; bài được tự lưu, nộp xong xem điểm ngay tại đây.</p>
+      <p className="text-secondary small">Vừa xem bài giảng vừa làm đề; bài được tự lưu.</p>
       <PracticeButton video={video} size="lg" variant="warning" className="fw-semibold" label="Bắt đầu luyện đề" onReady={onStart} />
     </div>
   );
@@ -197,7 +197,11 @@ function PracticeDone({ attemptId, video, onStart, onBackToDocument }: {
           {r.correctCount != null && <> • Đúng {r.correctCount}/{r.totalQuestion} câu</>}
         </p>
       )}
-      {r && !r.scoreVisible && <p className="text-secondary small mb-1">Điểm sẽ hiện khi giáo viên cho phép xem.</p>}
+      {r && !r.scoreVisible && (
+        <p className="text-secondary small mb-1">
+          {r.pendingManualGrading ? t("result.pendingManual") : "Điểm sẽ hiện khi giáo viên cho phép xem."}
+        </p>
+      )}
       <div className="d-flex flex-wrap gap-2 justify-content-center mt-3">
         <a className="btn btn-outline-primary" href={`/student/results/${attemptId}`} target="_blank" rel="noreferrer">
           <i className="bi bi-box-arrow-up-right me-1" aria-hidden="true" />

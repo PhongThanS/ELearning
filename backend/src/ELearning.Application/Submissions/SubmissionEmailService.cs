@@ -25,8 +25,8 @@ public interface ISubmissionEmailService
     Task<int> RunOnceAsync(CancellationToken ct);
 
     /// <summary>
-    /// "Gửi lại": tìm lại giáo viên chủ nhiệm hiện tại; người đã nhận không nhận lần hai. Lượt thi ngoài phạm vi chấm của người gọi
-    /// (<see cref="GradingScope"/>) coi như không tồn tại.
+    /// "Gửi lại": tìm lại giáo viên chủ nhiệm hiện tại; người đã nhận không nhận lần hai. Ai có <c>Attempt.Grade</c> cũng gửi lại được
+    /// cho bài của mọi lớp (D-92), thư vẫn chỉ tới chủ nhiệm.
     /// </summary>
     Task<Result<SubmissionEmailResendDto>> ResendAsync(Guid attemptId, CancellationToken ct);
 }
@@ -38,7 +38,6 @@ internal sealed class SubmissionEmailService(
     IEmailSender sender,
     IUserAccessService access,
     IAuditService audit,
-    ICurrentUser currentUser,
     IOptions<EmailOptions> options,
     TimeProvider time,
     ILogger<SubmissionEmailService> logger) : ISubmissionEmailService
@@ -262,13 +261,12 @@ internal sealed class SubmissionEmailService(
 
     public async Task<Result<SubmissionEmailResendDto>> ResendAsync(Guid attemptId, CancellationToken ct)
     {
-        var teacherId = await access.GetGradingTeacherAsync(currentUser, ct);
         return await db.InTransactionAsync<Result<SubmissionEmailResendDto>>(
             async () =>
             {
                 db.ChangeTracker.Clear();
                 await attemptLock.LockAsync(attemptId, ct);
-                var attempt = await db.ExamAttempts.AsNoTracking().InGradingScope(db, teacherId).SingleOrDefaultAsync(a => a.Id == attemptId, ct);
+                var attempt = await db.ExamAttempts.AsNoTracking().SingleOrDefaultAsync(a => a.Id == attemptId, ct);
                 if (attempt is null)
                 {
                     return Error.NotFound(ErrorCodes.AttemptNotFound, "Không tìm thấy lượt thi.");

@@ -12,6 +12,7 @@ import type { AnswerImage,
   LedgerKind,
   TuitionHistory,
   TuitionLevels,
+  TuitionParent,
   TuitionPaymentInput,
   QuestionContentRevision,
   QuestionDifficulty,
@@ -468,8 +469,9 @@ export const adminApi = {
   essayGradingPendingCount: () => http.get<number>("/admin/essay-grading/pending-count"),
   essayGradingStudents: (examId: string, q: Query) => http.get<EssayGradingStudents>(`/admin/essay-grading/${examId}/students`, q),
   manualGrading: (examId: string, q: Query) => http.get<Paged<ManualGradingItem>>(`/admin/exams/${examId}/manual-grading`, q),
-  manualGrade: (attemptId: string, attemptQuestionId: string, score: number, comment: string | null) =>
-    http.post<ManualGradeResult>(`/admin/attempts/${attemptId}/questions/${attemptQuestionId}/manual-grade`, { score, comment }),
+  /** Tự lưu điểm (D-96). `expectedGradedAt`: giờ chấm đang thấy, null = chưa chấm; khác trên server thì trả 409 GRADE_CHANGED. */
+  manualGrade: (attemptId: string, attemptQuestionId: string, score: number, comment: string | null, expectedGradedAt: string | null) =>
+    http.post<ManualGradeResult>(`/admin/attempts/${attemptId}/questions/${attemptQuestionId}/manual-grade`, { score, comment, autosave: true, expectedGradedAt }),
 
   /** Gửi lại email bài nộp cho giáo viên chủ nhiệm hiện tại (D-80). */
   resendSubmissionEmail: (attemptId: string) =>
@@ -564,7 +566,7 @@ export const attendanceApi = {
     http.get<AttendanceStudentHistory>(`/attendance/classes/${classId}/students/${studentId}/history`, { month }),
 };
 
-async function downloadFile(url: string, params: object | undefined, fallbackName: string): Promise<void> {
+export async function downloadFile(url: string, params: object | undefined, fallbackName: string): Promise<void> {
   try {
     const response = await apiClient.get<Blob>(url, { params, responseType: "blob" });
     const disposition = String(response.headers["content-disposition"] ?? "");
@@ -656,6 +658,9 @@ export const accountingApi = {
     http.get<TuitionHistory>(`/accounting/students/${studentId}/history`, { year, month }),
   updateProfile: (studentId: string, year: number, month: number, body: { discountLevel: number; note: string | null }) =>
     http.put<TuitionHistory>(`/accounting/students/${studentId}/profile?year=${year}&month=${month}`, body),
+  /** Chỉ gửi ô vừa sửa: thiếu trường thì server giữ nguyên, chuỗi rỗng thì xóa (D-97). */
+  updateParent: (studentId: string, body: { parentName?: string; parentPhone?: string }) =>
+    http.patch<TuitionParent>(`/accounting/students/${studentId}/parent`, body),
   updatePayment: (studentId: string, year: number, month: number, view: { year: number; month: number }, body: TuitionPaymentInput) =>
     http.put<TuitionHistory>(`/accounting/students/${studentId}/payments/${year}/${month}?viewYear=${view.year}&viewMonth=${view.month}`, body),
   saveLevels: (body: TuitionLevels) => http.put<TuitionLevels>("/accounting/levels", body),

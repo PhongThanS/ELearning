@@ -67,7 +67,7 @@ function DialogContent({ mode, questions, examTitle, topic, categorized, canCrea
   const uncategorized = questionCount - categorized;
   const missingScores = questions.filter((q) => q.score === null).length;
 
-  const { groups, skippedEssays, unleveled } = useMemo(() => buildDrawGroups(questions, drawMode, kind), [questions, drawMode, kind]);
+  const { groups, skippedEssays, unleveled } = useMemo(() => buildDrawGroups(questions, drawMode), [questions, drawMode]);
   const draw = evaluateDraw(groups, (group) => inputs[group.key] ?? defaultDrawInput(group, drawMode));
 
   const confirm = () => {

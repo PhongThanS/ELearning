@@ -1,9 +1,7 @@
-using System.Security.Cryptography;
 using ELearning.Application.Attempts;
 using ELearning.Application.Common;
 using ELearning.Application.Common.Abstractions;
 using ELearning.Application.Common.Options;
-using ELearning.Application.Media;
 using ELearning.Domain.Attempts;
 using ELearning.Domain.Enums;
 using ELearning.Shared;
@@ -66,25 +64,13 @@ internal sealed class AnswerImageService(
             return denied;
         }
 
-        var bytes = await ReadAtMostAsync(content, AttemptAnswerImage.MaxBytes + 1, ct);
-        if (bytes.Length == 0)
+        var read = await AnswerImageFile.ReadAsync(content, "file", ct);
+        if (read.IsFailure)
         {
-            return Error.Validation(ErrorCodes.MediaFileRequired, "Vui lòng chọn file ảnh.", "file");
+            return Result<IReadOnlyList<AnswerImageDto>>.Failure(read.Errors);
         }
 
-        if (bytes.Length > AttemptAnswerImage.MaxBytes)
-        {
-            return Error.Validation(
-                ErrorCodes.MediaTooLarge, $"Mỗi ảnh tối đa {AttemptAnswerImage.MaxBytes / 1024 / 1024} MB.", "file");
-        }
-
-        // Nhận diện theo nội dung file, không tin phần mở rộng hay Content-Type client gửi
-        if (MediaTypes.Detect(bytes) is not { } contentType || !AttemptAnswerImage.AllowedContentTypes.Contains(contentType))
-        {
-            return Error.Validation(ErrorCodes.MediaTypeNotAllowed, "Chỉ nhận ảnh JPG hoặc PNG.", "file");
-        }
-
-        var key = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(AttemptAnswerImage.StorageKeyLength / 2));
+        var (key, contentType, bytes) = read.Value;
         await store.SaveAsync(key, bytes, ct);
         var saved = false;
         try
@@ -175,7 +161,10 @@ internal sealed class AnswerImageService(
         }
 
         var image = await db.AttemptAnswerImages.AsNoTracking()
-            .Where(i => i.Id == id).Select(i => new { i.StorageKey, i.ContentType }).SingleOrDefaultAsync(ct);
+            .Where(i => i.Id == id).Select(i => new { i.StorageKey, i.ContentType }).SingleOrDefaultAsync(ct)
+            // Ảnh đã chữa (D-95) dùng chung đường dẫn và cách ký
+            ?? await db.AttemptAnswerGradedImages.AsNoTracking()
+                .Where(i => i.Id == id).Select(i => new { i.StorageKey, i.ContentType }).SingleOrDefaultAsync(ct);
         var stream = image is null ? null : store.OpenRead(image.StorageKey);
         return stream is null ? ImageNotFound : new AnswerImageContent(stream, image!.ContentType);
     }
@@ -255,18 +244,5 @@ internal sealed class AnswerImageService(
         }
 
         return -1;
-    }
-
-    private static async Task<byte[]> ReadAtMostAsync(Stream content, int limit, CancellationToken ct)
-    {
-        using var buffer = new MemoryStream();
-        var chunk = new byte[81920];
-        int read;
-        while (buffer.Length < limit && (read = await content.ReadAsync(chunk.AsMemory(0, (int)Math.Min(chunk.Length, limit - buffer.Length)), ct)) > 0)
-        {
-            buffer.Write(chunk, 0, read);
-        }
-
-        return buffer.ToArray();
     }
 }

@@ -4,8 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { RouterProvider, createMemoryRouter, useLocation } from "react-router";
 import { ToastProvider } from "../../components/common/Feedback";
 import { Permissions } from "../../constants/permissions";
+import i18n from "../../i18n";
 import { adminApi } from "../../services/api";
 import { ApiError } from "../../services/apiClient";
+import { essayPackageApi } from "../../services/essayPackageApi";
 import type { EssayGradingOverview, EssayGradingStudents, ManualGradingItem, Paged } from "../../types/api";
 import { AdminHome, EssayLinkRedirect, RequirePermission } from "../auth/guards";
 import { AuthContext, type AuthContextValue } from "../auth/useAuth";
@@ -65,7 +67,7 @@ const paged = <T,>(items: T[], over: Partial<Paged<T>> = {}): Paged<T> => ({
 });
 
 /** Máy chủ giả giữ trạng thái: An làm 2 câu tự luận chưa chấm, Bình đã chấm xong. */
-function fakeServer({ seesAllClasses = false } = {}) {
+function fakeServer() {
   const questions = ["q1", "q2"].map(
     (id, i) =>
       ({
@@ -82,7 +84,7 @@ function fakeServer({ seesAllClasses = false } = {}) {
   vi.spyOn(adminApi, "essayGradingPendingCount").mockImplementation(async () => pending());
   const overview = vi.spyOn(adminApi, "essayGrading").mockImplementation(
     async (): Promise<EssayGradingOverview> => ({
-      examCount: 1, submissionCount: 2, pendingCount: pending(), gradedCount: 2 - pending(), seesAllClasses, exams: paged([exam()]),
+      examCount: 1, submissionCount: 2, pendingCount: pending(), gradedCount: 2 - pending(), seesAllClasses: true, exams: paged([exam()]),
     }),
   );
   const students = vi.spyOn(adminApi, "essayGradingStudents").mockImplementation(async (_, q): Promise<EssayGradingStudents> => {
@@ -95,22 +97,26 @@ function fakeServer({ seesAllClasses = false } = {}) {
     paged(questions.filter((x) => q!.status === "ALL" || (x.manualScore === null) === (q!.status === "PENDING")).map((x) => ({ ...x }))),
   );
   const grade = vi.spyOn(adminApi, "manualGrade").mockImplementation(async (attemptId, id, score) => {
-    questions.find((q) => q.attemptQuestionId === id)!.manualScore = score;
-    return { attemptId, totalScore: 8, maxScore: 10, percentage: 80, passed: true, pendingManualCount: questions.length - graded() };
+    const manualGradedAt = new Date().toISOString();
+    Object.assign(questions.find((q) => q.attemptQuestionId === id)!, { manualScore: score, manualGradedAt });
+    return { attemptId, totalScore: 8, maxScore: 10, percentage: 80, passed: true, pendingManualCount: questions.length - graded(), manualGradedAt };
   });
   return { overview, students, list, grade };
 }
 
 const badge = () => screen.queryByTitle(/bài chờ chấm$/);
-const saveFirst = async (score: string) => {
-  await userEvent.type(screen.getAllByLabelText(/^Điểm \(tối đa/)[0]!, score);
-  await userEvent.click(screen.getAllByRole("button", { name: "Lưu điểm" })[0]!);
+const scores = () => screen.getAllByLabelText(/^Điểm \(tối đa/);
+/** Gõ điểm rồi rời ô: tự lưu, không có nút (D-96). */
+const enterScore = async (index: number, score: string) => {
+  await userEvent.type(scores()[index]!, score);
+  await userEvent.tab();
 };
+const saveFirst = (score: string) => enterScore(0, score);
 
 afterEach(() => vi.restoreAllMocks());
 
 describe("Chấm tự luận (D-90)", () => {
-  it("trang tổng: bốn ô, bảng theo ảnh mẫu, ghi chú phạm vi lớp chủ nhiệm", async () => {
+  it("trang tổng: bốn ô, bảng theo ảnh mẫu, không còn ghi chú phạm vi lớp chủ nhiệm (D-92)", async () => {
     fakeServer();
     open("/admin/essay-grading");
     const row = (await screen.findByText("Đề HK1 Toán 10")).closest("tr")!;
@@ -119,21 +125,15 @@ describe("Chấm tự luận (D-90)", () => {
     ]);
     expect(within(row).getAllByRole("cell").map((c) => c.textContent)).toEqual(["1", "10.HK1-BTPT", "Đề HK1 Toán 10", "20/12/2026\u00a023:59", "2", "3", "1/2"]);
     expect([...document.querySelectorAll(".eg-stat")].map((s) => s.textContent)).toEqual(["Đề có bài nộp1", "Bài nộp2", "Chưa chấm1", "Đã chấm1"]);
-    expect(screen.getByText(/Chỉ hiện học sinh các lớp bạn chủ nhiệm\./)).toBeInTheDocument();
+    expect(screen.getByText("Chỉ tính học sinh có làm phần tự luận.")).toBeInTheDocument();
+    expect(screen.queryByText(/chủ nhiệm/)).toBeNull();
     expect(badge()).toHaveTextContent("1");
   });
 
-  it("quản trị thấy mọi lớp nên không có ghi chú phạm vi", async () => {
-    fakeServer({ seesAllClasses: true });
-    open("/admin/essay-grading");
-    expect(await screen.findByText(/Chỉ tính học sinh có làm phần tự luận/)).not.toHaveTextContent("chủ nhiệm");
-  });
-
-  it("giáo viên chưa chủ nhiệm lớp nào: báo trống kèm ghi chú, không lỗi", async () => {
-    fakeServer().overview.mockResolvedValue({ examCount: 0, submissionCount: 0, pendingCount: 0, gradedCount: 0, seesAllClasses: false, exams: paged([]) });
+  it("chưa có bài nào: báo trống, không lỗi", async () => {
+    fakeServer().overview.mockResolvedValue({ examCount: 0, submissionCount: 0, pendingCount: 0, gradedCount: 0, seesAllClasses: true, exams: paged([]) });
     open("/admin/essay-grading");
     expect(await screen.findByText("Chưa có bài tự luận nào được nộp.")).toBeInTheDocument();
-    expect(screen.getByText(/Chỉ hiện học sinh các lớp bạn chủ nhiệm\./)).toBeInTheDocument();
   });
 
   it("tìm đề: gửi từ khóa sau khi ngừng gõ, về trang 1", async () => {
@@ -158,13 +158,13 @@ describe("Chấm tự luận (D-90)", () => {
     await userEvent.click(screen.getByRole("link", { name: "Nguyễn An" }));
     expect(await screen.findByRole("heading", { name: "Nguyễn An" })).toBeInTheDocument();
     expect(list).toHaveBeenLastCalledWith("e1", { status: "ALL", userId: "u1", page: 1, pageSize: 20 });
-    expect(screen.getAllByRole("button", { name: "Lưu điểm" })).toHaveLength(2);
+    expect(scores()).toHaveLength(2);
     // Chỉ có quyền chấm: không dẫn tới trang chi tiết lượt thi (cần Attempt.View)
     expect(screen.queryByRole("link", { name: "chi tiết lượt thi" })).toBeNull();
 
     // Còn câu khác chờ: số đỏ giữ nguyên, "đã chấm x / y" tăng
     await saveFirst("1,25");
-    expect(grade).toHaveBeenLastCalledWith("a1", "q1", 1.25, null);
+    expect(grade).toHaveBeenLastCalledWith("a1", "q1", 1.25, null, null);
     expect(await screen.findByText(/^Đã chấm 1,25/)).toBeInTheDocument();
     expect(badge()).toHaveTextContent("1");
     await userEvent.click(screen.getByRole("link", { name: "← Đề HK1 Toán 10" }));
@@ -172,9 +172,8 @@ describe("Chấm tự luận (D-90)", () => {
 
     // Câu cuối: em rời danh sách chờ, số đỏ tắt, trang tổng thành 2/2
     await userEvent.click(screen.getByRole("link", { name: "Nguyễn An" }));
-    await screen.findAllByRole("button", { name: "Lưu điểm" });
-    await userEvent.type(screen.getAllByLabelText(/^Điểm \(tối đa/)[1]!, "0");
-    await userEvent.click(screen.getAllByRole("button", { name: "Lưu điểm" })[1]!);
+    await screen.findAllByLabelText(/^Điểm \(tối đa/);
+    await enterScore(1, "0");
     await waitFor(() => expect(badge()).toBeNull());
     await userEvent.click(screen.getByRole("link", { name: "← Đề HK1 Toán 10" }));
     expect(await screen.findByText("Không còn học sinh nào chờ chấm.")).toBeInTheDocument();
@@ -198,6 +197,18 @@ describe("Chấm tự luận (D-90)", () => {
     expect(screen.queryByText("Nguyễn An")).toBeNull();
   });
 
+  it("trang học sinh của đề: hai nút mở đúng hộp thoại tải về và nạp bài đã chữa (D-95)", async () => {
+    fakeServer();
+    const summary = vi.spyOn(essayPackageApi, "summary").mockResolvedValue({ itemCount: 0, imageCount: 0, imageBytes: 0, partCount: 0, questionsWithoutAnswerCount: 0, guide: "" });
+    open("/admin/essay-grading/e1");
+    await userEvent.click(await screen.findByRole("button", { name: i18n.t("essayPackage.downloadTitle") }));
+    await waitFor(() => expect(summary).toHaveBeenCalledWith("e1", "PENDING"));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByText("Đóng"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.click(screen.getByRole("button", { name: i18n.t("essayPackage.importTitle") }));
+    expect(within(await screen.findByRole("dialog")).getByLabelText(i18n.t("essayPackage.chooseFiles"))).toBeInTheDocument();
+  });
+
   it("đề không tồn tại hoặc ngoài phạm vi: báo lỗi, có đường về trang tổng", async () => {
     fakeServer().students.mockRejectedValue(new ApiError(404, "EXAM_NOT_FOUND", "Không tìm thấy đề thi.", [], null));
     open("/admin/essay-grading/e9");
@@ -211,12 +222,12 @@ describe("Chấm tự luận (D-90)", () => {
     await screen.findByText("Câu tự luận 1");
     expect(badge()).toHaveTextContent("1");
     await saveFirst("1");
-    await waitFor(() => expect(screen.getAllByRole("button", { name: "Lưu điểm" })).toHaveLength(1));
-    await saveFirst("1");
+    expect(await screen.findByText(/^Đã chấm 1 \//)).toBeInTheDocument();
+    await enterScore(1, "1");
     await waitFor(() => expect(badge()).toBeNull());
   });
 
-  it("tab trong trang đề: chấm xong câu cuối của trang cuối thì lùi về trang còn bài", async () => {
+  it("tab trong trang đề: chấm xong câu cuối của trang cuối, tải lại thì lùi về trang còn bài", async () => {
     const { list } = fakeServer();
     const item = (await adminApi.manualGrading("e1", { status: "ALL" })).items[0]!;
     let left = 11;
@@ -228,13 +239,14 @@ describe("Chấm tự luận (D-90)", () => {
     });
     vi.spyOn(adminApi, "manualGrade").mockImplementation(async (attemptId) => {
       left -= 1;
-      return { attemptId, totalScore: 1, maxScore: 10, percentage: 10, passed: null, pendingManualCount: 0 };
+      return { attemptId, totalScore: 1, maxScore: 10, percentage: 10, passed: null, pendingManualCount: 0, manualGradedAt: "2026-12-22T14:00:00Z" };
     });
     open("/admin/exams/e1/results", auth([Permissions.ExamView, Permissions.AttemptGrade]));
     await userEvent.click(await screen.findByRole("button", { name: "Trang cuối" }));
-    await waitFor(() => expect(screen.getAllByRole("button", { name: "Lưu điểm" })).toHaveLength(1));
+    await waitFor(() => expect(scores()).toHaveLength(1));
     await saveFirst("1");
-    await waitFor(() => expect(screen.getAllByRole("button", { name: "Lưu điểm" })).toHaveLength(10));
+    await userEvent.click(await screen.findByRole("button", { name: i18n.t("manualGrading.reloadPending") }));
+    await waitFor(() => expect(scores()).toHaveLength(10));
   });
 });
 

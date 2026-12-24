@@ -30,8 +30,8 @@ const matrix = {
   ]),
 } as unknown as ResultMatrix;
 
-function show(url = "/admin/exams/e1/results") {
-  vi.spyOn(examsApi, "get").mockResolvedValue({ id: "e1", code: "DE1", name: "Đề một", retakeScoringPolicy: "HIGHEST", versions: [], publishedVersionId: null, draftVersionId: null } as never);
+function show(url = "/admin/exams/e1/results", kind = "GRADED") {
+  vi.spyOn(examsApi, "get").mockResolvedValue({ id: "e1", code: "DE1", name: "Đề một", kind, retakeScoringPolicy: "HIGHEST", versions: [], publishedVersionId: null, draftVersionId: null } as never);
   vi.spyOn(examsApi, "answerKeyCorrections").mockResolvedValue([]);
   vi.spyOn(adminApi, "results").mockResolvedValue(page([]) as never);
   vi.spyOn(adminApi, "questionStats").mockResolvedValue([]);
@@ -63,6 +63,46 @@ describe("ExamResultsPage", () => {
     show();
     expect(await screen.findByRole("tab", { name: title })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("tab", { name: "Kết quả" })).not.toBeInTheDocument();
+  });
+
+  it.each(["GRADED", "PRACTICE"])("đề %s: có tab Chấm tự luận kèm số câu chờ chấm khi có quyền chấm (D-93)", async (kind) => {
+    auth.granted = ["Attempt.Grade"];
+    const pending = vi.spyOn(adminApi, "manualGrading").mockResolvedValue({ ...page([]), totalCount: 3 } as never);
+    show("/admin/exams/e1/results?tab=essays", kind);
+    expect(await screen.findByRole("tab", { name: /^Chấm tự luận\s*3$/ })).toHaveAttribute("aria-selected", "true");
+    expect(pending).toHaveBeenCalledWith("e1", expect.objectContaining({ status: "PENDING" }));
+  });
+
+  it("không có quyền chấm thì đề luyện không có tab Chấm tự luận và không gọi API chấm", async () => {
+    auth.granted = ["Exam.View"];
+    const pending = vi.spyOn(adminApi, "manualGrading").mockResolvedValue(page([]) as never);
+    show("/admin/exams/e1/results?tab=essays", "PRACTICE");
+    expect(await screen.findByRole("tab", { name: "Sửa nội dung" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: /Chấm tự luận/ })).not.toBeInTheDocument();
+    expect(pending).not.toHaveBeenCalled();
+  });
+
+  it("tự lưu điểm không tải lại bảng kết quả và lượt thi ở tab khác; quay lại tab thì có số mới (D-96)", async () => {
+    const attempts = vi.spyOn(adminApi, "attempts").mockResolvedValue(page([]) as never);
+    const item = {
+      attemptId: "a1", attemptQuestionId: "q3", userId: "u1", userName: "an01", fullName: "Nguyễn An", attemptNumber: 1, questionOrder: 3, content: "Câu ba",
+      contentFormat: "MARKDOWN", maxScore: 2, images: [], manualScore: null, manualComment: null, manualGradedAt: null, media: {},
+    };
+    const list = vi.spyOn(adminApi, "manualGrading").mockResolvedValue(page([item]) as never);
+    const grade = vi.spyOn(adminApi, "manualGrade").mockResolvedValue({ pendingManualCount: 0, totalScore: 9, maxScore: 10, manualGradedAt: "2026-12-24T05:00:00Z" } as never);
+    show();
+    await userEvent.click(await screen.findByRole("tab", { name: "Lượt thi" }));
+    await userEvent.click(screen.getByRole("tab", { name: /^Chấm tự luận\s*1$/ }));
+    await userEvent.type(await screen.findByLabelText(/^Điểm \(tối đa/), "2");
+    const before = [vi.mocked(adminApi.results).mock.calls.length, attempts.mock.calls.length, list.mock.calls.length];
+    await userEvent.tab();
+    await screen.findByText(/Đã lưu lúc/);
+    expect(grade).toHaveBeenCalledTimes(1);
+    expect([vi.mocked(adminApi.results).mock.calls.length, attempts.mock.calls.length, list.mock.calls.length]).toEqual(before);
+    // Số câu chờ trên tên tab tự trừ, không hỏi server
+    expect(screen.getByRole("tab", { name: "Chấm tự luận" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Kết quả" }));
+    await waitFor(() => expect(adminApi.results).toHaveBeenCalledTimes(before[0]! + 1));
   });
 
   it("bảng học sinh × câu: ký hiệu, câu hủy, tự luận, câu không gặp, hàng tổng", async () => {

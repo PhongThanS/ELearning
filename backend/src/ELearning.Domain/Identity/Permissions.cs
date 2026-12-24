@@ -39,7 +39,7 @@ public static class Permissions
     public const string AttemptManage = "Attempt.Manage";
 
     /// <summary>
-    /// Chấm tay câu tự luận của học sinh các lớp mình chủ nhiệm (D-80, D-90); Attendance.ManageAll mở rộng ra mọi học sinh.
+    /// Chấm tay câu tự luận của mọi học sinh, không giới hạn theo lớp chủ nhiệm (D-80, D-92).
     /// </summary>
     public const string AttemptGrade = "Attempt.Grade";
 

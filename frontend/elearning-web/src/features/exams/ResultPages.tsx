@@ -5,7 +5,7 @@ import { ManualGradingTab } from "./ManualGradingTab";
 import { SubmissionEmailCell } from "./SubmissionEmailCell";
 import { BackLink } from "../../components/common/BackLink";
 import { useTranslation } from "react-i18next";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminApi, examsApi } from "../../services/api";
 import { ConfirmDialog, Empty, ErrorAlert, Loading } from "../../components/common/Feedback";
 import { useToast } from "../../components/common/toast";
@@ -31,9 +31,10 @@ export function ExamResultsPage() {
   const { id = "" } = useParams();
   const { hasPermission } = useAuth();
   const [params, setParams] = useSearchParams();
+  const queryClient = useQueryClient();
   const exam = useQuery({ queryKey: ["exam", id], queryFn: () => examsApi.get(id) });
-  // Đề luyện không chấm tay (D-80)
-  const canGrade = hasPermission(Permissions.AttemptGrade) && exam.data !== undefined && exam.data.kind !== "PRACTICE";
+  // Đề luyện cũng có chấm tự luận (D-93)
+  const canGrade = hasPermission(Permissions.AttemptGrade) && exam.data !== undefined;
   const waiting = useQuery({
     queryKey: ["manual-grading", id, "count"],
     queryFn: () => adminApi.manualGrading(id, { status: "PENDING", page: 1, pageSize: 1 }),
@@ -94,6 +95,11 @@ export function ExamResultsPage() {
   ];
   const tabs = all.filter((tab) => tab.show);
   const active = tabs.find((tab) => tab.key === params.get("tab"))?.key ?? tabs[0]?.key;
+  const openTab = (key: string | null) => {
+    setParams(key && key !== tabs[0]?.key ? { tab: key } : {}, { replace: true });
+    // Tự lưu điểm chỉ đánh dấu hai bảng này là cũ, không tải lại sau mỗi lần lưu (D-96): đổi tab mới tải
+    for (const name of ["results", "attempts"]) void queryClient.refetchQueries({ queryKey: [name, id], type: "active", stale: true });
+  };
   return (
     <>
       <Link to={`/admin/exams/${id}`} className="small">← {exam.data.name}</Link>
@@ -103,7 +109,7 @@ export function ExamResultsPage() {
       {tabs.length === 0 ? (
         <Empty text={t("resultTabs.none")} />
       ) : (
-        <Tabs activeKey={active} onSelect={(key) => setParams(key && key !== tabs[0]?.key ? { tab: key } : {}, { replace: true })} className="mb-3" mountOnEnter>
+        <Tabs activeKey={active} onSelect={openTab} className="mb-3" mountOnEnter>
           {tabs.map((tab) => (
             <Tab key={tab.key} eventKey={tab.key} title={tab.title}>
               {tab.content}
@@ -550,6 +556,7 @@ export function AttemptAdminPage() {
               // Đề chấm tay mà chưa có điểm: hiện "chờ chấm" thay vì 0 điểm (D-80)
               score: q.type === "ESSAY" && q.maxScore > 0 && q.isAnswered && q.manualScore == null ? null : q.score,
               images: q.images,
+              gradedImages: q.gradedImages,
               isVoided: q.isVoided,
               explanation: q.explanation ?? null,
               theoryBasis: q.theoryBasis ?? null,

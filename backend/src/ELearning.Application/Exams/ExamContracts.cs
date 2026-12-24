@@ -361,7 +361,7 @@ public sealed record CreateExamRequest : ExamDetailsInput
 
     public int? MaxHints { get; init; }
 
-    /// <summary>Cách tính điểm câu tự luận (D-80); null = MANUAL với đề tính điểm. Đề luyện luôn là NONE.</summary>
+    /// <summary>Cách tính điểm câu tự luận (D-80); null = MANUAL, cả đề tính điểm và đề luyện (D-93).</summary>
     public EssayGradingMode? EssayGradingMode { get; init; }
 }
 

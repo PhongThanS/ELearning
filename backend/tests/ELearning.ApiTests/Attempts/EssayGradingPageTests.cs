@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using ELearning.ApiTests.Admin;
 using ELearning.ApiTests.Exams;
 using ELearning.Domain.Identity;
@@ -8,7 +9,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ELearning.ApiTests.Attempts;
 
-/// <summary>Trang Chấm tự luận (D-90; AC-01 tới AC-17): đơn vị đếm là học sinh × đề, giáo viên chỉ thấy và chấm lớp mình chủ nhiệm.</summary>
+/// <summary>
+/// Trang Chấm tự luận (D-90, D-92): đơn vị đếm là học sinh × đề; ai có Attempt.Grade đều thấy và chấm được bài của mọi học sinh.
+/// Database dùng chung cho cả bộ test nên số tổng so theo phần tăng thêm.
+/// </summary>
 [Collection(ApiCollection.Name)]
 public class EssayGradingPageTests(ApiFactory factory)
 {
@@ -141,7 +145,7 @@ public class EssayGradingPageTests(ApiFactory factory)
     // ----- Số liệu -----
 
     [Fact]
-    public async Task Standard_example_gives_each_viewer_matching_numbers()
+    public async Task Standard_example_gives_every_grader_the_same_numbers()
     {
         var kit = await AttemptTestKit.CreateAsync(factory);
         var before = await OverviewAsync(kit.Admin);
@@ -156,25 +160,24 @@ public class EssayGradingPageTests(ApiFactory factory)
         await GradeAsync(lan, exam.Id, await SubmitAsync(b, exam, 3), count: 2);
         await SubmitAsync(c, exam, 0);
         await GradeAsync(minh, exam.Id, await SubmitAsync(d, exam, 3));
-        (await NumbersAsync(minh, exam)).Should().Be(new Numbers(3, 1, 1, 0), "D mới nộp một lượt và đã chấm xong");
+        (await NumbersAsync(minh, exam)).Should().Be(new Numbers(3, 3, 2, 1), "D mới nộp một lượt và đã chấm xong, B còn một câu");
         var second = await SubmitAsync(d, exam, 3);
         await CancelAsync(kit, await SubmitAsync(f, exam, 3));
 
-        (await NumbersAsync(kit.Admin, exam)).Should().Be(new Numbers(3, 3, 1, 2));
-        (await NumbersAsync(lan, exam)).Should().Be(new Numbers(3, 2, 1, 1));
-        (await NumbersAsync(minh, exam)).Should().Be(new Numbers(3, 1, 0, 1));
-        var admin = await ConsistentOverviewAsync(kit.Admin);
-        (admin.ExamCount - before.ExamCount, admin.SubmissionCount - before.SubmissionCount, admin.PendingCount - before.PendingCount).Should().Be((1, 3, 2));
-        admin.SeesAllClasses.Should().BeTrue();
-        var lanView = await ConsistentOverviewAsync(lan);
-        (lanView.ExamCount, lanView.SubmissionCount, lanView.PendingCount, lanView.GradedCount, lanView.SeesAllClasses).Should().Be((1, 2, 1, 1, false));
-        (await ConsistentOverviewAsync(minh)).PendingCount.Should().Be(1);
+        foreach (var viewer in new[] { kit.Admin, lan, minh })
+        {
+            (await NumbersAsync(viewer, exam)).Should().Be(new Numbers(3, 3, 1, 2));
+            var view = await ConsistentOverviewAsync(viewer);
+            (view.ExamCount - before.ExamCount, view.SubmissionCount - before.SubmissionCount, view.PendingCount - before.PendingCount)
+                .Should().Be((1, 3, 2));
+            view.SeesAllClasses.Should().BeTrue();
+        }
 
-        // AC-04: chấm nốt lượt 2 thì bài của D mới xong
-        var row = (await StudentsAsync(minh, exam.Id)).Body.Data!.Students.Items.Should().ContainSingle().Subject;
-        (row.UserId, row.AttemptCount, row.QuestionCount, row.GradedQuestionCount).Should().Be((d.Id, 2, 6, 3));
+        // Chấm nốt lượt 2 thì bài của D mới xong
+        var row = (await StudentsAsync(minh, exam.Id)).Body.Data!.Students.Items.Single(i => i.UserId == d.Id);
+        (row.AttemptCount, row.QuestionCount, row.GradedQuestionCount).Should().Be((2, 6, 3));
         await GradeAsync(minh, exam.Id, second);
-        (await NumbersAsync(minh, exam)).Should().Be(new Numbers(3, 1, 1, 0));
+        (await NumbersAsync(minh, exam)).Should().Be(new Numbers(3, 3, 2, 1));
     }
 
     [Fact]
@@ -211,8 +214,8 @@ public class EssayGradingPageTests(ApiFactory factory)
 
     [Theory]
     [InlineData("NONE", "GRADED")]
-    [InlineData(null, "PRACTICE")]
-    public async Task Exams_without_manual_grading_are_not_listed(string? mode, string kind)
+    [InlineData("NONE", "PRACTICE")]
+    public async Task Exams_without_manual_grading_are_not_listed(string mode, string kind)
     {
         var kit = await AttemptTestKit.CreateAsync(factory);
         var pending = await PendingAsync(kit.Admin);
@@ -223,7 +226,7 @@ public class EssayGradingPageTests(ApiFactory factory)
         (await NumbersAsync(kit.Admin, exam)).Should().BeNull();
         (await PendingAsync(kit.Admin)).Should().Be(pending);
         var (response, body) = await StudentsAsync(kit.Admin, exam.Id);
-        response.StatusCode.Should().Be(HttpStatusCode.OK, "người thấy mọi lớp nhận danh sách rỗng");
+        response.StatusCode.Should().Be(HttpStatusCode.OK, "đề có thật nhưng không có bài cần chấm thì danh sách rỗng");
         (body.Data!.SubmissionCount, body.Data.Students.TotalCount).Should().Be((0, 0));
     }
 
@@ -260,12 +263,13 @@ public class EssayGradingPageTests(ApiFactory factory)
     {
         var kit = await AttemptTestKit.CreateAsync(factory);
         var student = await StudentAsync(kit);
-        var (teacher, teacherId) = await TeacherAsync(kit);
-        await EssaySubmissionKit.CreateClassAsync(kit, "Lớp tìm đề", teacherId, student.Id);
+        var (teacher, _) = await TeacherAsync(kit);
+        var before = await OverviewAsync(teacher);
+        var tag = ApiClientExtensions.UniqueName("tim");
         var exams = new List<ExamDetail>();
         foreach (var name in new[] { "Vectơ", "Đạo hàm", "Âm học", "Đại số" })
         {
-            exams.Add(await ExamAsync(kit, essays: 1, name: name));
+            exams.Add(await ExamAsync(kit, essays: 1, name: $"{name} {tag}"));
             var attemptId = await SubmitAsync(student, exams[^1], 1);
             if (name == "Âm học")
             {
@@ -273,16 +277,18 @@ public class EssayGradingPageTests(ApiFactory factory)
             }
         }
 
+        static (int, int, int, int) Totals(Overview o) => (o.ExamCount, o.SubmissionCount, o.PendingCount, o.GradedCount);
         var all = await ConsistentOverviewAsync(teacher);
-        (all.ExamCount, all.SubmissionCount, all.PendingCount, all.GradedCount).Should().Be((4, 4, 3, 1));
-        (await OverviewAsync(teacher)).Exams.Items.Select(e => e.Name).Should().Equal("Đại số", "Đạo hàm", "Vectơ", "Âm học");
+        Totals(all).Should().Be((before.ExamCount + 4, before.SubmissionCount + 4, before.PendingCount + 3, before.GradedCount + 1));
+        (await OverviewAsync(teacher, $"keyword={tag}")).Exams.Items.Select(e => e.Name)
+            .Should().Equal($"Đại số {tag}", $"Đạo hàm {tag}", $"Vectơ {tag}", $"Âm học {tag}");
 
-        foreach (var keyword in new[] { "đạo HÀM", exams[1].Code.ToLowerInvariant() })
+        foreach (var keyword in new[] { $"đạo HÀM {tag}", exams[1].Code.ToLowerInvariant() })
         {
             var found = await OverviewAsync(teacher, $"keyword={Uri.EscapeDataString(keyword)}");
             found.Exams.Items.Should().ContainSingle().Which.ExamId.Should().Be(exams[1].Id);
             found.Exams.TotalCount.Should().Be(1);
-            (found.ExamCount, found.SubmissionCount, found.PendingCount, found.GradedCount).Should().Be((4, 4, 3, 1));
+            Totals(found).Should().Be(Totals(all));
         }
     }
 
@@ -345,7 +351,7 @@ public class EssayGradingPageTests(ApiFactory factory)
         (await ItemsAsync(kit.Admin, exam.Id)).Should().HaveCount(3);
     }
 
-    // ----- Quyền và phạm vi lớp -----
+    // ----- Quyền: không theo lớp chủ nhiệm (D-92) -----
 
     [Fact]
     public async Task Every_endpoint_needs_the_grading_permission()
@@ -355,8 +361,9 @@ public class EssayGradingPageTests(ApiFactory factory)
         var student = await StudentAsync(kit);
         await SubmitAsync(student, exam, 1);
         var item = (await ItemsAsync(kit.Admin, exam.Id)).Single();
-        var (viewer, _, _) = await EssaySubmissionKit.CreateStaffAsync(
+        var (viewer, viewerId, _) = await EssaySubmissionKit.CreateStaffAsync(
             factory, kit, Permissions.AttemptView, Permissions.ResultView, Permissions.AttendanceManageAll);
+        await EssaySubmissionKit.CreateClassAsync(kit, "Chủ nhiệm nhưng không có quyền chấm", viewerId, student.Id);
 
         foreach (var client in new[] { viewer, student.Client })
         {
@@ -377,68 +384,17 @@ public class EssayGradingPageTests(ApiFactory factory)
     private static Task<(HttpResponseMessage Response, Envelope<object> Body)> ResendAsync(HttpClient client, Guid attemptId) =>
         client.PostJsonAsync<object>($"/api/admin/attempts/{attemptId}/submission-email/resend");
 
+    /// <summary>D-92: người không chủ nhiệm lớp nào thấy và chấm được mọi bài, kể cả học sinh không có lớp hay lớp đã ngừng.</summary>
     [Fact]
-    public async Task Homeroom_teacher_cannot_see_or_grade_another_class()
+    public async Task Every_grader_sees_and_grades_students_of_every_class()
     {
         var kit = await AttemptTestKit.CreateAsync(factory);
-        var (mine, theirs) = (await StudentAsync(kit), await StudentAsync(kit));
-        var (x, xId) = await TeacherAsync(kit);
-        var (_, yId) = await TeacherAsync(kit);
-        await EssaySubmissionKit.CreateClassAsync(kit, "Lớp X", xId, mine.Id);
-        await EssaySubmissionKit.CreateClassAsync(kit, "Lớp Y", yId, theirs.Id);
-        var shared = await ExamAsync(kit, essays: 1);
-        var onlyY = await ExamAsync(kit, essays: 1);
-        await SubmitAsync(mine, shared, 1);
-        var foreignId = await SubmitAsync(theirs, shared, 1);
-        await SubmitAsync(theirs, onlyY, 1);
-
-        // Thấy và chấm được em lớp mình
-        (await ItemsAsync(x, shared.Id)).Should().ContainSingle().Which.UserId.Should().Be(mine.Id);
-        (await ItemsAsync(x, shared.Id, $"&userId={theirs.Id}")).Should().BeEmpty();
-        (await StudentsAsync(x, shared.Id)).Body.Data!.Students.Items.Should().ContainSingle().Which.UserId.Should().Be(mine.Id);
-        (await ConsistentOverviewAsync(x)).Exams.Items.Should().ContainSingle().Which.ExamId.Should().Be(shared.Id);
-        (await GradeOneAsync(x, (await ItemsAsync(x, shared.Id)).Single(), 1.5m)).Response.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await PendingAsync(x)).Should().Be(0);
-
-        // Đề chỉ có bài lớp Y
-        var (students, studentsBody) = await StudentsAsync(x, onlyY.Id);
-        (students.StatusCode, studentsBody.Errors.Single().Code).Should().Be((HttpStatusCode.NotFound, "EXAM_NOT_FOUND"));
-        (await ItemsAsync(x, onlyY.Id)).Should().BeEmpty();
-
-        // Gọi thẳng API chấm / gửi lại email cho em lớp Y
-        var foreign = (await ItemsAsync(kit.Admin, shared.Id)).Single(i => i.AttemptId == foreignId);
-        async Task ShouldBeHiddenAsync()
-        {
-            foreach (var (response, body) in new[]
-            {
-                await GradeOneAsync(x, foreign, 1, "Không được lưu"), await GradeOneAsync(x, foreign, 99, new string('a', 2001)), await ResendAsync(x, foreignId),
-            })
-            {
-                (response.StatusCode, body.Errors.Single().Code).Should().Be((HttpStatusCode.NotFound, "ATTEMPT_NOT_FOUND"));
-            }
-        }
-
-        await ShouldBeHiddenAsync();
-        (await ItemsAsync(kit.Admin, shared.Id)).Single(i => i.AttemptId == foreignId).ManualScore.Should().BeNull();
-        await CancelAsync(kit, foreignId);
-        await ShouldBeHiddenAsync();
-
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<ELearningDbContext>();
-        var id = foreignId.ToString();
-        (await db.AuditLogs.CountAsync(l => l.Action == "ANSWER_MANUALLY_GRADED" && l.NewValue!.Contains(id))).Should().Be(0);
-        (await db.ExamResults.Where(r => r.AttemptId == foreignId).Select(r => r.PendingManualCount).SingleAsync()).Should().Be(1);
-    }
-
-    [Fact]
-    public async Task Admin_and_manage_all_see_students_no_teacher_sees()
-    {
-        var kit = await AttemptTestKit.CreateAsync(factory);
-        var (noClass, noTeacher, stopped) = (await StudentAsync(kit), await StudentAsync(kit), await StudentAsync(kit));
-        var (teacher, teacherId) = await TeacherAsync(kit);
-        var (manager, _) = await TeacherAsync(kit, Permissions.AttendanceManageAll);
+        var (homeroom, homeroomId) = await TeacherAsync(kit);
+        var (assistant, _) = await TeacherAsync(kit);
+        var (inClass, noTeacher, stopped, noClass) = (await StudentAsync(kit), await StudentAsync(kit), await StudentAsync(kit), await StudentAsync(kit));
+        await EssaySubmissionKit.CreateClassAsync(kit, "Lớp có chủ nhiệm", homeroomId, inClass.Id);
         await EssaySubmissionKit.CreateClassAsync(kit, "Chưa có chủ nhiệm", null, noTeacher.Id);
-        var stoppedClass = await EssaySubmissionKit.CreateClassAsync(kit, "Lớp đã ngừng", teacherId, stopped.Id);
+        var stoppedClass = await EssaySubmissionKit.CreateClassAsync(kit, "Lớp đã ngừng", homeroomId, stopped.Id);
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             await scope.ServiceProvider.GetRequiredService<ELearningDbContext>().Classrooms.Where(c => c.Id == stoppedClass)
@@ -446,49 +402,97 @@ public class EssayGradingPageTests(ApiFactory factory)
         }
 
         var exam = await ExamAsync(kit, essays: 1);
-        foreach (var student in new[] { noClass, noTeacher, stopped })
+        HttpClient[] viewers = [kit.Admin, homeroom, assistant];
+        var pending = await PendingAsync(kit.Admin);
+        foreach (var student in new[] { inClass, noTeacher, stopped, noClass })
         {
             await SubmitAsync(student, exam, 1);
+            pending++;
+            foreach (var viewer in viewers)
+            {
+                (await PendingAsync(viewer)).Should().Be(pending, "số đỏ của mọi người chấm tăng ngay khi có bài nộp");
+            }
         }
 
-        (await NumbersAsync(kit.Admin, exam)).Should().Be(new Numbers(1, 3, 0, 3));
-        (await NumbersAsync(manager, exam)).Should().Be(new Numbers(1, 3, 0, 3));
-        (await PendingAsync(manager)).Should().Be(await PendingAsync(kit.Admin));
-        (await OverviewAsync(manager)).SeesAllClasses.Should().BeTrue();
-        var none = await ConsistentOverviewAsync(teacher);
-        (none.ExamCount, none.SubmissionCount, none.PendingCount, none.GradedCount, none.SeesAllClasses).Should().Be((0, 0, 0, 0, false));
-
-        foreach (var item in await ItemsAsync(manager, exam.Id))
+        foreach (var viewer in viewers)
         {
-            (await GradeOneAsync(teacher, item, 1)).Response.StatusCode.Should().Be(HttpStatusCode.NotFound);
-            (await GradeOneAsync(manager, item, 1)).Response.StatusCode.Should().Be(HttpStatusCode.OK);
+            (await NumbersAsync(viewer, exam)).Should().Be(new Numbers(1, 4, 0, 4));
+            (await ConsistentOverviewAsync(viewer)).SeesAllClasses.Should().BeTrue();
         }
 
-        (await NumbersAsync(kit.Admin, exam)).Should().Be(new Numbers(1, 3, 3, 0));
+        (await ItemsAsync(assistant, exam.Id, $"&userId={noClass.Id}")).Should().ContainSingle();
+        foreach (var item in await ItemsAsync(assistant, exam.Id))
+        {
+            (await GradeOneAsync(assistant, item, 1.5m)).Response.StatusCode.Should().Be(HttpStatusCode.OK);
+            pending--;
+            (await PendingAsync(homeroom)).Should().Be(pending, "người này chấm thì số đỏ của người khác giảm");
+        }
+
+        (await NumbersAsync(homeroom, exam)).Should().Be(new Numbers(1, 4, 4, 0));
+        (await ItemsAsync(homeroom, exam.Id)).Should().OnlyContain(i => i.ManualScore == 1.5m);
     }
 
+    /// <summary>Lượt đã hủy hoặc không tồn tại vẫn không chấm được, dù người chấm thấy mọi lớp.</summary>
     [Fact]
-    public async Task Work_follows_the_current_class_of_the_student()
+    public async Task Cancelled_or_missing_attempts_cannot_be_graded()
     {
         var kit = await AttemptTestKit.CreateAsync(factory);
-        var student = await StudentAsync(kit);
-        var (x, xId) = await TeacherAsync(kit);
-        var (y, yId) = await TeacherAsync(kit);
-        var classX = await EssaySubmissionKit.CreateClassAsync(kit, "Lớp X", xId, student.Id);
-        await EssaySubmissionKit.CreateClassAsync(kit, "Lớp Y", yId, student.Id);
+        var (grader, _) = await TeacherAsync(kit);
         var exam = await ExamAsync(kit, essays: 1);
-        await SubmitAsync(student, exam, 1);
-        (await PendingAsync(x), await PendingAsync(y)).Should().Be((1, 1));
+        var attemptId = await SubmitAsync(await StudentAsync(kit), exam, 1);
+        var item = (await ItemsAsync(grader, exam.Id)).Single();
+        await CancelAsync(kit, attemptId);
 
-        (await GradeOneAsync(x, (await ItemsAsync(x, exam.Id)).Single(), 1.25m)).Response.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await PendingAsync(x), await PendingAsync(y)).Should().Be((0, 0));
+        var (cancelled, cancelledBody) = await GradeOneAsync(grader, item, 1);
+        (cancelled.StatusCode, cancelledBody.Errors.Single().Code).Should().Be((HttpStatusCode.UnprocessableEntity, "RESULT_NOT_AVAILABLE"));
+        var (missing, missingBody) = await GradeOneAsync(grader, item with { AttemptId = Guid.CreateVersion7() }, 1);
+        (missing.StatusCode, missingBody.Errors.Single().Code).Should().Be((HttpStatusCode.NotFound, "ATTEMPT_NOT_FOUND"));
+    }
 
-        // Rời lớp X, chỉ còn học lớp Y: điểm cô X chấm còn nguyên
-        (await kit.Admin.SendJsonAsync<object>(HttpMethod.Delete, $"/api/classes/{classX}/students/{student.Id}")).Response.IsSuccessStatusCode.Should().BeTrue();
-        (await NumbersAsync(x, exam)).Should().BeNull();
-        (await ItemsAsync(x, exam.Id)).Should().BeEmpty();
-        (await NumbersAsync(y, exam)).Should().Be(new Numbers(1, 1, 1, 0));
-        (await ItemsAsync(y, exam.Id)).Single().ManualScore.Should().Be(1.25m);
+    /// <summary>Hai người chấm cùng một câu cùng lúc: cả hai được ghi lần lượt, audit nối tiếp nhau và điểm cuối khớp lần ghi sau.</summary>
+    [Fact]
+    public async Task Two_graders_on_the_same_question_leave_a_complete_audit_trail()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var (one, _) = await TeacherAsync(kit);
+        var (two, _) = await TeacherAsync(kit);
+        var exam = await ExamAsync(kit, essays: 1);
+        var attemptId = await SubmitAsync(await StudentAsync(kit), exam, 1);
+        var item = (await ItemsAsync(one, exam.Id)).Single();
+
+        var responses = await Task.WhenAll(GradeOneAsync(one, item, 0.5m, "Người một"), GradeOneAsync(two, item, 1.5m, "Người hai"));
+
+        responses.Should().OnlyContain(r => r.Response.StatusCode == HttpStatusCode.OK);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ELearningDbContext>();
+        var id = attemptId.ToString();
+        var logs = (await db.AuditLogs.AsNoTracking()
+                .Where(l => l.Action == "ANSWER_MANUALLY_GRADED" && l.NewValue!.Contains(id))
+                .Select(l => new { l.OldValue, l.NewValue }).ToListAsync())
+            .ConvertAll(l => (Old: ManualScore(l.OldValue!), New: ManualScore(l.NewValue!)));
+        logs.Should().HaveCount(2);
+        var first = logs.Single(l => l.Old is null);
+        var last = logs.Single(l => l.Old is not null);
+        last.Old.Should().Be(first.New);
+        new[] { first.New, last.New }.Should().BeEquivalentTo(new decimal?[] { 0.5m, 1.5m });
+        (await ItemsAsync(kit.Admin, exam.Id)).Single().ManualScore.Should().Be(last.New);
+        var result = await db.ExamResults.AsNoTracking().SingleAsync(r => r.AttemptId == attemptId);
+        (result.TotalScore, result.PendingManualCount).Should().Be((last.New!.Value, 0));
+    }
+
+    /// <summary>Trường null có thể không được ghi vào audit.</summary>
+    private static decimal? ManualScore(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        foreach (var property in document.RootElement.EnumerateObject())
+        {
+            if (property.Name.Equals("ManualScore", StringComparison.OrdinalIgnoreCase) && property.Value.ValueKind == JsonValueKind.Number)
+            {
+                return property.Value.GetDecimal();
+            }
+        }
+
+        return null;
     }
 
     /// <summary>AC-18: vai trò Giáo viên của database mới dựng có sẵn quyền chấm.</summary>

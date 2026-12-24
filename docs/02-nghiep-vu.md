@@ -203,37 +203,55 @@ Publish không cho phép `MaxScore = 0`, nên phép chia luôn hợp lệ.
   `IsCorrect = false` (`CorrectCount` chỉ đếm câu đúng hoàn toàn).
 - Ví dụ đáp án `{A, C}`, điểm 2: `{A, C, D}` → 1 điểm; `{A}` → 1 điểm; `{A, B, D}` → 0 điểm.
 
-### 2.3 Câu tự luận (D-70, D-80, D-89, D-90)
+### 2.3 Câu tự luận (D-70, D-80, D-89, D-90, D-92, D-93, D-94)
 
 `ExamVersions.EssayGradingMode` quyết định câu tự luận có điểm hay không:
 
 | | `MANUAL` (giáo viên chấm) | `NONE` (không tính điểm, D-70) |
 |---|---|---|
-| Dùng cho | Đề `GRADED` tạo mới (mặc định) | Đề luyện (luôn luôn), mọi phiên bản có trước D-80, đề tắt công tắc "Giáo viên chấm tự luận" |
+| Dùng cho | Đề tạo mới, cả đề tính điểm và đề luyện (mặc định, D-93); đề luyện cũ đã chuyển đổi (D-94) | Đề tắt công tắc "Giáo viên chấm tự luận"; đề luyện cá nhân (luôn luôn, mục 5.5, 5.6); phiên bản có trước D-80 của đề tính điểm |
 | Tổng điểm tối đa | Có điểm câu tự luận | Không có |
 | Sau khi nộp | Chờ chấm nếu có làm tự luận | Có điểm ngay |
 | Câu bị hủy | Trọn điểm như câu khác | 0 trên 0 |
 
-Đổi được khi phiên bản còn là bản nháp. Bản nháp chép từ phiên bản khác (kể cả khi sửa chữ, D-79) giữ chế độ của bản gốc; đổi đề sang loại luyện thì bản nháp về `NONE`.
+Đổi được khi phiên bản còn là bản nháp. Bản nháp chép từ phiên bản khác (kể cả khi sửa chữ, D-79) giữ chế độ của bản gốc. Sửa đề hoặc đổi loại đề qua lại không tự đổi chế độ (D-93).
 
 **Khi chấm tay (`MANUAL`):**
 - Câu có ảnh (hoặc có chữ, ở bài làm trước D-89) là đã trả lời và phải chờ chấm (`PendingManualCount`). Bỏ trống thì 0 điểm, không chờ.
 - Còn câu chờ chấm: học viên chưa thấy tổng điểm, đạt / chưa đạt và phần xem lại. Nếu chính sách cho xem điểm thì thấy ngay **điểm phần tự động chấm** (`autoScore` / `autoMaxScore`).
-- Người có `Attempt.Grade` chấm ở trang "Chấm tự luận" hoặc tab cùng tên trong trang kết quả của đề: từ 0 đến điểm tối đa của câu, tối đa 2 chữ số thập phân (D-82), kèm nhận xét. Chấm lại được; mỗi lần ghi audit `ANSWER_MANUALLY_GRADED` với điểm cũ và mới. Chấm xong câu cuối thì có tổng điểm.
+- Người có `Attempt.Grade` chấm ở trang "Chấm tự luận" hoặc tab cùng tên trong trang kết quả của đề: từ 0 đến điểm tối đa của câu, tối đa 2 chữ số thập phân (D-82), kèm nhận xét. Điểm và nhận xét **tự lưu** (D-96), không có nút lưu. Chấm lại được; mỗi lần ghi audit `ANSWER_MANUALLY_GRADED` với điểm cũ và mới. Chấm xong câu cuối thì có tổng điểm.
 - Sửa đáp án câu khác (mục 8) chấm lại phần tự động, giữ nguyên điểm chấm tay.
 
-**Ai chấm được bài nào (D-90):**
+**Tự lưu khi chấm (D-96):**
 
-| Người có `Attempt.Grade` | Thấy và chấm được |
+| Tình huống | Xử lý |
 |---|---|
-| Giáo viên | Bài của học sinh đang học các lớp **đang hoạt động** mà mình **chủ nhiệm**, ở mọi đề, kể cả đề không gán theo lớp |
-| `ADMIN`, hoặc có thêm `Attendance.ManageAll` | Bài của mọi học sinh, gồm cả em chưa có lớp, lớp chưa có chủ nhiệm và lớp đã ngừng |
+| Chưa nhập điểm, kể cả khi đã gõ nhận xét | Không gửi, câu vẫn chờ chấm; không bao giờ tự thành 0 điểm |
+| Điểm sai định dạng hoặc ngoài khoảng; xóa trắng điểm của câu đã chấm | Không gửi, báo tại thẻ |
+| Điểm và nhận xét trùng bản đang có | Không ghi, không thêm audit, giữ người chấm và giờ chấm |
+| Chỉ đổi nhận xét | Ghi nhận xét và audit, không tính lại tổng điểm |
+| Câu có điểm mới từ nơi khác sau lúc màn hình tải | 409 `GRADE_CHANGED`, không ghi. Người chấm chọn dùng điểm hiện có hoặc ghi đè bằng nội dung của mình |
 
-- Vai trò `TEACHER` có sẵn quyền này. Không chủ nhiệm lớp nào thì vào được trang nhưng không có bài.
-- Học sinh học hai lớp thì cả hai chủ nhiệm đều chấm được. Chuyển lớp hoặc đổi chủ nhiệm thì bài theo chủ nhiệm hiện tại; điểm đã chấm giữ nguyên.
-- Phạm vi áp cho mọi API chấm và "Gửi lại email", xét ở server. Chấm bài ngoài phạm vi → 404 như không tồn tại, không ghi điểm, không ghi audit.
+**Đề luyện chấm tay (D-93)** theo đúng các quy tắc trên. Khi lượt luyện còn chờ chấm:
 
-**Cách đếm ở trang Chấm tự luận (D-90):** một "bài" là **một học sinh ở một đề**, dù nộp mấy lượt. "Câu cần chấm" là câu tự luận đã trả lời, chưa bị hủy, của lượt đã nộp trên phiên bản `MANUAL` và trong phạm vi của người xem.
+| Nơi | Cách xử lý |
+|---|---|
+| Xem lại bài, đáp án, gợi ý | Chờ chấm xong, kể cả khi đề cho xem lại ngay sau khi nộp (D-33). Bỏ trống hết tự luận thì không phải chờ |
+| Làm lại | Không phải chờ lượt trước được chấm. Mọi lượt đã nộp có làm tự luận đều phải chấm |
+| Làm lại từ video | Lượt cũ bị hủy nên rời hàng chờ; chấm lượt đó → `RESULT_NOT_AVAILABLE` |
+| Lịch sử thi | Hiện lượt luyện gần nhất, ghi trạng thái chờ, dù lượt trước đã có điểm |
+| Bảng xếp hạng tháng | Chưa tính; chấm xong thì tính vào tháng nộp bài |
+| Tiến độ Phòng luyện | Tính là đã làm ngay khi nộp |
+| "Luyện câu sai" (mục 5.5, 5.6) | Chưa tạo được cho tới khi chấm xong |
+
+**Ai chấm được bài nào (D-92):** ai có `Attempt.Grade` thì xem, chấm và chấm lại được bài của **mọi** học sinh, gồm em chưa có lớp, lớp chưa có chủ nhiệm và lớp đã ngừng.
+
+- Chỉ xét quyền, không xét vai trò hay lớp chủ nhiệm. `ADMIN` và `TEACHER` có sẵn quyền; Trợ giảng phải được cấp (D-42).
+- Không có quyền: mọi API chấm và "Gửi lại email" trả 403, kể cả khi là chủ nhiệm của học sinh; giao diện không hiện menu và không hỏi số đỏ.
+- Hai người chấm cùng một câu: người lưu sau được báo câu vừa có điểm mới rồi tự chọn có ghi đè hay không (D-96); audit giữ điểm cũ và mới của từng lần. Không có khóa hay phân công người chấm.
+- Điểm danh, tin Zalo và báo cáo lớp **không** đổi: vẫn theo lớp chủ nhiệm.
+
+**Cách đếm ở trang Chấm tự luận (D-90):** một "bài" là **một học sinh ở một đề**, dù nộp mấy lượt. "Câu cần chấm" là câu tự luận đã trả lời, chưa bị hủy, của lượt đã nộp trên phiên bản `MANUAL`, ở cả đề tính điểm và đề luyện. Mọi người có quyền chấm thấy cùng các con số.
 
 | Con số | Cách tính |
 |---|---|
@@ -242,16 +260,16 @@ Publish không cho phép `MaxScore = 0`, nên phép chia luôn hợp lệ.
 | Chưa chấm | Số học sinh nộp trừ số đã chấm |
 | Số câu tự luận | Số câu tự luận chưa hủy có trong bài, kể cả câu bỏ trống; các bài khác nhau thì lấy số lớn nhất |
 | Ô tổng đầu trang | Cộng mọi đề (một em làm hai đề là hai bài); không đổi theo ô tìm kiếm |
-| Số đỏ trên menu | Bằng ô tổng "Chưa chấm" |
+| Số đỏ trên menu | Bằng ô tổng "Chưa chấm": số bài, không phải số câu; bằng 0 thì ẩn (D-92). Thời điểm cập nhật: `06` mục 3.4a |
 
-- Không tính: em bỏ trống hết tự luận, lượt đang làm, lượt bị hủy, phiên bản `NONE`, đề luyện. Đề đã đóng vẫn có và vẫn chấm được.
-- Riêng tab trong trang kết quả của đề đếm theo **câu** chờ chấm, trong cùng phạm vi.
+- Không tính: em bỏ trống hết tự luận, lượt đang làm, lượt bị hủy, phiên bản `NONE`. Đề đã đóng vẫn có và vẫn chấm được.
+- Riêng tab trong trang kết quả của đề đếm theo **câu** chờ chấm.
 
 **Ảnh bài làm:**
 - Là cách làm câu tự luận duy nhất trên giao diện, ở cả hai chế độ (D-89). Tối đa 10 ảnh mỗi câu, mỗi ảnh 10 MB, JPEG hoặc PNG (nhận diện theo nội dung file).
 - Chỉ thêm, xóa, sắp thứ tự khi lượt thi đang làm, cùng điều kiện giờ như lưu đáp án (mục 6.5). Sau khi nộp thì không đổi được.
 - Giao diện thu nhỏ (cạnh dài 2.000 px) và xuất lại thành JPEG trước khi gửi, nhờ đó ảnh không còn vị trí GPS. Gọi thẳng API thì ảnh được lưu nguyên như gửi lên.
-- Chỉ học sinh làm bài, người có `Attempt.Grade` (trong phạm vi ở trên) / `Attempt.View` và email gửi giáo viên (mục 2.4) có được ảnh.
+- Chỉ học sinh làm bài, người có `Attempt.Grade` / `Attempt.View` và email gửi giáo viên (mục 2.4) có được ảnh.
 
 **Áp dụng chung và riêng chế độ `NONE`:**
 
@@ -260,6 +278,57 @@ Publish không cho phép `MaxScore = 0`, nên phép chia luôn hợp lệ.
 - **Không chấm tay (`NONE`):** không chờ chấm (`PendingManualCount` = 0), điểm và đạt / chưa đạt có ngay khi nộp. API chấm tay `POST /admin/attempts/{id}/questions/{qid}/manual-grade` trả lỗi `ESSAY_NOT_GRADED`. `ManualScore` / `ManualComment` cũ chỉ còn là lịch sử.
 - **Xem lại bài:** theo chính sách hiển thị của đề (mục 7) như mọi câu, không bị chặn vì câu tự luận. Câu tự luận ghi "Tự luận · không tính điểm", hiện bài làm của học viên và **đáp án mẫu**; không có nút "Luyện 5 câu cùng dạng". Khi làm bài, đầu câu ghi "(tự luận, không tính điểm)".
 - **Dữ liệu cũ:** migration `EssayNotScored` đặt điểm câu tự luận về 0, tính lại `MaxScore` / `TotalScore` / `CorrectCount` / `TotalQuestion` / `Percentage` / `Passed` của các lượt có câu tự luận, xóa "chờ chấm", và tính lại `ExamVersions.MaxScore` (bỏ câu tự luận cố định); chạy lại vẫn cho cùng kết quả.
+
+**Chuyển đổi đề luyện cũ sang chấm tay (D-94, chạy một lần):**
+
+Phạm vi: phiên bản `NONE` có câu tự luận của đề `PRACTICE` dùng chung (không có chủ). Đây là ngoại lệ một lần của D-03; sau đó chế độ chấm vẫn khóa khi đã phát hành.
+
+| Trường hợp | Xử lý |
+|---|---|
+| Phiên bản đã phát hành hoặc lưu trữ | Thành `MANUAL`, tính lại `MaxScore` gồm câu tự luận và quy tắc pool loại Tự luận |
+| Như trên nhưng có câu tự luận 0 điểm (kể cả câu ứng viên của pool) | Giữ `NONE`, không tự đặt điểm |
+| Bản nháp | Thành `MANUAL`; câu chưa có điểm thì bị chặn khi phát hành (`SCORE_MISSING`) |
+| Lượt đã nộp, câu tự luận có làm | Chờ chấm, `Passed` = null. Câu đã có `ManualScore` từ trước thì dùng lại điểm đó |
+| Lượt đã nộp, câu tự luận bỏ trống | 0 điểm. Không còn câu nào chờ thì tính ngay % và Đạt / Chưa đạt: % giảm, có thể từ Đạt thành Chưa đạt |
+| Câu tự luận đã hủy | Trọn điểm, không chờ |
+| Lượt đã hủy | Tính lại cho khớp phiên bản; không vào hàng chờ, số đỏ, bảng xếp hạng |
+| Lượt đang làm | Không sửa; khi nộp thì chấm theo `MANUAL` |
+
+- Giữ nguyên: snapshot, câu trả lời, ảnh, giờ nộp, điểm các câu không phải tự luận, `GradingRevision`. Không tạo email.
+- Không chạm đề tính điểm, đề luyện cá nhân và đề luyện không có tự luận.
+- Điểm cũ lưu ở `04b` mục 2.2. Cách quay lại: `09` mục 5.8.
+
+### 2.3a Chữa bài bên ngoài rồi nạp lại (D-95)
+
+**Gói tải về** (`cham-tu-luan_<mã đề>_phan-<i>-<n>.zip`), của một đề, lọc bài chưa chấm (mặc định) hoặc tất cả:
+
+| File | Nội dung |
+|---|---|
+| `HUONG-DAN.md` | Hướng dẫn chữa bài |
+| `de-bai.md`, `hinh-de/` | Đề, đáp án / hướng dẫn chấm, điểm tối đa theo mã câu `Q1`, `Q2`…; hình của đề |
+| `cham-diem.md` | Mỗi bài một khối, để trống điểm và nhận xét |
+| `anh/<mã bài>_t<trang>.jpg` | Ảnh bài làm, chép nguyên |
+
+- "Bài" ở đây là **một câu tự luận của một lượt thi**, khác với "bài" của số đỏ (mục 2.3). Chỉ gồm câu cần chấm.
+- Mã bài: 8 ký tự suy ra từ id của câu trong lượt thi, không lưu trong CSDL và không cấp quyền gì. Mã câu tính trên mọi câu tự luận của đề, kể cả câu đã hủy.
+- Không ghi họ tên, tên đăng nhập, email, lớp. Chữ học sinh tự viết trong ảnh hoặc bài làm thì vẫn còn.
+- Mỗi phần tối đa 25 MB ảnh, 200 bài, 250.000 ký tự bài làm dạng chữ; không tách một bài ra hai phần.
+
+**File điểm** (`elearning-grading/1`): `@score` từ 0 đến điểm của câu **trong hệ thống** (không đọc `@max`), tối đa 2 số thập phân, nhận `.` hoặc `,`; trống là chưa chữa. `@comment` tối đa 2000 ký tự. File của đề khác bị từ chối cả file; lỗi của một bài chỉ chặn bài đó. Bài làm dạng chữ nằm sau `> ` nên học sinh không chèn được điểm.
+
+**Nạp lại:** xem trước không ghi gì. Xác nhận thì ghi từng bài:
+
+| Trường hợp | Xử lý |
+|---|---|
+| Điểm, nhận xét, ảnh của một bài | Cùng một transaction; hỏng thì không lưu gì, kể cả file ảnh |
+| Bài được chấm hoặc chấm lại sau lúc xem trước | 409 `GRADE_CHANGED`, giữ điểm đang có |
+| Có ảnh đã chữa | Thay **cả bộ** ảnh chữa đang dùng của bài; ảnh cũ ẩn đi, không xóa |
+| Không có ảnh đã chữa, hoặc sửa điểm bằng tay | Giữ ảnh chữa đang có |
+| `@comment` trống mà bài đã có nhận xét | Giữ nhận xét đang có (chấm tay để trống thì xóa nhận xét) |
+
+- Điểm, tổng điểm và trạng thái giống hệt khi chấm tay. Ảnh gốc của học sinh không đổi.
+- Học sinh chỉ thấy ảnh đã chữa cùng điều kiện với nhận xét: chính sách cho xem lại **và** không còn câu chờ chấm. Trước đó API không trả ảnh hay dấu hiệu nào.
+- Email bài nộp và file bài làm học sinh tải về không có ảnh đã chữa.
 
 ### 2.4 Email bài nộp cho giáo viên và file bài làm (D-80)
 
@@ -285,7 +354,7 @@ Publish không cho phép `MaxScore = 0`, nên phép chia luôn hợp lệ.
 
 - Lỗi tạm thời thử lại sau 1, 5, 15 và 60 phút.
 - `SENDING` quá 10 phút (tiến trình dừng giữa chừng) thì chuyển `FAILED` / `INTERRUPTED` và **không** tự gửi lại, vì thư có thể đã tới.
-- "Gửi lại" (tab Lượt thi, `Attempt.Grade`, cùng phạm vi lớp với việc chấm, D-90): chỉ khi có dòng `FAILED` / `SKIPPED`; tìm lại giáo viên chủ nhiệm hiện tại; người đã nhận không nhận nữa. Ghi audit `SUBMISSION_EMAIL_RESENT`.
+- "Gửi lại" (tab Lượt thi, `Attempt.Grade`, bài của mọi lớp, D-92): chỉ khi có dòng `FAILED` / `SKIPPED`; tìm lại giáo viên chủ nhiệm hiện tại; người đã nhận không nhận nữa. Ghi audit `SUBMISSION_EMAIL_RESENT`.
 - `EMAIL_MODE=LOG` không gửi, chỉ ghi log và đánh dấu `LOG_ONLY`; chuyển sang `SMTP` thì các dòng này không tự gửi.
 
 **File của học sinh:** sau khi nộp, học sinh tải được file bài làm của mình; file không bao giờ có đáp án, ✓ / ✗, điểm từng câu hay lời giải, ở mọi chính sách xem lại. Giao diện học sinh không nhắc tới email.
@@ -331,7 +400,7 @@ Mỗi câu `FILL_IN` + `TEXT` có từ 1 đến 20 đáp án chấp nhận (bả
 | `RetakeScoringPolicy` (khóa khi đã có lượt thi) | Danh sách câu hỏi và điểm |
 | `CategoryId` — chuyên đề của đề (D-30, mục 4.4) | Quy tắc pool `ExamPoolRules` (mục 4.8) |
 | | `HintsEnabled`, `MaxHints` (D-62, mục 4.7) |
-| | `EssayGradingMode` (D-80, mục 2.3) |
+| | `EssayGradingMode` (D-80, mục 2.3; đổi sau phát hành đúng một lần bằng migration, D-94) |
 
 `Code` và `Kind` (đề tính điểm / đề luyện, D-33) cũng nằm ở `Exams` nhưng **chỉ sửa được khi đề còn `DRAFT`**. Đề đã publish thì đổi mã → 409 `EXAM_NOT_DRAFT`, đổi loại → 409 `EXAM_KIND_LOCKED`.
 
@@ -452,7 +521,7 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - **Xem trước:** bốc thử một bộ; bản nháp có pool thiếu câu thì bốc hết số đang có (không báo lỗi).
 - Clone đề / tạo version mới sao chép cả quy tắc lẫn câu ứng viên.
 - **Bốc từ một ngân hàng nhỏ (D-81):** quy tắc có thêm tiêu chí ngân hàng nhỏ, kết hợp VÀ với các tiêu chí khác, cả lúc thêm lẫn lúc "Làm mới".
-  - Không chọn loại câu thì **bỏ qua câu tự luận**; muốn bốc tự luận phải chọn loại câu Tự luận.
+  - Không chọn loại câu thì **bỏ qua câu tự luận**; muốn bốc tự luận phải chọn loại câu Tự luận. Áp dụng cho cả đề tính điểm và đề luyện (D-93): ở form bốc từ file, chỉ cách "Theo loại câu" bốc được tự luận, hai cách kia ghi số câu bị bỏ qua.
   - Không đủ câu thì từ chối ngay khi thêm (`INSUFFICIENT_POOL_CANDIDATES`). Quy tắc thường vẫn chỉ bị chặn lúc publish. "Làm mới" không bị từ chối; thiếu câu thì chặn lúc publish.
 
 ### 4.9 Địa chỉ trang đề theo tên (D-91)
@@ -655,6 +724,7 @@ Trang Kế toán cần thêm mật khẩu cấp 2, dùng chung với trang Chấ
 - Chưa có bản ghi thu của tháng = **chưa thu**. Đổi về "Chưa thu" thì xóa ngày thu, hình thức, người thu; ghi chú của tháng giữ nguyên. Ngày thu mặc định và tháng vào lớp tính theo giờ Việt Nam.
 - **Tháng nợ** = các tháng từ tháng 9 (đầu năm học) hoặc tháng vào lớp đầu tiên (nếu muộn hơn) đến tháng đang xem mà chưa thu và học phí > 0.
 - Tổng phải thu / đã thu tính theo **học viên**; bảng "Học phí theo lớp" tính theo từng lớp.
+- **Tên và SĐT phụ huynh** (D-97) xem và sửa được trong popup lịch sử học phí (bấm tên học viên). Đây là cùng một dữ liệu với trang Người dùng và Điểm danh (mục 5.2), nên sửa một nơi thì mọi nơi đổi, kể cả số nhận tin Zalo. Để trống được; SĐT theo quy tắc ở mục 5.2.
 - **Sổ thu – chi** chỉ thêm phiếu, không sửa hay xóa (D-16). Mọi thay đổi học phí, mức CK, cấu hình mức và phiếu đều ghi audit.
 
 ### 5.8 Học sinh cần chú ý và Tổng quan theo tháng (D-73)
@@ -876,7 +946,7 @@ Mọi thao tác đều yêu cầu lý do và ghi audit.
 
 ## 10. Xóa dữ liệu (D-16, D-36)
 
-- **Không xóa:** lượt thi, câu trả lời, kết quả, snapshot của version đã publish, ảnh (`MediaFiles`), ảnh bài làm (`AttemptAnswerImages`; học sinh chỉ xóa được khi đang làm bài), audit log, người dùng. Có **hai ngoại lệ** xóa vĩnh viễn cả lượt thi, kết quả, lịch sử điểm, ảnh bài làm (cả file) và các dòng email:
+- **Không xóa:** lượt thi, câu trả lời, kết quả, snapshot của version đã publish, ảnh (`MediaFiles`), ảnh bài làm (`AttemptAnswerImages`; học sinh chỉ xóa được khi đang làm bài), ảnh đã chữa (`AttemptAnswerGradedImages`, kể cả ảnh đã bị thay), audit log, người dùng. Có **hai ngoại lệ** xóa vĩnh viễn cả lượt thi, kết quả, lịch sử điểm, ảnh bài làm và ảnh đã chữa (cả file) và các dòng email:
   - tài khoản khóa quá hạn (D-41). Hiện trạng code: job chưa xử lý dữ liệu học phí, sổ thu – chi (D-72) và cờ "Cần chú ý" (D-73), nên tài khoản có các dữ liệu này có thể không xóa được do khóa ngoại;
   - xóa đề kèm kết quả (`force`, D-54, xem "Đề thi" bên dưới).
 - **Người dùng:** tắt bằng `IsActive`. Khi user yêu cầu xóa dữ liệu cá nhân: **ẩn danh hóa** (xem `07-bao-mat.md`), giữ nguyên lượt thi.

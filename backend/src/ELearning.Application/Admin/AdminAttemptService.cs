@@ -160,6 +160,13 @@ internal sealed class AdminAttemptService(
         var difficulties = await QuestionDifficulties.LoadAsync(db, snapshot.Values, ct);
         var images = await imageLinks.LoadAsync(
             db, attempt.Questions.Where(q => q.Answer.ImageCount > 0).Select(q => q.Id).ToList(), ct);
+        // Như ManualScore / ManualComment: chỉ hiện ở phiên bản chấm tay
+        var gradedImages = await imageLinks.LoadGradedAsync(
+            db,
+            version.EssayGradingMode == EssayGradingMode.Manual
+                ? attempt.Questions.Where(q => q.Answer.ManualScore is not null).Select(q => q.Id).ToList()
+                : [],
+            ct);
         var answers = attempt.Questions.OrderBy(q => q.QuestionOrder).Select(q =>
         {
             var eq = snapshot[q.ExamQuestionId];
@@ -193,7 +200,8 @@ internal sealed class AdminAttemptService(
                 eq.QuestionOrder,
                 images[q.Id].ToList(),
                 version.EssayGradingMode == EssayGradingMode.Manual ? q.Answer.ManualScore : null,
-                version.EssayGradingMode == EssayGradingMode.Manual ? q.Answer.ManualComment : null);
+                version.EssayGradingMode == EssayGradingMode.Manual ? q.Answer.ManualComment : null,
+                gradedImages[q.Id].ToList());
         }).ToList();
 
         return new AdminAttemptDetailDto(

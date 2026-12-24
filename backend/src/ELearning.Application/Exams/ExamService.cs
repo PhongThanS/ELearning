@@ -162,7 +162,7 @@ internal sealed class ExamService(
         var settings = new VersionSettings(
             request.DurationMinutes, request.PassPercentage, request.ScoreVisibility, request.ReviewPolicy, request.ShuffleQuestions, request.ShuffleOptions,
             request.HintsEnabled, request.MaxHints,
-            // Đề tính điểm tạo mới mặc định có giáo viên chấm tự luận; đề luyện luôn NONE (Exam.Create, D-80)
+            // Đề tạo mới, kể cả đề luyện, mặc định có giáo viên chấm tự luận (D-80, D-93)
             request.EssayGradingMode ?? EssayGradingMode.Manual);
         var exam = Exam.Create(code, request.ToDetails(), settings, currentUser.RequiredUserId, Now);
         db.Exams.Add(exam);
@@ -282,7 +282,10 @@ internal sealed class ExamService(
             if (attemptCount > 0)
             {
                 imageKeys = await db.Database.SqlQuery<string>($"""
-                    SELECT i."StorageKey" AS "Value" FROM "AttemptAnswerImages" i
+                    SELECT i."StorageKey" AS "Value" FROM (
+                        SELECT "AttemptAnswerId", "StorageKey" FROM "AttemptAnswerImages"
+                        UNION ALL
+                        SELECT "AttemptAnswerId", "StorageKey" FROM "AttemptAnswerGradedImages") i
                     JOIN "AttemptAnswers" aa ON aa."Id" = i."AttemptAnswerId"
                     JOIN "AttemptQuestions" aq ON aq."Id" = aa."AttemptQuestionId"
                     JOIN "ExamAttempts" a ON a."Id" = aq."AttemptId" WHERE a."ExamId" = {id}
@@ -290,6 +293,13 @@ internal sealed class ExamService(
                 // Ảnh bài làm và email báo bài nộp (D-80)
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
                     DELETE FROM "AttemptAnswerImages" WHERE "AttemptAnswerId" IN (
+                        SELECT aa."Id" FROM "AttemptAnswers" aa
+                        JOIN "AttemptQuestions" aq ON aq."Id" = aa."AttemptQuestionId"
+                        JOIN "ExamAttempts" a ON a."Id" = aq."AttemptId" WHERE a."ExamId" = {id})
+                    """, ct);
+                // Ảnh đã chữa, kể cả ảnh đã bị thay (D-95)
+                await db.Database.ExecuteSqlInterpolatedAsync($"""
+                    DELETE FROM "AttemptAnswerGradedImages" WHERE "AttemptAnswerId" IN (
                         SELECT aa."Id" FROM "AttemptAnswers" aa
                         JOIN "AttemptQuestions" aq ON aq."Id" = aa."AttemptQuestionId"
                         JOIN "ExamAttempts" a ON a."Id" = aq."AttemptId" WHERE a."ExamId" = {id})
@@ -695,7 +705,7 @@ internal sealed class ExamService(
                 v.VersionNumber,
                 v.Status,
                 v.Questions.Count(q => q.PoolRuleId == null) + (v.PoolRules.Sum(r => (int?)r.DrawCount) ?? 0),
-                (v.Questions.Where(q => q.PoolRuleId == null && (v.EssayGradingMode == EssayGradingMode.Manual || q.QuestionType != QuestionType.Essay)).Sum(q => (decimal?)q.Score) ?? 0) + (v.PoolRules.Sum(r => (decimal?)(r.DrawCount * r.ScorePerQuestion)) ?? 0),
+                (v.Questions.Where(q => q.PoolRuleId == null && (v.EssayGradingMode == EssayGradingMode.Manual || q.QuestionType != QuestionType.Essay)).Sum(q => (decimal?)q.Score) ?? 0) + (v.PoolRules.Where(r => v.EssayGradingMode == EssayGradingMode.Manual || r.QuestionType != QuestionType.Essay).Sum(r => (decimal?)(r.DrawCount * r.ScorePerQuestion)) ?? 0),
                 v.PublishedAt,
                 v.ArchivedAt,
                 v.CreatedAt,

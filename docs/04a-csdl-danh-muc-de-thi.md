@@ -390,7 +390,7 @@ CREATE TABLE ExamVersions (
     ShuffleOptions   BIT            NOT NULL CONSTRAINT DF_ExamVersions_ShuffleO DEFAULT 0,   -- sau MVP
     HintsEnabled     BOOLEAN        NOT NULL DEFAULT TRUE,  -- D-62
     MaxHints         INT            NULL,      -- D-62: null = hiện hết; 1–500 kiểm ở domain, không có CHECK
-    EssayGradingMode VARCHAR(20)    NOT NULL DEFAULT 'NONE'  -- D-80: giáo viên chấm tự luận hay không; dữ liệu cũ và đề luyện là NONE
+    EssayGradingMode VARCHAR(20)    NOT NULL DEFAULT 'NONE'  -- D-80: giáo viên chấm tự luận hay không. DEFAULT chỉ cho dữ liệu cũ; đề tạo mới là MANUAL (D-93), đề luyện cá nhân luôn NONE
         CONSTRAINT CK_ExamVersions_EssayGradingMode CHECK (EssayGradingMode IN ('NONE','MANUAL')),
     QuestionCount    INT            NULL,      -- tính lúc publish
     MaxScore         DECIMAL(10,2)  NULL,      -- tính lúc publish
@@ -529,6 +529,7 @@ CREATE INDEX IX_AnswerKeyCorrections_Question ON AnswerKeyCorrections(ExamQuesti
   1. `IAnswerKeyService` (D-11): sửa đáp án / hủy câu, có audit và lịch sử điểm.
   2. `PATCH /api/exams/{id}/review-policy` (D-37): đổi `ReviewPolicy` của mọi version của đề, kể cả đã publish, để mở xem lại bài sau khi thi. Chỉ ảnh hưởng hiển thị, không ảnh hưởng điểm.
   3. Xóa câu hỏi / chuyên đề khỏi ngân hàng (D-36): `ExamQuestions.SourceQuestionId` (và `Exams.CategoryId`) được đặt về `NULL`, chuyên đề bị xóa được gỡ khỏi `ExamPoolRules.CategoryIds`, bằng SQL; nội dung snapshot giữ nguyên.
+  4. Chuyển đổi đề luyện sang chấm tự luận (D-94), **chạy một lần** bằng migration: đổi `EssayGradingMode`, `MaxScore` và `RowVersion` của phiên bản đã phát hành / lưu trữ. Không sửa `ExamQuestions`; giá trị cũ lưu ở `EssayConversionVersions` (`04b` mục 2.2), có audit. Không có API nào làm việc này.
 - "Sửa nội dung" đề đang mở (D-79) **không** phải ngoại lệ: `ExamVersion.ReviseText` chép version đang publish thành bản nháp mới rồi sửa chữ trên bản nháp; version cũ và các lượt thi của nó giữ nguyên.
 - Chưa có `SaveChangesInterceptor` chặn ở tầng hạ tầng; việc chặn nằm ở domain (`EnsureDraft()`).
 

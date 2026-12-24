@@ -1,4 +1,4 @@
-import type { ExamKind, MarkdownImportQuestion, PoolRuleInput, QuestionDifficulty, QuestionType } from "../../types/api";
+import type { MarkdownImportQuestion, PoolRuleInput, QuestionDifficulty, QuestionType } from "../../types/api";
 import { parseScore, scoreText, sumScores } from "../../utils/score";
 
 /** Cách bốc câu từ file vừa đẩy (D-81): chung cả file, theo loại câu, theo mức độ. Các nhóm không chồng nhau. */
@@ -34,10 +34,10 @@ function commonScore(questions: readonly MarkdownImportQuestion[]): number | nul
 }
 
 /**
- * Chia câu của file thành các nhóm bốc. Câu tự luận chỉ bốc được khi chọn riêng loại Tự luận trong đề tính điểm (quy tắc
- * không chọn loại câu thì server bỏ qua tự luận); câu chưa đặt mức không bốc được theo mức độ.
+ * Chia câu của file thành các nhóm bốc. Câu tự luận chỉ bốc được khi chọn riêng loại Tự luận (quy tắc không chọn loại câu
+ * thì server bỏ qua tự luận), ở cả đề tính điểm và đề luyện (D-93); câu chưa đặt mức không bốc được theo mức độ.
  */
-export function buildDrawGroups(questions: readonly MarkdownImportQuestion[], mode: DrawMode, kind: ExamKind): { groups: DrawGroup[]; skippedEssays: number; unleveled: number } {
+export function buildDrawGroups(questions: readonly MarkdownImportQuestion[], mode: DrawMode): { groups: DrawGroup[]; skippedEssays: number; unleveled: number } {
   const essays = questions.filter((q) => q.question?.questionType === "ESSAY").length;
   const autoGraded = questions.filter((q) => q.question && q.question.questionType !== "ESSAY");
   const group = (key: string, items: readonly MarkdownImportQuestion[], criteria: Partial<Pick<DrawGroup, "questionType" | "difficulty">> = {}): DrawGroup => ({
@@ -48,11 +48,10 @@ export function buildDrawGroups(questions: readonly MarkdownImportQuestion[], mo
     commonScore: commonScore(items),
   });
   if (mode === "TYPE") {
-    const types = TYPE_ORDER.filter((type) => type !== "ESSAY" || kind === "GRADED");
-    const groups = types
+    const groups = TYPE_ORDER
       .map((type) => group(type, questions.filter((q) => q.question?.questionType === type), { questionType: type }))
       .filter((g) => g.available > 0);
-    return { groups, skippedEssays: kind === "GRADED" ? 0 : essays, unleveled: 0 };
+    return { groups, skippedEssays: 0, unleveled: 0 };
   }
   if (mode === "LEVEL") {
     const groups = LEVEL_ORDER

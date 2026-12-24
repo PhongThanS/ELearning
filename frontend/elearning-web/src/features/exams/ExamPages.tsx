@@ -483,13 +483,12 @@ export function VersionSettingsFields({
           checked={value.shuffleOptions} onChange={(e) => onChange({ ...value, shuffleOptions: e.target.checked })} />
         <Form.Text className="d-block">Mỗi lượt thi có thứ tự riêng, cố định từ lúc bắt đầu; điểm không phụ thuộc thứ tự.</Form.Text>
       </Col>
-      {!practice && (
-        <Col md={12}>
-          <Form.Check type="switch" id="v-essay-grading" label={t("manualGrading.setting")} disabled={disabled}
-            checked={value.essayGradingMode === "MANUAL"} onChange={(e) => onChange({ ...value, essayGradingMode: e.target.checked ? "MANUAL" : "NONE" })} />
-          <Form.Text className="d-block">{t("manualGrading.settingHint")}</Form.Text>
-        </Col>
-      )}
+      <Col md={12}>
+        <Form.Check type="switch" id="v-essay-grading" label={t("manualGrading.setting")} disabled={disabled}
+          checked={value.essayGradingMode === "MANUAL"} onChange={(e) => onChange({ ...value, essayGradingMode: e.target.checked ? "MANUAL" : "NONE" })} />
+        <Form.Text className="d-block">{t("manualGrading.settingHint")}</Form.Text>
+        {practice && <Form.Text className="d-block">{t("manualGrading.practiceHint")}</Form.Text>}
+      </Col>
       {practice && (
         <>
           <Col md={12}>

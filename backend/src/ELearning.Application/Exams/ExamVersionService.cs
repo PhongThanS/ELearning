@@ -94,7 +94,7 @@ internal sealed class ExamVersionService(
             .Select(v => new VersionSummaryDto(
                 v.Id, v.VersionNumber, v.Status,
                 v.Questions.Count(q => q.PoolRuleId == null) + (v.PoolRules.Sum(r => (int?)r.DrawCount) ?? 0),
-                (v.Questions.Where(q => q.PoolRuleId == null && (v.EssayGradingMode == EssayGradingMode.Manual || q.QuestionType != QuestionType.Essay)).Sum(q => (decimal?)q.Score) ?? 0) + (v.PoolRules.Sum(r => (decimal?)(r.DrawCount * r.ScorePerQuestion)) ?? 0),
+                (v.Questions.Where(q => q.PoolRuleId == null && (v.EssayGradingMode == EssayGradingMode.Manual || q.QuestionType != QuestionType.Essay)).Sum(q => (decimal?)q.Score) ?? 0) + (v.PoolRules.Where(r => v.EssayGradingMode == EssayGradingMode.Manual || r.QuestionType != QuestionType.Essay).Sum(r => (decimal?)(r.DrawCount * r.ScorePerQuestion)) ?? 0),
                 v.PublishedAt, v.ArchivedAt, v.CreatedAt, null, v.EssayGradingMode))
             .ToListAsync(ct);
         return versions;
@@ -312,9 +312,9 @@ internal sealed class ExamVersionService(
             return RowVersionExtensions.MissingRowVersion();
         }
 
-        // Đề luyện không chấm tay tự luận; client cũ không gửi trường này thì giữ nguyên (D-80)
-        var isPractice = await db.Exams.AnyAsync(e => e.Id == examId && e.Kind == ExamKind.Practice, ct);
-        var essayGrading = isPractice ? EssayGradingMode.None : request.EssayGradingMode ?? version.EssayGradingMode;
+        // Đề luyện cá nhân không có giáo viên chấm (D-93); client không gửi trường này thì giữ nguyên (D-80)
+        var isPersonal = await db.Exams.AnyAsync(e => e.Id == examId && e.OwnerUserId != null, ct);
+        var essayGrading = isPersonal ? EssayGradingMode.None : request.EssayGradingMode ?? version.EssayGradingMode;
         var old = version.Settings;
         version.UpdateSettings(new VersionSettings(
             request.DurationMinutes, request.PassPercentage, request.ScoreVisibility, request.ReviewPolicy, request.ShuffleQuestions, request.ShuffleOptions,

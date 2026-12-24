@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import type { ReactNode } from "react";
@@ -40,19 +40,21 @@ describe("chấm tay tự luận (D-80)", () => {
 
   it("bài chỉ có ảnh hiện ảnh; nhận từ 0 đến điểm tối đa, tối đa 2 chữ số thập phân (D-82)", async () => {
     vi.spyOn(adminApi, "manualGrading").mockResolvedValue({ items: [item], page: 1, pageSize: 10, totalCount: 1, totalPages: 1 });
-    const grade = vi.spyOn(adminApi, "manualGrade").mockResolvedValue({ pendingManualCount: 0, totalScore: 9, maxScore: 10 } as never);
+    const grade = vi.spyOn(adminApi, "manualGrade").mockResolvedValue({ pendingManualCount: 0, totalScore: 9, maxScore: 10, manualGradedAt: "2026-12-22T14:00:00Z" } as never);
     show(<ManualGradingTab examId="e1" />);
     expect(await screen.findByRole("img", { name: "Trang 1" })).toHaveAttribute("src", images[0]!.url);
 
     const score = screen.getByLabelText(/^Điểm \(tối đa/);
-    const save = screen.getByRole("button", { name: "Lưu điểm" });
     for (const [text, ok] of [["1,6", false], ["0,333", false], ["-1", false], ["1e0", false], ["0", true], ["0.7", true], ["1,5", true], ["1,33", true]] as const) {
+      grade.mockClear();
       await userEvent.clear(score);
       await userEvent.type(score, text);
-      expect(save.matches(":disabled"), text).toBe(!ok);
+      await userEvent.tab(); // rời ô là lưu (D-96)
+      expect(score.matches(".is-invalid"), text).toBe(!ok);
+      if (ok) await waitFor(() => expect(grade, text).toHaveBeenCalledTimes(1));
+      else expect(grade, text).not.toHaveBeenCalled();
     }
-    await userEvent.click(save);
-    expect(grade).toHaveBeenCalledWith("a1", "q1", 1.33, null);
+    expect(grade).toHaveBeenLastCalledWith("a1", "q1", 1.33, null, "2026-12-22T14:00:00Z");
   });
 
   it("xem lại bài: có điểm và ảnh khi đã chấm, ghi chờ chấm khi chưa", () => {

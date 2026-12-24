@@ -70,7 +70,7 @@ Nhờ đó, vô hiệu hóa tài khoản hoặc đổi quyền có hiệu lực 
 - Policy `StudentOnly`: có role `STUDENT` và tài khoản đang hoạt động.
 - **Kiểm tra quyền sở hữu** (lượt thi thuộc về ai) nằm ở application service, không nằm ở attribute. Tài nguyên của người khác → 404.
 - **Địa chỉ đề theo tên (D-91)** đoán được, khác mã dài, nên không được coi là bí mật: tra theo slug đi qua đúng bộ lọc quyền như tra theo mã. Slug không tồn tại, đề nháp và đề không được giao trả cùng mã lỗi, cùng thông báo. Chấp nhận: đuôi `-2` cho biết có đề khác cùng tên.
-- Vai trò `TEACHER` (D-31): seed cấp `Attendance.Take` một lần khi permission được tạo; phạm vi lớp kiểm ở `AttendanceService` theo `Classrooms.HomeroomTeacherId` (lớp khác → 404). `Attempt.Grade` cũng được cấp sẵn và cũng giới hạn theo lớp chủ nhiệm, xem mục 4.2. Quản lý đề của riêng giáo viên (theo `CreatedBy`) để sau; thiết kế hiện tại không cản trở việc này.
+- Vai trò `TEACHER` (D-31): seed cấp `Attendance.Take` một lần khi permission được tạo; phạm vi lớp kiểm ở `AttendanceService` theo `Classrooms.HomeroomTeacherId` (lớp khác → 404). `Attempt.Grade` cũng được cấp sẵn nhưng **không** giới hạn theo lớp (D-92), xem mục 4.2. Quản lý đề của riêng giáo viên (theo `CreatedBy`) để sau; thiết kế hiện tại không cản trở việc này.
 
 ### 4.1 Danh sách permission
 
@@ -82,7 +82,7 @@ Role.View  Role.Manage  Role.Assign
 Category.View  Category.Manage
 Question.View  Question.Create  Question.Update
 Exam.View  Exam.Create  Exam.Update  Exam.Delete  Exam.Publish  Exam.Close  Exam.Assign  Exam.Regrade
-Attempt.View  Attempt.Manage  Attempt.Grade (chấm tay tự luận của học sinh lớp mình chủ nhiệm; Attendance.ManageAll mở rộng ra mọi học sinh, D-90)
+Attempt.View  Attempt.Manage  Attempt.Grade (chấm tay tự luận của học sinh mọi lớp, D-92)
 Result.View  Result.Export
 Report.View
 Audit.View
@@ -101,12 +101,13 @@ So với spec gốc:
 - Bỏ `User.Delete` và `Question.Delete` (D-16). Xóa câu hỏi hiện dùng `Question.Update`, xóa chuyên đề dùng `Category.Manage`, xóa nhóm dùng `Group.Manage` (D-36).
 - Bỏ `Exam.Result`, vì tên khó hiểu; thay bằng `Result.View` và `Result.Export`.
 
-### 4.2 Phạm vi của `Attempt.Grade` (D-90)
+### 4.2 Phạm vi của `Attempt.Grade` (D-92)
 
-- Chỉ gồm học sinh đang học lớp đang hoạt động có `HomeroomTeacherId` là người gọi. `ADMIN` và người có thêm `Attendance.ManageAll` thì mọi học sinh. Quy tắc đầy đủ: `02` mục 2.3.
-- Kiểm ở application service, cho **mọi** endpoint cần quyền này: tổng quan, số đếm, danh sách học sinh, danh sách câu, chấm điểm, gửi lại email. Danh sách không chứa bài ngoài phạm vi; chấm hoặc gửi lại email cho bài ngoài phạm vi → 404, không ghi điểm, không ghi audit. Thêm endpoint mới thì phải áp cùng điều kiện.
+- Gồm bài tự luận của **mọi** học sinh, không theo lớp chủ nhiệm. Quy tắc đầy đủ: `02` mục 2.3.
+- Vì quyền không còn giới hạn theo lớp, ai được cấp sẽ thấy họ tên, tên đăng nhập và ảnh bài làm của học sinh toàn hệ thống: chỉ cấp cho người thật sự chấm bài.
+- Chặn bằng policy `Attempt.Grade` ở **mọi** endpoint: tổng quan, số đếm, danh sách học sinh, danh sách câu, chấm điểm (kể cả kèm ảnh), tải gói bài, xem trước file điểm, gửi lại email. Thiếu quyền → 403, kể cả khi là chủ nhiệm. Mỗi lần chấm ghi audit người chấm, điểm cũ và mới.
 - Người có quyền này xem được **đáp án mẫu của câu tự luận** khi chấm, không thấy đáp án các loại câu khác. Xem cả bài làm vẫn cần `Attempt.View`.
-- Lùi về bản trước D-90 thì phải gỡ quyền này khỏi vai trò `TEACHER` trước (`09` mục 5.6), vì bản cũ không giới hạn theo lớp.
+- Khi lùi phiên bản, phạm vi của quyền này đổi theo bản đang chạy: xem `09` mục 5.6.
 
 ## 5. Rate limit
 
@@ -162,6 +163,11 @@ Dùng `Microsoft.AspNetCore.RateLimiting`. Key theo IP với các endpoint chưa
   - Chỉ JPEG / PNG theo chữ ký file, tối đa 10 MB và 10 ảnh mỗi câu (kiểm tra khi đang giữ khóa lượt thi). Tên file trên đĩa là chuỗi ngẫu nhiên; nằm ở `Media:RootPath/answers/`, tách khỏi ảnh đề, không qua `/api/media`.
   - API của lượt thi người khác → 404. Xem ảnh qua URL ký riêng (khóa HKDF khác với ảnh đề), hạn 1–2 giờ; sai hoặc hết hạn → 404. Chỉ ký ảnh nằm trong DTO mà người gọi được xem.
   - Vị trí GPS chỉ bị bỏ khi gửi từ giao diện (ảnh được xuất lại trên trình duyệt); server lưu nguyên byte nhận được.
+- **Chữa bài bên ngoài (D-95):**
+  - Gói tải về được đưa ra dịch vụ bên ngoài nên không có họ tên, tên đăng nhập, email, lớp; chữ học sinh tự viết trong ảnh vẫn còn. Mỗi lần tải ghi audit.
+  - Mã bài chỉ để nhận diện. Lúc ghi điểm, server kiểm lại quyền, phạm vi, điểm tối đa và giờ chấm từ đầu, không tin kết quả xem trước.
+  - Ảnh đã chữa kiểm và ký URL như ảnh bài làm; tên file client gửi không dùng làm đường dẫn. Server không nhận zip.
+  - Học viên chỉ nhận `gradedImages` cùng điều kiện với nhận xét. Có API test trên JSON.
 - **Email bài nộp (D-80):** đáp án và mọi dấu hiệu đúng / sai chỉ có trong thư gửi người có `Attempt.View`, xét lúc gửi. Mật khẩu SMTP chỉ đặt ở `.env`. Log không có mật khẩu, nội dung bài và địa chỉ email đầy đủ (che dạng `a***@…`), ở mọi chế độ.
 
 ## 8. CORS
@@ -180,14 +186,14 @@ Audit được ghi **trong cùng transaction** với thao tác. `OldValue` / `Ne
 | Nhóm / vai trò | `GROUP_CREATED`, `GROUP_UPDATED`, `GROUP_DELETED`, `GROUP_MEMBERS_CHANGED`, `CLASSROOM_CREATED`, `CLASSROOM_UPDATED`, `CLASSROOM_STUDENTS_CHANGED`, `CLASSROOM_DELETED`, `ATTENDANCE_SESSION_RESET`, `STUDENT_CONTACT_UPDATED`, `ROLE_CREATED`, `ROLE_UPDATED`, `ROLE_PERMISSIONS_CHANGED` |
 | Ngân hàng câu hỏi | `CATEGORY_CREATED`, `CATEGORY_UPDATED`, `CATEGORY_DELETED`, `CATEGORY_STATUS_CHANGED`, `QUESTION_CREATED`, `QUESTION_UPDATED`, `QUESTION_DELETED`, `QUESTION_STATUS_CHANGED`, `QUESTIONS_IMPORTED`, `MEDIA_UPLOADED` |
 | Đề thi | `EXAM_CREATED`, `EXAM_UPDATED`, `EXAM_DELETED`, `EXAM_VERSION_CREATED`, `EXAM_PUBLISHED`, `EXAM_CLOSED`, `EXAM_REOPENED`, `EXAM_ASSIGNMENTS_CHANGED` |
-| Đáp án | `ANSWER_KEY_CORRECTED`, `QUESTION_VOIDED`, `EXAM_REGRADED`, `ANSWER_MANUALLY_GRADED` (chấm tay tự luận, điểm cũ và mới), `SUBMISSION_EMAIL_RESENT` |
+| Đáp án | `ANSWER_KEY_CORRECTED`, `QUESTION_VOIDED`, `EXAM_REGRADED`, `ANSWER_MANUALLY_GRADED` (chấm tay tự luận, điểm cũ và mới; tự lưu mà không đổi gì thì không ghi, D-96; nạp từ file có thêm `source = IMPORT` và số ảnh, D-95), `ESSAY_GRADING_EXPORTED` (tải gói bài: bộ lọc, phần, số bài, số ảnh, D-95), `SUBMISSION_EMAIL_RESENT`, `ESSAY_GRADING_CONVERTED` / `ESSAY_GRADING_REVERTED` (chuyển đổi đề luyện và quay lại, D-94: mỗi phiên bản một dòng, `UserId` null) |
 | Lượt thi | `ATTEMPT_STARTED`, `ATTEMPT_SUBMITTED`, `ATTEMPT_AUTO_SUBMITTED`, `ATTEMPT_EXTENDED`, `ATTEMPT_FORCE_SUBMITTED`, `ATTEMPT_CANCELLED`, `ATTEMPTS_GRANTED` |
 | Kết quả | `RESULT_CREATED`, `RESULTS_EXPORTED` |
 | Phòng luyện | `PRACTICE_SECTION_CREATED`, `PRACTICE_SECTION_UPDATED`, `PRACTICE_SECTION_DELETED`, `PRACTICE_SECTIONS_REORDERED`, `PRACTICE_SECTION_EXAMS_CHANGED` |
 | Điểm danh, Zalo | `MONTHLY_HOMEWORK_SCORE_UPDATED`, `ATTENTION_FLAG_CHANGED`, `ZALO_BROADCAST_CREATED`, `ZALO_BROADCAST_RETRIED`, `ZALO_BROADCAST_CANCELLED` |
 | Báo câu lỗi | `QUESTION_REPORT_RESOLVED`, `QUESTION_REPORT_REOPENED` |
 | Chấm công, lương, thời khóa biểu | `TIMESHEET_MONTH_CLEARED`, `PAY_RATE_UPDATED`, `TIMETABLE_CHANGED`, `PAYROLL_PASSWORD_SET`, `PAYROLL_PASSWORD_CHANGED`, `PAYROLL_PASSWORD_RESET`, `PAYROLL_UNLOCKED`, `PAYROLL_UNLOCK_FAILED` |
-| Kế toán | `TUITION_PROFILE_UPDATED`, `TUITION_PAYMENT_UPDATED`, `TUITION_LEVELS_UPDATED`, `LEDGER_ENTRY_CREATED`, `ACCOUNTING_EXPORTED` |
+| Kế toán | `TUITION_PROFILE_UPDATED`, `TUITION_PAYMENT_UPDATED`, `TUITION_LEVELS_UPDATED`, `LEDGER_ENTRY_CREATED`, `ACCOUNTING_EXPORTED`, `STUDENT_CONTACT_UPDATED` với `source = ACCOUNTING` (SĐT phụ huynh chỉ giữ ba số cuối, D-97) |
 
 Không audit từng lần lưu đáp án, vì khối lượng quá lớn; dữ liệu đó đã nằm trong `AttemptAnswers.SaveCount` và `AnsweredAt`. Tương tự, không audit từng lần lưu điểm danh (D-31); dòng `AttendanceRecords` giữ `UpdatedBy` / `UpdatedAt`.
 
@@ -216,6 +222,7 @@ Tham chiếu: Nghị định 13/2023/NĐ-CP và Luật Bảo vệ dữ liệu c�
   - Xóa số điện thoại học sinh, tên và số điện thoại phụ huynh trong `StudentContacts` (D-31, D-43).
   - Tin Zalo của học sinh (D-45): hủy tin chưa gửi; mọi tin đổi `Phone = ANONYMIZED`, xóa tên người nhận và nội dung đã soạn.
   - Giữ nguyên lượt thi và kết quả, để thống kê và điểm không đổi.
+  - **Chưa xử lý (hiện trạng code):** `STUDENT_CONTACT_UPDATED` trong `AuditLogs` vẫn giữ tên phụ huynh, và giữ đủ số điện thoại nếu sửa từ trang Người dùng hoặc Điểm danh.
   - **Chưa xử lý (hiện trạng code):** ảnh bài làm tự luận, câu trả lời tự luận, nhận xét điểm danh và ghi chú học phí vẫn giữ nguyên, có thể còn chứa thông tin nhận ra học sinh.
 - **Tự xóa tài khoản khóa quá hạn (D-41):** xóa vĩnh viễn tài khoản cùng dữ liệu của họ, kể cả lượt thi và ảnh bài làm (`02` mục 10).
 - **Thời gian lưu:** lượt thi và kết quả giữ vô thời hạn *(cần xác nhận)*; `AttemptEvents` 1 năm; `AuditLogs` 2 năm.

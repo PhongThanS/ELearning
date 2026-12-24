@@ -26,8 +26,9 @@ const preview = (scores: (number | null)[]): MarkdownImportResult => ({
 });
 
 /** Mở trang, chọn file, chọn "Import đề thi" và mở hộp thoại Import. */
-async function openDialog(scores: (number | null)[]) {
+async function openDialog(scores: (number | null)[], essays: number[] = []) {
   const result = preview(scores);
+  for (const q of result.questions) if (q.question && essays.includes(q.index)) q.question.questionType = "ESSAY";
   const importMarkdown = vi.spyOn(questionsApi, "importMarkdown").mockImplementation((body) =>
     Promise.resolve(body.dryRun ? result : { ...result, dryRun: false, imported: true, questionSetId: "set1", questions: result.questions.map((q) => ({ ...q, questionId: `id${q.index}` })) }),
   );
@@ -74,6 +75,25 @@ describe("nhập đề từ file: ba cách nhập (D-81, D-82)", () => {
     expect(addRule).toHaveBeenCalledExactlyOnceWith("e1", "v1", {
       categoryIds: [], tags: [], difficulties: [], questionType: null, drawCount: 10, scorePerQuestion: 1, questionSetId: "set1",
     });
+  }, 20_000);
+
+  it("đề luyện bốc theo loại câu: có dòng Tự luận và gửi quy tắc loại Tự luận (D-93)", async () => {
+    const create = vi.spyOn(examsApi, "create").mockResolvedValue({ id: "e1", draftVersionId: "v1" } as never);
+    const addRule = vi.spyOn(examsApi, "addPoolRule").mockResolvedValue({} as never);
+    const { dialog, router } = await openDialog([1, 1, 2, 2], [3, 4]);
+    await userEvent.click(dialog.getByRole("radio", { name: "Tạo đề bốc ngẫu nhiên từ file này" }));
+    await userEvent.click(dialog.getByRole("radio", { name: /^Luyện tập/ }));
+    expect(dialog.getByText(/^Không gồm 2 câu tự luận\. Muốn bốc tự luận/)).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("radio", { name: "Theo loại câu" }));
+    expect(dialog.queryByText(/^Không gồm/)).toBeNull();
+    const draw = dialog.getByLabelText("Số câu bốc: Tự luận");
+    await userEvent.clear(draw);
+    await userEvent.type(draw, "1");
+    await userEvent.click(dialog.getByRole("button", { name: "Nhập và tạo đề thi" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/exams/e1/versions/v1"));
+    expect(create.mock.calls[0]![0]).toMatchObject({ kind: "PRACTICE" });
+    expect(addRule).toHaveBeenCalledExactlyOnceWith("e1", "v1", expect.objectContaining({ questionType: "ESSAY", drawCount: 1, scorePerQuestion: 2 }));
   }, 20_000);
 
   it("bốc quá số câu có hoặc thiếu điểm: báo tại dòng, khóa nút, không gửi request nhập (AC-06)", async () => {

@@ -157,7 +157,7 @@ docker compose up -d --build
 
 **Ghi chú:**
 - API tin `X-Forwarded-For` chỉ từ mạng compose `172.28.0.0/24` (`ReverseProxy:KnownNetworks`); Nginx **ghi đè** header này bằng IP thật của client, nên client không giả mạo được IP (rate limit theo IP phụ thuộc vào điều này).
-- Nginx: CSP `default-src 'self'` (chỉ `style-src` có `'unsafe-inline'` cho thuộc tính style của React), `X-Frame-Options DENY`, `nosniff`, HSTS chỉ qua HTTPS; `index.html` không cache, `/assets/*` cache 1 năm; `client_max_body_size 6m` cho import Excel, riêng `/api/questions/import-markdown/docx-*` (file đề Word, API nhận tối đa 30 MB) là `31m` và đường tải ảnh bài làm `/api/student/attempts/{id}/questions/{id}/images` (D-80, API nhận tối đa 10 MB mỗi ảnh) là `11m`; rate limit thô 200 request/giây/IP cho `/api`, trừ hai đường xem ảnh qua URL đã ký `/api/media/` và `/api/attempt-images/`; trang 50x tĩnh.
+- Nginx: CSP `default-src 'self'` (chỉ `style-src` có `'unsafe-inline'` cho thuộc tính style của React), `X-Frame-Options DENY`, `nosniff`, HSTS chỉ qua HTTPS; `index.html` không cache, `/assets/*` cache 1 năm; `client_max_body_size 6m` cho import Excel, riêng `/api/questions/import-markdown/docx-*` (file đề Word, API nhận tối đa 30 MB) là `31m` và đường tải ảnh bài làm `/api/student/attempts/{id}/questions/{id}/images` (D-80, API nhận tối đa 10 MB mỗi ảnh) là `11m`, đường nạp ảnh đã chữa `/api/admin/attempts/{id}/questions/{id}/manual-grade/with-images` (D-95, tổng ảnh tối đa 30 MB) là `31m`; rate limit thô 200 request/giây/IP cho `/api`, trừ hai đường xem ảnh qua URL đã ký `/api/media/` và `/api/attempt-images/`; trang 50x tĩnh.
 - **Docker Desktop (Windows / Mac) chuyển tiếp cổng qua proxy**, nên mọi client hiện ra cùng một IP gateway (`172.28.0.1`) → rate limit theo IP gom chung. Chỉ dùng để chạy thử; máy chủ Linux (Docker Engine) giữ nguyên IP thật của client.
 - CI (`docker.yml`) dựng cả stack này trên mỗi thay đổi liên quan: kiểm tra file compose, build image, `/health/ready`, header CSP, `/health/alerts` bị chặn từ ngoài, một vòng `monitor`, và 4 kịch bản k6 ở chế độ smoke.
 - Image `postgres:17-alpine`; không có giới hạn dung lượng theo license như SQL Server Express.
@@ -205,10 +205,15 @@ Các bước bật lần đầu:
 
 **Ảnh bài làm** nằm ở `MEDIA_DIR/answers/`, sao lưu cùng `MEDIA_DIR`. Khác ảnh đề, đây là dữ liệu riêng tư: hạn chế quyền đọc thư mục này và bản sao lưu. `media-sync.sh` chỉ thêm, không xóa, nên ảnh của tài khoản đã xóa (D-41) vẫn còn trong bản sao lưu cho tới khi dọn tay. Nginx có location riêng 11 MB cho đường tải ảnh bài làm.
 
-### 5.6 Quyền chấm tự luận của giáo viên (D-90)
+**Ảnh đã chữa (D-95)** nằm chung `MEDIA_DIR/answers/` nên theo cùng cách sao lưu; mỗi lần nạp lại ảnh thì file cũ vẫn giữ, thư mục chỉ lớn thêm. Gói tải về được ghi ra thư mục tạm của container `api` rồi tự xóa.
+- **Khi lùi về bản trước D-95:** chỉ đổi image, không lùi migration `GradedAnswerImages` (lùi là mất ảnh đã chữa). Bản cũ không hiện ảnh đã chữa, và không xóa được đề hoặc tài khoản có ảnh đã chữa vì khóa ngoại chặn; dữ liệu không mất.
+
+### 5.6 Quyền chấm tự luận của giáo viên (D-90, D-92)
 
 - Lần deploy đầu tiên có D-90, migration dữ liệu `TeacherGradesEssays` thêm quyền `Attempt.Grade` cho vai trò `TEACHER`. Nó chỉ chạy một lần: quản trị bỏ quyền sau đó thì không bị cấp lại.
-- Trước khi dùng, điền **Giáo viên chủ nhiệm** cho mọi lớp đang dạy. Lớp chưa có chủ nhiệm thì chỉ quản trị thấy bài tự luận của lớp.
+- Từ D-92, ai có quyền này chấm được bài của mọi lớp, nên không cần điền chủ nhiệm để chấm. Vẫn phải điền **Giáo viên chủ nhiệm** cho Điểm danh, Zalo và email bài nộp.
+- Bản cài mới không cấp sẵn quyền cho vai trò Trợ giảng (D-42): muốn trợ giảng chấm thì tích quyền "Chấm tay câu tự luận" ở trang Vai trò & quyền.
+- **Khi lùi về bản có D-90 nhưng chưa có D-92:** chỉ đổi image, không phải gỡ quyền; giáo viên lại chỉ chấm được lớp mình chủ nhiệm. Dữ liệu đề luyện: mục 5.8.
 - **Khi lùi về bản trước D-90:**
   1. Bỏ quyền "Chấm tay câu tự luận" (`Attempt.Grade`) khỏi vai trò Giáo viên ở trang Vai trò & quyền, **trước** khi đổi image. Bản cũ không giới hạn theo lớp, nên giáo viên còn quyền sẽ chấm được bài của mọi học sinh.
   2. Đổi image. **Không lùi migration:** `ExamSlugs` (mục 5.7) nằm sau `TeacherGradesEssays`, nên lùi migration này sẽ gỡ luôn địa chỉ theo tên của mọi đề.
@@ -228,6 +233,74 @@ SELECT count(*) FROM "Exams" WHERE "Status" <> 'DRAFT' AND "OwnerUserId" IS NULL
 - Gỡ quyền chấm tự luận của Giáo viên trước (mục 5.6), rồi chỉ đổi image. **Không lùi migration `ExamSlugs`**: hai cột cho phép null nên bản cũ không cần biết tới. Gỡ cột là mất slug; lên lại thì slug sinh lại theo tên hiện tại và có thể khác link đã gửi.
 - Link theo tên đã gửi học sinh **không mở được** cho tới khi lên lại bản mới. Link mã dài không ảnh hưởng; cần gửi gấp thì sao chép lại link từ trang quản trị.
 - Đề phát hành trong lúc chạy bản cũ được điền slug ở lần `seed` của bản mới.
+
+### 5.8 Chuyển đề luyện cũ sang chấm tự luận (D-94)
+
+Migration dữ liệu `20261224051331_ConvertPracticeEssayGrading` chạy một lần ở bước `migrate`, trong một transaction. Quy tắc: `02` mục 2.3; bảng lưu giá trị cũ: `04b` mục 2.2.
+
+**Trước khi deploy:**
+- Báo trước cho giáo viên và học sinh: số đỏ tăng mạnh, bài luyện cũ có làm tự luận tạm ẩn điểm, bài bỏ trống tự luận giảm % và có thể thành Chưa đạt.
+- Chọn lúc không có lượt nào lưu câu trả lời trong 15 phút gần nhất. Không chờ hết lượt đang làm được, vì đề luyện không tính giờ nên lượt có thể treo rất lâu.
+- Trên server, gắn tag riêng cho image đang chạy. Tag `prev` bị ghi đè ở mỗi lần chạy `deploy.cmd`, kể cả lần chạy lại hoặc bản sửa nhỏ sau đó, nên không dựa vào nó để lùi qua D-94. Ghi lại cả commit đang chạy (`git -C /opt/elearning rev-parse HEAD`):
+
+```bash
+for n in api web migrator; do docker tag elearning-$n:local elearning-$n:truoc-d94; done
+```
+
+**Nếu `migrate` lỗi khi deploy:** API cũ đã dừng nên trang không phục vụ cho tới khi xử lý xong. Migration chạy trong một transaction, lỗi thì dữ liệu chưa đổi. Trên server, xem log rồi chạy lại. **Không** chạy lại `deploy.cmd`:
+
+```bash
+cd /opt/elearning
+docker compose logs migrate
+docker compose up -d --no-build   # thêm các file -f docker-compose.prod.yml / override nếu server đang dùng
+```
+
+**Sau khi deploy:** `migrate` thoát mã 0, rồi đối chiếu số phiên bản đã chuyển và số lượt chờ chấm:
+
+```sql
+SELECT "Status", count(*) FROM "EssayConversionVersions" GROUP BY "Status";
+-- Lượt đã hủy cũng được tính lại nên phải loại ra
+SELECT count(*) FROM "ExamResults" r
+JOIN "EssayConversionResults" c ON c."ExamResultId" = r."Id"
+JOIN "ExamAttempts" a ON a."Id" = r."AttemptId" AND a."Status" <> 'CANCELLED'
+WHERE r."PendingManualCount" > 0;
+```
+
+**Quay lại điểm cũ** (sao lưu `pg_dump` trước):
+
+| Cách | Khi nào | Làm |
+|---|---|---|
+| Lùi cả code | Bản mới lỗi | Đổi về image `truoc-d94` **trước**, rồi chạy `essay-conversion-revert-with-old-code.sql`. File này xóa dòng của migration trong `__EFMigrationsHistory`, nên lên lại bản mới thì chuyển đổi chạy lại |
+| Chỉ trả điểm | Giữ code mới | Chạy `essay-conversion-revert-keep-new-code.sql`. File này giữ dòng trong `__EFMigrationsHistory`, nên lần `migrate` sau không chuyển lại |
+
+Hai file nằm ở `backend/src/ELearning.Infrastructure/Persistence/Migrations/Scripts/`. Chỉ chạy **một** trong hai, ở thư mục `/opt/elearning` trên server, sau khi sao lưu:
+
+```bash
+docker compose exec -T postgres pg_dump -U postgres -d elearning_db -Fc -f /backups/before-essay-revert-$(date +%Y%m%d-%H%M).dump
+```
+
+Cách 1, lùi cả code: đổi về image cũ theo `deploy/linux/README.md` trước, thay tag `prev` trong lệnh ở đó bằng `truoc-d94`. Bước đó đưa mã nguồn trên server về commit cũ, chưa có file SQL, nên lấy file từ commit của bản mới:
+
+```bash
+set -o pipefail
+git show <commit bản mới>:backend/src/ELearning.Infrastructure/Persistence/Migrations/Scripts/essay-conversion-revert-with-old-code.sql \
+  | docker compose exec -T postgres psql -U postgres -d elearning_db -v ON_ERROR_STOP=1
+```
+
+Cách 2, chỉ trả điểm và giữ code mới:
+
+```bash
+docker compose exec -T postgres psql -U postgres -d elearning_db -v ON_ERROR_STOP=1 \
+  < backend/src/ELearning.Infrastructure/Persistence/Migrations/Scripts/essay-conversion-revert-keep-new-code.sql
+```
+
+> **Cấm lùi bằng `dotnet ef database update <migration cũ>`** (hoặc migration bundle với tên migration cũ). Migration `GradedAnswerImages` nằm sau, nên lệnh đó gỡ nó trước và **mất toàn bộ dữ liệu ảnh đã chữa**.
+
+- Mỗi file chạy trong một transaction: lỗi thì không đổi gì. Báo "Không có dữ liệu chuyển đổi để quay lại" nghĩa là đã quay lại rồi hoặc chưa từng chuyển.
+- Kết quả cũ trả đúng giá trị trước chuyển đổi, kể cả khi giáo viên đã chấm. Lượt nộp sau chuyển đổi, và kết quả có sửa đáp án sau đó, được tính lại theo `NONE`. Riêng lượt bốc toàn câu tự luận không có điểm nào theo `NONE` (`MaxScore` phải lớn hơn 0) nên giữ nguyên kết quả đang có.
+- Điểm và nhận xét giáo viên đã chấm vẫn giữ trong dữ liệu, chỉ không tính vào điểm; chuyển lại thì được dùng lại.
+- Bản nháp đã chuyển rồi được phát hành, và phiên bản tạo sau chuyển đổi, giữ nguyên `MANUAL`.
+- Khôi phục từ `pg_dump` chỉ là cách cuối, vì mất mọi bài nộp sau lúc deploy.
 
 ## 6. Backup và khôi phục
 

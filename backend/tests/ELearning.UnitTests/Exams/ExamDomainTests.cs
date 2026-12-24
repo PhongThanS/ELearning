@@ -255,6 +255,37 @@ public class ExamDomainTests
         version.EffectiveMaxScore.Should().Be((decimal)total);
     }
 
+    /// <summary>D-93: đề luyện giữ cách chấm tự luận đã chọn, đổi loại đề qua lại không tự về NONE.</summary>
+    [Theory]
+    [InlineData(EssayGradingMode.None)]
+    [InlineData(EssayGradingMode.Manual)]
+    public void Practice_exam_keeps_the_essay_grading_mode_when_created_and_when_the_kind_changes(EssayGradingMode mode)
+    {
+        var details = new ExamDetails(
+            "Đề luyện", null, null, null, null, 1, AccessMode.Public, RetakeScoringPolicy.Highest, Kind: ExamKind.Practice);
+        var settings = new VersionSettings(0, null, ScoreVisibility.Immediate, ReviewPolicy.AfterSubmit, EssayGradingMode: mode);
+
+        var exam = Exam.Create("EX-L", details, settings, Admin, Now);
+        var version = exam.Versions.Single();
+        version.EssayGradingMode.Should().Be(mode);
+
+        exam.UpdateDetails(details with { Kind = ExamKind.Graded }, Admin, Now);
+        version.EssayGradingMode.Should().Be(mode);
+        exam.UpdateDetails(details, Admin, Now);
+        version.EssayGradingMode.Should().Be(mode);
+    }
+
+    [Fact]
+    public void Personal_practice_never_waits_for_a_teacher()
+    {
+        var settings = new VersionSettings(
+            15, null, ScoreVisibility.Immediate, ReviewPolicy.AfterSubmit, EssayGradingMode: EssayGradingMode.Manual);
+
+        var exam = Exam.CreatePersonalPractice("LT-1", "Luyện tập", settings, Guid.NewGuid(), Now);
+
+        exam.Versions.Single().EssayGradingMode.Should().Be(EssayGradingMode.None);
+    }
+
     private static Exam NewExam(
         int maxAttempts = 1, AccessMode accessMode = AccessMode.Public, DateTime? endAt = null) =>
         Exam.Create(

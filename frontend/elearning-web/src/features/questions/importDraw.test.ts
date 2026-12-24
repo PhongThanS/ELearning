@@ -14,25 +14,25 @@ const file = [
 ];
 
 const evaluate = (mode: DrawMode, inputs: Record<string, { draw: string; score: string }> = {}, questions = file) =>
-  evaluateDraw(buildDrawGroups(questions, mode, "GRADED").groups, (g) => inputs[g.key] ?? defaultDrawInput(g, mode));
+  evaluateDraw(buildDrawGroups(questions, mode).groups, (g) => inputs[g.key] ?? defaultDrawInput(g, mode));
 
 describe("nhóm bốc từ file (D-81)", () => {
   it("chung cả file: bỏ tự luận, điểm khác nhau thì không điền sẵn", () => {
-    const { groups, skippedEssays } = buildDrawGroups(file, "ALL", "GRADED");
+    const { groups, skippedEssays } = buildDrawGroups(file, "ALL");
     expect(groups).toEqual([{ key: "ALL", questionType: null, difficulty: null, available: 19, commonScore: null }]);
     expect(skippedEssays).toBe(2);
   });
 
-  it("theo loại câu: có dòng Tự luận khi đề tính điểm, không có khi luyện tập", () => {
-    const graded = buildDrawGroups(file, "TYPE", "GRADED").groups;
-    expect(graded.map((g) => [g.questionType, g.available, g.commonScore])).toEqual([
+  it("theo loại câu: có dòng Tự luận, không báo bỏ qua câu nào (D-93)", () => {
+    const { groups, skippedEssays } = buildDrawGroups(file, "TYPE");
+    expect(groups.map((g) => [g.questionType, g.available, g.commonScore])).toEqual([
       ["SINGLE_CHOICE", 12, 0.2], ["TRUE_FALSE", 4, 1], ["FILL_IN", 3, null], ["ESSAY", 2, 1],
     ]);
-    expect(buildDrawGroups(file, "TYPE", "PRACTICE").groups.some((g) => g.questionType === "ESSAY")).toBe(false);
+    expect(skippedEssays).toBe(0);
   });
 
   it("theo mức độ: bỏ tự luận và đếm câu chưa đặt mức", () => {
-    const { groups, unleveled } = buildDrawGroups(file, "LEVEL", "GRADED");
+    const { groups, unleveled } = buildDrawGroups(file, "LEVEL");
     expect(groups.map((g) => [g.difficulty, g.available])).toEqual([["LEVEL1", 12], ["LEVEL2", 4]]);
     expect(unleveled).toBe(3);
   });

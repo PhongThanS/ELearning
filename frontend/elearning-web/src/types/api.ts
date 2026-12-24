@@ -885,6 +885,8 @@ export interface ReviewQuestion {
   /** Ngưỡng "làm lâu" theo loại câu và mức độ (giây); null = không nhắc. */
   slowThresholdSeconds?: number | null;
   images?: AnswerImage[] | null;
+  /** Ảnh giáo viên đã chữa (D-95), `order` là số trang; học viên chỉ nhận cùng lúc với nhận xét. */
+  gradedImages?: AnswerImage[] | null;
 }
 
 /** Đề luyện cá nhân tạo từ một câu làm sai (D-64). */
@@ -1047,6 +1049,8 @@ export interface AdminAnswer {
   /** Thứ tự gốc của câu trong phiên bản đề (`order` là thứ tự trong lượt thi, có thể đã xáo). */
   questionOrder: number;
   images?: AnswerImage[] | null;
+  /** Ảnh giáo viên đã chữa (D-95), `order` là số trang; học viên chỉ nhận cùng lúc với nhận xét. */
+  gradedImages?: AnswerImage[] | null;
   manualScore?: number | null;
   manualComment?: string | null;
 }
@@ -1312,6 +1316,8 @@ export interface ManualGradingItem {
   /** Ảnh trong nội dung: id → URL đã ký, chỉ gồm ảnh của các trường được trả về (D-27). */
   media?: MediaUrlMap;
   images?: AnswerImage[] | null;
+  /** Ảnh giáo viên đã chữa (D-95), `order` là số trang; học viên chỉ nhận cùng lúc với nhận xét. */
+  gradedImages?: AnswerImage[] | null;
 }
 
 /** Lọc bài chấm tay theo trạng thái. */
@@ -1333,7 +1339,7 @@ export interface EssayGradingOverview {
   submissionCount: number;
   pendingCount: number;
   gradedCount: number;
-  /** false: chỉ thấy học sinh các lớp mình chủ nhiệm. */
+  /** Luôn true từ D-92 (mọi người có quyền chấm thấy mọi lớp); giữ cho bản giao diện cũ còn mở trên trình duyệt. */
   seesAllClasses: boolean;
   exams: Paged<EssayGradingExam>;
 }
@@ -1361,6 +1367,8 @@ export interface ManualGradeResult {
   percentage: number;
   passed: boolean | null;
   pendingManualCount: number;
+  /** Giờ chấm của câu vừa lưu, gửi lại ở lần tự lưu sau (D-96). */
+  manualGradedAt: string | null;
 }
 
 /** id ảnh (GUID chữ thường) → URL đã ký, xem MarkdownView. */
@@ -2210,9 +2218,14 @@ export interface TuitionHistory {
   classCodes: string[];
   discountLevel: number;
   note: string | null;
+  /** Liên hệ phụ huynh, dùng chung với trang Người dùng và Điểm danh (D-97). */
+  parentName: string | null;
+  parentPhone: string | null;
   levels: TuitionLevels;
   months: TuitionMonth[];
 }
+
+export type TuitionParent = Pick<TuitionHistory, "studentId" | "parentName" | "parentPhone">;
 
 export interface TuitionPaymentInput {
   isPaid: boolean;

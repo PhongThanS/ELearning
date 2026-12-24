@@ -81,6 +81,8 @@ public sealed class ELearningDbContext(DbContextOptions<ELearningDbContext> opti
 
     public DbSet<AttemptAnswerImage> AttemptAnswerImages => Set<AttemptAnswerImage>();
 
+    public DbSet<AttemptAnswerGradedImage> AttemptAnswerGradedImages => Set<AttemptAnswerGradedImage>();
+
     public DbSet<SubmissionEmail> SubmissionEmails => Set<SubmissionEmail>();
 
     public DbSet<ExamResult> ExamResults => Set<ExamResult>();

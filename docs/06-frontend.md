@@ -137,7 +137,7 @@ ExamBuilder
   Version ARCHIVED không có thao tác. Publish khi đề đang `CLOSED` không tự mở lại đề.
 - **Điểm trong đề (D-82):** mọi ô điểm nhận 0,01–100, bước 0,01; câu chưa có điểm thì để ô trống và có cảnh báo khi `missingScoreCount > 0`. Thẻ **"Cân đối điểm"** đặt điểm theo loại câu cố định và theo quy tắc pool, chia đều theo tổng điểm, bấm "Áp dụng" mới gọi `PUT …/scores` một lần. Tổng khác 10 chỉ nhắc, không chặn.
 - **Đề bốc từ file (D-81):** hộp thoại Import ở trang Nhập đề có ba lựa chọn và form bốc (chung cả file / theo loại câu / theo mức độ), kiểm tra đủ câu và đủ điểm trước khi gửi. Form quy tắc pool và trang Ngân hàng câu hỏi lọc được theo ngân hàng nhỏ (`GET /question-sets`).
-- **Giáo viên chấm tự luận** (công tắc ở form tạo đề và tab Cấu hình, D-80): mặc định bật với đề tính điểm; ẩn ở đề luyện; khóa sau khi phát hành.
+- **Giáo viên chấm tự luận** (công tắc ở form tạo đề và tab Cấu hình, D-80, D-93): có ở cả đề tính điểm và đề luyện, mặc định bật; đổi loại đề không tự đổi công tắc; khóa sau khi phát hành. Đề luyện ghi thêm rằng học sinh có làm tự luận phải chờ chấm xong mới có tổng điểm và xem lại được bài.
 - **Gán đề** (`AssignmentTables.tsx`, trang chi tiết đề, D-78): hai bảng "Lớp được gán" và "Người được gán". Mỗi thay đổi lưu ngay cho đúng dòng đó, không có nút Lưu chung, không ảnh hưởng dòng khác.
   - Lớp: giờ đóng đề, quyền xem lời giải. Học viên: thêm ghi chú. Để trống = theo lớp, rồi theo đề. Gán / bỏ gán cần `Exam.Assign`; sửa cài đặt của dòng cần `Exam.Update`.
   - Gửi `rowVersion` của **dòng gán**. Gặp 409 thì báo và tải lại, không ghi đè giá trị người khác vừa đặt.
@@ -152,7 +152,7 @@ ExamBuilder
   |---|---|---|
   | Kết quả | (không cần) | `Result.View` |
   | Lượt thi | `attempts` | `Attempt.View` |
-  | Chấm tự luận | `essays` | `Attempt.Grade`; không có ở đề luyện (D-80) |
+  | Chấm tự luận | `essays` | `Attempt.Grade`; có ở cả đề luyện (D-93) |
   | Thống kê câu hỏi | `stats` | `Result.View` (bảng học sinh × câu), `Report.View` (bảng tỉ lệ) |
   | Sửa nội dung | `content` | `Exam.View` để xem; quyền sửa ở dưới |
 
@@ -169,13 +169,24 @@ ExamBuilder
   - Dòng thời gian sự kiện (`AttemptEvents`); IP, user agent.
   - Nút gia hạn / buộc nộp / hủy lượt (đều bắt buộc nhập lý do).
 
-### 3.4a Trang Chấm tự luận (D-90)
-- Menu "Chấm tự luận" ở nhóm "Đề và câu hỏi", ngay dưới "Phòng luyện", chỉ hiện khi có `Attempt.Grade`. Số đỏ (`PendingEssaysBadge.tsx`) lấy từ `GET /admin/essay-grading/pending-count`, tự hỏi lại mỗi 5 phút; bằng 0 hoặc API lỗi thì ẩn số.
+### 3.4a Trang Chấm tự luận (D-90, D-92)
+- Menu "Chấm tự luận" ở nhóm "Đề và câu hỏi", ngay dưới "Phòng luyện", chỉ hiện khi có `Attempt.Grade`. Số đỏ (`PendingEssaysBadge.tsx`) lấy từ `GET /admin/essay-grading/pending-count`, hiện ở cả menu máy tính và ngăn trượt trên điện thoại; bằng 0 hoặc API lỗi thì ẩn số, lần hỏi thành công kế tiếp thì hiện lại.
+- **Số đỏ phải khớp ô "Chưa chấm" (D-92):** cập nhật ngay khi mở trang Chấm tự luận, chấm xong hoặc quay lại tab trình duyệt; để yên thì hỏi lại mỗi 1 phút, tab đang ẩn thì không hỏi. `App.tsx` tắt `refetchOnWindowFocus` cho toàn ứng dụng nên số đỏ và trang tổng phải tự bật. Trang tổng không dùng dữ liệu tạm (`staleTime: 0`) và chép số vừa tải sang số đỏ; hai màn sau thì gọi hỏi lại số đỏ khi mở (`pendingCount.ts`).
 - Ba màn (`EssayGradingPages.tsx`), hai màn sau có đường quay lại màn trước; bấm vào hàng để mở. Từ khóa, bộ lọc và số trang của hai màn đầu nằm trên URL:
-  1. **Các đề:** 4 ô tổng (Đề có bài nộp, Bài nộp, Chưa chấm, Đã chấm), ô tìm đề, bảng đề (mã, tên, thời gian đóng, số học sinh nộp, số câu tự luận, số lượng đã chấm). Dưới bảng ghi chỉ tính học sinh có làm phần tự luận. `seesAllClasses = false` thì ghi thêm "Chỉ hiện học sinh các lớp bạn chủ nhiệm."
+  1. **Các đề:** 4 ô tổng (Đề có bài nộp, Bài nộp, Chưa chấm, Đã chấm), ô tìm đề, bảng đề (mã, tên, thời gian đóng, số học sinh nộp, số câu tự luận, số lượng đã chấm). Dưới bảng ghi chỉ tính học sinh có làm phần tự luận. Gồm học sinh mọi lớp; không dùng `seesAllClasses`.
   2. **Học sinh của đề:** 3 ô tổng của đề; lọc Chờ chấm (mặc định) / Đã chấm / Tất cả, tìm theo họ tên hoặc tên đăng nhập.
   3. **Bài của một học sinh:** chỉ câu tự luận cần chấm, ở mọi lượt; câu đã chấm vẫn hiện để sửa. Dùng chung thẻ chấm (`GradeCard.tsx`) với tab ở mục 3.4. Liên kết "chi tiết lượt thi" chỉ hiện khi có `Attempt.View`.
-- Lưu điểm xong, ở trang này hay ở tab, thì làm mới số đỏ, các ô tổng và danh sách học sinh.
+- **Thẻ chấm tự lưu (D-96)**, không có nút Lưu (`gradeDrafts.ts`, `useGradeAutosave.ts`; quy tắc ở `02` mục 2.3):
+  - Gửi sau 0,8 giây ngừng gõ điểm, 3 giây ngừng gõ nhận xét, hoặc ngay khi rời ô, bấm Enter hay ẩn tab. Chỉ gửi khi nội dung hợp lệ và khác bản đã lưu. Mỗi câu chỉ có một request lưu tại một thời điểm; gõ tiếp trong lúc lưu thì lưu tiếp khi xong.
+  - Lưu lỗi: giữ nội dung, báo lỗi, **không tự gửi lại**; bấm "Thử lại" hoặc gõ tiếp mới gửi. 409: hiện điểm hiện có, chờ người chấm chọn.
+  - Nội dung chưa lưu nằm ngoài component, theo từng câu: đổi trang, đổi bộ lọc thì gửi nốt; chưa gửi được thì báo và còn nguyên khi mở lại. Đóng hoặc tải lại tab thì trình duyệt hỏi lại (`beforeunload`). Đăng xuất hoặc đổi người thì bỏ.
+  - **Sau khi lưu không tải lại danh sách hay ảnh:** ghi điểm mới vào dữ liệu đang có và chỉ đánh dấu các bảng liên quan là cũ để lần mở sau tải mới (tab Kết quả, Lượt thi tải khi đổi tab). Số đỏ chỉ hỏi lại khi lượt thi vừa hết câu chờ.
+  - Đang lọc "Chờ chấm" ở tab trong trang đề, thẻ vừa chấm đứng yên; có nút "Tải lại bài chờ chấm". Chuyển sang trang sau khi đã chấm vài bài thì lùi lại một trang để không sót bài dồn lên.
+- **Tải bài về để chữa / Nạp bài đã chữa (D-95)**, hai nút ở màn 2 (`DownloadPackageDialog.tsx`, `ImportGradesDialog.tsx`, `gradingFiles.ts`; quy tắc ở `02` mục 2.3a):
+  - Trình duyệt tự giải nén, chỉ gửi chữ của file `.md` và tên ảnh để xem trước. Zip có cả `anh/` và `da-chua/` thì chỉ lấy `da-chua/`.
+  - Bài đã có điểm không tích sẵn. Gửi từng bài, tối đa 3 bài cùng lúc; bài lỗi có nút thử lại, riêng `GRADE_CHANGED` thì phải kiểm tra lại từ đầu.
+  - Ảnh đã chữa đi qua `prepareAnswerImage` như ảnh bài làm; xem trước dùng `data:`, không dùng `blob:` (CSP).
+- Khối "Bài đã chữa" nằm ngay dưới ảnh bài làm ở thẻ chấm, chi tiết lượt thi và trang kết quả; `gradedImages` rỗng hoặc không có thì không hiện khối.
 - Tài khoản chỉ có `Attempt.Grade` đăng nhập thì vào thẳng trang này; có thêm `Attendance.Take` (như vai trò Giáo viên mặc định) thì vẫn vào trang Điểm danh.
 
 ### 3.5 Kho video bài giảng
@@ -217,7 +228,7 @@ Quy tắc tính ở `02` mục 5.4 và 5.7. Chuỗi, ô nhập và tự lưu n�
 - **Chấm công & lương** (`PayrollPage.tsx`): mở khóa bằng mật khẩu cấp 2 trước (`PayrollGate.tsx`, `07` mục 2.1). Thẻ số liệu tháng; tab Tổng hợp, Khối THCS, Khối THPT, Tăng cường, Bảng hệ số & đơn giá, và Phân công chuyên môn (khi có `Timetable.Manage`). Ô chấm công tự lưu; có xóa trắng tháng (hỏi xác nhận) và xuất Excel.
 - **Thời khóa biểu** (`TimetablePage.tsx`): lịch theo tuần, từng khối; tự tạo thứ, phòng, khung giờ; chép lịch giữa các tuần.
 - **Lịch dạy & lương của tôi** (`MyTeachingPage.tsx`): ca dạy và phiếu lương của mình; trợ giảng tự chấm công và ghi chú.
-- **Kế toán** (`AccountingPage.tsx`): mở khóa bằng mật khẩu cấp 2 trước, dùng chung với trang Chấm công & lương (`AccountingRoute.tsx` bọc `PayrollGate.tsx`, D-85, `07` mục 2.1); chọn tháng; học phí theo lớp, học viên (mức CK, học phí, trạng thái thu, ghi chú tự lưu), sổ thu – chi; xuất Excel (D-76).
+- **Kế toán** (`AccountingPage.tsx`): mở khóa bằng mật khẩu cấp 2 trước, dùng chung với trang Chấm công & lương (`AccountingRoute.tsx` bọc `PayrollGate.tsx`, D-85, `07` mục 2.1); chọn tháng; học phí theo lớp, học viên (mức CK, học phí, trạng thái thu, ghi chú tự lưu), sổ thu – chi; xuất Excel (D-76). Popup lịch sử học phí có thêm Tên và SĐT phụ huynh (`ParentFields.tsx`, D-97): lưu khi rời ô, Enter hoặc Esc; mỗi lần chỉ gửi ô vừa đổi, SĐT sai thì báo và không gửi, lưu xong không tải lại bảng tháng.
 
 ## 4. Exam player (học viên)
 

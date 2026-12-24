@@ -269,7 +269,7 @@ Bấm tạo đề mới và thiết lập các thông số. Giá trị điền s
 - **Ai được làm:**
   - **Mọi học viên** (`PUBLIC`).
   - **Lớp & người được gán** (`ASSIGNED`): chỉ lớp hoặc học viên được gán mới thấy đề.
-- **Giáo viên chấm tự luận:** bật (mặc định) thì câu tự luận tính vào tổng điểm và bài có làm tự luận chờ giáo viên chấm; tắt thì câu tự luận không tính điểm. Không đổi được sau khi phát hành.
+- **Giáo viên chấm tự luận:** bật (mặc định) thì câu tự luận tính vào tổng điểm và bài có làm tự luận chờ giáo viên chấm; tắt thì câu tự luận không tính điểm. Có ở cả đề tính điểm và đề luyện. Không đổi được sau khi phát hành.
 - **Bảo mật đề:** Tick chọn *Xáo trộn thứ tự câu hỏi* và *Xáo trộn thứ tự phương án* để mỗi học sinh có một mã đề hiển thị khác nhau, hạn chế nhìn bài nhau. Câu hỏi chỉ được xáo trong từng phần (trắc nghiệm, đúng sai, trả lời ngắn), không trộn giữa các phần.
 
 #### 2. Trình dựng đề thi (Version Builder)
@@ -328,9 +328,11 @@ Tab **Thống kê câu hỏi** có bảng học sinh × câu: mỗi học viên 
 2. Chọn đề, rồi chọn học sinh. Danh sách mở sẵn ở các em chờ chấm; đổi bộ lọc để xem em đã chấm.
 3. Màn hình chỉ hiện các câu tự luận em đó đã làm: nội dung câu hỏi, đáp án gợi ý và ảnh bài làm (bấm vào ảnh để phóng to).
 4. Nhập số điểm chấm (từ 0 đến điểm tối đa của câu, tối đa 2 chữ số thập phân) và nhập **Nhận xét của giáo viên**.
-5. Bấm **Lưu điểm**. Hệ thống sẽ tự động cập nhật lại tổng điểm và xếp loại cho học sinh. Câu đã chấm vẫn sửa được điểm.
+5. Điểm và nhận xét tự lưu khi ngừng gõ hoặc rời ô; dòng chữ dưới câu hiện **Đã lưu lúc …** là xong. Hệ thống sẽ tự động cập nhật lại tổng điểm và xếp loại cho học sinh. Câu đã chấm vẫn sửa được điểm.
 
-- **Giáo viên chỉ thấy học sinh các lớp mình chủ nhiệm.** Quản trị viên thấy mọi học sinh.
+- **Ai có quyền chấm tự luận đều thấy và chấm được bài của học sinh mọi lớp**, không chỉ lớp mình chủ nhiệm. Giáo viên có sẵn quyền; trợ giảng cần được quản trị viên cấp.
+- Số đỏ tự cập nhật khi mở trang, chấm xong hoặc quay lại tab trình duyệt; để yên thì tối đa 1 phút.
+- Đề luyện có tự luận: học sinh có làm phần này chỉ có tổng điểm và xem lại được bài sau khi chấm xong.
 - Chỉ có bài của đề bật "Giáo viên chấm tự luận" và học sinh có làm phần tự luận.
 - Tab **Chấm tự luận** trong trang kết quả của từng đề vẫn dùng được; số trên tab là số câu đang chờ.
 
@@ -417,7 +419,7 @@ Bảng ghi quyền **mặc định**. Quản trị viên cấp thêm quyền cho
 | **Tạo, xuất bản, gán đề** | Không | Khi được cấp quyền | Có |
 | **Mở / khóa xem lại đáp án** | Không | Khi được cấp quyền | Có |
 | **Theo dõi lượt thi, gia hạn, buộc nộp** | Không | Khi được cấp quyền | Có |
-| **Chấm tự luận** | Không | Có (lớp mình chủ nhiệm) | Có |
+| **Chấm tự luận** | Không | Có (mọi lớp) | Có |
 | **Sửa đáp án, chấm lại** | Không | Khi được cấp quyền | Có |
 | **Xuất kết quả ra Excel** | Không | Khi được cấp quyền | Có |
 | **Kế toán, chấm công & lương, thời khóa biểu** | Không | Khi được cấp quyền | Có |

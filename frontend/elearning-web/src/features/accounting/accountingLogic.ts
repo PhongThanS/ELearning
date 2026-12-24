@@ -3,6 +3,15 @@ import { businessToday, type YearMonth } from "../payroll/payrollShared";
 /** Độ dài tối đa của nội dung phiếu (LedgerEntry.MaxContentLength ở backend). */
 export const MAX_CONTENT_LENGTH = 300;
 
+/** Giới hạn của StudentContact ở backend. */
+export const MAX_PARENT_NAME_LENGTH = 200;
+export const MAX_PHONE_LENGTH = 20;
+
+/** Cùng quy tắc với StudentContact.IsValidPhone ở backend. */
+export function isValidPhone(phone: string): boolean {
+  return phone.length <= MAX_PHONE_LENGTH && /^[\d+ .-]+$/.test(phone) && phone.replace(/\D/g, "").length >= 8;
+}
+
 /** Ngày mặc định của phiếu mới: hôm nay theo giờ Việt Nam; đang xem tháng khác thì lấy ngày 1 của tháng đó. */
 export function defaultEntryDate(ym: YearMonth, now?: Date): string {
   const today = businessToday(now);

@@ -24,7 +24,7 @@ public sealed record LockedUserCleanupResult(int Deleted, int Kept);
 
 /// <summary>
 /// Tự động xóa cứng tài khoản bị khóa lâu (D-41, thay D-16 cho riêng trường hợp này). Xóa luôn dữ liệu của chính tài khoản:
-/// lượt thi, câu trả lời, ảnh bài làm (cả file, D-80), kết quả, lịch sử điểm, điểm danh, liên hệ, thành viên lớp / nhóm, gán đề, vai trò, phiên đăng nhập.
+/// lượt thi, câu trả lời, ảnh bài làm và ảnh đã chữa (cả file, D-80, D-95), kết quả, lịch sử điểm, điểm danh, liên hệ, thành viên lớp / nhóm, gán đề, vai trò, phiên đăng nhập.
 /// Các cột "người sửa / người hủy / người chấm" của dữ liệu khác trỏ tới tài khoản thì đặt NULL.
 /// Tài khoản là tác giả nội dung (lớp, đề, câu hỏi, chuyên đề, video, buổi điểm danh, ảnh, nhóm, sửa đáp án,
 /// gán đề cho người khác) thì KHÔNG xóa để không mất nội dung chung; ghi cảnh báo để quản trị xử lý tay.
@@ -129,7 +129,10 @@ internal sealed class LockedUserCleanupService(
 
     private Task<List<string>> AnswerImageKeysAsync(Guid u, CancellationToken ct) =>
         db.Database.SqlQuery<string>($"""
-            SELECT i."StorageKey" AS "Value" FROM "AttemptAnswerImages" i
+            SELECT i."StorageKey" AS "Value" FROM (
+                SELECT "AttemptAnswerId", "StorageKey" FROM "AttemptAnswerImages"
+                UNION ALL
+                SELECT "AttemptAnswerId", "StorageKey" FROM "AttemptAnswerGradedImages") i
             JOIN "AttemptAnswers" aa ON aa."Id" = i."AttemptAnswerId"
             JOIN "AttemptQuestions" aq ON aq."Id" = aa."AttemptQuestionId"
             JOIN "ExamAttempts" a ON a."Id" = aq."AttemptId"
@@ -164,6 +167,14 @@ internal sealed class LockedUserCleanupService(
                 JOIN "ExamAttempts" a ON a."Id" = aq."AttemptId"
                 WHERE a."UserId" = {u})
             """, ct);
+        // Ảnh đã chữa của học viên, kể cả ảnh đã bị thay (D-95)
+        await sql.ExecuteSqlAsync($"""
+            DELETE FROM "AttemptAnswerGradedImages" WHERE "AttemptAnswerId" IN (
+                SELECT aa."Id" FROM "AttemptAnswers" aa
+                JOIN "AttemptQuestions" aq ON aq."Id" = aa."AttemptQuestionId"
+                JOIN "ExamAttempts" a ON a."Id" = aq."AttemptId"
+                WHERE a."UserId" = {u})
+            """, ct);
         await sql.ExecuteSqlAsync($"""
             DELETE FROM "SubmissionEmails"
             WHERE "RecipientUserId" = {u} OR "AttemptId" IN (SELECT "Id" FROM "ExamAttempts" WHERE "UserId" = {u})
@@ -192,6 +203,7 @@ internal sealed class LockedUserCleanupService(
         // Cột tham chiếu cho phép NULL (người sửa / hủy / chấm / chủ nhiệm) ở dữ liệu còn lại
         await sql.ExecuteSqlAsync($"""UPDATE "ExamAttempts" SET "CancelledBy" = NULL WHERE "CancelledBy" = {u}""", ct);
         await sql.ExecuteSqlAsync($"""UPDATE "AttemptAnswers" SET "ManualGradedBy" = NULL WHERE "ManualGradedBy" = {u}""", ct);
+        await sql.ExecuteSqlAsync($"""UPDATE "AttemptAnswerGradedImages" SET "CreatedBy" = NULL WHERE "CreatedBy" = {u}""", ct);
         await sql.ExecuteSqlAsync($"""UPDATE "ExamQuestions" SET "VoidedBy" = NULL WHERE "VoidedBy" = {u}""", ct);
         await sql.ExecuteSqlAsync($"""UPDATE "ExamVersions" SET "PublishedBy" = NULL WHERE "PublishedBy" = {u}""", ct);
         await sql.ExecuteSqlAsync($"""UPDATE "Classrooms" SET "HomeroomTeacherId" = NULL WHERE "HomeroomTeacherId" = {u}""", ct);

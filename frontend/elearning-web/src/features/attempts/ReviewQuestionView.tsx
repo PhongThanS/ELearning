@@ -181,7 +181,7 @@ function AnswerBoxes({ value, tone }: { value: string; tone: "is-correct" | "is-
   );
 }
 
-/** Tự luận: chỉ hiện bài làm (điểm và nhận xét do giáo viên chấm). */
+/** Tự luận: bài làm và ảnh giáo viên đã chữa (điểm, nhận xét hiện ở nơi khác). */
 function TextAnswerReview({ q }: { q: ReviewItem }) {
   const { t } = useTranslation();
   return (
@@ -193,6 +193,14 @@ function TextAnswerReview({ q }: { q: ReviewItem }) {
           <AnswerImageGallery images={q.images} />
         </dd>
       </div>
+      {!!q.gradedImages?.length && (
+        <div>
+          <dt>{t("answerImages.graded")}</dt>
+          <dd>
+            <AnswerImageGallery images={q.gradedImages} />
+          </dd>
+        </div>
+      )}
     </dl>
   );
 }

@@ -261,23 +261,24 @@ public class SubmissionEmailFlowTests(EmailApiFactory factory) : IClassFixture<E
         attempts.Data!.Items.Single().EmailStatus.Should().Be("SENT");
     }
 
-    /// <summary>AC-14 (D-90): gửi lại email chỉ trong lớp mình chủ nhiệm.</summary>
+    /// <summary>D-92: người có quyền chấm gửi lại được cho bài của mọi lớp, thư vẫn chỉ tới chủ nhiệm.</summary>
     [Fact]
-    public async Task Only_the_homeroom_teacher_of_the_student_can_resend()
+    public async Task Any_grader_can_resend_but_only_the_homeroom_teacher_gets_the_mail()
     {
-        var s = await SetupAsync(Permissions.AttemptGrade);
-        var (own, ownId, _) = await EssaySubmissionKit.CreateStaffAsync(factory, s.Kit, Permissions.AttemptGrade);
-        await EssaySubmissionKit.CreateClassAsync(s.Kit, "Lớp thứ hai của em", ownId, s.StudentId);
-        var (other, _, _) = await EssaySubmissionKit.CreateStaffAsync(factory, s.Kit, Permissions.AttemptGrade);
+        var s = await SetupAsync(Permissions.AttemptView);
+        var (grader, _, graderEmail) = await EssaySubmissionKit.CreateStaffAsync(factory, s.Kit, Permissions.AttemptGrade);
         factory.Smtp.RejectRecipient = "550 không nhận";
         var attemptId = await SubmitAsync(s, await ExamAsync(s));
         await RunAsync();
         (await EmailsAsync(attemptId)).Single().Status.Should().Be(SubmissionEmailStatus.Failed);
+        factory.Smtp.RejectRecipient = null;
 
-        var (hidden, body) = await ResendAsync(other, attemptId);
-        (hidden.StatusCode, body.Errors.Single().Code).Should().Be((HttpStatusCode.NotFound, "ATTEMPT_NOT_FOUND"));
-        (await EmailsAsync(attemptId)).Single().Status.Should().Be(SubmissionEmailStatus.Failed);
-        (await ResendAsync(own, attemptId)).Response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var (resent, body) = await ResendAsync(grader, attemptId);
+        (resent.StatusCode, body.Data).Should().Be((HttpStatusCode.OK, new ResendResult("PENDING", 1)));
+        await RunAsync();
+
+        factory.Smtp.To(s.TeacherEmail).Should().ContainSingle();
+        factory.Smtp.To(graderEmail).Should().BeEmpty();
     }
 
     [Fact]

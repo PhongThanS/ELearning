@@ -21,7 +21,7 @@ Cập nhật ngày 24/12/2026. Trợ lý AI dùng tài liệu này để trả l
 | Từ | Nghĩa |
 |---|---|
 | Đề tính điểm | Đề có giới hạn số lượt. Có thể có thời gian làm bài và câu tự luận do giáo viên chấm |
-| Đề luyện | Đề làm lại không giới hạn, không tính giờ, tự luận không tính điểm |
+| Đề luyện | Đề làm lại không giới hạn, không tính giờ. Cũng có thể có câu tự luận do giáo viên chấm |
 | Lượt thi | Một lần làm đề, từ lúc bắt đầu tới lúc nộp |
 | Phiên bản đề | Một bản nội dung của đề. Phát hành rồi thì không sửa được, muốn đổi thì tạo phiên bản mới |
 | Phát hành | Trên màn hình ghi là **Publish** hoặc **Xuất bản**. Học viên chỉ thấy đề đã phát hành |
@@ -29,7 +29,7 @@ Cập nhật ngày 24/12/2026. Trợ lý AI dùng tài liệu này để trả l
 | Phòng luyện | Trang xếp đề theo mục cho học viên |
 | Pool ngẫu nhiên | Quy tắc bốc câu, mỗi lượt thi một bộ câu |
 | Chuyên đề | Nhóm câu hỏi theo chủ đề, có hai cấp |
-| Giáo viên chủ nhiệm | Giáo viên được chọn ở thông tin lớp. Quyết định ai điểm danh và chấm tự luận cho lớp |
+| Giáo viên chủ nhiệm | Giáo viên được chọn ở thông tin lớp. Quyết định ai điểm danh và gửi Zalo cho lớp. Không quyết định ai chấm tự luận |
 | BTVN | Bài tập về nhà. Điểm BTVN do giáo viên nhập ở trang Điểm danh |
 | KTĐG, ĐGĐG | Cùng là điểm kiểm tra đầu giờ. Trang Điểm danh ghi KTĐG, trang của học viên ghi ĐGĐG |
 | KT tháng | Điểm kiểm tra tháng, nhập tay |
@@ -41,8 +41,8 @@ Cập nhật ngày 24/12/2026. Trợ lý AI dùng tài liệu này để trả l
 | Vai trò | Thấy gì khi chưa được cấp thêm quyền |
 |---|---|
 | Học viên | **Thông tin**, **Phòng luyện**, **Video bài giảng**, **Lịch sử thi** |
-| Giáo viên | **Điểm danh**, **Chấm tự luận**, **Lịch dạy & lương của tôi**. Điểm danh, gửi Zalo và chấm bài chỉ với lớp mình chủ nhiệm |
-| Trợ giảng | **Lịch dạy & lương của tôi** |
+| Giáo viên | **Điểm danh**, **Chấm tự luận**, **Lịch dạy & lương của tôi**. Điểm danh, gửi Zalo chỉ với lớp mình chủ nhiệm. Chấm tự luận với mọi lớp |
+| Trợ giảng | **Lịch dạy & lương của tôi**. Có **Chấm tự luận** nếu trung tâm đã cấp quyền **Chấm tay câu tự luận** |
 | Quản trị viên | Các mục quản trị |
 
 Quản trị viên cấp thêm quyền cho vai trò ở **Vai trò & quyền**. Không thấy một mục menu thường là do chưa có quyền.
@@ -55,7 +55,7 @@ Quản trị viên cấp thêm quyền cho vai trò ở **Vai trò & quyền**. 
 | **Video bài giảng** | **Xem video bài giảng**. Thêm, sửa cần thêm **Quản lý video bài giảng**. Chọn chuyên đề, lớp, đề luyện cho video cần thêm **Xem danh mục**, **Xem lớp học**, **Xem đề thi** |
 | **Đề thi** | **Xem đề thi**. Các việc khác xem bảng dưới |
 | **Phòng luyện** | **Quản lý Phòng luyện (mục và đề trong mục)** |
-| **Chấm tự luận** | **Chấm tay câu tự luận** |
+| **Chấm tự luận** | **Chấm tay câu tự luận**. Có quyền này là chấm được bài của mọi lớp |
 | **Ngân hàng câu hỏi** | **Xem câu hỏi**. Tạo và nhập cần **Tạo câu hỏi**; sửa và xóa cần **Sửa câu hỏi** |
 | **Chuyên đề** | **Xem danh mục**. Tạo, sửa, xóa cần **Quản lý danh mục** |
 | **Câu hỏi bị báo lỗi** | **Xem và xử lý câu hỏi bị báo lỗi** |
@@ -171,7 +171,7 @@ Lưu ý khi tư vấn cấp quyền: **Xem người dùng** cho thấy danh sác
 - **Lỗi hay gặp:**
   - Ảnh HEIC không đọc được: chọn ảnh JPG.
   - Không nộp được vì ảnh đang tải: chờ xong. Ảnh lỗi thì **Thử lại** hoặc **Nộp không kèm ảnh này**.
-- **Hỏi:** Tự luận có tính điểm không? **Đáp:** Đầu câu ghi số điểm hoặc "không tính điểm". Đề luyện không tính điểm tự luận.
+- **Hỏi:** Tự luận có tính điểm không? **Đáp:** Đầu câu ghi số điểm hoặc "không tính điểm". Đề tính điểm và đề luyện đều có thể có tự luận do giáo viên chấm.
 
 ### E5. Nộp bài
 - **Ai dùng:** học viên.
@@ -182,17 +182,20 @@ Lưu ý khi tư vấn cấp quyền: **Xem người dùng** cho thấy danh sác
 ### E6. Xem kết quả và đáp án
 - **Ai dùng:** học viên.
 - **Đường vào:** **Lịch sử thi** → **Xem kết quả**, hoặc trang của đề.
-- **Nội dung:** điểm, tỉ lệ, số câu đúng, thời gian, **Đạt** / **Chưa đạt**. Được xem lại thì có thêm đáp án đúng, lời giải và nhận xét bài làm.
+- **Nội dung:** điểm, tỉ lệ, số câu đúng, thời gian, **Đạt** / **Chưa đạt**. Được xem lại thì có thêm đáp án đúng, lời giải, nhận xét bài làm và ảnh **Bài đã chữa** của câu tự luận, nếu giáo viên có đưa lên.
+- **Khi còn tự luận chờ chấm:** chỉ hiện điểm phần tự động chấm. Tổng điểm và phần xem lại bài có sau khi giáo viên chấm xong. Áp dụng cho cả đề luyện. Bỏ trống hết tự luận thì không phải chờ, phần đó 0 điểm.
 - **Hỏi:** Chưa thấy điểm? **Đáp:** Bài còn tự luận chờ chấm, hoặc đề chưa công bố điểm.
-- **Hỏi:** Có điểm mà không xem được đáp án? **Đáp:** Giáo viên chưa mở xem lại, hoặc đề chỉ mở khi mọi lớp đã hết giờ và không còn ai đang làm.
+- **Hỏi:** Đề luyện đang chờ chấm có làm lại được không? **Đáp:** Được, không phải chờ.
+- **Hỏi:** Đề luyện làm trước đây sao mất điểm, hoặc từ Đạt thành Chưa đạt? **Đáp:** Tự luận của đề luyện nay được tính điểm, kể cả bài đã nộp trước. Có làm tự luận thì điểm hiện lại sau khi giáo viên chấm xong. Bỏ trống thì phần đó 0 điểm nên tỉ lệ giảm.
+- **Hỏi:** Có điểm mà không xem được đáp án? **Đáp:** Bài còn tự luận chờ chấm, giáo viên chưa mở xem lại, hoặc đề chỉ mở khi mọi lớp đã hết giờ và không còn ai đang làm.
 - **Hỏi:** Vì sao điểm thay đổi? **Đáp:** Giáo viên có thể đã chấm tự luận, sửa đáp án hoặc hủy một câu bị lỗi. Hỏi giáo viên để biết rõ.
 - **Hỏi:** Tải bài làm được không? **Đáp:** Được, bấm **Tải bài làm của tôi (.md)**. File không có đáp án.
 
 ### E7. Luyện câu sai
 - **Ai dùng:** học viên.
 - **Đường vào:** khi xem lại bài: **Luyện 5 câu cùng dạng** ở câu sai. Ở **Lịch sử thi** hoặc trang **Thông tin**: **Luyện câu sai**, luyện mọi câu sai của bài.
-- **Điều kiện:** bài đang được xem lại và ngân hàng có câu cùng dạng.
-- **Hỏi:** Vì sao bấm mà báo không tạo được? **Đáp:** Bài chưa được mở xem lại, hoặc không còn câu cùng dạng.
+- **Điều kiện:** bài đang được xem lại, không còn tự luận chờ chấm, và ngân hàng có câu cùng dạng.
+- **Hỏi:** Vì sao bấm mà báo không tạo được? **Đáp:** Bài còn tự luận chờ chấm, chưa được mở xem lại, hoặc không còn câu cùng dạng.
 
 ### E8. Báo câu hỏi lỗi
 - **Ai dùng:** học viên, sau khi đã nộp bài.
@@ -204,7 +207,7 @@ Lưu ý khi tư vấn cấp quyền: **Xem người dùng** cho thấy danh sác
 ### E9. Bảng xếp hạng
 - **Ai dùng:** học viên.
 - **Đường vào:** đầu trang **Phòng luyện**.
-- **Cách xếp:** so với các bạn cùng lớp trong tháng, theo điểm trung bình các đề đã làm và được xem điểm. Bằng điểm thì ai làm nhiều đề hơn đứng trên.
+- **Cách xếp:** so với các bạn cùng lớp trong tháng, theo điểm trung bình các đề đã làm và được xem điểm. Bằng điểm thì ai làm nhiều đề hơn đứng trên. Bài chờ chấm chưa được tính; chấm xong thì tính vào tháng nộp bài.
 - **Hỏi:** Làm nhiều đề mà hạng vẫn thấp? **Đáp:** Hạng tính theo điểm trung bình trước, số đề chỉ dùng khi bằng điểm.
 
 ### E10. Video bài giảng
@@ -226,7 +229,7 @@ Lưu ý khi tư vấn cấp quyền: **Xem người dùng** cho thấy danh sác
 ### E12. Lịch sử thi
 - **Ai dùng:** học viên.
 - **Đường vào:** **Lịch sử thi**.
-- **Nội dung:** hai khung **Đề chấm điểm** và **Đề luyện**. Bấm **Điểm** hoặc **Đánh giá** để sắp xếp.
+- **Nội dung:** hai khung **Đề chấm điểm** và **Đề luyện**. Bấm **Điểm** hoặc **Đánh giá** để sắp xếp. Đề luyện chỉ hiện lượt gần nhất; lượt đó đang chờ chấm thì chưa có điểm, dù lượt trước đã có.
 - **Mức đánh giá theo thang 10:** dưới 5 Chưa đạt; từ 5 đến dưới 7 Đạt; từ 7 đến 8 Khá; trên 8 đến dưới 9 Tốt; từ 9 Xuất sắc.
 
 ---
@@ -244,7 +247,7 @@ Lưu ý khi tư vấn cấp quyền: **Xem người dùng** cho thấy danh sác
 - **Điều kiện:** tự lưu. Điểm từ 0 đến 10, tối đa 2 chữ số thập phân. Không điểm danh ngày tương lai.
 - **Cảnh báo:** **Làm mới ngày này** xóa điểm danh, điểm, nhận xét và nội dung của cả buổi.
 - **Lỗi hay gặp:** "Bạn chưa chủ nhiệm lớp nào đang hoạt động": nhờ quản trị viên chọn làm giáo viên chủ nhiệm. **Chưa lưu được**: bấm **Thử lại**.
-- **Hỏi:** Sửa số điện thoại phụ huynh ở đâu? **Đáp:** Nút sửa cạnh tên học sinh ở bảng điểm danh.
+- **Hỏi:** Sửa số điện thoại phụ huynh ở đâu? **Đáp:** Nút sửa cạnh tên học sinh ở bảng điểm danh. Người dùng trang **Kế toán** sửa được khi bấm tên học viên.
 - **Hỏi:** Xem điểm một em theo tháng? **Đáp:** Bấm **Điểm & nhận xét theo tháng** ở dòng của em.
 - **Hỏi:** Em có nhóm thì báo cáo ghi nhận xét nào? **Đáp:** Nhận xét riêng trước, nhận xét chung của nhóm sau. Buổi học cũ có thể chỉ ghi nhận xét của nhóm.
 
@@ -260,16 +263,52 @@ Lưu ý khi tư vấn cấp quyền: **Xem người dùng** cho thấy danh sác
 - **Hỏi:** Báo "Chưa bật gửi tin Zalo"? **Đáp:** Trung tâm chưa bật. Dùng cách gửi ảnh hoặc sao chép tin.
 
 ### F3. Chấm tự luận
-- **Ai dùng:** giáo viên, chỉ với học sinh các lớp mình chủ nhiệm. Quản trị viên và người có thêm quyền điểm danh mọi lớp thì thấy mọi học sinh.
-- **Đường vào:** **Chấm tự luận**. Số đỏ là số bài đang chờ.
-- **Các bước:** bấm vào đề → bấm vào học sinh → xem ảnh bài làm (bấm để phóng to) và **Đáp án mẫu / hướng dẫn chấm** → nhập **Điểm** và nhận xét → **Lưu điểm** cho từng câu.
-- **Cách đếm:** một bài là một học sinh ở một đề, dù nộp mấy lượt. Bài chỉ hết chờ khi mọi câu tự luận em đó đã làm đều có điểm.
-- **Điều kiện:** điểm từ 0 đến điểm tối đa của câu, tối đa 2 chữ số thập phân. Đề tính điểm có bật **Giáo viên chấm tự luận**. Học sinh có làm phần tự luận.
-- **Lỗi hay gặp:** không thấy bài: không phải lớp mình chủ nhiệm; em bỏ trống tự luận; đề không bật chấm tự luận; đang lọc **Chờ chấm** trong khi bài đã chấm.
-- **Hỏi:** Sửa điểm đã chấm được không? **Đáp:** Được. Chọn **Đã chấm** ở bộ lọc, mở học sinh, nhập điểm mới và **Lưu điểm**.
+- **Ai dùng:** mọi giáo viên, trợ giảng, quản trị viên có quyền **Chấm tay câu tự luận**. Chấm được học sinh của mọi lớp, gồm em chưa có lớp và lớp đã tắt. Không cần là chủ nhiệm.
+- **Đường vào:** **Chấm tự luận**.
+- **Số đỏ trên menu:** số bài đang chờ, bằng ô **Chưa chấm** trên trang. Mọi người có quyền chấm thấy cùng một số. Cập nhật ngay khi mở trang **Chấm tự luận** hoặc quay lại tab; để yên thì trong khoảng 1 phút. Hết bài thì ẩn.
+- **Các bước:** bấm vào đề → bấm vào học sinh → xem ảnh bài làm (bấm để phóng to) và **Đáp án mẫu / hướng dẫn chấm** → nhập **Điểm** và nhận xét cho từng câu.
+- **Lưu điểm:** tự lưu khi ngừng gõ hoặc rời ô, không có nút lưu. Dưới mỗi câu hiện **Đang lưu…**, **Đã lưu lúc …** hoặc **Lưu lỗi**. Chỉ gõ nhận xét mà chưa nhập điểm thì chưa lưu, câu vẫn chờ chấm. Lưu lỗi thì nội dung vẫn còn trên màn hình, bấm **Thử lại**.
+- **Cách đếm:** một bài là một học sinh ở một đề, dù nộp mấy lượt. Bài chỉ hết chờ khi mọi câu tự luận em đó đã làm, ở mọi lượt, đều có điểm. Lượt đã hủy không tính, kể cả lượt cũ khi em làm lại đề từ video.
+- **Điều kiện:** điểm từ 0 đến điểm tối đa của câu, tối đa 2 chữ số thập phân. Đề tính điểm hoặc đề luyện có bật **Giáo viên chấm tự luận**. Học sinh có làm phần tự luận.
+- **Lỗi hay gặp:** không thấy menu: chưa có quyền **Chấm tay câu tự luận**. Không thấy bài: em bỏ trống tự luận; lượt đã bị hủy; đề không bật chấm tự luận; đang lọc **Chờ chấm** trong khi bài đã chấm.
+- **Hỏi:** Sửa điểm đã chấm được không? **Đáp:** Được. Chọn **Đã chấm** ở bộ lọc, mở học sinh, nhập điểm mới, hệ thống tự lưu.
 - **Hỏi:** Học sinh thấy nhận xét khi nào? **Đáp:** Khi được xem lại bài.
-- **Hỏi:** Giáo viên bộ môn không chủ nhiệm có chấm được không? **Đáp:** Không, trừ khi được cấp thêm quyền điểm danh mọi lớp. Khi đó người này thấy bài của mọi lớp.
+- **Hỏi:** Giáo viên bộ môn không chủ nhiệm có chấm được không? **Đáp:** Được. Ai có quyền chấm cũng chấm được bài của mọi lớp.
+- **Hỏi:** Trợ giảng có chấm được không? **Đáp:** Được, khi vai trò trợ giảng có quyền **Chấm tay câu tự luận**. Chưa có thì nhờ quản trị viên cấp, xem mục G6.
+- **Hỏi:** Hai người cùng chấm tay một câu thì sao? **Đáp:** Người lưu sau được báo là câu vừa có điểm mới, kèm điểm đó, rồi chọn **Dùng điểm hiện có** hoặc **Ghi đè bằng nội dung của tôi**. Nạp bài đã chữa thì xem mục F3b.
+- **Hỏi:** Chuyển trang khi chưa lưu xong thì sao? **Đáp:** Hệ thống lưu nốt. Phần chưa lưu được, ví dụ mới có nhận xét mà chưa có điểm, vẫn còn khi mở lại bài đó, miễn là chưa đăng xuất, tải lại hay đóng trang.
+- **Hỏi:** Đang lọc **Chờ chấm** mà bài đã chấm vẫn còn trong danh sách? **Đáp:** Ở thẻ **Chấm tự luận** trong trang kết quả của đề, bài vừa chấm ở lại để sửa tiếp. Bấm **Tải lại bài chờ chấm** để bỏ chúng đi.
+- **Hỏi:** Có phải chấm tự luận của đề luyện không? **Đáp:** Có, nếu đề bật **Giáo viên chấm tự luận**. Em làm nhiều lượt thì chấm câu của mọi lượt.
+- **Hỏi:** Vì sao số bài chờ chấm tăng nhiều? **Đáp:** Số nay gồm bài của mọi lớp và cả đề luyện, kể cả bài nộp từ trước.
 - **Hỏi:** Đề đã đóng còn chấm được không? **Đáp:** Còn.
+- **Hỏi:** Có cách chấm nhanh nhiều bài không? **Đáp:** Có, tải cả loạt về chữa bằng Claude rồi nạp lên, xem mục F3b.
+
+### F3b. Chữa cả loạt bài tự luận bằng Claude
+- **Ai dùng:** người có quyền **Chấm tay câu tự luận**.
+- **Đường vào:** **Chấm tự luận** → bấm vào đề → **Tải bài về để chữa** hoặc **Nạp bài đã chữa**.
+- **Khái niệm:** ở phần này một bài là một câu tự luận trong một lượt làm, khác cách đếm của số đỏ. Hệ thống không tự chữa bài; Claude là dịch vụ bên ngoài do người dùng tự có.
+- **Tải về:** chọn **Chỉ bài chưa chấm** hoặc **Tất cả** → **Tải về**. Nhiều bài thì chia phần, có nút riêng cho từng phần, ví dụ **Tải phần 1/3**. Nên tải đủ các phần rồi mới bắt đầu chấm.
+- **Trong gói:** thư mục anh (ảnh bài làm), de-bai.md (đề, đáp án, điểm tối đa từng câu), cham-diem.md (file điểm để điền), HUONG-DAN.md (hướng dẫn cho Claude), thư mục hinh-de (hình của đề, nếu có).
+- **Chữa:** đưa gói vào Claude, yêu cầu làm theo HUONG-DAN.md. Có nút **Sao chép hướng dẫn chữa bài**. Kết quả nhận lại: một file .zip gồm cham-diem.md đã điền và thư mục da-chua chứa ảnh đã chữa.
+- **Nạp lên:** **Nạp bài đã chữa** → chọn một file .zip, hoặc nhiều file .md và ảnh → xem bảng đối chiếu, bấm tên học sinh để so ảnh → bỏ tích bài chưa ưng → **Ghi điểm … bài**. Trước khi bấm nút này thì chưa ghi gì.
+- **Tình trạng:** **Sẵn sàng** (tích sẵn); **Đã có điểm** (không tích sẵn, muốn thay thì tích, hoặc **Ghi đè tất cả … bài đã chấm**); **Chưa điền điểm** (bỏ qua); **Lỗi** (không ghi được, có ghi lý do).
+- **Điều kiện:** không đổi mã bài và tên ảnh. Điểm từ 0 đến điểm tối đa của câu, tối đa 2 chữ số thập phân. Nhận xét tối đa 2000 ký tự. Mỗi lần nạp tối đa 500 bài, 1000 file, 300 MB sau giải nén, các file .md tổng 1 MB. Mỗi bài tối đa 10 ảnh đã chữa, loại JPG hoặc PNG.
+- **Cảnh báo:** Claude có thể chấm sai, luôn xem kỹ trước khi ghi. Ghi đè thì điểm cũ bị thay. Gói không ghi họ tên, tài khoản, lớp, nhưng tên học sinh tự viết trên giấy vẫn còn trong ảnh.
+- **Lỗi hay gặp:**
+  - File của đề khác: mở đúng đề đã tải gói về.
+  - "Không tìm thấy file điểm .md": chọn thêm file cham-diem.md đã điền.
+  - "File zip có mật khẩu" hoặc không đọc được: tạo lại file .zip không mật khẩu.
+  - Ảnh không khớp bài nào: tên ảnh đã bị đổi, đặt lại đúng tên trong gói.
+  - Báo zip không có thư mục da-chua: ảnh có thể là ảnh gốc chưa chữa, mở vài bài kiểm tra trước khi ghi.
+  - "Bài này vừa được người khác chấm": điểm của người đó được giữ. Bấm **Kiểm tra lại từ đầu** để xem điểm mới.
+  - Một số bài ghi lỗi: các bài khác vẫn được ghi. Bấm **Thử lại … bài lỗi**.
+- **Hỏi:** Lỡ đóng trang khi đang ghi? **Đáp:** Nạp lại đúng file đó. Bài đã ghi hiện **Đã có điểm**, chỉ cần ghi các bài còn lại.
+- **Hỏi:** Ảnh gốc của học sinh có bị thay không? **Đáp:** Không. Ảnh đã chữa nằm ở khung riêng **Bài đã chữa**.
+- **Hỏi:** Nạp lại lần nữa thì sao? **Đáp:** Có ảnh mới thì thay toàn bộ ảnh đã chữa của bài; không kèm ảnh thì giữ ảnh cũ. Không có nhận xét mới thì giữ nhận xét cũ.
+- **Hỏi:** Chỉ nạp điểm, không có ảnh được không? **Đáp:** Được.
+- **Hỏi:** Sửa điểm sau khi nạp? **Đáp:** Chấm tay như mục F3.
+- **Hỏi:** Chọn riêng vài học sinh để tải được không? **Đáp:** Không. Chỉ chọn được bài chưa chấm hoặc tất cả.
+- **Hỏi:** Học sinh thấy ảnh đã chữa khi nào? **Đáp:** Khi mọi câu tự luận của lượt đó đã chấm xong và đề cho xem lại.
 
 ### F4. Lịch dạy và lương của tôi
 - **Ai dùng:** giáo viên, trợ giảng.
@@ -319,6 +358,7 @@ Lưu ý khi tư vấn cấp quyền: **Xem người dùng** cho thấy danh sác
 - **Các bước:** tích hoặc bỏ tích quyền ở cột của vai trò. Có thể tạo vai trò mới.
 - **Lưu ý:** áp dụng cho mọi người thuộc vai trò, có hiệu lực ngay. Quản trị viên luôn có mọi quyền. Muốn cấp cho một người thì tạo vai trò riêng và gán cho người đó.
 - **Hỏi:** Không muốn giáo viên chấm tự luận? **Đáp:** Bỏ tích **Chấm tay câu tự luận** ở vai trò giáo viên.
+- **Hỏi:** Cho trợ giảng chấm tự luận? **Đáp:** Tích **Chấm tay câu tự luận** ở vai trò trợ giảng, nếu chưa tích. Không cần quyền điểm danh.
 
 ### G7. Lớp học
 - **Ai dùng:** người có quyền **Xem lớp học** và **Quản lý lớp học và học viên của lớp**. Chọn chủ nhiệm và thêm học viên cần thêm **Xem người dùng**.
@@ -329,7 +369,7 @@ Lưu ý khi tư vấn cấp quyền: **Xem người dùng** cho thấy danh sác
 - **Điều kiện:** mã lớp không đổi được sau khi tạo. Một học viên học được nhiều lớp.
 - **Lỗi hay gặp:** không xóa được lớp vì đã có điểm danh, hoặc đang được gán cho đề hay video: hãy tắt lớp. Không tìm được giáo viên hoặc học viên để chọn: thiếu quyền **Xem người dùng**.
 - **Hỏi:** Tắt lớp thì sao? **Đáp:** Học viên không còn thấy đề gán cho lớp. Bài làm và điểm vẫn còn.
-- **Hỏi:** Lớp không có giáo viên chủ nhiệm thì sao? **Đáp:** Không giáo viên nào điểm danh hay chấm tự luận được cho lớp, trừ người có quyền với mọi lớp. Hãy điền chủ nhiệm theo các bước ở trên.
+- **Hỏi:** Lớp không có giáo viên chủ nhiệm thì sao? **Đáp:** Không giáo viên nào điểm danh được cho lớp, trừ người có quyền điểm danh mọi lớp. Bài tự luận vẫn chấm được bình thường. Hãy điền chủ nhiệm theo các bước ở trên.
 
 ### G8. Bảng điểm và báo cáo của lớp
 - **Ai dùng:** người có quyền **Xem lớp học**. Bảng điểm tháng và báo cáo BTVN cần thêm quyền điểm danh.
@@ -367,6 +407,7 @@ Lưu ý khi tư vấn cấp quyền: **Xem người dùng** cho thấy danh sác
   5. Chọn file .md, rồi file Word gốc hoặc PDF để lấy hình.
   6. So với đề gốc, sửa câu sai.
   7. **Import** → chọn **Chỉ nhập vào kho**, **Tạo đề gồm tất cả câu**, hoặc **Tạo đề bốc ngẫu nhiên từ file này**.
+- **Bốc cả câu tự luận:** chọn cách bốc **Theo loại câu**, dùng được cho đề tính điểm và đề luyện. Cách **Chung cả file** và **Theo mức độ** bỏ qua câu tự luận.
 - **Lỗi hay gặp:** thiếu ảnh: chọn lại file Word gốc hoặc ảnh. Công thức khác file Word: sửa câu theo đề gốc; thường do gửi thẳng file Word cho AI. Chưa bấm được **Import**: còn lỗi trong file, hoặc chưa chọn chuyên đề.
 - **Lưu ý:** AI có thể chép sai. Luôn kiểm tra trước khi nhập. Đề tạo ra là bản nháp.
 
@@ -374,9 +415,10 @@ Lưu ý khi tư vấn cấp quyền: **Xem người dùng** cho thấy danh sác
 - **Ai dùng:** người có quyền **Tạo đề thi**.
 - **Các bước:** **Đề thi** → **Tạo mới** → chọn **Đề tính điểm** hoặc **Đề luyện** → điền tên, giờ mở, giờ đóng, số lượt, thời lượng, tỉ lệ đạt, người được thi, cách hiển thị điểm và xem lại → chọn câu hoặc để thêm sau.
 - **Người được thi:** đang để sẵn **Mọi học viên**. Chỉ cho một số lớp làm thì bỏ tích ô đó và tích các lớp.
-- **Giá trị sẵn có:** mọi học viên, 1 lượt, 50 phút, đạt 70%, xem điểm và đáp án ngay sau khi nộp.
+- **Giá trị sẵn có:** mọi học viên, 1 lượt, 50 phút, đạt 70%, xem điểm và đáp án ngay sau khi nộp, **Giáo viên chấm tự luận** đang bật.
 - **Cảnh báo:** muốn giữ kín đáp án thì đổi mục **Xem lại bài & đáp án** trước khi phát hành.
-- **Lưu ý:** công tắc **Giáo viên chấm tự luận** không đổi được sau khi phát hành.
+- **Công tắc Giáo viên chấm tự luận:** có ở cả đề tính điểm và đề luyện. Bật thì tự luận tính vào tổng điểm, và em có làm tự luận chỉ xem được điểm, đáp án sau khi chấm xong. Tắt thì tự luận không tính điểm. Không đổi được sau khi phát hành.
+- **Hỏi:** Muốn học sinh xem đáp án đề luyện ngay dù có tự luận? **Đáp:** Tắt công tắc này trước khi phát hành. Khi đó tự luận không được chấm.
 
 ### G14. Soạn câu và đặt điểm cho đề
 - **Ai dùng:** người có quyền **Sửa đề thi**.
@@ -390,7 +432,7 @@ Lưu ý khi tư vấn cấp quyền: **Xem người dùng** cho thấy danh sác
 - **Đóng và mở lại:** trang của đề → **Đóng đề** hoặc **Mở lại**. Đóng đề thì không ai bắt đầu lượt mới được; có ô chọn buộc nộp các bài đang làm.
 - **Xóa:** trang của đề hoặc danh sách đề.
 - **Cảnh báo:** xóa đề đã có học sinh làm thì kết quả của các em bị xóa theo và không khôi phục được.
-- **Lỗi hay gặp:** chưa phát hành được vì câu chưa có điểm: dùng **Cân đối điểm**.
+- **Lỗi hay gặp:** chưa phát hành được vì câu chưa có điểm, kể cả câu tự luận khi đề bật **Giáo viên chấm tự luận**: dùng **Cân đối điểm** hoặc nhập điểm cho câu đó.
 - **Hỏi:** Sửa đề đã phát hành? **Đáp:** Không sửa trực tiếp được. Dùng **Tạo phiên bản mới** rồi phát hành. Học viên đã nộp có lượt làm mới. Chỉ sai đáp án thì xem mục G18.
 
 ### G16. Giao đề và gửi link
@@ -424,7 +466,7 @@ Lưu ý khi tư vấn cấp quyền: **Xem người dùng** cho thấy danh sác
 - **Cho xem đáp án sau khi thi:** trang của đề → **Mở cho học sinh xem chi tiết**. Có tác dụng ngay với ai đã nộp, nên chỉ bấm khi mọi em đã thi xong. Khóa lại: **Khóa xem lại chi tiết**.
 - **Cảnh báo:** câu đã hủy thì mọi học viên được trọn điểm và không khôi phục được trên phiên bản đó. Buộc nộp kết thúc bài đang làm của học viên.
 - **Hỏi:** Hủy lượt để làm gì? **Đáp:** Lượt đó không tính điểm, học viên được thi lại.
-- **Hỏi:** Cột **Email giáo viên** là gì? **Đáp:** Cho biết bài nộp đã được gửi email cho giáo viên chủ nhiệm chưa. Chỉ gửi khi trung tâm bật chức năng này. Gửi lỗi thì bấm **Gửi lại**.
+- **Hỏi:** Cột **Email giáo viên** là gì? **Đáp:** Cho biết bài nộp đã được gửi email cho giáo viên chủ nhiệm chưa. Chỉ gửi với đề tính điểm và khi trung tâm bật chức năng này. Gửi lỗi thì bấm **Gửi lại**.
 
 ### G19. Câu hỏi bị báo lỗi
 - **Ai dùng:** người có quyền **Xem và xử lý câu hỏi bị báo lỗi**. Sửa đáp án cần thêm quyền **Sửa đáp án và chấm lại**.
@@ -472,6 +514,7 @@ Lưu ý khi tư vấn cấp quyền: **Xem người dùng** cho thấy danh sác
 - **Thu học phí:** bảng **Học viên** → bấm ô trạng thái để đổi **Chưa thu** / **Đã thu**.
 - **Sửa học phí:** đổi **Mức CK**, hoặc sửa số tiền của riêng tháng đó. **sửa tay · về theo CK** để trả về mức thường.
 - **Lịch sử của một em:** bấm tên học viên.
+- **Tên và SĐT phụ huynh:** bấm tên học viên, sửa ở hai ô **Tên phụ huynh**, **SĐT phụ huynh**. Tự lưu khi rời ô, để trống được. Sửa ở đây thì trang **Điểm danh** và số nhận tin Zalo cũng đổi theo.
 - **Ghi thu chi:** **Sổ thu – chi** → **Thêm phiếu thu / chi** → **Lưu phiếu**.
 - **Tải cả tháng:** **Xuất Excel**.
 - **Cảnh báo:** phiếu thu / chi đã lưu không sửa hay xóa được.
@@ -493,6 +536,7 @@ Gặp các câu này thì trả lời đúng như dưới đây.
 | Lấy lại mật khẩu qua email | Không có. Nhờ quản trị viên đặt lại |
 | Gõ lời giải tự luận | Không có. Chỉ gửi ảnh |
 | Sửa bài sau khi nộp | Không được |
+| Phần mềm tự chấm tự luận bằng AI | Không có. Giáo viên tải bài về chữa bằng Claude rồi nạp lên, xem mục F3b |
 | Nộp file bài tập về nhà của video | Không có. File chỉ để xem |
 | Chuyển điểm làm đề sang điểm BTVN | Không tự chuyển. Giáo viên nhập tay |
 | Khôi phục câu đã hủy, tháng công đã xóa trắng, đề đã xóa | Phần mềm không có nút khôi phục. Báo quản trị viên |

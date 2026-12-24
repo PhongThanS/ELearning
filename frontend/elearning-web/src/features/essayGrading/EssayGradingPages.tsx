@@ -1,5 +1,5 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
-import { Badge, Form } from "react-bootstrap";
+import { Badge, Button, Form } from "react-bootstrap";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -9,8 +9,11 @@ import { DataTable, PageHeader, Pager, type Column } from "../../components/comm
 import { Empty, ErrorAlert, Loading } from "../../components/common/Feedback";
 import { formatDateTime } from "../../utils/format";
 import type { EssayGradingExam, EssayGradingStudent, GradingStatus, Paged } from "../../types/api";
+import { DownloadPackageDialog } from "./DownloadPackageDialog";
 import { GradeCard } from "./GradeCard";
 import { GradingStatusFilter } from "./GradingStatusFilter";
+import { ImportGradesDialog } from "./ImportGradesDialog";
+import { PENDING_REFRESH, useRefreshPendingCount, useSyncPendingCount } from "./pendingCount";
 import "../../components/common/tableCells.css";
 import "./essayGrading.css";
 
@@ -115,7 +118,7 @@ function RowLinks({ children }: { children: ReactNode }) {
 
 const rowNumber = <T,>(data: Paged<T> | undefined, row: T) => (data ? (data.page - 1) * data.pageSize + data.items.indexOf(row) + 1 : 0);
 
-/** Trang Chấm tự luận (D-90): các đề có bài tự luận đã nộp. Backend chỉ tính học sinh trong phạm vi người xem. */
+/** Trang Chấm tự luận (D-90): các đề có bài tự luận đã nộp, của học sinh mọi lớp (D-92). */
 export function EssayGradingPage() {
   const { t } = useTranslation();
   const back = useBackState(t("essayGrading.title"));
@@ -124,8 +127,11 @@ export function EssayGradingPage() {
     queryKey: ["essay-grading", "overview", keyword, page],
     queryFn: () => adminApi.essayGrading({ keyword: keyword || undefined, page, pageSize: PAGE_SIZE }),
     placeholderData: keepPreviousData,
+    staleTime: 0,
+    ...PENDING_REFRESH,
   });
   const data = query.data;
+  useSyncPendingCount(query.isPlaceholderData ? undefined : data?.pendingCount, query.dataUpdatedAt);
   usePageInRange(data?.exams, page, (next) => setFilter({ page: next }));
 
   const columns: Column<EssayGradingExam>[] = [
@@ -175,10 +181,7 @@ export function EssayGradingPage() {
               <DataTable data={data.exams} columns={columns} rowKey={(e) => e.examId} isLoading={false} error={null} onPage={(next) => setFilter({ page: next })} />
             </RowLinks>
           )}
-          <p className="small text-secondary mt-2 mb-0">
-            {t("essayGrading.answeredOnly")}
-            {!data.seesAllClasses && <> {t("essayGrading.homeroomOnly")}</>}
-          </p>
+          <p className="small text-secondary mt-2 mb-0">{t("essayGrading.answeredOnly")}</p>
         </>
       )}
     </>
@@ -189,11 +192,14 @@ export function EssayGradingPage() {
 export function EssayGradingExamPage() {
   const { t } = useTranslation();
   const { examId = "" } = useParams();
+  useRefreshPendingCount(examId);
   const { status, keyword, page, setFilter } = useUrlFilter();
+  const [dialog, setDialog] = useState<"download" | "import" | null>(null);
   const query = useQuery({
     queryKey: ["essay-grading", examId, "students", status, keyword, page],
     queryFn: () => adminApi.essayGradingStudents(examId, { status, keyword: keyword || undefined, page, pageSize: PAGE_SIZE }),
     placeholderData: keepPreviousData,
+    staleTime: 0,
   });
   const data = query.data;
   const back = useBackState(data?.name ?? t("essayGrading.title"));
@@ -260,6 +266,14 @@ export function EssayGradingExamPage() {
             <GradingStatusFilter className="" value={status} onChange={(v) => setFilter({ status: v })} />
             <SearchInput value={keyword} onSearch={(v) => setFilter({ keyword: v })} label={t("essayGrading.searchStudent")} />
             <span className="small text-secondary ms-md-auto">{t("essayGrading.openStudentHint")}</span>
+            <Button size="sm" variant="outline-primary" onClick={() => setDialog("download")}>
+              <i className="bi bi-download me-1" aria-hidden="true" />
+              {t("essayPackage.downloadTitle")}
+            </Button>
+            <Button size="sm" variant="outline-primary" onClick={() => setDialog("import")}>
+              <i className="bi bi-upload me-1" aria-hidden="true" />
+              {t("essayPackage.importTitle")}
+            </Button>
           </div>
           {data.students.items.length === 0 ? (
             <Empty icon="bi-check2-circle" text={t(emptyText)} />
@@ -271,6 +285,8 @@ export function EssayGradingExamPage() {
           <p className="small text-secondary mt-2 mb-0">{t("essayGrading.answeredOnly")}</p>
         </>
       )}
+      {dialog === "download" && <DownloadPackageDialog examId={examId} onHide={() => setDialog(null)} />}
+      {dialog === "import" && <ImportGradesDialog examId={examId} onHide={() => setDialog(null)} />}
     </>
   );
 }
@@ -279,10 +295,12 @@ export function EssayGradingExamPage() {
 export function EssayGradingStudentPage() {
   const { t } = useTranslation();
   const { examId = "", userId = "" } = useParams();
+  useRefreshPendingCount(`${examId}/${userId}`);
   const [page, setPage] = useState(1);
   const query = useQuery({
     queryKey: ["manual-grading", examId, "student", userId, page],
     queryFn: () => adminApi.manualGrading(examId, { status: "ALL", userId, page, pageSize: PAGE_SIZE }),
+    refetchOnReconnect: false,
   });
   const items = query.data?.items ?? [];
   const student = items[0];

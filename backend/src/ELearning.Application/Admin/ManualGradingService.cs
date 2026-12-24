@@ -1,12 +1,15 @@
+using System.Globalization;
 using ELearning.Application.AnswerImages;
 using ELearning.Application.Audit;
 using ELearning.Application.Common;
 using ELearning.Application.Common.Abstractions;
+using ELearning.Application.EssayPackages;
 using ELearning.Application.Grading;
 using ELearning.Application.Media;
 using ELearning.Domain.Attempts;
 using ELearning.Domain.Enums;
-using ELearning.Domain.Exams;
+using ELearning.Domain.Grading;
+using ELearning.Domain.Results;
 using ELearning.Shared;
 using ELearning.Shared.Paging;
 using ELearning.Shared.Results;
@@ -45,10 +48,11 @@ public sealed record ManualGradingItemDto(
     DateTime? ManualGradedAt,
     IReadOnlyDictionary<string, string>? Media = null,
     string? TheoryBasis = null,
-    IReadOnlyList<AnswerImageDto>? Images = null);
+    IReadOnlyList<AnswerImageDto>? Images = null,
+    IReadOnlyList<AnswerImageDto>? GradedImages = null);
 
 /// <summary>
-/// Trang Chấm tự luận (D-90). Đơn vị đếm là bài = một học sinh ở một đề, dù nộp mấy lượt: bài đã chấm khi mọi câu tự luận có trả lời
+/// Trang Chấm tự luận (D-90, D-92). Đơn vị đếm là bài = một học sinh ở một đề, dù nộp mấy lượt: bài đã chấm khi mọi câu tự luận có trả lời
 /// ở mọi lượt đã có điểm. Học sinh bỏ trống hết tự luận không được tính.
 /// </summary>
 public sealed record EssayGradingExamQuery : PageRequest
@@ -60,7 +64,7 @@ public sealed record EssayGradingExamQuery : PageRequest
 public sealed record EssayGradingExamDto(
     Guid ExamId, string Code, string Name, DateTime? EndAt, int SubmissionCount, int EssayQuestionCount, int GradedCount);
 
-/// <param name="SeesAllClasses">false: chỉ gồm học sinh các lớp người xem chủ nhiệm.</param>
+/// <param name="SeesAllClasses">Luôn true từ D-92; giữ lại cho trình duyệt còn bản giao diện cũ.</param>
 public sealed record EssayGradingOverviewDto(
     int ExamCount, int SubmissionCount, int PendingCount, int GradedCount, bool SeesAllClasses, PagedResult<EssayGradingExamDto> Exams);
 
@@ -89,9 +93,24 @@ public sealed record EssayGradingStudentsDto(
     int GradedCount,
     PagedResult<EssayGradingStudentDto> Students);
 
-public sealed record ManualGradeRequest(decimal Score, string? Comment);
+/// <param name="Autosave">
+/// Màn chấm tự lưu (D-96): điểm và nhận xét không đổi thì không ghi gì; giờ chấm khác <paramref name="ExpectedGradedAt"/> thì trả GRADE_CHANGED.
+/// </param>
+/// <param name="ExpectedGradedAt">Giờ chấm đang thấy trên màn hình; trống nghĩa là chưa chấm. Chỉ xét khi tự lưu.</param>
+public sealed record ManualGradeRequest(decimal Score, string? Comment, bool Autosave = false, DateTimeOffset? ExpectedGradedAt = null);
 
-public sealed record ManualGradeResultDto(Guid AttemptId, decimal TotalScore, decimal MaxScore, decimal Percentage, bool? Passed, int PendingManualCount);
+/// <param name="Page">Trang của ảnh gốc, từ 1.</param>
+public sealed record GradedImageUpload(int Page, Stream Content);
+
+/// <summary>Điểm, nhận xét và ảnh đã chữa của một bài nạp từ file (D-95).</summary>
+/// <param name="Score">Nhận dấu "," hoặc "."; đọc không theo culture của máy chủ.</param>
+/// <param name="ExpectedGradedAt">Giờ chấm thấy lúc xem trước; trống nghĩa là lúc đó chưa chấm.</param>
+public sealed record ManualGradeWithImagesRequest(
+    string? Score, string? Comment, string? ExpectedGradedAt, IReadOnlyList<GradedImageUpload> Images);
+
+/// <param name="ManualGradedAt">Giờ chấm của câu vừa ghi, đúng như danh sách câu trả về; lần tự lưu sau gửi lại làm <c>ExpectedGradedAt</c>.</param>
+public sealed record ManualGradeResultDto(
+    Guid AttemptId, decimal TotalScore, decimal MaxScore, decimal Percentage, bool? Passed, int PendingManualCount, DateTime? ManualGradedAt);
 
 public interface IManualGradingService
 {
@@ -99,10 +118,17 @@ public interface IManualGradingService
 
     Task<Result<ManualGradeResultDto>> GradeAsync(Guid attemptId, Guid attemptQuestionId, ManualGradeRequest request, CancellationToken ct);
 
+    /// <summary>
+    /// Ghi điểm, nhận xét và ảnh đã chữa trong một transaction (D-95). Bài đã được chấm lại sau lúc xem trước thì trả GRADE_CHANGED, không ghi gì.
+    /// Có ảnh thì thay cả bộ ảnh chữa đang dùng; không có ảnh hoặc nhận xét thì giữ cái đang có.
+    /// </summary>
+    Task<Result<ManualGradeResultDto>> GradeWithImagesAsync(
+        Guid attemptId, Guid attemptQuestionId, ManualGradeWithImagesRequest request, CancellationToken ct);
+
     /// <summary>Các đề đang có bài tự luận đã nộp, đề còn bài chưa chấm xếp trước.</summary>
     Task<EssayGradingOverviewDto> OverviewAsync(EssayGradingExamQuery query, CancellationToken ct);
 
-    /// <summary>Các học sinh có bài tự luận ở một đề, trong phạm vi người xem.</summary>
+    /// <summary>Các học sinh có bài tự luận ở một đề.</summary>
     Task<Result<EssayGradingStudentsDto>> ListStudentsAsync(Guid examId, EssayGradingStudentQuery query, CancellationToken ct);
 
     /// <summary>Số bài còn câu tự luận chưa chấm (số đỏ trên menu), bằng PendingCount của tổng quan.</summary>
@@ -112,7 +138,7 @@ public interface IManualGradingService
 /// <summary>
 /// Chấm tay câu tự luận của phiên bản MANUAL (D-80, docs/02-nghiep-vu.md mục 2.3). Chấm xong một câu thì chấm lại cả lượt thi từ
 /// snapshot (D-01) để tổng điểm, số câu đúng và trạng thái đạt luôn nhất quán; điểm chấm tay nằm ở AttemptAnswer.
-/// Phiên bản NONE giữ như D-70: không có trong danh sách chấm và không chấm được. Mọi API giới hạn theo <see cref="GradingScope"/> (D-90).
+/// Phiên bản NONE giữ như D-70: không có trong danh sách chấm và không chấm được. Ai có <c>Attempt.Grade</c> đều chấm được bài của mọi học sinh, không theo lớp (D-92).
 /// </summary>
 internal sealed class ManualGradingService(
     IAppDbContext db,
@@ -120,12 +146,17 @@ internal sealed class ManualGradingService(
     IGradingService grading,
     IAuditService audit,
     ICurrentUser currentUser,
-    IUserAccessService userAccess,
     TimeProvider time,
     MediaLinks mediaLinks,
-    AnswerImageLinks imageLinks) : IManualGradingService
+    AnswerImageLinks imageLinks,
+    IAnswerImageStore imageStore) : IManualGradingService
 {
     private const int MaxCommentLength = 2000;
+
+    private static readonly Error AnswerNotFound = Error.NotFound(ErrorCodes.AttemptNotFound, "Không tìm thấy câu trả lời.");
+
+    /// <summary>Phần chỉ có khi nạp từ file: giờ chấm đã thấy lúc xem trước và ảnh (file đã ghi ra đĩa).</summary>
+    private sealed record ImportedGrade(DateTime? ExpectedGradedAt, IReadOnlyList<(int Page, AnswerImageFile File)> Images);
 
     public async Task<Result<PagedResult<ManualGradingItemDto>>> ListAsync(Guid examId, ManualGradingQuery query, CancellationToken ct)
     {
@@ -134,9 +165,8 @@ internal sealed class ManualGradingService(
             return Error.NotFound(ErrorCodes.ExamNotFound, "Không tìm thấy đề thi.");
         }
 
-        var teacherId = await userAccess.GetGradingTeacherAsync(currentUser, ct);
         var items =
-            from x in Essays(teacherId)
+            from x in GradableEssays.Query(db)
             join u in db.Users.AsNoTracking() on x.Attempt.UserId equals u.Id
             where x.Attempt.ExamId == examId && x.Answer.IsAnswered
             select new { aq = x.Question, answer = x.Answer, a = x.Attempt, eq = x.Snapshot, u };
@@ -183,40 +213,17 @@ internal sealed class ManualGradingService(
                 null,
                 x.eq.TheoryBasis))
             .ToListAsync(ct);
-        var images = await imageLinks.LoadAsync(db, page.ConvertAll(i => i.AttemptQuestionId), ct);
+        var ids = page.ConvertAll(i => i.AttemptQuestionId);
+        var images = await imageLinks.LoadAsync(db, ids, ct);
+        var gradedImages = await imageLinks.LoadGradedAsync(db, ids, ct);
         var withMedia = page.ConvertAll(i => i with
         {
             Media = mediaLinks.For(i.Content, i.Explanation, i.TheoryBasis),
             Images = images[i.AttemptQuestionId].ToList(),
+            GradedImages = gradedImages[i.AttemptQuestionId].ToList(),
         });
         return new PagedResult<ManualGradingItemDto>(withMedia, query.Page, query.PageSize, total);
     }
-
-    private sealed class EssayRow
-    {
-        public required AttemptQuestion Question { get; init; }
-        public required AttemptAnswer Answer { get; init; }
-        public required ExamAttempt Attempt { get; init; }
-        public required ExamQuestion Snapshot { get; init; }
-    }
-
-    /// <summary>
-    /// Câu tự luận chưa hủy trong các lượt đã nộp của phiên bản MANUAL, thuộc phạm vi chấm của <paramref name="teacherId"/>.
-    /// Câu có trả lời (<c>IsAnswered</c>) là câu cần chấm; câu bỏ trống được 0 điểm, không chờ chấm.
-    /// Nối thẳng bảng câu trả lời (mỗi câu luôn có một dòng) thay cho <c>Question.Answer</c>: điều hướng nằm trong hàm gộp
-    /// thì EF sinh truy vấn con cho từng lượt thi, chậm gấp nhiều lần.
-    /// </summary>
-    private IQueryable<EssayRow> Essays(Guid? teacherId) =>
-        from a in db.ExamAttempts.AsNoTracking().InGradingScope(db, teacherId)
-        join aq in db.AttemptQuestions.AsNoTracking() on a.Id equals aq.AttemptId
-        join answer in db.AttemptAnswers.AsNoTracking() on aq.Id equals answer.AttemptQuestionId
-        join v in db.ExamVersions.AsNoTracking() on a.ExamVersionId equals v.Id
-        join eq in db.ExamQuestions.AsNoTracking() on aq.ExamQuestionId equals eq.Id
-        where (a.Status == AttemptStatus.Submitted || a.Status == AttemptStatus.AutoSubmitted)
-            && v.EssayGradingMode == EssayGradingMode.Manual
-            && eq.QuestionType == QuestionType.Essay
-            && !eq.IsVoided
-        select new EssayRow { Question = aq, Answer = answer, Attempt = a, Snapshot = eq };
 
     private sealed class EssaySubmission
     {
@@ -235,7 +242,7 @@ internal sealed class ManualGradingService(
     }
 
     /// <summary>Mỗi dòng là một bài (một học sinh ở một đề), gộp mọi lượt có câu cần chấm.</summary>
-    private static IQueryable<EssaySubmission> Submissions(IQueryable<EssayRow> essays) =>
+    private static IQueryable<EssaySubmission> Submissions(IQueryable<GradableEssay> essays) =>
         essays
             .GroupBy(x => new { x.Attempt.ExamId, x.Attempt.UserId, x.Attempt.Id, x.Attempt.SubmittedAt })
             .Select(g => new
@@ -263,8 +270,7 @@ internal sealed class ManualGradingService(
     public async Task<int> PendingCountAsync(CancellationToken ct)
     {
         // Menu hỏi số này liên tục: bài chờ chấm là bài còn ít nhất một câu cần chấm chưa có điểm, không cần gộp cả bài
-        var teacherId = await userAccess.GetGradingTeacherAsync(currentUser, ct);
-        return await Essays(teacherId)
+        return await GradableEssays.Query(db)
             .Where(x => x.Answer.IsAnswered && x.Answer.ManualScore == null)
             .Select(x => new { x.Attempt.ExamId, x.Attempt.UserId })
             .Distinct()
@@ -273,8 +279,7 @@ internal sealed class ManualGradingService(
 
     public async Task<EssayGradingOverviewDto> OverviewAsync(EssayGradingExamQuery query, CancellationToken ct)
     {
-        var teacherId = await userAccess.GetGradingTeacherAsync(currentUser, ct);
-        var perExam = Submissions(Essays(teacherId))
+        var perExam = Submissions(GradableEssays.Query(db))
             .GroupBy(s => s.ExamId)
             .Select(g => new
             {
@@ -305,25 +310,23 @@ internal sealed class ManualGradingService(
             .ToListAsync(ct);
         var (submissions, graded) = (totals?.Submissions ?? 0, totals?.Graded ?? 0);
         return new EssayGradingOverviewDto(
-            totals?.Exams ?? 0, submissions, submissions - graded, graded, SeesAllClasses: teacherId is null,
+            totals?.Exams ?? 0, submissions, submissions - graded, graded, SeesAllClasses: true,
             new PagedResult<EssayGradingExamDto>(page, query.Page, query.PageSize, total));
     }
 
     public async Task<Result<EssayGradingStudentsDto>> ListStudentsAsync(Guid examId, EssayGradingStudentQuery query, CancellationToken ct)
     {
-        var teacherId = await userAccess.GetGradingTeacherAsync(currentUser, ct);
         var exam = await db.Exams.AsNoTracking().Where(e => e.Id == examId)
             .Select(e => new { e.Code, e.Name, e.EndAt }).SingleOrDefaultAsync(ct);
-        var submissions = Submissions(Essays(teacherId).Where(x => x.Attempt.ExamId == examId));
-        var totals = await submissions.GroupBy(_ => 1)
-            .Select(g => new { Count = g.Count(), Graded = g.Count(s => s.PendingCount == 0), EssayCount = g.Max(s => s.EssayCount) })
-            .SingleOrDefaultAsync(ct);
-
-        // Người bị giới hạn theo lớp không phân biệt được đề không tồn tại với đề không có bài của lớp mình
-        if (exam is null || (totals is null && teacherId is not null))
+        if (exam is null)
         {
             return Error.NotFound(ErrorCodes.ExamNotFound, "Không tìm thấy đề thi.");
         }
+
+        var submissions = Submissions(GradableEssays.Query(db).Where(x => x.Attempt.ExamId == examId));
+        var totals = await submissions.GroupBy(_ => 1)
+            .Select(g => new { Count = g.Count(), Graded = g.Count(s => s.PendingCount == 0), EssayCount = g.Max(s => s.EssayCount) })
+            .SingleOrDefaultAsync(ct);
 
         submissions = query.Status?.ToUpperInvariant() switch
         {
@@ -352,23 +355,141 @@ internal sealed class ManualGradingService(
             new PagedResult<EssayGradingStudentDto>(page, query.Page, query.PageSize, total));
     }
 
-    public async Task<Result<ManualGradeResultDto>> GradeAsync(
-        Guid attemptId, Guid attemptQuestionId, ManualGradeRequest request, CancellationToken ct)
+    public Task<Result<ManualGradeResultDto>> GradeAsync(
+        Guid attemptId, Guid attemptQuestionId, ManualGradeRequest request, CancellationToken ct) =>
+        GradeAsync(attemptId, attemptQuestionId, request, import: null, ct);
+
+    public async Task<Result<ManualGradeResultDto>> GradeWithImagesAsync(
+        Guid attemptId, Guid attemptQuestionId, ManualGradeWithImagesRequest request, CancellationToken ct)
     {
-        var teacherId = await userAccess.GetGradingTeacherAsync(currentUser, ct);
+        // Kiểm tra trước khi đọc / ghi file; mọi điều kiện được kiểm tra lại khi đã khóa lượt thi
+        if (!await db.AttemptQuestions.AnyAsync(q => q.Id == attemptQuestionId && q.AttemptId == attemptId, ct))
+        {
+            return AnswerNotFound;
+        }
+
+        if (!NumericAnswerParser.TryParse(request.Score, out var score))
+        {
+            return Error.Validation(ErrorCodes.InvalidNumberFormat, "Điểm không hợp lệ. Ví dụ hợp lệ: 1,25 hoặc 1.25", "score");
+        }
+
+        DateTime? expectedGradedAt = null;
+        if (!string.IsNullOrWhiteSpace(request.ExpectedGradedAt))
+        {
+            if (!DateTimeOffset.TryParse(
+                request.ExpectedGradedAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed))
+            {
+                return Error.Validation(ErrorCodes.ValidationFailed, "Giờ chấm lúc xem trước không hợp lệ.", "expectedGradedAt");
+            }
+
+            expectedGradedAt = parsed.UtcDateTime;
+        }
+
+        var files = await ReadImagesAsync(request.Images, ct);
+        if (files.IsFailure)
+        {
+            return Result<ManualGradeResultDto>.Failure(files.Errors);
+        }
+
+        // Ghi file trước, lưu DB sau, không lưu được thì xóa file (docs/10-bay-ky-thuat.md mục 19d)
+        var saved = false;
+        try
+        {
+            foreach (var (_, file) in files.Value)
+            {
+                await imageStore.SaveAsync(file.StorageKey, file.Content, ct);
+            }
+
+            var result = await GradeAsync(
+                attemptId, attemptQuestionId, new ManualGradeRequest(score, request.Comment), new ImportedGrade(expectedGradedAt, files.Value), ct);
+            saved = result.IsSuccess;
+            return result;
+        }
+        finally
+        {
+            if (!saved)
+            {
+                foreach (var (_, file) in files.Value)
+                {
+                    imageStore.Delete(file.StorageKey);
+                }
+            }
+        }
+    }
+
+    private static async Task<Result<List<(int Page, AnswerImageFile File)>>> ReadImagesAsync(
+        IReadOnlyList<GradedImageUpload> images, CancellationToken ct)
+    {
+        if (images.Count > AttemptAnswerImage.MaxPerAnswer)
+        {
+            return Error.Validation(ErrorCodes.TooManyAnswerImages, $"Mỗi bài tối đa {AttemptAnswerImage.MaxPerAnswer} ảnh đã chữa.", "images");
+        }
+
+        if (images.Any(i => !AttemptAnswerGradedImage.IsValidPage(i.Page)) || images.DistinctBy(i => i.Page).Count() != images.Count)
+        {
+            return Error.Validation(
+                ErrorCodes.ValidationFailed, $"Số trang phải từ 1 đến {AttemptAnswerImage.MaxPerAnswer} và không trùng nhau.", "pages");
+        }
+
+        var files = new List<(int Page, AnswerImageFile File)>(images.Count);
+        long total = 0;
+        foreach (var image in images)
+        {
+            var file = await AnswerImageFile.ReadAsync(image.Content, "images", ct);
+            if (file.IsFailure)
+            {
+                return Result<List<(int Page, AnswerImageFile File)>>.Failure(file.Errors);
+            }
+
+            total += file.Value.Content.Length;
+            if (total > AttemptAnswerGradedImage.MaxTotalBytes)
+            {
+                return Error.Validation(
+                    ErrorCodes.MediaTooLarge, $"Tổng ảnh đã chữa của một bài tối đa {AttemptAnswerGradedImage.MaxTotalBytes / 1024 / 1024} MB.", "images");
+            }
+
+            files.Add((image.Page, file.Value));
+        }
+
+        return files;
+    }
+
+    /// <summary>Thay cả bộ ảnh chữa đang dùng; ảnh cũ chỉ bị ẩn (D-16).</summary>
+    private async Task ReplaceGradedImagesAsync(
+        Guid answerId, IReadOnlyList<(int Page, AnswerImageFile File)> images, DateTime now, CancellationToken ct)
+    {
+        var current = await db.AttemptAnswerGradedImages.Where(i => i.AttemptAnswerId == answerId && i.ReplacedAt == null).ToListAsync(ct);
+        if (current.Count > 0)
+        {
+            current.ForEach(i => i.Replace(now));
+            // Ghi ngay: chỉ mục duy nhất theo trang được kiểm ở từng dòng, ảnh cũ phải nhường chỗ trước khi thêm ảnh mới
+            await db.SaveChangesAsync(ct);
+        }
+
+        foreach (var (page, file) in images)
+        {
+            db.AttemptAnswerGradedImages.Add(new AttemptAnswerGradedImage(
+                answerId, page, file.StorageKey, file.ContentType, file.Content.Length, currentUser.RequiredUserId, now));
+        }
+    }
+
+    private async Task<Result<ManualGradeResultDto>> GradeAsync(
+        Guid attemptId, Guid attemptQuestionId, ManualGradeRequest request, ImportedGrade? import, CancellationToken ct)
+    {
         return await db.InTransactionAsync<Result<ManualGradeResultDto>>(
             async () =>
             {
+                // Khối này có thể chạy lại khi mất kết nối: bỏ mọi thay đổi của lần trước
+                db.ChangeTracker.Clear();
                 // Khóa lượt thi như lưu đáp án / nộp bài / chấm lại (D-21)
                 await attemptLock.LockAsync(attemptId, ct);
                 var attempt = await db.ExamAttempts
-                    .InGradingScope(db, teacherId)
                     .Include(a => a.Questions).ThenInclude(q => q.Answer).ThenInclude(a => a.SelectedOptions)
                     .SingleOrDefaultAsync(a => a.Id == attemptId, ct);
                 var question = attempt?.Questions.FirstOrDefault(q => q.Id == attemptQuestionId);
                 if (attempt is null || question is null)
                 {
-                    return Error.NotFound(ErrorCodes.AttemptNotFound, "Không tìm thấy câu trả lời.");
+                    return AnswerNotFound;
                 }
 
                 if (request.Comment is { Length: > MaxCommentLength })
@@ -403,23 +524,68 @@ internal sealed class ManualGradingService(
                     return Error.Business(ErrorCodes.AnswerEmpty, "Học viên bỏ trống câu này (0 điểm), không cần chấm.");
                 }
 
+                if (import is not null && question.Answer.ManualGradedAt != import.ExpectedGradedAt)
+                {
+                    return Error.Conflict(ErrorCodes.GradeChanged, "Bài này vừa được chấm sau lúc xem trước. Hãy nạp lại file để xem điểm hiện tại.");
+                }
+
                 var result = await db.ExamResults.SingleAsync(r => r.AttemptId == attemptId, ct);
+                if (request.Autosave)
+                {
+                    // Trùng với điểm đang có (gồm gửi lại sau khi mất phản hồi): xong, không thêm dòng audit. Xét trước giờ chấm
+                    if (question.Answer.HasManualGrade(request.Score, request.Comment))
+                    {
+                        return ToDto(attempt.Id, result, question.Answer);
+                    }
+
+                    if (question.Answer.ManualGradedAt != request.ExpectedGradedAt?.UtcDateTime)
+                    {
+                        return Error.Conflict(ErrorCodes.GradeChanged, "Câu này vừa có điểm mới từ nơi khác nên chưa lưu điểm của bạn.");
+                    }
+                }
+
                 var old = new { question.Answer.ManualScore, question.Answer.ManualComment, result.TotalScore };
                 var now = time.GetUtcNow().UtcDateTime;
-                question.Answer.GradeManually(request.Score, snapshot.Score, request.Comment, currentUser.RequiredUserId, now);
+                // PostgreSQL chỉ giữ tới micro giây: bỏ phần lẻ để giờ trả về khớp giờ đọc lại từ CSDL
+                now = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond));
+                // Nạp từ file mà thiếu nhận xét thì giữ nhận xét đang có, như ảnh đã chữa; chấm tay để trống là xóa nhận xét
+                var comment = import is not null && string.IsNullOrWhiteSpace(request.Comment) ? question.Answer.ManualComment : request.Comment;
+                // Tự lưu mà chỉ sửa nhận xét thì tổng điểm không đổi: khỏi nạp đáp án và ghi lại mọi câu của lượt thi
+                var regrade = !request.Autosave || question.Answer.ManualScore != request.Score;
+                question.Answer.GradeManually(request.Score, snapshot.Score, comment, currentUser.RequiredUserId, now);
 
-                var score = await grading.GradeAsync(attempt, ct);
-                result.ApplyManualGrading(score, now);
+                if (import is { Images.Count: > 0 })
+                {
+                    await ReplaceGradedImagesAsync(question.Answer.Id, import.Images, now, ct);
+                }
+
+                if (regrade)
+                {
+                    result.ApplyManualGrading(await grading.GradeAsync(attempt, ct), now);
+                }
+
                 audit.Write(
                     AuditActions.AnswerManuallyGraded,
                     "AttemptAnswer",
                     question.Answer.Id,
                     old,
-                    new { question.Answer.ManualScore, question.Answer.ManualComment, result.TotalScore, AttemptId = attemptId });
+                    import is null
+                        ? new { question.Answer.ManualScore, question.Answer.ManualComment, result.TotalScore, AttemptId = attemptId }
+                        : new
+                        {
+                            question.Answer.ManualScore,
+                            question.Answer.ManualComment,
+                            result.TotalScore,
+                            AttemptId = attemptId,
+                            Source = "IMPORT",
+                            ImageCount = import.Images.Count,
+                        });
                 await db.SaveChangesAsync(ct);
-                return new ManualGradeResultDto(
-                    attempt.Id, result.TotalScore, result.MaxScore, result.Percentage, result.Passed, result.PendingManualCount);
+                return ToDto(attempt.Id, result, question.Answer);
             },
             ct);
     }
+
+    private static ManualGradeResultDto ToDto(Guid attemptId, ExamResult result, AttemptAnswer answer) =>
+        new(attemptId, result.TotalScore, result.MaxScore, result.Percentage, result.Passed, result.PendingManualCount, answer.ManualGradedAt);
 }

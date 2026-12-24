@@ -133,7 +133,8 @@ docker compose up -d --build
   docker compose up -d --no-build   # thêm các file -f docker-compose.prod.yml / override nếu server đang dùng
   ```
 
-  Nếu migration mới không tương thích với bản cũ thì khôi phục từ file `.dump` (`docs/09-van-hanh.md` mục 6).
+  - **Lùi qua bản chuyển đề luyện sang chấm tự luận (D-94):** làm theo `docs/09-van-hanh.md` mục 5.8, dùng tag `truoc-d94` thay cho `prev` và chạy thêm một file SQL.
+  - Migration mới không tương thích với bản cũ và không có cách lùi riêng thì mới khôi phục từ file `.dump` (`docs/09-van-hanh.md` mục 6). **Khôi phục `.dump` làm mất mọi bài nộp và điểm chấm sau lúc deploy**, nên chỉ là cách cuối.
 - Build ngay trên server (dự phòng, khi máy dev không có Docker): `ssh -p 24700 root@<server> "bash /opt/elearning/deploy/linux/update.sh"`. Nếu đứng quá 10 phút ở `migrate bundle` thì dừng và build ở máy dev.
 - Dung lượng ổ đĩa: script đã dọn image cũ (giữ tag `prev`) và xóa file image sau khi cập nhật thành công; không dùng `docker system prune --volumes` vì sẽ xóa database.
 

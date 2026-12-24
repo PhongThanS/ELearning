@@ -120,7 +120,7 @@ export function ImportDrawForm({
 
       {rows.length === 0 && <Alert variant="warning" className="small py-2 mb-2">{t(mode === "LEVEL" ? "importDraw.noLevel" : "importDraw.noQuestion")}</Alert>}
       {unleveled > 0 && <div className="small text-warning-emphasis mb-2">{t("importDraw.unleveled", { value: unleveled })}</div>}
-      {skippedEssays > 0 && <div className="small text-secondary mb-2">{t(kind === "PRACTICE" ? "importDraw.essaysPractice" : "importDraw.essaysSkipped", { value: skippedEssays })}</div>}
+      {skippedEssays > 0 && <div className="small text-secondary mb-2">{t("importDraw.essaysSkipped", { value: skippedEssays })}</div>}
 
       <div className="d-flex flex-wrap align-items-center gap-2">
         <InputGroup size="sm" style={{ width: "auto" }}>

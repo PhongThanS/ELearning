@@ -5,7 +5,7 @@ import { ToastProvider } from "../../components/common/Feedback";
 import { accountingApi } from "../../services/api";
 import type { AccountingOverview, TuitionHistory, TuitionMonth, TuitionPaymentInput } from "../../types/api";
 import { AccountingPage } from "./AccountingPage";
-import { contentWithClass, defaultEntryDate, isPastMonth } from "./accountingLogic";
+import { contentWithClass, defaultEntryDate, isPastMonth, isValidPhone } from "./accountingLogic";
 
 const levels = { level1: 1600000, level2: 1300000, level3: 1100000 };
 const overview = (year: number, month: number): AccountingOverview => ({
@@ -17,7 +17,7 @@ const overview = (year: number, month: number): AccountingOverview => ({
 });
 const month = (m: number, patch: Partial<TuitionMonth> = {}): TuitionMonth => ({ year: 2026, month: m, fee: 1600000, feeOverride: null, isPaid: false, paidDate: null, method: null, note: null, ...patch });
 const history = (discountLevel: number): TuitionHistory => ({
-  studentId: "s1", fullName: "Nguyễn Văn An", userName: "an", classCodes: ["2K10T1"], discountLevel, note: null, levels,
+  studentId: "s1", fullName: "Nguyễn Văn An", userName: "an", classCodes: ["2K10T1"], discountLevel, note: null, parentName: null, parentPhone: null, levels,
   months: [month(10, { isPaid: true, paidDate: "2026-10-05", method: "Tiền mặt" }), month(11), month(12)],
 });
 
@@ -287,5 +287,89 @@ describe("hai lần sửa liền nhau không ghi đè nhau (BUG-A06)", () => {
     await userEvent.tab();
     await waitFor(() => expect(server.levels.level3).toBe(1150000), { timeout: 3000 });
     expect(server.levels).toEqual({ level1: 1600000, level2: 1350000, level3: 1150000 });
+  });
+});
+
+describe("phụ huynh trong popup lịch sử (D-97)", () => {
+  let server: TuitionHistory;
+
+  const open = async (parent: Partial<TuitionHistory> = {}) => {
+    server = { ...history(1), ...parent };
+    vi.spyOn(accountingApi, "history").mockImplementation(() => Promise.resolve(structuredClone(server)));
+    const update = vi.spyOn(accountingApi, "updateParent").mockImplementation((studentId, body) => {
+      server = {
+        ...server,
+        ...(body.parentName !== undefined && { parentName: body.parentName || null }),
+        ...(body.parentPhone !== undefined && { parentPhone: body.parentPhone || null }),
+      };
+      const { parentName, parentPhone } = server;
+      return new Promise((resolve) => setTimeout(() => resolve({ studentId, parentName, parentPhone }), 60));
+    });
+    setup();
+    await userEvent.click(await screen.findByRole("button", { name: "Học viên (1)" }));
+    await userEvent.click(screen.getByText("Nguyễn Văn An"));
+    const name = await screen.findByLabelText("Tên phụ huynh");
+    return { update, name, phone: screen.getByLabelText("SĐT phụ huynh") };
+  };
+
+  it("hiện dữ liệu đã có; rời ô mà không đổi thì không gọi API", async () => {
+    const { update, name, phone } = await open({ parentName: "Mẹ Lan", parentPhone: "0912 345 678" });
+    expect(name).toHaveValue("Mẹ Lan");
+    expect(phone).toHaveValue("0912 345 678");
+    await userEvent.click(name);
+    await userEvent.type(phone, " ");
+    await userEvent.tab();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("gõ hai ô liền nhau: mỗi ô một lệnh, không ghi đè nhau, không tải lại bảng tháng", async () => {
+    const { update, name, phone } = await open();
+    const loads = vi.mocked(accountingApi.overview).mock.calls.length;
+    const reads = vi.mocked(accountingApi.history).mock.calls.length;
+    await userEvent.type(name, " Bố Hùng ");
+    await userEvent.type(phone, "0987654321{Enter}");
+    await waitFor(() => expect(update.mock.calls).toEqual([["s1", { parentName: "Bố Hùng" }], ["s1", { parentPhone: "0987654321" }]]));
+    await waitFor(() => expect(screen.getByLabelText("Tên phụ huynh")).toHaveValue("Bố Hùng"));
+    expect(screen.getByLabelText("SĐT phụ huynh")).toHaveValue("0987654321");
+    expect(server).toMatchObject({ parentName: "Bố Hùng", parentPhone: "0987654321" });
+    expect(accountingApi.overview).toHaveBeenCalledTimes(loads);
+    expect(accountingApi.history).toHaveBeenCalledTimes(reads);
+  });
+
+  it("số điện thoại sai thì báo và không gửi; xóa trắng thì lưu rỗng", async () => {
+    const { update, phone } = await open({ parentPhone: "0912345678" });
+    await userEvent.clear(phone);
+    await userEvent.type(phone, "09abc");
+    await userEvent.tab();
+    expect(phone).toHaveClass("is-invalid");
+    expect(screen.getAllByText(/Chưa lưu: số điện thoại/).length).toBeGreaterThan(0);
+    expect(update).not.toHaveBeenCalled();
+    await userEvent.clear(phone);
+    expect(phone).not.toHaveClass("is-invalid");
+    await userEvent.tab();
+    await waitFor(() => expect(update).toHaveBeenCalledWith("s1", { parentPhone: "" }));
+  });
+
+  it("đang gõ mà bấm Esc đóng popup vẫn lưu", async () => {
+    const { update, name } = await open();
+    await userEvent.type(name, "Mẹ Lan{Escape}");
+    await waitFor(() => expect(update).toHaveBeenCalledWith("s1", { parentName: "Mẹ Lan" }));
+  });
+
+  it("lưu lỗi thì báo, giữ chữ đang gõ và rời ô lần nữa thì gửi lại", async () => {
+    const { update, name } = await open();
+    update.mockRejectedValueOnce(new Error("Mất kết nối"));
+    await userEvent.type(name, "Mẹ Lan");
+    await userEvent.tab();
+    expect(await screen.findByText(/Mất kết nối/)).toBeInTheDocument();
+    expect(name).toHaveValue("Mẹ Lan");
+    await userEvent.click(name);
+    await userEvent.tab();
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+  });
+
+  it("quy tắc số điện thoại giống backend", () => {
+    expect(["0912345678", "+84 912.345-678", "12345678"].every(isValidPhone)).toBe(true);
+    expect(["1234567", "0912 345 678a", "0".repeat(21), "(028)12345678"].some(isValidPhone)).toBe(false);
   });
 });

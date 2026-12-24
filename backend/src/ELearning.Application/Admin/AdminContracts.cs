@@ -66,7 +66,8 @@ public sealed record AdminAnswerDto(
     int QuestionOrder = 0,
     IReadOnlyList<AnswerImageDto>? Images = null,
     decimal? ManualScore = null,
-    string? ManualComment = null);
+    string? ManualComment = null,
+    IReadOnlyList<AnswerImageDto>? GradedImages = null);
 
 public sealed record AdminEventDto(AttemptEventType Type, DateTime? ClientTime, DateTime ServerTime, string? IpAddress, string? Detail);
 

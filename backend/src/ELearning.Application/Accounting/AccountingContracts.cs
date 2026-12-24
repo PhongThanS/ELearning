@@ -50,6 +50,10 @@ public sealed record TuitionMonthDto(
     string? Method,
     string? Note);
 
+/// <summary>
+/// <c>ParentName</c>, <c>ParentPhone</c> lấy từ <c>StudentContacts</c>, dùng chung với trang Người dùng, Điểm danh và tin Zalo (D-97).
+/// Chỉ trả ở đây, không đưa vào danh sách cả tháng hay file Excel.
+/// </summary>
 public sealed record TuitionHistoryDto(
     Guid StudentId,
     string FullName,
@@ -57,10 +61,17 @@ public sealed record TuitionHistoryDto(
     IReadOnlyList<string> ClassCodes,
     int DiscountLevel,
     string? Note,
+    string? ParentName,
+    string? ParentPhone,
     TuitionLevelsDto Levels,
     IReadOnlyList<TuitionMonthDto> Months);
 
 public sealed record UpdateTuitionProfileRequest(int DiscountLevel, string? Note);
+
+/// <summary>Sửa từng phần liên hệ phụ huynh (D-97): không gửi hoặc <c>null</c> = giữ nguyên, chuỗi rỗng = xóa.</summary>
+public sealed record UpdateTuitionParentRequest(string? ParentName, string? ParentPhone);
+
+public sealed record TuitionParentDto(Guid StudentId, string? ParentName, string? ParentPhone);
 
 public sealed record UpdateTuitionPaymentRequest(bool IsPaid, decimal? FeeOverride, DateOnly? PaidDate, string? Method, string? Note);
 

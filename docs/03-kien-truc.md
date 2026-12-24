@@ -27,6 +27,7 @@
 | Routing | React Router |
 | UI | Bootstrap 5 + `react-bootstrap` (không thêm UI framework thứ hai); icon `bootstrap-icons`; phông `@fontsource/be-vietnam-pro` |
 | PDF | `pdfjs-dist` (đọc PDF trên máy người dùng để cắt hình, D-50) |
+| Zip | `fflate` 0.8.4 (MIT, không phụ thuộc gói khác): giải nén bài đã chữa trên trình duyệt (D-95). Chỉ dùng hàm đồng bộ, vì bản chạy nền tạo worker từ `blob:`, có thể bị CSP chặn |
 | HTTP | Axios (một instance duy nhất) |
 | Server state | TanStack Query |
 | Form | React Hook Form + Zod |
@@ -176,12 +177,13 @@ Không viết hàng trăm lệnh `.Has...()` trong `OnModelCreating`; dùng `App
 | `IAttemptService` | Start, tải, lưu đáp án, nộp, tự nộp, ghi sự kiện, kiểm tra quyền sở hữu và thời hạn | Tự chấm (phải gọi `IGradingService`) |
 | `IAttemptAdminService` | Gia hạn, buộc nộp, hủy, cấp thêm lượt | |
 | `IGradingService` | Khóa đáp án, tải dữ liệu chấm, chấm từng câu, tính tổng | Biết về HTTP, JWT, UI; chạy ngoài transaction lưu kết quả |
-| `IManualGradingService` | Chấm tay câu tự luận của phiên bản `MANUAL` (D-80); số liệu trang Chấm tự luận, giới hạn theo lớp chủ nhiệm (D-90) | Chấm phiên bản `NONE`; sửa bài làm; trả bài ngoài phạm vi của người gọi |
+| `IManualGradingService` | Chấm tay câu tự luận của phiên bản `MANUAL` (D-80); số liệu trang Chấm tự luận (D-90), gồm học sinh mọi lớp (D-92); ghi điểm kèm ảnh đã chữa (D-95) | Chấm phiên bản `NONE`; sửa bài làm |
+| `IEssayPackageService`, `IEssayImportService` | Tạo gói bài tự luận để chữa bên ngoài; đọc file điểm và xem trước (D-95) | Ghi điểm (việc của `IManualGradingService`); gọi AI |
 | `IResultService` | Lưu kết quả, lịch sử điểm, áp chính sách hiển thị, export | |
 | `IAuditService` | Ghi audit trong cùng transaction với thao tác | |
 | `IClassroomService`, `IAttendanceService` | Lớp học; điểm danh & BTVN theo buổi (D-28, D-31) | |
 | `IMediaService`, `IVideoService` | Ảnh câu hỏi (D-27); kho video bài giảng | |
-| `IAnswerImageService` | Thêm, xóa, sắp thứ tự ảnh bài làm; mở ảnh theo URL đã ký (D-80) | Đổi ảnh của lượt đã nộp |
+| `IAnswerImageService` | Thêm, xóa, sắp thứ tự ảnh bài làm; mở ảnh bài làm và ảnh đã chữa theo URL đã ký (D-80, D-95) | Đổi ảnh của lượt đã nộp |
 | `ISubmissionEmailService`, `ISubmissionFileService` | Email bài nộp cho giáo viên chủ nhiệm; file bài làm của học sinh (D-80) | Chạy trong lúc nộp bài; đưa đáp án cho người không có `Attempt.View` |
 | `IQuestionImportService`, `IExamMarkdownImportService`, `IUserImportService`, `IVideoImportService` | Import câu hỏi / đề / tài khoản / video từ file | Bỏ qua validator của chức năng tạo lẻ |
 | `IPracticeRoomService`, `IPersonalPracticeService`, `IVideoPracticeService` | Phòng luyện (D-49); đề luyện cá nhân từ câu sai (D-64); đề luyện gắn với video (D-38) | |

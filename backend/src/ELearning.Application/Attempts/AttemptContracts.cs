@@ -184,7 +184,8 @@ public sealed record ReviewQuestionDto(
     string? TheoryBasis = null,
     int? TimeSpentSeconds = null,
     int? SlowThresholdSeconds = null,
-    IReadOnlyList<AnswerImageDto>? Images = null);
+    IReadOnlyList<AnswerImageDto>? Images = null,
+    IReadOnlyList<AnswerImageDto>? GradedImages = null);
 
 /// <summary>Gợi ý vừa mở (D-62, D-63).</summary>
 public sealed record HintDto(string TheoryBasis, int HintsUsed, int? HintLimit, IReadOnlyDictionary<string, string> Media);

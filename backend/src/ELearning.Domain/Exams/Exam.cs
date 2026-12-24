@@ -112,20 +112,21 @@ public sealed class Exam : Entity, IHasRowVersion
             CreatedAt = now,
         };
         exam.ApplyDetails(details);
-        // Đề luyện không chấm tay tự luận (D-80)
-        var versionSettings = exam.IsPractice ? settings with { EssayGradingMode = EssayGradingMode.None } : settings;
-        exam._versions.Add(ExamVersion.CreateDraft(exam.Id, 1, versionSettings, createdBy, now));
+        exam._versions.Add(ExamVersion.CreateDraft(exam.Id, 1, settings, createdBy, now));
         return exam;
     }
 
-    /// <summary>Đề luyện cá nhân (D-64): DRAFT kèm version 1, chủ đề là học viên <paramref name="ownerUserId"/>.</summary>
+    /// <summary>
+    /// Đề luyện cá nhân (D-64): DRAFT kèm version 1, chủ đề là học viên <paramref name="ownerUserId"/>.
+    /// Không có giáo viên chấm nên luôn là NONE (D-93).
+    /// </summary>
     public static Exam CreatePersonalPractice(
         string code, string name, VersionSettings settings, Guid ownerUserId, DateTime now,
         Guid? sourceExamQuestionId = null, Guid? sourceAttemptId = null)
     {
         var details = new ExamDetails(
             name, null, null, null, null, 1, AccessMode.Assigned, RetakeScoringPolicy.Highest, Kind: ExamKind.Practice);
-        var exam = Create(code, details, settings, ownerUserId, now);
+        var exam = Create(code, details, settings with { EssayGradingMode = EssayGradingMode.None }, ownerUserId, now);
         exam.OwnerUserId = ownerUserId;
         exam.SourceExamQuestionId = sourceExamQuestionId;
         exam.SourceAttemptId = sourceAttemptId;
@@ -140,15 +141,10 @@ public sealed class Exam : Entity, IHasRowVersion
         UpdatedAt = now;
     }
 
-    /// <summary>Cập nhật thông tin đề. Phải nạp <see cref="Versions"/> khi đổi loại đề: bản nháp của đề luyện không chấm tay tự luận (D-80).</summary>
+    /// <summary>Cập nhật thông tin đề. Đổi loại đề không đổi cách chấm tự luận của bản nháp (D-93).</summary>
     public void UpdateDetails(ExamDetails details, Guid updatedBy, DateTime now)
     {
         ApplyDetails(details);
-        if (IsPractice)
-        {
-            _versions.Find(v => v.IsDraft)?.DisableEssayGrading();
-        }
-
         UpdatedBy = updatedBy;
         UpdatedAt = now;
     }

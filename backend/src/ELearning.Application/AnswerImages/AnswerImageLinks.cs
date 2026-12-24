@@ -72,6 +72,26 @@ public sealed class AnswerImageLinks
         return rows.ToLookup(r => r.AttemptQuestionId, r => new AnswerImageDto(r.Id, Url(r.Id), r.SizeBytes, r.DisplayOrder));
     }
 
+    /// <summary>
+    /// Ảnh đã chữa đang dùng (D-95) theo câu của lượt thi, <c>Order</c> là số trang. Với học viên, chỉ gọi khi đã được xem nhận xét chấm tay.
+    /// </summary>
+    public async Task<ILookup<Guid, AnswerImageDto>> LoadGradedAsync(
+        IAppDbContext db, IReadOnlyCollection<Guid> attemptQuestionIds, CancellationToken ct)
+    {
+        var rows = attemptQuestionIds.Count == 0
+            ? []
+            : await db.AttemptAnswerGradedImages.AsNoTracking()
+                .Where(i => i.ReplacedAt == null)
+                .Join(
+                    db.AttemptAnswers.Where(a => attemptQuestionIds.Contains(a.AttemptQuestionId)),
+                    i => i.AttemptAnswerId,
+                    a => a.Id,
+                    (i, a) => new { a.AttemptQuestionId, i.Id, i.SizeBytes, i.PageNumber })
+                .OrderBy(i => i.PageNumber)
+                .ToListAsync(ct);
+        return rows.ToLookup(r => r.AttemptQuestionId, r => new AnswerImageDto(r.Id, Url(r.Id), r.SizeBytes, r.PageNumber));
+    }
+
     private string Sign(Guid id, long expires)
     {
         var payload = Encoding.ASCII.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{id:D}|{expires}"));

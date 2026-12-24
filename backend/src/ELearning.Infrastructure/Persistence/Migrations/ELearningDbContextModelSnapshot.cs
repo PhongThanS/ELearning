@@ -228,6 +228,69 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ELearning.Domain.Attempts.AttemptAnswerGradedImage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AttemptAnswerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("PageNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ReplacedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("SizeBytes")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id")
+                        .HasName("PK_AttemptAnswerGradedImages");
+
+                    b.HasIndex("AttemptAnswerId")
+                        .HasDatabaseName("IX_AttemptAnswerGradedImages_Answer");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("StorageKey")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_AttemptAnswerGradedImages_StorageKey");
+
+                    b.HasIndex("AttemptAnswerId", "PageNumber")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AttemptAnswerGradedImages_Answer_Page")
+                        .HasFilter("\"ReplacedAt\" IS NULL");
+
+                    b.ToTable("AttemptAnswerGradedImages", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AttemptAnswerGradedImages_ContentType", "\"ContentType\" IN ('image/jpeg','image/png')");
+
+                            t.HasCheckConstraint("CK_AttemptAnswerGradedImages_Page", "\"PageNumber\" BETWEEN 1 AND 10");
+
+                            t.HasCheckConstraint("CK_AttemptAnswerGradedImages_Size", "\"SizeBytes\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("ELearning.Domain.Attempts.AttemptAnswerImage", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3168,6 +3231,22 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ManualGradedBy")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("FK_AttemptAnswers_ManualGradedBy");
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Attempts.AttemptAnswerGradedImage", b =>
+                {
+                    b.HasOne("ELearning.Domain.Attempts.AttemptAnswer", null)
+                        .WithMany()
+                        .HasForeignKey("AttemptAnswerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_AttemptAnswerGradedImages_Answer");
+
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_AttemptAnswerGradedImages_CreatedBy");
                 });
 
             modelBuilder.Entity("ELearning.Domain.Attempts.AttemptAnswerImage", b =>

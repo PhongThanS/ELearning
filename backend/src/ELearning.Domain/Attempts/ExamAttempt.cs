@@ -368,10 +368,15 @@ public sealed class AttemptAnswer : Entity
         }
 
         ManualScore = score;
-        ManualComment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
+        ManualComment = NormalizeComment(comment);
         ManualGradedBy = gradedBy;
         ManualGradedAt = now;
     }
+
+    /// <summary>Đã có đúng điểm và nhận xét này.</summary>
+    public bool HasManualGrade(decimal score, string? comment) => ManualScore == score && ManualComment == NormalizeComment(comment);
+
+    private static string? NormalizeComment(string? comment) => string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
 
     /// <summary>
     /// Ghi câu trả lời nếu clientSeq mới hơn giá trị đang lưu (D-18). Trả về false nếu bị bỏ qua do cũ hơn.

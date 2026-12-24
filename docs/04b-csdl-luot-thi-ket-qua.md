@@ -118,6 +118,26 @@ CREATE INDEX IX_AttemptEvents_Attempt ON AttemptEvents(AttemptId, ServerTime);
 - Ngoại lệ của D-16: học sinh xóa được ảnh khi đang làm bài; xóa đề kèm kết quả (D-54) và dọn tài khoản khóa quá hạn (D-41) xóa cả dòng và file. File luôn bị xóa **sau** khi transaction commit; xóa file lỗi thì chỉ ghi cảnh báo.
 - Giới hạn 10 MB mỗi ảnh kiểm ở ứng dụng, không có CHECK.
 
+### 1.1a Ảnh đã chữa (D-95, migration `GradedAnswerImages`)
+
+**AttemptAnswerGradedImages**: mỗi dòng một ảnh giáo viên đã chữa. Tách khỏi `AttemptAnswerImages` vì bảng đó được đếm là ảnh của học sinh (`ImageCount`, email, màn làm bài).
+
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| Id | uuid PK | |
+| AttemptAnswerId | uuid FK → AttemptAnswers | index `IX_AttemptAnswerGradedImages_Answer` |
+| PageNumber | int | Trang của ảnh gốc, CHECK 1–10; không cần liên tục |
+| StorageKey | varchar(32) | Tên file ngẫu nhiên, chung thư mục `answers/`; duy nhất (`UQ_AttemptAnswerGradedImages_StorageKey`) |
+| ContentType | varchar(50) | CHECK `image/jpeg`, `image/png` |
+| SizeBytes | int | CHECK > 0 |
+| CreatedBy | uuid NULL FK → Users | Người nạp; NULL khi tài khoản đó bị xóa (D-41) |
+| CreatedAt | timestamptz | |
+| ReplacedAt | timestamptz NULL | NULL: đang dùng. Có giá trị: đã có bộ ảnh mới thay |
+
+- `UX_AttemptAnswerGradedImages_Answer_Page`: duy nhất (`AttemptAnswerId`, `PageNumber`) với điều kiện `ReplacedAt IS NULL`.
+- Ghi trong khóa lượt thi, cùng transaction với điểm. Dòng và file cũ không bị xóa khi thay ảnh.
+- Xóa đề kèm kết quả (D-54) và dọn tài khoản học sinh (D-41) xóa mọi dòng và file, kể cả ảnh đã bị thay.
+
 ### 1.2 Ghi chú
 
 - Mỗi lượt thi ghi tối đa **1.000 sự kiện**; vượt ngưỡng thì bỏ qua và chỉ tăng một bộ đếm trong log.
@@ -171,7 +191,7 @@ CREATE INDEX IX_ExamResultHistory_Result ON ExamResultHistory(ExamResultId);
 
 - `TotalQuestion` và `MaxScore` không gồm câu tự luận của phiên bản `NONE` (D-70, D-80); `AnsweredCount` vẫn đếm câu tự luận đã làm.
 - Còn câu chờ chấm (`PendingManualCount` > 0) thì `TotalScore` là tạm tính và `Passed` = NULL.
-- **Chấm tay (D-80)** tính lại điểm tổng trên `ExamResults` nhưng không tăng `GradingRevision` và không ghi `ExamResultHistory`; điểm cũ và mới nằm ở audit `ANSWER_MANUALLY_GRADED`. `ExamResultHistory` chỉ dành cho chấm lại do sửa đáp án / hủy câu.
+- **Chấm tay (D-80)** tính lại điểm tổng trên `ExamResults` nhưng không tăng `GradingRevision` và không ghi `ExamResultHistory`; điểm cũ và mới nằm ở audit `ANSWER_MANUALLY_GRADED`. `ExamResultHistory` chỉ dành cho chấm lại do sửa đáp án / hủy câu. Lần chuyển đổi của D-94 cũng không ghi vào đây, mà lưu ở mục 2.2.
 
 **Điểm chính thức theo `RetakeScoringPolicy` (D-08)** được tính khi truy vấn:
 
@@ -213,6 +233,19 @@ Với `LATEST`, biểu thức `CASE` trả về NULL nên thứ tự chỉ còn 
 - `ErrorCode` khi `SKIPPED`: xem `02` mục 2.4. Khi gửi lỗi: `SMTP_NOT_CONFIGURED`, `SMTP_UNAVAILABLE`, `SMTP_TIMEOUT`, `SMTP_AUTH_FAILED`, `SMTP_TLS_FAILED`, `SENDER_REJECTED`, `COMPOSE_ERROR` (thử lại được); `RECIPIENT_REJECTED`, `MESSAGE_REJECTED` (thử lại khi máy chủ mail trả mã dưới 500); `INVALID_ADDRESS` (không thử lại). `INTERRUPTED`: tiến trình dừng giữa chừng.
 - Không lưu địa chỉ email: lấy từ `Users` lúc gửi.
 - Xóa đề kèm kết quả (D-54) xóa các dòng của lượt thi; dọn tài khoản khóa quá hạn (D-41) xóa dòng của lượt thi và dòng gửi tới tài khoản đó.
+
+### 2.2 Giá trị cũ của lần chuyển đổi đề luyện (D-94, migration `ConvertPracticeEssayGrading`)
+
+Ba bảng do migration dữ liệu `20261224051331_ConvertPracticeEssayGrading` tạo và điền trước khi cập nhật, chỉ dùng để quay lại. Hai file SQL quay lại, `essay-conversion-revert-with-old-code.sql` và `essay-conversion-revert-keep-new-code.sql`, nằm ở `backend/src/ELearning.Infrastructure/Persistence/Migrations/Scripts/`; chạy xong thì ba bảng bị gỡ. Cách chọn và lệnh chạy: `09` mục 5.8, không lùi bằng lệnh EF. Ba bảng không có trong model EF, code ứng dụng không đọc.
+
+| Bảng | Khóa chính | Cột còn lại (giá trị trước khi chuyển) |
+|---|---|---|
+| `EssayConversionVersions` | `ExamVersionId` | `Status`, `EssayGradingMode`, `MaxScore`, `ConvertedAt` (lúc chuyển) |
+| `EssayConversionResults` | `ExamResultId` | `ExamVersionId`, `TotalQuestion`, `CorrectCount`, `TotalScore`, `MaxScore`, `Percentage`, `Passed`, `PendingManualCount`, `GradingRevision`, `GradedAt` |
+| `EssayConversionAnswers` | `AttemptAnswerId` | `ExamVersionId`, `Score`, `IsCorrect`, `GradedAt`; chỉ câu tự luận |
+
+- **Cố ý không có FK:** FK `Restrict` sẽ chặn xóa đề (D-54) và dọn tài khoản (D-41). Dòng của lượt thi hoặc đề đã xóa bị bỏ qua khi quay lại.
+- Chỉ có mã và điểm, không có tên hay bài làm. Dự kiến xóa ba bảng bằng một migration sau, khi người dùng xác nhận không cần quay lại.
 
 ## 3. Audit log
 
@@ -279,7 +312,7 @@ Index: `UQ_AttendanceRecords_Session_Student` UNIQUE, `IX_AttendanceRecords_Stud
 **MonthlyHomeworkScores** — điểm cuối tháng của báo cáo BTVN (`02` mục 5.2c): `Id` uuid PK, `ClassroomId` uuid NOT NULL (FK → Classrooms), `StudentId` uuid NOT NULL (FK → Users), `Year` int, `Month` int (`CK_MonthlyHomeworkScores_Month` 1–12), `FinalScore` numeric(4,2) NULL (`CK_MonthlyHomeworkScores_Score` 0–10; NULL = chưa nhập / đã xóa), `UpdatedBy` uuid NULL (FK → Users), `UpdatedAt` timestamptz. Unique `UQ_MonthlyHomeworkScores_Class_Month_Student` (`ClassroomId`, `Year`, `Month`, `StudentId`). Lớp có dòng ở bảng này không xóa được (như lớp có buổi điểm danh); dọn tài khoản bị khóa xóa dòng của học sinh và để trống `UpdatedBy`.
 
 **StudentContacts** — liên hệ phụ huynh, PK = `UserId` (FK → Users): `ParentName` varchar(200) NULL, `ParentPhone` varchar(20) NULL, `StudentPhone` varchar(20) NULL (D-43),
-`UpdatedBy`, `UpdatedAt`. Tách khỏi `Users` để không đụng luồng tài khoản; ẩn danh hóa user xóa trắng tên và số điện thoại phụ huynh.
+`UpdatedBy`, `UpdatedAt`. Tách khỏi `Users` để không đụng luồng tài khoản; ẩn danh hóa user xóa trắng tên và số điện thoại phụ huynh. Sửa từ trang Người dùng (D-43), Điểm danh (D-31) và popup học phí của trang Kế toán (D-97).
 
 ## 3b. Gửi tin Zalo cho phụ huynh (D-45)
 
@@ -384,6 +417,7 @@ Số tiền của mức CK 1–3 lưu ở `SystemSettings` khóa `Accounting.Dis
 | `IX_PracticeSectionExams_Section_SortOrder`, `IX_PracticeSectionExams_ExamId` | Đề theo mục Phòng luyện (D-49) |
 | `IX_Questions_QuestionSet`, `IX_ExamPoolRules_QuestionSetId` | Lọc câu và quy tắc pool theo ngân hàng nhỏ (D-81) |
 | `IX_AttemptAnswerImages_Answer`, `UQ_AttemptAnswerImages_StorageKey` | Ảnh của một câu; tên file không trùng (D-80) |
+| `IX_AttemptAnswerGradedImages_Answer`, `UX_AttemptAnswerGradedImages_Answer_Page`, `UQ_AttemptAnswerGradedImages_StorageKey` | Ảnh đã chữa của một câu; mỗi trang một ảnh đang dùng (D-95) |
 | `UQ_SubmissionEmails_Attempt_Recipient`, `IX_SubmissionEmails_Queue` | Chặn gửi trùng; hàng đợi email (D-80) |
 | `IX_AuditLogs_*` | Tra cứu audit |
 
@@ -418,7 +452,8 @@ Exams ──< ExamVersions ──< ExamQuestions ──< ExamQuestionOptions
 
 ExamAttempts ──< AttemptQuestions ──> ExamQuestions   (tham chiếu snapshot, D-01)
      │                 └── AttemptAnswers ──< AttemptAnswerOptions
-     │                                    └──< AttemptAnswerImages
+     │                                    ├──< AttemptAnswerImages
+     │                                    └──< AttemptAnswerGradedImages ──> Users (người nạp)
      ├──< SubmissionEmails ──> Users (giáo viên nhận)
      ├──< AttemptEvents
      └── ExamResults ──< ExamResultHistory ──> AnswerKeyCorrections
@@ -426,7 +461,7 @@ ExamAttempts ──< AttemptQuestions ──> ExamQuestions   (tham chiếu snap
 
 ## 6. Các ràng buộc bất biến
 
-1. Version đã publish không bị sửa, trừ `IsCorrect`, đáp án chấp nhận, `CorrectAnswerNumber`, `NumericTolerance` và `IsVoided`, qua `IAnswerKeyService` (D-11); `ReviewPolicy` (D-37); và tham chiếu về ngân hàng khi câu / chuyên đề gốc bị xóa (D-36). Chi tiết ở `04a` mục 4 "Tính bất biến".
+1. Version đã publish không bị sửa, trừ `IsCorrect`, đáp án chấp nhận, `CorrectAnswerNumber`, `NumericTolerance` và `IsVoided`, qua `IAnswerKeyService` (D-11); `ReviewPolicy` (D-37); tham chiếu về ngân hàng khi câu / chuyên đề gốc bị xóa (D-36); và một lần đổi `EssayGradingMode`, `MaxScore` của đề luyện bằng migration (D-94). Chi tiết ở `04a` mục 4 "Tính bất biến".
 2. Một lượt thi thuộc đúng một user và một version.
 3. Mỗi câu cố định của version xuất hiện đúng một lần trong mỗi lượt thi; câu ứng viên của pool xuất hiện tối đa một lần, chỉ khi được bốc.
 4. Mỗi câu của lượt thi có đúng một `AttemptAnswers`.

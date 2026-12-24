@@ -63,7 +63,7 @@ public sealed class ExamVersion : Entity, IHasRowVersion
     /// <summary>Số câu được mở gợi ý mỗi lượt thi (D-62); null = hiện hết, không cần mở.</summary>
     public int? MaxHints { get; private set; }
 
-    /// <summary>Cách tính điểm câu tự luận (D-80); đề luyện luôn là NONE.</summary>
+    /// <summary>Cách tính điểm câu tự luận (D-80), áp dụng cho cả đề luyện (D-93); đề luyện cá nhân luôn là NONE.</summary>
     public EssayGradingMode EssayGradingMode { get; private set; } = EssayGradingMode.None;
 
     public int? QuestionCount { get; private set; }
@@ -249,18 +249,6 @@ public sealed class ExamVersion : Entity, IHasRowVersion
     {
         EnsureDraft();
         ApplySettings(settings);
-    }
-
-    /// <summary>Đề luyện không chấm tay tự luận (D-80): gọi khi đề đổi sang loại PRACTICE.</summary>
-    public void DisableEssayGrading()
-    {
-        if (EssayGradingMode == EssayGradingMode.None)
-        {
-            return;
-        }
-
-        EnsureDraft();
-        EssayGradingMode = EssayGradingMode.None;
     }
 
     /// <summary>Cập nhật chính sách xem lại bài (có thể mở sau khi thi xong).</summary>

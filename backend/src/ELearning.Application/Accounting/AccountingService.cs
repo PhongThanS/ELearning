@@ -4,6 +4,7 @@ using ELearning.Application.Audit;
 using ELearning.Application.Common.Abstractions;
 using ELearning.Application.Common.Options;
 using ELearning.Domain.Accounting;
+using ELearning.Domain.Attendance;
 using ELearning.Domain.Enums;
 using ELearning.Domain.Settings;
 using ELearning.Shared;
@@ -20,6 +21,8 @@ public interface IAccountingService
     Task<Result<TuitionHistoryDto>> GetHistoryAsync(Guid studentId, int year, int month, CancellationToken ct);
 
     Task<Result<TuitionHistoryDto>> UpdateProfileAsync(Guid studentId, int year, int month, UpdateTuitionProfileRequest request, CancellationToken ct);
+
+    Task<Result<TuitionParentDto>> UpdateParentAsync(Guid studentId, UpdateTuitionParentRequest request, CancellationToken ct);
 
     Task<Result<TuitionHistoryDto>> UpdatePaymentAsync(
         Guid studentId, int year, int month, UpdateTuitionPaymentRequest request, int viewYear, int viewMonth, CancellationToken ct);
@@ -164,6 +167,56 @@ internal sealed class AccountingService(
         return await BuildHistoryAsync(student, year, month, ct);
     }
 
+    /// <summary>
+    /// Sửa tên, SĐT phụ huynh trong <c>StudentContacts</c> (D-97). Trường không gửi thì giữ nguyên, nên hai ô tự lưu không ghi đè nhau;
+    /// không có gì đổi thì không ghi. Audit chỉ giữ ba số cuối của số điện thoại.
+    /// </summary>
+    public async Task<Result<TuitionParentDto>> UpdateParentAsync(Guid studentId, UpdateTuitionParentRequest request, CancellationToken ct)
+    {
+        var errors = new List<Error>();
+        if (request.ParentName?.Trim().Length > StudentContact.MaxParentNameLength)
+        {
+            errors.Add(Error.Validation("PARENT_NAME_TOO_LONG", $"Tên phụ huynh tối đa {StudentContact.MaxParentNameLength} ký tự.", "parentName"));
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.ParentPhone) && !StudentContact.IsValidPhone(request.ParentPhone.Trim()))
+        {
+            errors.Add(Error.Validation(
+                "PHONE_INVALID", "Số điện thoại phụ huynh không hợp lệ (8–20 ký tự: chữ số, +, khoảng trắng, dấu chấm, gạch ngang).", "parentPhone"));
+        }
+
+        if (errors.Count > 0)
+        {
+            return Result<TuitionParentDto>.Failure(errors);
+        }
+
+        if (!await IsOnRosterAsync(studentId, ct))
+        {
+            return Error.NotFound(ErrorCodes.UserNotFound, "Không tìm thấy học viên trong các lớp đang hoạt động.");
+        }
+
+        var contact = await db.StudentContacts.SingleOrDefaultAsync(c => c.UserId == studentId, ct);
+        var name = request.ParentName is null ? contact?.ParentName : NullIfBlank(request.ParentName);
+        var phone = request.ParentPhone is null ? contact?.ParentPhone : NullIfBlank(request.ParentPhone);
+        if (name == contact?.ParentName && phone == contact?.ParentPhone)
+        {
+            return new TuitionParentDto(studentId, name, phone);
+        }
+
+        var old = new { contact?.ParentName, ParentPhone = MaskPhone(contact?.ParentPhone) };
+        if (contact is null)
+        {
+            contact = new StudentContact(studentId);
+            db.StudentContacts.Add(contact);
+        }
+
+        contact.Update(name, phone, contact.StudentPhone, currentUser.RequiredUserId, Now);
+        audit.Write(AuditActions.StudentContactUpdated, "User", studentId, old,
+            new { contact.ParentName, ParentPhone = MaskPhone(contact.ParentPhone), source = "ACCOUNTING" });
+        await db.SaveChangesAsync(ct);
+        return new TuitionParentDto(studentId, contact.ParentName, contact.ParentPhone);
+    }
+
     public async Task<Result<TuitionHistoryDto>> UpdatePaymentAsync(
         Guid studentId, int year, int month, UpdateTuitionPaymentRequest request, int viewYear, int viewMonth, CancellationToken ct)
     {
@@ -277,6 +330,8 @@ internal sealed class AccountingService(
         var levels = await GetLevelsAsync(ct);
         var profile = await db.TuitionProfiles.AsNoTracking().SingleOrDefaultAsync(p => p.StudentId == student.Id, ct);
         var level = profile?.DiscountLevel ?? TuitionProfile.DefaultLevel;
+        var parent = await db.StudentContacts.AsNoTracking().Where(c => c.UserId == student.Id)
+            .Select(c => new { c.ParentName, c.ParentPhone }).SingleOrDefaultAsync(ct);
         var from = SchoolYearStart(year, month);
         var payments = await db.TuitionPayments.AsNoTracking()
             .Where(p => p.StudentId == student.Id && (p.Year * 12 + p.Month) >= from.Year * 12 + from.Month && (p.Year * 12 + p.Month) <= year * 12 + month)
@@ -288,7 +343,8 @@ internal sealed class AccountingService(
             months.Add(new TuitionMonthDto(y, m, FeeOf(level, p, levels), p?.FeeOverride, p?.IsPaid == true, p?.PaidDate, p?.Method, p?.Note));
         }
 
-        return new TuitionHistoryDto(student.Id, student.FullName, student.UserName, student.ClassCodes, level, profile?.Note, levels, months);
+        return new TuitionHistoryDto(
+            student.Id, student.FullName, student.UserName, student.ClassCodes, level, profile?.Note, parent?.ParentName, parent?.ParentPhone, levels, months);
     }
 
     private async Task<List<LedgerEntryDto>> ListLedgerAsync(int year, int month, CancellationToken ct)
@@ -322,6 +378,18 @@ internal sealed class AccountingService(
                 g.Min(x => x.JoinedAt)))
             .ToList();
     }
+
+    /// <summary>Cùng điều kiện với <see cref="LoadRosterAsync"/>, chỉ hỏi một học viên.</summary>
+    private Task<bool> IsOnRosterAsync(Guid studentId, CancellationToken ct) => (
+        from cs in db.ClassroomStudents.AsNoTracking()
+        join c in db.Classrooms.AsNoTracking() on cs.ClassroomId equals c.Id
+        join u in db.Users.AsNoTracking() on cs.UserId equals u.Id
+        where cs.UserId == studentId && c.IsActive && u.IsActive && u.AnonymizedAt == null
+        select cs.UserId).AnyAsync(ct);
+
+    private static string? NullIfBlank(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string? MaskPhone(string? phone) => phone is null ? null : $"***{string.Concat(phone.Where(char.IsAsciiDigit))[^3..]}";
 
     private async Task<TuitionLevelsDto> GetLevelsAsync(CancellationToken ct)
     {

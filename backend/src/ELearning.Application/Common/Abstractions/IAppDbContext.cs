@@ -66,6 +66,8 @@ public interface IAppDbContext
 
     DbSet<AttemptAnswerImage> AttemptAnswerImages { get; }
 
+    DbSet<AttemptAnswerGradedImage> AttemptAnswerGradedImages { get; }
+
     DbSet<SubmissionEmail> SubmissionEmails { get; }
 
     DbSet<ExamResult> ExamResults { get; }

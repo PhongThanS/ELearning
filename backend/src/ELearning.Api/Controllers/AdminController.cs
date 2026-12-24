@@ -1,11 +1,32 @@
 using ELearning.Api.Common;
 using ELearning.Api.Security;
 using ELearning.Application.Admin;
+using ELearning.Domain.Attempts;
 using ELearning.Domain.Identity;
+using ELearning.Shared;
 using ELearning.Shared.Paging;
+using ELearning.Shared.Results;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ELearning.Api.Controllers;
+
+/// <summary>
+/// Form multipart ghi điểm kèm ảnh. <c>Score</c>, <c>ExpectedGradedAt</c> để dạng chữ: binding form đọc số theo culture của máy chủ
+/// ("1.25" thành 125 trên máy vi-VN).
+/// </summary>
+/// <remarks><c>Images</c> và <c>Pages</c> cùng thứ tự, cùng số lượng.</remarks>
+public sealed class ManualGradeWithImagesForm
+{
+    public string? Score { get; init; }
+
+    public string? Comment { get; init; }
+
+    public string? ExpectedGradedAt { get; init; }
+
+    public List<IFormFile>? Images { get; init; }
+
+    public List<int>? Pages { get; init; }
+}
 
 /// <summary>Admin: lượt thi, kết quả, export, báo cáo, audit log, sửa đáp án (docs/05-api.md mục 6.6, 6.8).</summary>
 [Route("api")]
@@ -17,6 +38,9 @@ public sealed class AdminController(
     IDashboardInsightsService insights,
     IManualGradingService manualGrading) : ApiControllerBase
 {
+    /// <summary>Tổng ảnh đã chữa tối đa 30 MB (kiểm ở service) cộng phần chữ của form; Nginx cho 31 MB.</summary>
+    private const long MaxGradedImagesRequestBytes = AttemptAnswerGradedImage.MaxTotalBytes + (64 * 1024);
+
     // ----- Lượt thi -----
 
     [HttpGet("admin/exams/{examId:guid}/attempts")]
@@ -82,6 +106,33 @@ public sealed class AdminController(
     [ProducesResponseType<ApiResponse<ManualGradeResultDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> ManualGrade(Guid attemptId, Guid attemptQuestionId, ManualGradeRequest request, CancellationToken ct) =>
         ToResponse(await manualGrading.GradeAsync(attemptId, attemptQuestionId, request, ct));
+
+    /// <summary>Ghi điểm, nhận xét và ảnh đã chữa của một bài nạp từ file (D-95).</summary>
+    [HttpPost("admin/attempts/{attemptId:guid}/questions/{attemptQuestionId:guid}/manual-grade/with-images")]
+    [HasPermission(Permissions.AttemptGrade)]
+    [RequestSizeLimit(MaxGradedImagesRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxGradedImagesRequestBytes)]
+    [ProducesResponseType<ApiResponse<ManualGradeResultDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> ManualGradeWithImages(
+        Guid attemptId, Guid attemptQuestionId, [FromForm] ManualGradeWithImagesForm form, CancellationToken ct)
+    {
+        var (files, pages) = (form.Images ?? [], form.Pages ?? []);
+        if (files.Count != pages.Count)
+        {
+            return Failure(Result.Failure(Error.Validation(ErrorCodes.ValidationFailed, "Mỗi ảnh phải có đúng một số trang.", "pages")));
+        }
+
+        var images = files.Zip(pages, (file, page) => new GradedImageUpload(page, file.OpenReadStream())).ToList();
+        try
+        {
+            return ToResponse(await manualGrading.GradeWithImagesAsync(
+                attemptId, attemptQuestionId, new ManualGradeWithImagesRequest(form.Score, form.Comment, form.ExpectedGradedAt, images), ct));
+        }
+        finally
+        {
+            images.ForEach(i => i.Content.Dispose());
+        }
+    }
 
     [HttpGet("admin/exams/{examId:guid}/results")]
     [HasPermission(Permissions.ResultView)]
