@@ -1,9 +1,10 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import { AuthContext, type AuthContextValue } from "../features/auth/useAuth";
 import { Permissions } from "../constants/permissions";
+import { adminApi, questionReportsApi } from "../services/api";
 import { AdminLayout, PlayerLayout, StudentLayout } from "./Layouts";
 
 vi.mock("../app/pageLoaders", () => ({ prefetchPages: () => undefined }));
@@ -52,6 +53,36 @@ describe("menu quản trị (AC-103)", () => {
     setup("/admin/my-teaching", auth([Permissions.AccountingManage], ["TEACHER"]));
     expect(within(menu()).getByText("Nhân sự")).toBeInTheDocument();
     expect(links()).toEqual(["Lịch dạy & lương của tôi", "Kế toán"]);
+  });
+});
+
+describe("số đỏ Chấm tự luận trên menu (D-90)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("nằm dưới Phòng luyện như ảnh mẫu, có số bài chờ chấm; mở trang con vẫn sáng", async () => {
+    vi.spyOn(adminApi, "essayGradingPendingCount").mockResolvedValue(16);
+    vi.spyOn(questionReportsApi, "openCount").mockResolvedValue(0);
+    setup("/admin/essay-grading/e1", auth([Permissions.PracticeRoomManage, Permissions.QuestionReportManage, Permissions.AttemptGrade], []));
+    expect(await within(menu()).findByTitle("16 bài chờ chấm")).toHaveTextContent("16");
+    expect(links()).toEqual(["Phòng luyện", "Chấm tự luận16", "Câu hỏi bị báo lỗi"]);
+    expect(within(menu()).getByRole("link", { current: "page" })).toHaveTextContent("Chấm tự luận");
+  });
+
+  it("hết bài chờ hoặc API lỗi thì không có số, menu vẫn dùng được", async () => {
+    for (const reply of [() => Promise.resolve(0), () => Promise.reject(new Error("lỗi"))]) {
+      const count = vi.spyOn(adminApi, "essayGradingPendingCount").mockImplementation(reply);
+      setup("/admin/essay-grading", auth([Permissions.AttemptGrade], ["TEACHER"]));
+      await vi.waitFor(() => expect(count).toHaveBeenCalled());
+      expect(within(menu()).getByRole("link", { name: "Chấm tự luận" })).toBeInTheDocument();
+      cleanup();
+    }
+  });
+
+  it("không có quyền chấm thì không có mục menu và không gọi API", () => {
+    const count = vi.spyOn(adminApi, "essayGradingPendingCount").mockResolvedValue(3);
+    setup("/admin/my-teaching", auth([Permissions.AttemptView, Permissions.ResultView], ["TEACHER"]));
+    expect(within(menu()).queryByText("Chấm tự luận")).toBeNull();
+    expect(count).not.toHaveBeenCalled();
   });
 });
 

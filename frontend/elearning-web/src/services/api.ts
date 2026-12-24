@@ -59,6 +59,8 @@ import type { AnswerImage,
   CreateVideoInput,
   UpdateVideoInput,
   VideoListQuery,
+  EssayGradingOverview,
+  EssayGradingStudents,
   ManualGradeResult,
   MediaUpload,
   ManualGradingItem,
@@ -409,6 +411,7 @@ export const studentApi = {
   /** Các mục của Phòng luyện (D-49). */
   practiceRoom: () => http.get<StudentPracticeSection[]>("/student/practice-room"),
   exam: (id: string) => http.get<StudentExamDetail>(`/student/exams/${id}`),
+  examBySlug: (slug: string) => http.get<StudentExamDetail>(`/student/exams/by-slug/${encodeURIComponent(slug)}`),
   start: (id: string) => http.post<Attempt>(`/student/exams/${id}/start`),
   attempt: (id: string) => http.get<Attempt>(`/student/attempts/${id}`),
   saveAnswers: (id: string, answers: SaveAnswerItem[]) => http.put<SaveAnswersResponse>(`/student/attempts/${id}/answers`, { answers }),
@@ -461,6 +464,9 @@ export const adminApi = {
   questionStats: (examId: string, versionId?: string) =>
     http.get<QuestionStat[]>("/admin/reports/question-statistics", { examId, versionId }),
   auditLogs: (q: Query) => http.get<Paged<AuditLog>>("/admin/audit-logs", q),
+  essayGrading: (q: Query) => http.get<EssayGradingOverview>("/admin/essay-grading", q),
+  essayGradingPendingCount: () => http.get<number>("/admin/essay-grading/pending-count"),
+  essayGradingStudents: (examId: string, q: Query) => http.get<EssayGradingStudents>(`/admin/essay-grading/${examId}/students`, q),
   manualGrading: (examId: string, q: Query) => http.get<Paged<ManualGradingItem>>(`/admin/exams/${examId}/manual-grading`, q),
   manualGrade: (attemptId: string, attemptQuestionId: string, score: number, comment: string | null) =>
     http.post<ManualGradeResult>(`/admin/attempts/${attemptId}/questions/${attemptQuestionId}/manual-grade`, { score, comment }),
@@ -640,6 +646,7 @@ export const timetableApi = {
   saveShifts: (shifts: TimetableShift[], fromWeek: string) => http.put<TimetableShift[]>(`/timetable/shifts?fromWeek=${fromWeek}`, { shifts }),
   saveLayout: (layout: TimetableLayout, fromWeek: string) => http.put<TimetableLayout>(`/timetable/layout?fromWeek=${fromWeek}`, layout),
   clear: (week: string, level: SchoolLevel) => http.delete<number>(`/timetable/slots?week=${week}&level=${level}`),
+  startWeek: (week: string) => http.post<number>(`/timetable/start-week?week=${week}`),
   copyWeek: (fromWeek: string, toWeek: string, level: SchoolLevel) => http.post<number>("/timetable/copy-week", { fromWeek, toWeek, level }),
 };
 

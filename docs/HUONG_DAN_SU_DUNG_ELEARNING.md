@@ -7,7 +7,8 @@
 - **Tên hệ thống:** Hệ thống Thi Trực Tuyến & Đào tạo Số ELearning
 - **Phiên bản:** 2.0 (PostgreSQL 17, .NET 10 Web API, React 19 / TypeScript / Vite)
 - **Bản Word (.docx):** `HUONG_DAN_SU_DUNG_ELEARNING.docx` chưa cập nhật theo file này. Khi hai bản khác nhau thì theo file `.md`.
-- **Ngày ban hành:** Tháng 10 / 2026. **Cập nhật:** 23/12/2026
+- **Ngày ban hành:** Tháng 10 / 2026. **Cập nhật:** 24/12/2026
+- **Bản gửi cho người dùng:** `huong-dan/HUONG_DAN_SU_DUNG.md`; bản cho trợ lý AI: `huong-dan/HUONG_DAN_CHO_AI.md`. Tài liệu này có thông tin kỹ thuật và tài khoản mẫu, chỉ dùng nội bộ.
 - **Địa chỉ** `http://localhost:5173` trong tài liệu là của máy phát triển; khi dùng thật hãy thay bằng địa chỉ của trung tâm.
 
 ---
@@ -31,7 +32,7 @@ ELearning là giải pháp thi trực tuyến và đào tạo số chuyên nghi�
 **Các đặc tính nổi bật:**
 - **Tự động lưu bài tức thời (Autosave):** Từng câu trả lời của thí sinh được tự lưu về máy chủ khoảng nửa giây sau khi ngừng sửa, có dòng trạng thái đã lưu / chưa lưu trên màn hình.
 - **Chống gian lận & Giám sát làm bài:** Tự động phát hiện và ghi nhận các sự kiện thí sinh chuyển tab, mất tiêu điểm hoặc thoát cửa sổ làm bài.
-- **Hỗ trợ đa dạng loại câu hỏi:** Trắc nghiệm 1 đáp án, Trắc nghiệm nhiều lựa chọn (hỗ trợ chấm từng phần Partial Scoring), Đúng / Sai, Điền từ ngữ / Số học (hỗ trợ sai số dung sai), và Tự luận (gõ chữ hoặc gửi ảnh bài làm, giáo viên chấm tay kèm nhận xét).
+- **Hỗ trợ đa dạng loại câu hỏi:** Trắc nghiệm 1 đáp án, Trắc nghiệm nhiều lựa chọn (hỗ trợ chấm từng phần Partial Scoring), Đúng / Sai, Điền từ ngữ / Số học (hỗ trợ sai số dung sai), và Tự luận (gửi ảnh bài làm, giáo viên chấm tay kèm nhận xét).
 - **Kho Video bài giảng đa nguồn:** Tích hợp phát YouTube (chuẩn, Shorts, Live), Google Drive preview và Video tệp trực tiếp MP4/WebM không quảng cáo.
 - **Đề thi nhiều phiên bản (Multi-version):** Cho phép xuất bản phiên bản mới mà vẫn bảo lưu nguyên vẹn lịch sử kết quả của các phiên bản cũ.
 - **Quản trị linh hoạt:** Bật/tắt tự đăng ký học viên, mở/khóa xem chi tiết đáp án chỉ bằng 1 cú nhấp chuột.
@@ -92,9 +93,9 @@ Menu của học viên có bốn mục (trên điện thoại nằm ở thanh d�
   - Mục có mục con thì hiện tiếp các ô mục con, và ô **Đề chung** nếu có đề nằm ngay trong mục. Bấm tiếp vào ô để thấy đề.
   - Mục không có mục con thì hiện danh sách đề, 9 đề mỗi trang, có ô tìm trong mục.
 - **Tìm nhanh ở Phòng luyện:** bấm nút tên mục để lọc các ô, hoặc gõ vào ô tìm kiếm để tìm đề trong toàn Phòng luyện (hiện tối đa 30 đề).
-- **Các đề được giao (`/student/exams/assigned`):** mở từ ô cùng tên ở Phòng luyện; bảng mọi đề chấm điểm bạn được phép làm, lọc theo trạng thái và tìm theo tên. Hạn nộp ghi ở đây là hạn **của riêng bạn**: giáo viên có thể đặt giờ đóng khác nhau cho từng lớp hoặc từng học viên.
+- **Các đề được giao (`/student/exams/assigned`):** mở từ ô cùng tên ở Phòng luyện; bảng mọi đề chấm điểm bạn được phép làm và đề luyện được giao cho bạn, đề giao sau nằm trên; lọc theo trạng thái và tìm theo tên. Hạn nộp ghi ở đây là hạn **của riêng bạn**: giáo viên có thể đặt giờ đóng khác nhau cho từng lớp hoặc từng học viên.
 - **Đề của mọi học viên và đề được gán:** có đề ai cũng làm được, có đề chỉ dành cho lớp hoặc học viên được gán.
-- **Bảng xếp hạng:** xếp hạng theo tháng trong lớp.
+- **Bảng xếp hạng:** xếp hạng theo tháng trong lớp, theo điểm trung bình; bằng điểm thì ai làm nhiều đề hơn đứng trên.
 
 Trước khi vào làm, hãy đọc thời lượng, số lượt còn lại và hướng dẫn của đề.
 
@@ -120,7 +121,7 @@ Khi bấm **Bắt đầu làm bài**, học viên sẽ bước vào giao diện 
 | **Trắc nghiệm nhiều đáp án (Multiple Choice)** | Click vào ô vuông (Checkbox) của các phương án đúng. Câu hỏi có thể có 2, 3 hoặc nhiều đáp án đúng. | Phải chọn đúng và đủ mới có điểm. Riêng câu được giáo viên bật *chấm từng phần* thì đúng một phần vẫn có điểm, chọn sai bị trừ. |
 | **Đúng / Sai (True / False)** | Click chọn nút "Đúng" hoặc nút "Sai" theo nhận định của đề bài. | Chấm điểm chuẩn xác theo đáp án. |
 | **Điền từ ngữ / Số học (Fill In)** | Nhập trực tiếp câu trả lời vào ô trống. Với câu hỏi số học, có thể nhập số nguyên hoặc thập phân (hỗ trợ dấu chấm hoặc dấu phẩy). | Hỗ trợ dung sai sai số (Tolerance) và không phân biệt chữ hoa/thường. |
-| **Tự luận (Essay)** | Gõ bài làm vào khung, hoặc bấm **Chọn ảnh từ máy** để gửi ảnh bài làm trên giấy (tối đa 10 ảnh mỗi câu, mỗi ảnh 10 MB). Có thể xóa, đổi thứ tự trang trước khi nộp. | Đầu câu ghi rõ số điểm hoặc "không tính điểm". Câu có điểm được giáo viên chấm sau khi nộp. |
+| **Tự luận (Essay)** | Làm bài trên giấy, chụp lại rồi bấm **Chọn ảnh từ máy** để gửi ảnh (không có ô gõ lời giải; tối đa 10 ảnh mỗi câu, mỗi ảnh 10 MB). Có thể xóa, đổi thứ tự trang trước khi nộp. | Đầu câu ghi rõ số điểm hoặc "không tính điểm". Câu có điểm được giáo viên chấm sau khi nộp. |
 
 > 💡 **Cơ chế Lưu bài tự động (Autosave):**  
 > Hệ thống gửi câu trả lời về máy chủ khoảng nửa giây sau khi bạn ngừng sửa. Nhìn dòng trạng thái ở đầu trang: còn *chưa lưu* thì đừng đóng trình duyệt. Khi mất mạng, hệ thống tự gửi lại lúc có mạng. Câu đã lưu vẫn còn khi bạn đăng nhập lại, kể cả trên máy khác, nhưng **đồng hồ vẫn chạy** trong lúc bạn rời trang.
@@ -166,7 +167,7 @@ Bấm vào một video để mở trang xem bài giảng. Tùy video, trang này
 ---
 
 ### 2.6. Trang Thông Tin & Lịch Sử Thi
-- **Thông tin (`/student/attendance`):** chọn tháng và lớp để xem Điểm tháng, điểm danh, điểm BTVN và nhận xét từng buổi. Nút **Xem nhận xét** mở báo cáo của tháng.
+- **Thông tin (`/student/attendance`):** chọn tháng và lớp để xem Điểm tháng, điểm danh, điểm BTVN và nhận xét từng buổi. Nút **Xem nhận xét** mở báo cáo của tháng: tổng kết và nhận xét từng buổi.
 - **Lịch sử thi (`/student/history`):** hai khung **Đề chấm điểm** và **Đề luyện**. Từ đây xem lại kết quả, hoặc tạo đề luyện từ các câu làm sai.
 
 ---
@@ -181,7 +182,7 @@ Chọn tháng ở đầu trang để xem:
 - **Học sinh cần chú ý**, học viên đứng đầu theo lớp và học viên mới.
 - **Đề đang mở và sắp diễn ra.**
 
-Số bài tự luận đang chờ chấm xem ở tab **Chấm tự luận** của từng đề (mục 3.6).
+Số bài tự luận đang chờ chấm là số đỏ ở menu **Chấm tự luận** (mục 3.6).
 
 ---
 
@@ -206,7 +207,7 @@ Ngay đầu trang Quản lý Người dùng có thẻ **"Cấu hình Đăng ký 
 ### 3.3. Quản Lý Lớp Học & Phân Phối Học Viên (`/admin/classes`)
 Người có quyền điểm danh mở trang này sẽ thấy bảng điểm theo tháng của lớp đang chọn; bấm **Chỉnh sửa** để đổi tên, tạo, xóa lớp hoặc sang danh sách lớp đầy đủ.
 
-1. **Tạo lớp học mới:** Nhập Tên lớp (Ví dụ: `Lớp 12A1`), Mã lớp (`12A1-2026`, không đổi được sau khi tạo), Niên khóa, Ngày bắt đầu, Ngày kết thúc và **Giáo viên chủ nhiệm**. Giáo viên chủ nhiệm là người điểm danh lớp và nhận email bài nộp.
+1. **Tạo lớp học mới:** Nhập Tên lớp (Ví dụ: `Lớp 12A1`), Mã lớp (`12A1-2026`, không đổi được sau khi tạo), Niên khóa, Ngày bắt đầu, Ngày kết thúc và **Giáo viên chủ nhiệm**. Giáo viên chủ nhiệm là người điểm danh lớp, **chấm tự luận** của học sinh trong lớp và nhận email bài nộp. Lớp chưa có giáo viên chủ nhiệm thì chỉ quản trị viên chấm được.
 2. **Thêm học viên vào lớp:** Tìm kiếm học sinh theo tên hoặc mã và thêm vào lớp học.
 3. **Tác dụng của Lớp học:** Dùng để phân quyền giao bài thi chỉ định (chỉ học sinh trong lớp mới được thi) và chia sẻ video bài giảng cho riêng lớp đó.
 
@@ -300,6 +301,14 @@ Tại trang chi tiết đề thi (`/admin/exams/:id`), quản trị viên có th
 
 Đề đang mở cho mọi học viên chỉ dùng giờ đóng chung. Muốn học viên xem lại bài thì đề còn phải cho xem điểm.
 
+#### 5. Gửi link đề cho học sinh
+Bấm nút sao chép link ở danh sách đề, trang chi tiết đề hoặc trang Phòng luyện, rồi dán vào Zalo. Link ghi tên đề, ví dụ `…/student/exams/De-HK2-Toan-12-2025-2026`.
+
+- Đề phải phát hành rồi mới có link. **Kiểm tra tên đề trước khi phát hành:** sửa tên sau đó thì link vẫn mang tên cũ.
+- Hai đề cùng tên thì link của đề phát hành sau có thêm `-2`, `-3`.
+- Link không mở quyền: học sinh phải đăng nhập và được làm đề đó. Học sinh ngoài danh sách gán thấy "Không tìm thấy đề thi".
+- Link cũ dạng mã dài đã gửi vẫn dùng được.
+
 ---
 
 ### 3.6. Giám Sát Phòng Thi, Chấm Tự Luận & Xuất Báo Cáo
@@ -315,10 +324,15 @@ Trang **Kết quả & lượt thi** của đề (`/admin/exams/:id/results`) có
 Tab **Thống kê câu hỏi** có bảng học sinh × câu: mỗi học viên đúng, sai câu nào.
 
 #### 2. Chấm bài tự luận (Manual Grading)
-1. Vào tab **Chấm tự luận** trong kết quả đề thi (số trên tab là số bài đang chờ). Tab này chỉ có tác dụng với đề bật "Giáo viên chấm tự luận".
-2. Chọn bài làm của học sinh: Màn hình hiển thị nội dung câu hỏi tự luận, đáp án gợi ý của giáo viên, bài làm và ảnh của học sinh (bấm vào ảnh để phóng to).
-3. Nhập số điểm chấm (từ 0 đến điểm tối đa của câu, tối đa 2 chữ số thập phân) và nhập **Nhận xét của giáo viên**.
-4. Bấm **Lưu điểm**. Hệ thống sẽ tự động cập nhật lại tổng điểm và xếp loại cho học sinh.
+1. Mở menu **Chấm tự luận** (`/admin/essay-grading`). Số đỏ trên menu là số bài đang chờ chấm; một học sinh ở một đề là một bài, dù nộp mấy lượt.
+2. Chọn đề, rồi chọn học sinh. Danh sách mở sẵn ở các em chờ chấm; đổi bộ lọc để xem em đã chấm.
+3. Màn hình chỉ hiện các câu tự luận em đó đã làm: nội dung câu hỏi, đáp án gợi ý và ảnh bài làm (bấm vào ảnh để phóng to).
+4. Nhập số điểm chấm (từ 0 đến điểm tối đa của câu, tối đa 2 chữ số thập phân) và nhập **Nhận xét của giáo viên**.
+5. Bấm **Lưu điểm**. Hệ thống sẽ tự động cập nhật lại tổng điểm và xếp loại cho học sinh. Câu đã chấm vẫn sửa được điểm.
+
+- **Giáo viên chỉ thấy học sinh các lớp mình chủ nhiệm.** Quản trị viên thấy mọi học sinh.
+- Chỉ có bài của đề bật "Giáo viên chấm tự luận" và học sinh có làm phần tự luận.
+- Tab **Chấm tự luận** trong trang kết quả của từng đề vẫn dùng được; số trên tab là số câu đang chờ.
 
 **Email cho giáo viên chủ nhiệm** (khi kỹ thuật đã bật): mỗi bài nộp gửi một email kèm bài làm và ảnh. Cột "Email giáo viên" ở tab **Lượt thi** cho biết đã gửi hay lỗi; bấm **Gửi lại** khi gửi lỗi, hoặc sau khi gán giáo viên chủ nhiệm cho lớp.
 
@@ -355,12 +369,15 @@ Muốn học viên làm bài và có điểm trên hệ thống thì tạo đề
 | Mục menu | Dùng để |
 | :--- | :--- |
 | **Điểm danh** | Điểm danh, nhập điểm BTVN và nhận xét từng buổi; tạo ảnh báo cáo gửi phụ huynh. Từ ngày mốc do kỹ thuật đặt, báo cáo in cả nhận xét riêng của học sinh lẫn nhận xét của nhóm |
-| **Phòng luyện** | Tạo mục và xếp đề vào từng mục cho học viên |
+| **Phòng luyện** | Tạo mục và xếp đề vào từng mục cho học viên; đề mới thêm nằm đầu mục |
 | **Câu hỏi bị báo lỗi** | Xem và xử lý câu mà học viên báo lỗi |
+| **Chấm tự luận** | Chấm câu tự luận của học sinh; số đỏ là số bài đang chờ (mục 3.6) |
 | **Chấm công & lương** | Chấm công, tính lương giáo viên; mở bằng mật khẩu cấp 2 |
-| **Thời khóa biểu** | Xếp lịch dạy theo tuần |
+| **Thời khóa biểu** | Xếp lịch dạy theo tuần; tuần này, tuần sau còn trống thì tự lấy lịch tuần gần nhất |
 | **Lịch dạy & lương của tôi** | Giáo viên, trợ giảng xem lịch và lương của mình. Trợ giảng còn tự chấm công và ghi chú cho chính mình |
 | **Kế toán** | Học phí, thu chi theo tháng; xuất Excel cả tháng |
+
+> Mở trang Kế toán phải nhập **mật khẩu cấp 2**, cùng mật khẩu với trang Chấm công & lương.
 
 Quy tắc chi tiết ở `02-nghiep-vu.md` mục 5.
 
@@ -400,7 +417,7 @@ Bảng ghi quyền **mặc định**. Quản trị viên cấp thêm quyền cho
 | **Tạo, xuất bản, gán đề** | Không | Khi được cấp quyền | Có |
 | **Mở / khóa xem lại đáp án** | Không | Khi được cấp quyền | Có |
 | **Theo dõi lượt thi, gia hạn, buộc nộp** | Không | Khi được cấp quyền | Có |
-| **Chấm tự luận** | Không | Khi được cấp quyền | Có |
+| **Chấm tự luận** | Không | Có (lớp mình chủ nhiệm) | Có |
 | **Sửa đáp án, chấm lại** | Không | Khi được cấp quyền | Có |
 | **Xuất kết quả ra Excel** | Không | Khi được cấp quyền | Có |
 | **Kế toán, chấm công & lương, thời khóa biểu** | Không | Khi được cấp quyền | Có |

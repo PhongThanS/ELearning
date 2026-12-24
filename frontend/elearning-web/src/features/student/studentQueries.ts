@@ -8,14 +8,14 @@ const PAGE_SIZE = 100;
 export const ASSIGNED_MAX_PAGES = 10;
 
 /**
- * Đề chấm điểm học viên thấy (được giao cho mình / lớp mình hoặc đề công khai), tải đủ mọi trang.
+ * Đề chấm điểm học viên thấy, cộng đề luyện được giao cho mình / lớp mình (D-86), tải đủ mọi trang.
  * Trang Các đề được giao và ô trong Phòng luyện dùng chung để hai số "Cần làm" luôn bằng nhau.
  */
 export function useAssignedExams() {
   return useQuery({
     queryKey: ["student-exams", "assigned"],
     queryFn: () =>
-      loadAllPages((page) => studentApi.exams({ page, pageSize: PAGE_SIZE, kind: "GRADED" }), (e) => e.examId, ASSIGNED_MAX_PAGES),
+      loadAllPages((page) => studentApi.exams({ page, pageSize: PAGE_SIZE, assigned: true }), (e) => e.examId, ASSIGNED_MAX_PAGES),
   });
 }
 

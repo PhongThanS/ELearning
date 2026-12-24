@@ -26,7 +26,7 @@ public class PracticeSectionTests
     }
 
     [Fact]
-    public void Exams_are_appended_in_order_and_duplicates_are_ignored()
+    public void New_exams_go_on_top_in_order_and_duplicates_are_ignored()
     {
         var section = NewSection();
         Guid a = Guid.NewGuid(), b = Guid.NewGuid(), c = Guid.NewGuid();
@@ -37,7 +37,7 @@ public class PracticeSectionTests
 
         section.Name.Should().Be("Toán 12");
         section.Description.Should().BeNull();
-        Order(section).Should().Equal(a, b, c);
+        Order(section).Should().Equal(c, a, b);
         section.Exams.Select(e => e.SortOrder).Should().BeEquivalentTo([0, 1, 2]);
         section.Revision.Should().Be(revision + 1);
         section.AddExams([a], Admin, Now).Should().BeEmpty();

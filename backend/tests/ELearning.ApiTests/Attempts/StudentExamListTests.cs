@@ -1,7 +1,9 @@
+using System.Linq.Expressions;
 using System.Net;
 using ELearning.ApiTests.Admin;
 using ELearning.ApiTests.Classes;
 using ELearning.ApiTests.Exams;
+using ELearning.Domain.Exams;
 using ELearning.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,6 +35,33 @@ public class StudentExamListTests(ApiFactory factory)
         mine.AssignedByName.Should().NotBeNullOrEmpty();
         mine.AssignedAt.Should().NotBeNull();
         (others.AssignedByName, others.AssignedAt).Should().Be((null, null));
+    }
+
+    /// <summary>D-86: đề đã gán trực tiếp rồi mới gán cho lớp (hoặc ngược lại) thì ngày giao và người giao theo lần gán sau cùng.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Assigned_by_and_date_follow_the_latest_applicable_assignment(bool classLast)
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var (student, studentId, _) = await kit.CreateStudentAsync();
+        var classId = await EssaySubmissionKit.CreateClassAsync(kit, "Lớp gán sau", null, studentId);
+        var otherClassId = await EssaySubmissionKit.CreateClassAsync(kit, "Lớp khác", null);
+        var exam = await kit.CreatePublishedExamAsync(assignUserIds: [studentId], assignClassroomIds: [classId, otherClassId]);
+        var (_, teacherId, _) = await EssaySubmissionKit.CreateStaffAsync(factory, kit);
+        var older = new DateTime(2026, 12, 1, 3, 0, 0, DateTimeKind.Utc);
+        var latest = older.AddDays(2);
+        await SetAsync(a => a.UserId == studentId, classLast ? older : latest, classLast ? null : teacherId);
+        await SetAsync(a => a.ClassroomId == classId, classLast ? latest : older, classLast ? teacherId : null);
+        await SetAsync(a => a.ClassroomId == otherClassId, latest.AddDays(5), null); // không áp dụng cho học viên
+
+        var card = await FindAsync(student, exam.Code);
+
+        (card.AssignedAt, card.AssignedByName).Should().Be((latest, "Cô Giáo"));
+
+        Task SetAsync(Expression<Func<ExamAssignment, bool>> row, DateTime at, Guid? by) => SqlAsync(db => db.ExamAssignments
+            .Where(a => a.ExamId == exam.Id).Where(row)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.CreatedAt, at).SetProperty(a => a.CreatedBy, a => by ?? a.CreatedBy)));
     }
 
     [Fact]
@@ -154,6 +183,32 @@ public class StudentExamListTests(ApiFactory factory)
         practiceOnly.Data!.Items.Select(e => e.ExamId).Should().Equal(practice);
         var (_, all) = await student.GetJsonAsync<Paged<StudentExamCard>>($"/api/student/exams?classroomId={classId}");
         all.Data!.TotalCount.Should().Be(8);
+    }
+
+    /// <summary>D-86: danh sách được giao có mọi đề chấm điểm và chỉ những đề luyện được gán cho học viên.</summary>
+    [Fact]
+    public async Task Assigned_list_holds_graded_exams_and_assigned_practice_exams_only()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var (student, studentId, _) = await kit.CreateStudentAsync();
+        var (outsider, _, _) = await kit.CreateStudentAsync();
+        var (_, cls) = await kit.Admin.PostJsonAsync<ClassItem>("/api/classes", new { code = ApiClientExtensions.UniqueName("DG-"), name = "Lớp được giao" });
+        await kit.Admin.PostJsonAsync<ClassItem>($"/api/classes/{cls.Data!.Id}/students", new { userIds = new[] { studentId } });
+        // Đề công khai có gán lớp và đề luyện công khai không gán ai
+        var assigned = await kit.CreatePublishedExamAsync(assignClassroomIds: [cls.Data.Id], kind: "PRACTICE");
+        var open = await kit.CreatePublishedExamAsync(kind: "PRACTICE");
+        var graded = await kit.CreatePublishedExamAsync();
+
+        (await IdsAsync(student, assigned.Code)).Should().Equal(assigned.Id);
+        (await IdsAsync(student, open.Code)).Should().BeEmpty();
+        (await IdsAsync(student, graded.Code)).Should().Equal(graded.Id);
+        (await IdsAsync(outsider, assigned.Code)).Should().BeEmpty();
+
+        static async Task<List<Guid>> IdsAsync(HttpClient client, string code)
+        {
+            var (_, page) = await client.GetJsonAsync<Paged<StudentExamCard>>($"/api/student/exams?assigned=true&keyword={code}");
+            return page.Data!.Items.Select(e => e.ExamId).ToList();
+        }
     }
 
     /// <summary>AC-429: lịch sử lọc theo tháng nộp giờ Việt Nam; lượt luyện của tháng cũ không bị lượt luyện tháng sau che mất.</summary>

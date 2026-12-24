@@ -1063,6 +1063,10 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
+                    b.Property<string>("NormalizedSlug")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
                     b.Property<Guid?>("OwnerUserId")
                         .HasColumnType("uuid");
 
@@ -1076,6 +1080,10 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .IsConcurrencyToken()
                         .IsRequired()
                         .HasColumnType("bytea");
+
+                    b.Property<string>("Slug")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
 
                     b.Property<Guid?>("SourceAttemptId")
                         .HasColumnType("uuid");
@@ -1109,6 +1117,10 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("UQ_Exams_Code");
 
                     b.HasIndex("CreatedBy");
+
+                    b.HasIndex("NormalizedSlug")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_Exams_NormalizedSlug");
 
                     b.HasIndex("Status")
                         .HasDatabaseName("IX_Exams_Status");

@@ -36,6 +36,15 @@ public sealed class Exam : Entity, IHasRowVersion
 
     public string Name { get; private set; } = null!;
 
+    /// <summary>
+    /// Địa chỉ trang đề theo tên (D-91), đặt một lần khi phát hành lần đầu nên đổi tên không làm hỏng link đã gửi.
+    /// Null: đề chưa từng phát hành hoặc đề luyện cá nhân. Không cấp quyền xem đề.
+    /// </summary>
+    public string? Slug { get; private set; }
+
+    /// <summary>Dạng chữ thường của <see cref="Slug"/>, duy nhất, dùng để tra.</summary>
+    public string? NormalizedSlug { get; private set; }
+
     public string? Description { get; private set; }
 
     public string? Instructions { get; private set; }
@@ -161,6 +170,23 @@ public sealed class Exam : Entity, IHasRowVersion
 
         UpdatedBy = updatedBy;
         UpdatedAt = now;
+    }
+
+    /// <summary>Đặt địa chỉ theo tên (D-91); đã có thì không đổi được. Không tính là sửa đề nên giữ nguyên UpdatedAt.</summary>
+    public void SetSlug(string slug)
+    {
+        if (!ExamSlug.IsValid(slug))
+        {
+            throw new DomainException(DomainErrorCodes.InvalidExam, "Địa chỉ đề không hợp lệ.");
+        }
+
+        if (Slug is not null || OwnerUserId is not null || Status == ExamStatus.Draft)
+        {
+            throw new DomainException(DomainErrorCodes.InvalidStateTransition, "Chỉ đặt địa chỉ một lần cho đề đã phát hành, trừ đề luyện cá nhân.");
+        }
+
+        Slug = slug;
+        NormalizedSlug = ExamSlug.Normalize(slug);
     }
 
     public void Close(Guid updatedBy, DateTime now)

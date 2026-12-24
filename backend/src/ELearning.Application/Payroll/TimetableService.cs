@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using ELearning.Application.Audit;
+using ELearning.Application.Common;
 using ELearning.Application.Common.Abstractions;
 using ELearning.Application.Common.Options;
 using ELearning.Domain.Enums;
@@ -40,6 +41,12 @@ public interface ITimetableService
     /// <summary>Xóa hết các lớp đã xếp trong một tuần của một khối (null = mọi khối). Trả về số lớp đã xóa.</summary>
     Task<Result<int>> ClearAsync(DateOnly week, SchoolLevel? level, CancellationToken ct);
 
+    /// <summary>
+    /// Tuần này hoặc tuần sau còn trống và chưa từng được xếp / xóa thì chép lịch của tuần gần nhất có lịch (D-88).
+    /// Trả về số lớp đã chép (0 = không làm gì).
+    /// </summary>
+    Task<int> StartWeekAsync(DateOnly week, CancellationToken ct);
+
     /// <summary>Sao chép lịch một tuần sang tuần khác (thay lịch sẵn có của khối đó ở tuần đích). Trả về số lớp đã chép.</summary>
     Task<Result<int>> CopyWeekAsync(CopyTimetableWeekRequest request, CancellationToken ct);
 }
@@ -53,6 +60,7 @@ internal sealed partial class TimetableService(
     IAuditService audit,
     ICurrentUser currentUser,
     IPayrollService payroll,
+    IAttemptLock uniqueErrors,
     TimeProvider time,
     IOptions<AppOptions> appOptions) : ITimetableService
 {
@@ -85,6 +93,96 @@ internal sealed partial class TimetableService(
         week = MondayOf(week);
         return new(week, await LoadShiftsAsync(ct), await LoadSlotsAsync(week, userId, ct), await LoadLayoutAsync(ct));
     }
+
+    private const int CarryOverWeeks = 8;
+
+    public async Task<int> StartWeekAsync(DateOnly week, CancellationToken ct)
+    {
+        week = MondayOf(week);
+        var current = CurrentWeek();
+        if ((week != current && week != current.AddDays(7)) || await db.SystemSettings.AnyAsync(s => s.Key == WeekKey(week), ct))
+        {
+            return 0;
+        }
+
+        if (await db.TimetableSlots.AnyAsync(s => s.WeekStart == week, ct))
+        {
+            return 0;
+        }
+
+        var earliest = week.AddDays(-7 * CarryOverWeeks);
+        var from = await db.TimetableSlots.Where(s => s.WeekStart < week && s.WeekStart >= earliest)
+            .MaxAsync(s => (DateOnly?)s.WeekStart, ct);
+        if (from is null)
+        {
+            return 0;
+        }
+
+        // Bỏ lớp ở thứ / phòng / khung giờ đã bị gỡ khỏi bố cục sau tuần nguồn
+        var shifts = (await LoadShiftsAsync(ct)).Select(s => s.Code).ToHashSet();
+        var layout = await LoadLayoutAsync(ct);
+        var source = (await db.TimetableSlots.AsNoTracking().Where(s => s.WeekStart == from).ToListAsync(ct))
+            .Where(s => layout.Days.Contains(s.DayOfWeek) && shifts.Contains(s.ShiftCode)
+                && (string.IsNullOrEmpty(s.Room) || layout.RoomsOf(s.Level).Contains(s.Room, StringComparer.OrdinalIgnoreCase)))
+            .ToList();
+        if (source.Count == 0)
+        {
+            return 0;
+        }
+
+        foreach (var s in source)
+        {
+            var copy = new TimetableSlot(currentUser.RequiredUserId, Now);
+            copy.Set(week, s.DayOfWeek, s.ShiftCode, s.Level, s.IsTc, s.Subject, s.ClassName, s.Room,
+                s.TeacherId, s.Assistant1Id, s.Assistant2Id, currentUser.RequiredUserId, Now);
+            db.TimetableSlots.Add(copy);
+        }
+
+        // Luôn thêm dòng đánh dấu, không kiểm trước: hai người cùng mở tuần thì khóa chính chặn người đến sau
+        db.SystemSettings.Add(new SystemSetting(WeekKey(week), "true", WeekMarkDescription, Now, currentUser.RequiredUserId));
+        audit.Write(AuditActions.TimetableChanged, "TimetableWeek", null,
+            newValue: new { FromWeek = from, ToWeek = week, Copied = source.Count, Automatic = true });
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (uniqueErrors.IsUniqueViolation(ex))
+        {
+            return 0; // Người khác vừa khởi tạo hoặc vừa xóa lịch tuần này
+        }
+
+        return source.Count;
+    }
+
+    private const string WeekMarkDescription = "Tuần thời khóa biểu đã khởi tạo (D-88)";
+
+    private static string WeekKey(DateOnly week) => $"Timetable.Week.{week:yyyy-MM-dd}";
+
+    /// <summary>
+    /// Đánh dấu các tuần vừa bị xóa lớp để không tự chép lại (tuần đã qua không bao giờ tự chép nên bỏ qua).
+    /// Nhiều lệnh xóa cùng tuần chạy song song đều phải thành công, nên dùng ON CONFLICT thay vì kiểm rồi mới thêm.
+    /// Phải gọi trong transaction của lệnh xóa; các tuần theo thứ tự để không khóa chéo nhau.
+    /// </summary>
+    private async Task MarkWeeksStartedAsync(IEnumerable<DateOnly> weeks, CancellationToken ct)
+    {
+        var current = CurrentWeek();
+        foreach (var week in weeks.Where(w => w >= current).Distinct().Order())
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "SystemSettings" ("Key", "Value", "Description", "UpdatedAt", "UpdatedBy")
+                VALUES ({WeekKey(week)}, 'true', {WeekMarkDescription}, {Now}, {currentUser.RequiredUserId})
+                ON CONFLICT ("Key") DO NOTHING
+                """, ct);
+        }
+    }
+
+    /// <summary>Lệnh xóa lớp: đánh dấu tuần và xóa trong một transaction; khối chạy lại được khi kết nối bị ngắt.</summary>
+    private Task<T> RemoveInTransactionAsync<T>(Func<Task<T>> action, CancellationToken ct) =>
+        db.InTransactionAsync(() =>
+        {
+            db.ChangeTracker.Clear();
+            return action();
+        }, ct);
 
     public async Task<Result<int>> CopyWeekAsync(CopyTimetableWeekRequest request, CancellationToken ct)
     {
@@ -157,15 +255,19 @@ internal sealed partial class TimetableService(
 
         var layout = new TimetableLayoutDto(days, thcs, thpt);
 
-        // Thứ / phòng bị bỏ: xóa các lớp đã xếp ở đó (người dùng đã xác nhận trên giao diện)
-        var slots = await db.TimetableSlots.Where(s => fromWeek == null || s.WeekStart >= fromWeek).ToListAsync(ct);
-        var removed = slots.Where(s => !days.Contains(s.DayOfWeek)
-            || (!string.IsNullOrEmpty(s.Room) && !layout.RoomsOf(s.Level).Contains(s.Room, StringComparer.OrdinalIgnoreCase))).ToList();
-        db.TimetableSlots.RemoveRange(removed);
-        await SaveSettingAsync(LayoutSettingKey, layout, "Các thứ và phòng của thời khóa biểu (D-57)", ct);
-        audit.Write(AuditActions.TimetableChanged, "TimetableLayout", null, newValue: new { layout, FromWeek = fromWeek, RemovedSlots = removed.Count });
-        await db.SaveChangesAsync(ct);
-        return layout;
+        return await RemoveInTransactionAsync<Result<TimetableLayoutDto>>(async () =>
+        {
+            // Thứ / phòng bị bỏ: xóa các lớp đã xếp ở đó (người dùng đã xác nhận trên giao diện)
+            var slots = await db.TimetableSlots.Where(s => fromWeek == null || s.WeekStart >= fromWeek).ToListAsync(ct);
+            var removed = slots.Where(s => !days.Contains(s.DayOfWeek)
+                || (!string.IsNullOrEmpty(s.Room) && !layout.RoomsOf(s.Level).Contains(s.Room, StringComparer.OrdinalIgnoreCase))).ToList();
+            db.TimetableSlots.RemoveRange(removed);
+            await MarkWeeksStartedAsync(removed.Select(s => s.WeekStart), ct);
+            await SaveSettingAsync(LayoutSettingKey, layout, "Các thứ và phòng của thời khóa biểu (D-57)", ct);
+            audit.Write(AuditActions.TimetableChanged, "TimetableLayout", null, newValue: new { layout, FromWeek = fromWeek, RemovedSlots = removed.Count });
+            await db.SaveChangesAsync(ct);
+            return layout;
+        }, ct);
     }
 
     public async Task<Result<int>> ClearAsync(DateOnly week, SchoolLevel? level, CancellationToken ct)
@@ -175,11 +277,15 @@ internal sealed partial class TimetableService(
             return WeekInvalid;
         }
 
-        var slots = await db.TimetableSlots.Where(s => s.WeekStart == week && (level == null || s.Level == level)).ToListAsync(ct);
-        db.TimetableSlots.RemoveRange(slots);
-        audit.Write(AuditActions.TimetableChanged, nameof(TimetableSlot), null, oldValue: new { Week = week, Level = level, Cleared = slots.Count });
-        await db.SaveChangesAsync(ct);
-        return slots.Count;
+        return await RemoveInTransactionAsync<Result<int>>(async () =>
+        {
+            var slots = await db.TimetableSlots.Where(s => s.WeekStart == week && (level == null || s.Level == level)).ToListAsync(ct);
+            db.TimetableSlots.RemoveRange(slots);
+            await MarkWeeksStartedAsync([week], ct);
+            audit.Write(AuditActions.TimetableChanged, nameof(TimetableSlot), null, oldValue: new { Week = week, Level = level, Cleared = slots.Count });
+            await db.SaveChangesAsync(ct);
+            return slots.Count;
+        }, ct);
     }
 
     public async Task<Result<TimetableSlotDto>> CreateAsync(SaveTimetableSlotRequest request, CancellationToken ct)
@@ -220,16 +326,20 @@ internal sealed partial class TimetableService(
 
     public async Task<Result> DeleteAsync(Guid id, CancellationToken ct)
     {
-        var slot = await db.TimetableSlots.SingleOrDefaultAsync(s => s.Id == id, ct);
-        if (slot is null)
+        return await RemoveInTransactionAsync<Result>(async () =>
         {
-            return SlotNotFound;
-        }
+            var slot = await db.TimetableSlots.SingleOrDefaultAsync(s => s.Id == id, ct);
+            if (slot is null)
+            {
+                return SlotNotFound;
+            }
 
-        db.TimetableSlots.Remove(slot);
-        audit.Write(AuditActions.TimetableChanged, nameof(TimetableSlot), id, oldValue: new { slot.DayOfWeek, slot.ShiftCode, slot.ClassName, slot.Room });
-        await db.SaveChangesAsync(ct);
-        return Result.Success();
+            db.TimetableSlots.Remove(slot);
+            await MarkWeeksStartedAsync([slot.WeekStart], ct);
+            audit.Write(AuditActions.TimetableChanged, nameof(TimetableSlot), id, oldValue: new { slot.DayOfWeek, slot.ShiftCode, slot.ClassName, slot.Room });
+            await db.SaveChangesAsync(ct);
+            return Result.Success();
+        }, ct);
     }
 
     public async Task<Result<IReadOnlyList<TimetableShiftDto>>> SaveShiftsAsync(SaveTimetableShiftsRequest request, DateOnly? fromWeek, CancellationToken ct)
@@ -248,14 +358,18 @@ internal sealed partial class TimetableService(
             return Error.Validation("SHIFTS_INVALID", "Mỗi ca cần mã riêng (chữ in hoa, số, gạch dưới), tên ≤ 50 ký tự.", "shifts");
         }
 
-        // Khung giờ bị bỏ: xóa các lớp đã xếp vào khung đó (người dùng đã xác nhận trên giao diện)
-        var codes = shifts.Select(s => s.Code).ToList();
-        var removed = await db.TimetableSlots.Where(s => !codes.Contains(s.ShiftCode) && (fromWeek == null || s.WeekStart >= fromWeek)).ToListAsync(ct);
-        db.TimetableSlots.RemoveRange(removed);
-        await SaveSettingAsync(ShiftsSettingKey, shifts, "Các khung giờ của thời khóa biểu (D-57)", ct);
-        audit.Write(AuditActions.TimetableChanged, "TimetableShifts", null, newValue: new { shifts, FromWeek = fromWeek, RemovedSlots = removed.Count });
-        await db.SaveChangesAsync(ct);
-        return shifts;
+        return await RemoveInTransactionAsync<Result<IReadOnlyList<TimetableShiftDto>>>(async () =>
+        {
+            // Khung giờ bị bỏ: xóa các lớp đã xếp vào khung đó (người dùng đã xác nhận trên giao diện)
+            var codes = shifts.Select(s => s.Code).ToList();
+            var removed = await db.TimetableSlots.Where(s => !codes.Contains(s.ShiftCode) && (fromWeek == null || s.WeekStart >= fromWeek)).ToListAsync(ct);
+            db.TimetableSlots.RemoveRange(removed);
+            await MarkWeeksStartedAsync(removed.Select(s => s.WeekStart), ct);
+            await SaveSettingAsync(ShiftsSettingKey, shifts, "Các khung giờ của thời khóa biểu (D-57)", ct);
+            audit.Write(AuditActions.TimetableChanged, "TimetableShifts", null, newValue: new { shifts, FromWeek = fromWeek, RemovedSlots = removed.Count });
+            await db.SaveChangesAsync(ct);
+            return shifts;
+        }, ct);
     }
 
     private async Task<Error?> ValidateAsync(Guid? id, SaveTimetableSlotRequest r, CancellationToken ct)

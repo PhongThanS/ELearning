@@ -12,6 +12,7 @@ import { useAssignedExams } from "./studentQueries";
 import {
   assignedState,
   canDoNewVersion,
+  canRedoPractice,
   dueDisplay,
   matchesAssigned,
   needsAction,
@@ -168,7 +169,10 @@ function AssignedRow({ exam, index }: { exam: StudentExamItem; index: number }) 
       <td data-label={t("studentPortal.index")} className="text-center text-secondary sp-cell-index">{index}</td>
       <td data-label={t("studentPortal.exam")} className="sp-cell-title">
         <b>{exam.name}</b>
-        <small>{exam.categoryName || exam.code} • {t("result.questionCount", { count: exam.questionCount })}</small>
+        <small>
+          {t(exam.kind === "PRACTICE" ? "assignedExams.practiceTag" : "assignedExams.gradedTag")} • {exam.categoryName || exam.code} •{" "}
+          {t("result.questionCount", { count: exam.questionCount })}
+        </small>
       </td>
       <td data-label={t("assignedExams.assignedBy")} className="text-center">{exam.assignedByName || "—"}</td>
       <td data-label={t("assignedExams.assignedAt")} className="text-center">{formatDateTime(exam.assignedAt)}</td>
@@ -209,7 +213,11 @@ function AssignedAction({ exam }: { exam: StudentExamItem }) {
           ) : (
             <Link to={examPage} className="btn sp-btn-act btn-outline-primary">{t("assignedExams.view")}</Link>
           )}
-          {canDoNewVersion(exam) && <Link to={examPage} className="sp-act-link">{t("assignedExams.newVersion")}</Link>}
+          {canRedoPractice(exam) ? (
+            <Link to={examPage} className="sp-act-link">{t("assignedExams.redo")}</Link>
+          ) : (
+            canDoNewVersion(exam) && <Link to={examPage} className="sp-act-link">{t("assignedExams.newVersion")}</Link>
+          )}
         </>
       );
     default:

@@ -205,6 +205,30 @@ Các bước bật lần đầu:
 
 **Ảnh bài làm** nằm ở `MEDIA_DIR/answers/`, sao lưu cùng `MEDIA_DIR`. Khác ảnh đề, đây là dữ liệu riêng tư: hạn chế quyền đọc thư mục này và bản sao lưu. `media-sync.sh` chỉ thêm, không xóa, nên ảnh của tài khoản đã xóa (D-41) vẫn còn trong bản sao lưu cho tới khi dọn tay. Nginx có location riêng 11 MB cho đường tải ảnh bài làm.
 
+### 5.6 Quyền chấm tự luận của giáo viên (D-90)
+
+- Lần deploy đầu tiên có D-90, migration dữ liệu `TeacherGradesEssays` thêm quyền `Attempt.Grade` cho vai trò `TEACHER`. Nó chỉ chạy một lần: quản trị bỏ quyền sau đó thì không bị cấp lại.
+- Trước khi dùng, điền **Giáo viên chủ nhiệm** cho mọi lớp đang dạy. Lớp chưa có chủ nhiệm thì chỉ quản trị thấy bài tự luận của lớp.
+- **Khi lùi về bản trước D-90:**
+  1. Bỏ quyền "Chấm tay câu tự luận" (`Attempt.Grade`) khỏi vai trò Giáo viên ở trang Vai trò & quyền, **trước** khi đổi image. Bản cũ không giới hạn theo lớp, nên giáo viên còn quyền sẽ chấm được bài của mọi học sinh.
+  2. Đổi image. **Không lùi migration:** `ExamSlugs` (mục 5.7) nằm sau `TeacherGradesEssays`, nên lùi migration này sẽ gỡ luôn địa chỉ theo tên của mọi đề.
+  3. Khi lên lại bản mới, tích lại quyền cho vai trò Giáo viên bằng tay: migration đã chạy rồi nên không tự cấp lại.
+
+### 5.7 Địa chỉ đề theo tên (D-91)
+
+Migration `ExamSlugs` chỉ thêm hai cột cho phép null vào `Exams`. Bước `seed` điền slug cho các đề đã phát hành trước đó, đề tạo trước được xét trước; chạy lại thì bỏ qua đề đã có slug. Có đề được điền thì log của `seed` ghi "Đã đặt địa chỉ theo tên cho … đề".
+
+Sau khi deploy, kiểm `migrate` và `seed` đều thoát mã 0, và câu dưới đây trả về 0:
+
+```sql
+SELECT count(*) FROM "Exams" WHERE "Status" <> 'DRAFT' AND "OwnerUserId" IS NULL AND "Slug" IS NULL;
+```
+
+**Khi lùi về bản trước D-91:**
+- Gỡ quyền chấm tự luận của Giáo viên trước (mục 5.6), rồi chỉ đổi image. **Không lùi migration `ExamSlugs`**: hai cột cho phép null nên bản cũ không cần biết tới. Gỡ cột là mất slug; lên lại thì slug sinh lại theo tên hiện tại và có thể khác link đã gửi.
+- Link theo tên đã gửi học sinh **không mở được** cho tới khi lên lại bản mới. Link mã dài không ảnh hưởng; cần gửi gấp thì sao chép lại link từ trang quản trị.
+- Đề phát hành trong lúc chạy bản cũ được điền slug ở lần `seed` của bản mới.
+
 ## 6. Backup và khôi phục
 
 > **Hiện trạng (sau khi chuyển sang PostgreSQL, D-35): chưa có backup định kỳ.**
@@ -317,9 +341,9 @@ Bí mật đặt bằng biến môi trường, không commit: `Zalo__AppId`, `Za
 - **Không tự thử lại** tin lỗi (tránh phụ huynh nhận trùng khi Zalo đã nhận mà phản hồi bị mất). Tin `SENDING` quá 5 phút → `FAILED` / `INTERRUPTED`. Theo dõi: log `Zalo` (không có số điện thoại đầy đủ), truy vấn `SELECT "ErrorCode", count(*) FROM "ZaloMessages" WHERE "Status" = 'FAILED' GROUP BY 1`.
 - **Phần chưa thử với Zalo thật** (code viết theo tài liệu công khai của Zalo, chưa chạy với OA thật): endpoint đổi token `https://oauth.zaloapp.com/v4/oa/access_token`, endpoint gửi `https://business.openapi.zalo.me/message/template`, mã lỗi token `-124`. Lần đầu bật phải gửi thử bằng `Zalo__Mode=development` tới số quản trị, đối chiếu với tài liệu ZNS hiện hành và các mã lỗi `ZNS_<mã>` ở trang "Đã gửi".
 
-## 7c. Quên mật khẩu cấp 2 của trang lương (D-67)
+## 7c. Quên mật khẩu cấp 2 của trang lương và trang Kế toán (D-67, D-85)
 
-Quản trị khác mở khóa trang Chấm công & lương rồi vào **Mật khẩu cấp 2** → **Đặt lại**. Nếu chỉ có một quản trị, xóa dòng trong CSDL; người đó sẽ được hỏi đặt lại ở lần mở trang tiếp theo:
+Hai trang dùng chung một mật khẩu, nên người quên có thể chỉ có quyền Kế toán. Người đặt lại phải là **người khác có `Payroll.Manage`**: mở khóa trang Chấm công & lương rồi vào **Mật khẩu cấp 2** → **Đặt lại**. Không có ai như vậy thì xóa dòng trong CSDL. Người quên sẽ được hỏi đặt mật khẩu mới ở lần mở trang tiếp theo:
 
 ```bash
 docker compose exec -T postgres psql -U postgres -d elearning_db -c "DELETE FROM \"PayrollPasswords\" WHERE \"UserId\" = (SELECT \"Id\" FROM \"Users\" WHERE \"UserName\" = '<tên đăng nhập>');"

@@ -37,6 +37,10 @@ public static class Permissions
 
     public const string AttemptView = "Attempt.View";
     public const string AttemptManage = "Attempt.Manage";
+
+    /// <summary>
+    /// Chấm tay câu tự luận của học sinh các lớp mình chủ nhiệm (D-80, D-90); Attendance.ManageAll mở rộng ra mọi học sinh.
+    /// </summary>
     public const string AttemptGrade = "Attempt.Grade";
 
     public const string ResultView = "Result.View";
@@ -124,5 +128,5 @@ public static class Permissions
     /// Quyền mặc định của vai trò TEACHER: chỉ được cấp đúng lúc permission được tạo lần đầu,
     /// nên admin bỏ quyền khỏi vai trò thì lần seed sau không cấp lại.
     /// </summary>
-    public static IReadOnlyList<string> TeacherDefaults { get; } = [AttendanceTake, ZaloSend];
+    public static IReadOnlyList<string> TeacherDefaults { get; } = [AttendanceTake, ZaloSend, AttemptGrade];
 }

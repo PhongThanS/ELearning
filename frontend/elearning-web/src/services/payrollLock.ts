@@ -1,6 +1,6 @@
 /**
- * Phiên mở khóa trang Chấm công & lương bằng mật khẩu cấp 2 (D-67). Token chỉ giữ trong bộ nhớ:
- * tải lại trang hoặc rời trang lương là phải nhập lại. Server mới là nơi quyết định token còn hiệu lực.
+ * Phiên mở khóa trang Chấm công & lương và trang Kế toán bằng mật khẩu cấp 2 (D-67, D-85). Token chỉ giữ trong bộ nhớ:
+ * tải lại trang hoặc rời hai trang này là phải nhập lại. Server mới là nơi quyết định token còn hiệu lực.
  */
 let token: string | null = null;
 const listeners = new Set<() => void>();

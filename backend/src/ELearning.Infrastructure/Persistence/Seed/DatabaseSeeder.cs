@@ -1,4 +1,6 @@
+using ELearning.Application.Common;
 using ELearning.Application.Common.Abstractions;
+using ELearning.Application.Exams;
 using ELearning.Domain.Enums;
 using ELearning.Domain.Exams;
 using ELearning.Domain.Identity;
@@ -51,6 +53,36 @@ public sealed class DatabaseSeeder(
         if (includeDevelopmentData && admin is not null)
         {
             await SeedDevelopmentAsync(admin.Id, ct);
+        }
+
+        await FillExamSlugsAsync(ct);
+    }
+
+    /// <summary>
+    /// Đặt địa chỉ theo tên cho đề phát hành trước D-91; đề tạo trước giữ slug gốc. Chạy ở đây thay vì trong migration để dùng
+    /// đúng quy tắc đổi tên của ứng dụng. Đề đã có slug không bị đụng tới nên chạy lại không đổi gì.
+    /// </summary>
+    private async Task FillExamSlugsAsync(CancellationToken ct)
+    {
+        var filled = await db.InTransactionAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            var exams = await db.Exams
+                .Where(e => e.Status != ExamStatus.Draft && e.OwnerUserId == null && e.Slug == null)
+                .OrderBy(e => e.CreatedAt).ThenBy(e => e.Id)
+                .ToListAsync(ct);
+            foreach (var exam in exams)
+            {
+                // Lưu từng đề để đề cùng tên phía sau thấy slug vừa đặt
+                await db.AssignSlugAsync(exam, ct);
+                await db.SaveChangesAsync(ct);
+            }
+
+            return exams.Count;
+        }, ct);
+        if (filled > 0)
+        {
+            logger.LogInformation("Đã đặt địa chỉ theo tên cho {Count} đề", filled);
         }
     }
 

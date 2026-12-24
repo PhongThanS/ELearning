@@ -34,7 +34,7 @@ public class AccountingTests(ApiFactory factory)
     [Fact]
     public async Task Tuition_follows_discount_level_payments_and_owed_months()
     {
-        var kit = await AttemptTestKit.CreateAsync(factory);
+        var kit = await CreateUnlockedKitAsync();
         var (student, studentAId, _) = await kit.CreateStudentAsync();
         var (_, studentBId, _) = await kit.CreateStudentAsync();
         var code = ApiClientExtensions.UniqueName("KT-");
@@ -100,7 +100,7 @@ public class AccountingTests(ApiFactory factory)
     [Fact]
     public async Task Ledger_entries_are_validated_and_listed_by_month()
     {
-        var kit = await AttemptTestKit.CreateAsync(factory);
+        var kit = await CreateUnlockedKitAsync();
         var date = new DateOnly(_year, 5, 17);
         var (created, entry) = await kit.Admin.PostJsonAsync<AcLedger>("/api/accounting/ledger", new { date, kind = "EXPENSE", content = "Mua giấy in đề", amount = 850000 });
         created.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -127,7 +127,7 @@ public class AccountingTests(ApiFactory factory)
     [Fact]
     public async Task Student_list_returns_payment_details_so_editing_the_fee_keeps_them()
     {
-        var kit = await AttemptTestKit.CreateAsync(factory);
+        var kit = await CreateUnlockedKitAsync();
         var (_, studentId, _) = await kit.CreateStudentAsync();
         var (_, cls) = await kit.Admin.PostJsonAsync<ClassItem>("/api/classes", new { code = ApiClientExtensions.UniqueName("KTG-"), name = "Lớp ghi chú" });
         await kit.Admin.PostJsonAsync<object>($"/api/classes/{cls.Data!.Id}/students", new { userIds = new[] { studentId } });
@@ -175,7 +175,7 @@ public class AccountingTests(ApiFactory factory)
     [InlineData(11, 1, 17, 11, 2)]
     public async Task Default_paid_date_and_joined_month_use_business_time(int utcMonth, int utcDay, int utcHour, int localMonth, int localDay)
     {
-        var kit = await AttemptTestKit.CreateAsync(factory);
+        var kit = await CreateUnlockedKitAsync();
         var (_, studentId, _) = await kit.CreateStudentAsync();
         var clock = new FakeTimeProvider(new DateTimeOffset(_year, utcMonth, utcDay, utcHour, 0, 0, TimeSpan.Zero));
         await using var early = factory.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
@@ -185,6 +185,7 @@ public class AccountingTests(ApiFactory factory)
         }));
         var admin = early.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), HandleCookies = false });
         await admin.LoginAsync(ApiFactory.AdminUserName, ApiFactory.AdminPassword);
+        await PayrollLockTests.UnlockAsync(admin, ApiFactory.AdminPassword);
         var (_, cls) = await admin.PostJsonAsync<ClassItem>("/api/classes", new { code = ApiClientExtensions.UniqueName("KT-"), name = "Lớp vào lúc rạng sáng" });
         await admin.PostJsonAsync<object>($"/api/classes/{cls.Data!.Id}/students", new { userIds = new[] { studentId } });
 
@@ -199,7 +200,7 @@ public class AccountingTests(ApiFactory factory)
     [Fact]
     public async Task Export_has_one_sheet_per_tab_with_the_same_totals_as_the_screen()
     {
-        var kit = await AttemptTestKit.CreateAsync(factory);
+        var kit = await CreateUnlockedKitAsync();
         var (student, studentId, userName) = await kit.CreateStudentAsync();
         var code = ApiClientExtensions.UniqueName("KTX-");
         var (_, cls) = await kit.Admin.PostJsonAsync<ClassItem>("/api/classes", new { code, name = "Lớp xuất Excel" });
@@ -239,5 +240,27 @@ public class AccountingTests(ApiFactory factory)
         invalid.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         invalidBody.Errors.Should().Contain(e => e.Code == "PERIOD_INVALID");
         (await student.GetAsync(url)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Accounting_stays_locked_until_the_second_password_is_entered()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var url = $"/api/accounting/overview?year={_year}&month=1";
+
+        var (locked, body) = await kit.Admin.GetJsonAsync<object>(url);
+        locked.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        body.Errors.Select(e => e.Code).Should().Contain("PAYROLL_LOCKED");
+        (await kit.Admin.PostJsonAsync<object>("/api/accounting/ledger", new { date = $"{_year}-01-05", kind = "EXPENSE", content = "Mua giấy", amount = 1000 })).Item1.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        await PayrollLockTests.UnlockAsync(kit.Admin, ApiFactory.AdminPassword);
+        (await kit.Admin.GetJsonAsync<object>(url)).Item1.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    private async Task<AttemptTestKit> CreateUnlockedKitAsync()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        await PayrollLockTests.UnlockAsync(kit.Admin, ApiFactory.AdminPassword);
+        return kit;
     }
 }

@@ -62,7 +62,7 @@ CREATE TABLE AttemptQuestions (                    -- D-01: chỉ tham chiếu +
 CREATE TABLE AttemptAnswers (
     Id                UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_AttemptAnswers PRIMARY KEY DEFAULT NEWSEQUENTIALID(),
     AttemptQuestionId UNIQUEIDENTIFIER NOT NULL CONSTRAINT FK_AttemptAnswers_Question REFERENCES AttemptQuestions(Id),
-    AnswerText        NVARCHAR(MAX)  NULL,         -- chuỗi gốc của FILL_IN (TEXT / NUMBER) và bài tự luận (≤ 20.000 ký tự)
+    AnswerText        NVARCHAR(MAX)  NULL,         -- chuỗi gốc của FILL_IN (TEXT / NUMBER) và chữ của bài tự luận (≤ 20.000 ký tự; giao diện không còn ô gõ từ D-89)
     ManualScore       DECIMAL(10,2)  NULL,         -- điểm chấm tay (ESSAY); giữ nguyên khi chấm lại tự động
     ManualComment     NVARCHAR(2000) NULL,
     ManualGradedBy    UNIQUEIDENTIFIER NULL REFERENCES Users(Id),
@@ -344,7 +344,7 @@ Index: `UQ_QuestionReports_Attempt_Question` (AttemptId, ExamQuestionId) UNIQUE 
 | Bảng | Cột chính | Ghi chú |
 |---|---|---|
 | **TeacherPayRates** | `TeacherId` PK FK → Users, `MainRate` decimal(12,0), `TcRate` decimal(12,0), `BaseSalary` decimal(12,0) mặc định 0 (lương cứng / tháng), `Title` varchar(100)?, `Note` varchar(500)?, `UpdatedBy`?, `UpdatedAt` | Đơn giá riêng; không có dòng = dùng mặc định |
-| **PayrollPasswords** | `UserId` PK FK → Users, `PasswordHash` varchar(500), `Stamp` uuid, `AccessFailedCount`, `LockoutEnd`?, `CreatedAt`, `UpdatedAt` | D-67: mật khẩu cấp 2 của trang lương (migration `PayrollSecondPassword`). `Stamp` đổi mỗi lần đặt mật khẩu để hủy phiên mở khóa cũ |
+| **PayrollPasswords** | `UserId` PK FK → Users, `PasswordHash` varchar(500), `Stamp` uuid, `AccessFailedCount`, `LockoutEnd`?, `CreatedAt`, `UpdatedAt` | D-67, D-85: mật khẩu cấp 2 của trang lương và trang Kế toán (migration `PayrollSecondPassword`). `Stamp` đổi mỗi lần đặt mật khẩu để hủy phiên mở khóa cũ |
 | **TimesheetEntries** | `Id`, `TeacherId` FK → Users, `WorkDate` date, `Sheet` (`THCS` / `THPT` / `TC`, CHECK), `Value` varchar(10) (số ca dạng `1.5`, `X`, `TC`), `UpdatedBy`, `UpdatedAt` | `UQ_TimesheetEntries_Teacher_Date_Sheet` UNIQUE, `IX_TimesheetEntries_WorkDate`. Ô trống = không có dòng |
 | **TimesheetMonths** | PK (`TeacherId`, `Year`, `Month`), `SubstituteShifts` decimal(6,2), `Bonus` decimal(14,0), `Note` varchar(500)?, `UpdatedBy`, `UpdatedAt` | Dạy thay + thưởng theo tháng; `CK_TimesheetMonths_Month`; `IX_TimesheetMonths_Period` (`Year`, `Month`) |
 | **TimetableSlots** | `Id`, `WeekStart` date (Thứ 2 của tuần, CHECK `ISODOW = 1`), `DayOfWeek` 1–7 (1 = Thứ 2, 7 = CN, CHECK), `ShiftCode` varchar(30), `Level` (`THCS` / `THPT`, CHECK), `IsTc`, `Subject`?, `ClassName`, `Room`?, `TeacherId`? / `Assistant1Id`? / `Assistant2Id`? FK → Users, `CreatedBy` / `CreatedAt`, `UpdatedBy`? / `UpdatedAt`? | `IX_TimetableSlots_Week_Day_Shift` (`WeekStart`, `DayOfWeek`, `ShiftCode`). Trùng phòng / trùng người kiểm ở ứng dụng |

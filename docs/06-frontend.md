@@ -21,7 +21,7 @@ Học viên  (/student/*)
 /student/exams                "Phòng luyện" (D-49): mỗi mục gốc là một ô (tên, mô tả, số đề gồm cả mục con, số mục con); bấm ô mở trang của mục. Ô tìm kiếm tìm đề trong toàn Phòng luyện.
 /student/exams/sections/:sectionId  trang một mục: có mục con thì hiện lưới ô mục con (cùng kiểu ô mục gốc) + ô "Đề chung" nếu mục có đề đặt thẳng vào (?own=1); mục không có mục con / "Đề chung" thì lưới đề 9 đề / trang (?page=), tìm kiếm (?q=)
 /student/exams/assigned       các đề được giao: thống kê, tìm, lọc theo trạng thái (docs/02 mục 5.2e)
-/student/exams/:examId        chi tiết đề, hướng dẫn, nút Bắt đầu / Tiếp tục
+/student/exams/:examId        chi tiết đề, hướng dẫn, nút Bắt đầu / Tiếp tục; tham số là slug theo tên đề hoặc mã đề (D-91)
 /student/attempts/:attemptId  exam player (PlayerLayout, không có menu)
 /student/results/:attemptId   kết quả / xem lại bài
 /student/history              lịch sử thi: "Đề chấm điểm" và "Đề luyện" (D-75)
@@ -35,7 +35,7 @@ Quản trị  (/admin/*)
 /admin/dashboard
 /admin/users   /admin/users/:id
 /admin/groups  /admin/groups/:id              "Nhóm người dùng" (UserGroups): đang ẩn (Features.userGroups = false), đường dẫn cũ về /admin
-/admin/classes /admin/classes/:id            menu "Danh sách lớp học" (Classrooms): lớp học, thêm / rút học viên (D-28);
+/admin/classes /admin/classes/:id            menu "Lớp học" (Classrooms): lớp học, thêm / rút học viên (D-28);
                                               flyout ở menu liệt kê toàn bộ lớp, ô tìm theo mã hoặc tên
 /admin/videos                                 kho video bài giảng
 /admin/videos/:id/watch                       xem bài giảng toàn màn hình (tab mới)
@@ -50,11 +50,14 @@ Quản trị  (/admin/*)
 /admin/exams/:id/results?tab=                 kết quả, lượt thi (attempts), thống kê câu hỏi (stats), sửa nội dung (content); xem mục 3.4
 /admin/attempts/:attemptId                    chi tiết lượt thi, sự kiện, thao tác admin
 /admin/question-reports                       câu hỏi bị báo lỗi (QuestionReport.Manage, D-46)
+/admin/essay-grading                          chấm tự luận: các đề có bài (Attempt.Grade, D-90); xem mục 3.4a
+/admin/essay-grading/:examId                  học sinh đã nộp tự luận của đề
+/admin/essay-grading/:examId/students/:userId bài tự luận của một học sinh
 /admin/practice-room                          quản lý Phòng luyện (PracticeRoom.Manage, D-49)
 /admin/payroll                                chấm công & lương (Payroll.Manage + mật khẩu cấp 2, D-57, D-67)
 /admin/timetable                              thời khóa biểu (Timetable.Manage, D-57)
 /admin/my-teaching                            lịch dạy & lương của tôi: giáo viên, trợ giảng; route không đòi quyền, backend kiểm tra vai trò
-/admin/accounting                             kế toán (Accounting.Manage, D-72)
+/admin/accounting                             kế toán (Accounting.Manage + mật khẩu cấp 2, D-72, D-85)
 /admin/audit-logs
 ```
 
@@ -111,7 +114,9 @@ Cách tính ở `02` mục 5.8.
 
 ### 3.3 Exam builder
 
-**Sao chép link cho học sinh** (`CopyStudentLinkButton`): ở đầu trang chi tiết đề, cột "Link" của danh sách đề và mỗi đề trong trang quản lý Phòng luyện. Chép `<origin>/student/exams/{examId}` (trang đề phía học sinh; chưa đăng nhập thì đăng nhập xong quay lại đúng trang). Đề nháp: nút khóa. Đề chỉ cho người được gán / đang đóng: vẫn chép nhưng nhắc học sinh ngoài danh sách gán / đề đóng sẽ chưa vào làm được. Quyền vào đề vẫn do backend kiểm tra như mọi lần mở đề.
+**Sao chép link cho học sinh** (`CopyStudentLinkButton`): ở đầu trang chi tiết đề, cột "Link" của danh sách đề và mỗi đề trong trang quản lý Phòng luyện. Chép `<origin>/student/exams/{slug}`, đề chưa có slug thì dùng mã đề (D-91) (trang đề phía học sinh; chưa đăng nhập thì đăng nhập xong quay lại đúng trang). Đề nháp: nút khóa. Đề chỉ cho người được gán / đang đóng: vẫn chép nhưng nhắc học sinh ngoài danh sách gán / đề đóng sẽ chưa vào làm được. Quyền vào đề vẫn do backend kiểm tra như mọi lần mở đề.
+
+**Trang đề mở bằng tên hoặc mã (D-91, `StudentPages.tsx`):** tham số có dạng GUID thì gọi `GET /student/exams/{examId}`, không thì gọi `by-slug`. Khác `slug` server trả về (mở bằng mã, hoặc sai hoa / thường) thì tự đổi thanh địa chỉ bằng `navigate(..., { replace: true })`: giữ query string, không thêm bước vào lịch sử, đưa sẵn dữ liệu vào cache để không nháy "Đang tải". Vì vậy các link nội bộ vẫn dùng mã đề. Nút Bắt đầu luôn gửi `examId` lấy từ dữ liệu, không lấy từ URL.
 
 **Thông tin đề (trang chi tiết đề) và tab "Cấu hình" của phiên bản tự lưu** (hook dùng chung `useAutoSave` + `AutosaveIndicator` ở `components/common/autosave.tsx`), không có nút Lưu: gom thay đổi, gửi `PUT /exams/{id}` sau 0,8 giây kể từ lần gõ cuối hoặc ngay khi rời ô; đang lưu mà có thay đổi mới thì lưu tiếp; rời trang thì gửi nốt. Mỗi lần lưu dùng `rowVersion` mới nhất trả về. Góc thẻ hiện "Đang lưu… / Đã lưu lúc … / Chưa lưu được"; thiếu mã hoặc tên thì không gửi. Không có quyền `Exam.Update` thì form chỉ xem.
 
@@ -155,7 +160,7 @@ ExamBuilder
   - Sửa đáp án, hủy câu (`Exam.Regrade`): hỏi lý do một lần, lưu lần lượt từng câu, có hiệu lực và chấm lại ngay trên phiên bản đang chọn (D-11). Câu lỗi giữ nhãn "Đã sửa"; câu đã lưu không gửi lại.
   - Sửa chữ (`Exam.Update`): tạo một bản nháp mới, phiên bản đang dùng giữ nguyên; học viên chỉ thấy sau khi phát hành (D-79). Phần đáp án được lưu trước, phần chữ sau.
   - Khóa sửa chữ và ghi rõ lý do khi: không có quyền, phiên bản đã lưu trữ, có xáo trộn, có câu bốc ngẫu nhiên. Đề đã có bản nháp thì báo trước khi lưu, chưa ghi gì.
-- **Chấm tự luận** (`ManualGradingTab.tsx`, D-80): lọc chờ chấm / đã chấm, xem đề, đáp án mẫu, chữ và ảnh của học sinh, nhập điểm và nhận xét. Tên tab có số bài đang chờ. Liên kết trong email mở thẳng `?tab=essays`.
+- **Chấm tự luận** (`ManualGradingTab.tsx`, D-80): lọc chờ chấm / đã chấm, xem đề, đáp án mẫu, ảnh của học sinh (và chữ, ở bài làm trước D-89), nhập điểm và nhận xét. Tên tab có số **câu** đang chờ. Liên kết trong email mở thẳng `?tab=essays`; người có `Attempt.Grade` mà không có `Exam.View` được chuyển sang `/admin/essay-grading/:examId` (D-90).
 - Tab Lượt thi có cột "Email giáo viên" (`SubmissionEmailCell.tsx`): trạng thái, lý do lỗi, nút "Gửi lại" khi gửi lỗi hoặc chưa gửi (`Attempt.Grade`).
 - Bảng học sinh × câu: câu tự luận được một phần điểm hiện số điểm, trọn điểm là ✓, 0 điểm là ✗; đề không chấm tay hiện "TL".
 - Bảng kết quả: lọc, chuyển giữa "điểm chính thức" và "tất cả lượt", export Excel.
@@ -163,6 +168,15 @@ ExamBuilder
   - Từng câu với câu trả lời, đáp án đúng, điểm.
   - Dòng thời gian sự kiện (`AttemptEvents`); IP, user agent.
   - Nút gia hạn / buộc nộp / hủy lượt (đều bắt buộc nhập lý do).
+
+### 3.4a Trang Chấm tự luận (D-90)
+- Menu "Chấm tự luận" ở nhóm "Đề và câu hỏi", ngay dưới "Phòng luyện", chỉ hiện khi có `Attempt.Grade`. Số đỏ (`PendingEssaysBadge.tsx`) lấy từ `GET /admin/essay-grading/pending-count`, tự hỏi lại mỗi 5 phút; bằng 0 hoặc API lỗi thì ẩn số.
+- Ba màn (`EssayGradingPages.tsx`), hai màn sau có đường quay lại màn trước; bấm vào hàng để mở. Từ khóa, bộ lọc và số trang của hai màn đầu nằm trên URL:
+  1. **Các đề:** 4 ô tổng (Đề có bài nộp, Bài nộp, Chưa chấm, Đã chấm), ô tìm đề, bảng đề (mã, tên, thời gian đóng, số học sinh nộp, số câu tự luận, số lượng đã chấm). Dưới bảng ghi chỉ tính học sinh có làm phần tự luận. `seesAllClasses = false` thì ghi thêm "Chỉ hiện học sinh các lớp bạn chủ nhiệm."
+  2. **Học sinh của đề:** 3 ô tổng của đề; lọc Chờ chấm (mặc định) / Đã chấm / Tất cả, tìm theo họ tên hoặc tên đăng nhập.
+  3. **Bài của một học sinh:** chỉ câu tự luận cần chấm, ở mọi lượt; câu đã chấm vẫn hiện để sửa. Dùng chung thẻ chấm (`GradeCard.tsx`) với tab ở mục 3.4. Liên kết "chi tiết lượt thi" chỉ hiện khi có `Attempt.View`.
+- Lưu điểm xong, ở trang này hay ở tab, thì làm mới số đỏ, các ô tổng và danh sách học sinh.
+- Tài khoản chỉ có `Attempt.Grade` đăng nhập thì vào thẳng trang này; có thêm `Attendance.Take` (như vai trò Giáo viên mặc định) thì vẫn vào trang Điểm danh.
 
 ### 3.5 Kho video bài giảng
 
@@ -203,7 +217,7 @@ Quy tắc tính ở `02` mục 5.4 và 5.7. Chuỗi, ô nhập và tự lưu n�
 - **Chấm công & lương** (`PayrollPage.tsx`): mở khóa bằng mật khẩu cấp 2 trước (`PayrollGate.tsx`, `07` mục 2.1). Thẻ số liệu tháng; tab Tổng hợp, Khối THCS, Khối THPT, Tăng cường, Bảng hệ số & đơn giá, và Phân công chuyên môn (khi có `Timetable.Manage`). Ô chấm công tự lưu; có xóa trắng tháng (hỏi xác nhận) và xuất Excel.
 - **Thời khóa biểu** (`TimetablePage.tsx`): lịch theo tuần, từng khối; tự tạo thứ, phòng, khung giờ; chép lịch giữa các tuần.
 - **Lịch dạy & lương của tôi** (`MyTeachingPage.tsx`): ca dạy và phiếu lương của mình; trợ giảng tự chấm công và ghi chú.
-- **Kế toán** (`AccountingPage.tsx`): chọn tháng; học phí theo lớp, học viên (mức CK, học phí, trạng thái thu, ghi chú tự lưu), sổ thu – chi; xuất Excel (D-76).
+- **Kế toán** (`AccountingPage.tsx`): mở khóa bằng mật khẩu cấp 2 trước, dùng chung với trang Chấm công & lương (`AccountingRoute.tsx` bọc `PayrollGate.tsx`, D-85, `07` mục 2.1); chọn tháng; học phí theo lớp, học viên (mức CK, học phí, trạng thái thu, ghi chú tự lưu), sổ thu – chi; xuất Excel (D-76).
 
 ## 4. Exam player (học viên)
 
@@ -235,7 +249,7 @@ ExamPlayer
 │   └── SaveStatusIndicator      (Đã lưu / Đang lưu / Chưa lưu – mất kết nối)
 ├── QuestionPanel
 │   ├── AnswerInput → SingleChoiceInput | MultipleChoiceInput | TrueFalseInput | FillInInput
-│   └── AnswerImageField         (ảnh bài làm của câu tự luận, D-80; chỉ chọn ảnh từ máy, không có nút chụp ảnh)
+│   └── AnswerImageField         (câu tự luận: chỉ có phần đính kèm ảnh, không có ô gõ, D-80, D-89; chỉ chọn ảnh từ máy, không có nút chụp ảnh)
 ├── QuestionNavigator
 ├── MarkForReviewToggle
 └── SubmitExamDialog             (liệt kê câu chưa trả lời và câu đánh dấu xem lại)
@@ -348,7 +362,7 @@ type PlayerState = {
 - Nhận xét nhanh (chip) theo trạng thái và học lực; không thêm câu đã có.
 - Báo cáo Zalo, tổng kết tháng: soạn ở client (`attendanceLogic.ts`), giáo viên sao chép.
 - **Gửi Zalo tự động (D-45):** nút "Gửi Zalo tự động" (cần `Zalo.Send`) trên trang Điểm danh, bị khóa khi điểm danh đang lưu / lỗi; bấm thì chờ `flush()` xong mới mở `ZaloBroadcastModal` (`features/attendance/`). Ba tab: "Báo cáo buổi học" (hạn nộp, chú ý), "Thông báo chung" (nội dung ≤ 200 ký tự), "Đã gửi" (tiến độ từng đợt, tự làm mới 5 giây khi còn tin chờ, gửi lại tin lỗi, hủy tin chờ). Luôn xem trước người nhận + lý do bị bỏ qua và bắt xác nhận trước khi gửi; chuỗi hiển thị ở `i18n/vi.json` khối `zalo`. `GET /api/zalo/status` báo `enabled = false` thì chỉ hiện hướng dẫn cấu hình.
-- Biểu đồ tháng: SVG tự vẽ, dải màu ≥ 8 / 6,5 / 5 / < 5 (không thêm thư viện biểu đồ).
+- Biểu đồ tháng trong lịch sử của học sinh (chỉ phía giáo viên; báo cáo "Xem nhận xét" không có biểu đồ): SVG tự vẽ, dải màu ≥ 8 / 6,5 / 5 / < 5 (không thêm thư viện biểu đồ).
 
 ## 5. Quy tắc UX chung
 

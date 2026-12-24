@@ -9,7 +9,6 @@ import { formatNumber, formatWeekdayDate } from "../../utils/format";
 import { useAuth } from "../auth/useAuth";
 import { formatScoreValue, homeworkLabel, statusLabel, vnDate } from "../attendance/attendanceLogic";
 import { MonthlyCommentReportModal } from "../attendance/MonthlyCommentReport";
-import { ScoreChart } from "../attendance/MonthlyHistoryView";
 import { openLessonInNewTab } from "../videos/VideoWatchPage";
 import { PracticeButton } from "../videos/PracticeButton";
 import { PracticeAttemptButton } from "../attempts/StudentPages";
@@ -205,9 +204,7 @@ export function StudyDiary({ history, classId, month }: { history: AttendanceStu
           }}
           tone="teal"
           onHide={() => setReport(false)}
-        >
-          <ScoreChart history={history} />
-        </MonthlyCommentReportModal>
+        />
       )}
     </>
   );
@@ -293,7 +290,7 @@ export function PracticeLeaderboard() {
             </select>
           </label>
         </div>
-        <p>Top các bạn cùng lớp chăm chỉ nhất • xếp theo số đề đã làm trong tháng</p>
+        <p>Top các bạn cùng lớp điểm cao nhất • xếp theo điểm trung bình các đề đã làm trong tháng</p>
         {board.error && <ErrorAlert error={board.error} onRetry={() => void board.refetch()} />}
         {board.data && board.data.top.length === 0 && <div className="text-white-50">Chưa có ai làm đề trong tháng này.</div>}
         <div className="sp-rank-list">

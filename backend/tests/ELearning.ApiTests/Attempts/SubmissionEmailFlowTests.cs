@@ -261,6 +261,25 @@ public class SubmissionEmailFlowTests(EmailApiFactory factory) : IClassFixture<E
         attempts.Data!.Items.Single().EmailStatus.Should().Be("SENT");
     }
 
+    /// <summary>AC-14 (D-90): gửi lại email chỉ trong lớp mình chủ nhiệm.</summary>
+    [Fact]
+    public async Task Only_the_homeroom_teacher_of_the_student_can_resend()
+    {
+        var s = await SetupAsync(Permissions.AttemptGrade);
+        var (own, ownId, _) = await EssaySubmissionKit.CreateStaffAsync(factory, s.Kit, Permissions.AttemptGrade);
+        await EssaySubmissionKit.CreateClassAsync(s.Kit, "Lớp thứ hai của em", ownId, s.StudentId);
+        var (other, _, _) = await EssaySubmissionKit.CreateStaffAsync(factory, s.Kit, Permissions.AttemptGrade);
+        factory.Smtp.RejectRecipient = "550 không nhận";
+        var attemptId = await SubmitAsync(s, await ExamAsync(s));
+        await RunAsync();
+        (await EmailsAsync(attemptId)).Single().Status.Should().Be(SubmissionEmailStatus.Failed);
+
+        var (hidden, body) = await ResendAsync(other, attemptId);
+        (hidden.StatusCode, body.Errors.Single().Code).Should().Be((HttpStatusCode.NotFound, "ATTEMPT_NOT_FOUND"));
+        (await EmailsAsync(attemptId)).Single().Status.Should().Be(SubmissionEmailStatus.Failed);
+        (await ResendAsync(own, attemptId)).Response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
     [Fact]
     public async Task Exam_not_assigned_by_class_goes_to_every_current_homeroom_teacher_except_locked_ones()
     {

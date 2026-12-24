@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 namespace ELearning.Api.Security;
 
 /// <summary>
-/// Endpoint lương đòi phiên mở khóa bằng mật khẩu cấp 2 (D-67), ngoài quyền <c>Payroll.Manage</c>.
+/// Endpoint lương và kế toán đòi phiên mở khóa bằng mật khẩu cấp 2 (D-67, D-85), ngoài quyền của endpoint.
 /// Thiếu hoặc hết hạn → 403 <c>PAYROLL_LOCKED</c>.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
@@ -24,7 +24,7 @@ public sealed class RequirePayrollUnlockAttribute : Attribute, IAsyncActionFilte
         if (!await locks.IsUnlockedAsync(http.Request.Headers[HeaderName], http.RequestAborted))
         {
             var error = new Error(
-                ErrorType.Forbidden, ErrorCodes.PayrollLocked, "Hãy nhập mật khẩu cấp 2 để mở trang Chấm công & lương.");
+                ErrorType.Forbidden, ErrorCodes.PayrollLocked, "Hãy nhập mật khẩu cấp 2 để mở trang này.");
             context.Result = new ObjectResult(ApiResponse.Fail(error, Activity.Current?.Id ?? http.TraceIdentifier))
             {
                 StatusCode = StatusCodes.Status403Forbidden,

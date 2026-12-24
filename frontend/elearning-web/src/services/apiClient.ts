@@ -73,7 +73,7 @@ apiClient.interceptors.request.use((config) => {
     config.headers.set("Authorization", `Bearer ${accessToken}`);
   }
   const unlock = payrollLock.token();
-  if (unlock && config.url?.startsWith("/payroll")) {
+  if (unlock && (config.url?.startsWith("/payroll") || config.url?.startsWith("/accounting"))) {
     config.headers.set("X-Payroll-Unlock", unlock);
   }
   return config;

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { Permissions, StudentRole } from "../constants/permissions";
 import { OpenQuestionReportsBadge } from "../features/questionReports/OpenQuestionReportsBadge";
+import { PendingEssaysBadge } from "../features/essayGrading/PendingEssaysBadge";
 import { Features } from "../constants/features";
 import { useAuth } from "../features/auth/useAuth";
 import { categoriesApi } from "../services/api";
@@ -160,6 +161,7 @@ const adminNav: AdminNavItem[] = [
   { to: "/admin/videos", label: "nav.videos", icon: "bi-play-btn", permission: Permissions.VideoView },
   { section: "Đề và câu hỏi", to: "/admin/exams", label: "nav.exams", icon: "bi-file-earmark-text", permission: Permissions.ExamView },
   { to: "/admin/practice-room", label: "nav.practiceRoom", icon: "bi-ui-checks-grid", permission: Permissions.PracticeRoomManage },
+  { to: "/admin/essay-grading", label: "nav.essayGrading", icon: "bi-pencil-square", permission: Permissions.AttemptGrade },
   {
     to: "/admin/questions",
     label: "nav.questions",
@@ -364,6 +366,7 @@ export function AdminLayout() {
                     <i className={`nav-item-icon bi ${item.icon}`} aria-hidden="true" />
                     <span className="nav-item-label">{t(item.label)}</span>
                     {item.to === "/admin/question-reports" && <OpenQuestionReportsBadge />}
+                    {item.to === "/admin/essay-grading" && <PendingEssaysBadge />}
                   </Nav.Link>
                 )}
               </Fragment>

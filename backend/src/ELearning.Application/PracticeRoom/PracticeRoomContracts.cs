@@ -26,7 +26,8 @@ public sealed record PracticeRoomExamDto(
     DateTime? EndAt,
     bool Added,
     int? Position,
-    IReadOnlyList<string> OtherSections);
+    IReadOnlyList<string> OtherSections,
+    string? Slug = null);
 
 /// <summary>ParentId: tạo mục con của một mục gốc; bỏ trống = mục gốc.</summary>
 public sealed record CreatePracticeSectionRequest(string Name, string? Description, bool IsActive = true, Guid? ParentId = null);

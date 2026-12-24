@@ -613,6 +613,9 @@ function useRegrade(examId: string, version: VersionDetail, onDone: () => void) 
       toast.success(`Đã chấm lại ${summary.affectedAttempts} lượt thi, ${summary.changedResults} kết quả thay đổi.`);
       void queryClient.invalidateQueries({ queryKey: ["version", version.id] });
       void queryClient.invalidateQueries({ queryKey: ["exam", examId] });
+      // Hủy câu tự luận làm đổi số bài chờ chấm (D-90)
+      void queryClient.invalidateQueries({ queryKey: ["essay-grading"] });
+      void queryClient.invalidateQueries({ queryKey: ["manual-grading"] });
       onDone();
     },
   });

@@ -5,6 +5,7 @@ import { timetableApi } from "../../services/api";
 import { PageHeader } from "../../components/common/DataTable";
 import { ConfirmDialog, ErrorAlert, Loading } from "../../components/common/Feedback";
 import { useToast } from "../../components/common/toast";
+import { toApiError } from "../../services/apiClient";
 import { describeError } from "../../utils/errors";
 import { SearchableSelect } from "../../components/common/SearchableSelect";
 import { useAllClassrooms } from "../../hooks/useClassrooms";
@@ -148,6 +149,24 @@ export function TimetablePage() {
 }
 
 /**
+ * Tuần trống thì nhờ máy chủ chép lịch tuần trước rồi tải lại (D-88); máy chủ quyết định tuần nào được chép.
+ * Luôn tải lại dù máy chủ trả 0: người khác có thể vừa chép xong tuần này.
+ */
+async function loadWeek(week: string) {
+  const timetable = await timetableApi.get(week);
+  if (timetable.slots.length > 0) return timetable;
+  await timetableApi.startWeek(week).catch(() => 0);
+  return timetableApi.get(week);
+}
+
+/** Xóa từng lớp, chờ mọi lệnh xong rồi mới báo lỗi đầu tiên. Lớp đã bị xóa từ trước (404) coi như xong, nên bấm lại được. */
+async function removeSlots(slots: TimetableSlot[]) {
+  const results = await Promise.allSettled(slots.map((s) => timetableApi.remove(s.id)));
+  const failed = results.find((r) => r.status === "rejected" && toApiError(r.reason).status !== 404);
+  if (failed?.status === "rejected") throw failed.reason;
+}
+
+/**
  * Thời khóa biểu phân công chuyên môn (D-57): khối THCS / THPT, xếp theo phòng hoặc theo khung giờ.
  * Người dùng tự tạo thứ, phòng, khung giờ; xóa được từng thứ / phòng / khung giờ hoặc xóa hết lịch.
  */
@@ -163,15 +182,16 @@ export function TimetablePanel() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [copying, setCopying] = useState(false);
   const [week, setWeek] = useState(() => mondayOf(businessToday()));
-  const data = useQuery({ queryKey: ["timetable", week], queryFn: () => timetableApi.get(week), placeholderData: (prev) => prev });
+  const data = useQuery({ queryKey: ["timetable", week], queryFn: () => loadWeek(week), placeholderData: (prev) => prev });
   const staff = useQuery({ queryKey: ["timetable-staff"], queryFn: timetableApi.staff, staleTime: 60_000 });
   const run = useMutation({
     mutationFn: (p: Pending) => p.run(),
     onSuccess: (_, p) => {
       toast.success(p.done);
       setPending(null);
-      void queryClient.invalidateQueries({ queryKey: ["timetable"] });
     },
+    // Lỗi cũng tải lại: có thể đã xóa được một phần
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: ["timetable"] }),
   });
 
   const slots = data.data?.slots ?? [];
@@ -212,7 +232,7 @@ export function TimetablePanel() {
       body: room ? `Bỏ phòng ${room} khỏi khối ${level}?${lost(inRoom.length)}` : `Xóa ${inRoom.length} lớp chưa gán phòng của khối ${level}?`,
       run: async () => {
         if (room) await timetableApi.saveLayout({ ...layout, [key]: layout[key].filter((r) => r !== room) }, week);
-        else await Promise.all(inRoom.map((s) => timetableApi.remove(s.id)));
+        else await removeSlots(inRoom);
         if (filter.room === room) setF({ room: "" });
       },
       done: room ? `Đã xóa phòng ${room}.` : "Đã xóa các lớp chưa gán phòng.",
@@ -820,7 +840,8 @@ function CopyWeekModal({
   const queryClient = useQueryClient();
   const [direction, setDirection] = useState<"in" | "out">(targetCount === 0 ? "in" : "out");
   const [other, setOther] = useState(() => addDays(week, targetCount === 0 ? -7 : 7));
-  const otherData = useQuery({ queryKey: ["timetable", other], queryFn: () => timetableApi.get(other) });
+  // Khóa riêng: ở đây chỉ đọc, không nhờ máy chủ chép; dùng chung khóa với lưới thì mở tuần đó sau sẽ thấy trống
+  const otherData = useQuery({ queryKey: ["timetable", other, "copy"], queryFn: () => timetableApi.get(other) });
   const otherCount = (otherData.data?.slots ?? []).filter((s) => s.level === level).length;
   const [from, to] = direction === "in" ? [other, week] : [week, other];
   const sourceCount = direction === "in" ? otherCount : targetCount;

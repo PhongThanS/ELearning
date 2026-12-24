@@ -120,26 +120,15 @@ describe("Các đề được giao", () => {
     expect(dueDisplay(exam({ endAt: later, availability: "NOT_STARTED" }), now)).toEqual({ kind: "DATE", tone: null });
   });
 
-  it("sắp theo nhóm; trong nhóm theo mốc thời gian, đề không có mốc nằm cuối", () => {
-    const e = (examId: string, over: Partial<StudentExamItem>) => exam({ examId, name: examId, ...over });
+  it("đề giao sau nằm trên đầu; đề không có ngày giao xếp cuối, giữ thứ tự API", () => {
+    const e = (examId: string, assignedAt: string | null) => exam({ examId, name: examId, assignedAt });
     const list = [
-      e("nop-2", { usedAttempts: 1 }),
-      e("nop-1", { usedAttempts: 1, endAt: "2026-12-01T00:00:00Z" }),
-      e("tre-khong-han", { availability: "CLOSED" }),
-      e("tre-cu", { availability: "ENDED", endAt: "2026-11-01T00:00:00Z" }),
-      e("tre-moi", { availability: "ENDED", endAt: "2026-12-10T00:00:00Z" }),
-      e("mo-sau", { availability: "NOT_STARTED", startAt: "2027-02-01T00:00:00Z" }),
-      e("mo-truoc", { availability: "NOT_STARTED", startAt: "2027-01-01T00:00:00Z" }),
-      e("lam-khong-han", {}),
-      e("lam-10-ngay", { endAt: "2026-12-30T00:00:00Z" }),
-      e("lam-2-ngay-b", { endAt: "2026-12-22T00:00:00Z" }),
-      e("lam-2-ngay-a", { endAt: "2026-12-22T00:00:00Z" }),
-      e("dang-lam", { inProgressAttemptId: "x", availability: "IN_PROGRESS" }),
+      e("cong-khai-1", null),
+      e("giao-cu", "2026-11-01T00:00:00Z"),
+      e("giao-moi", "2026-12-23T00:00:00Z"),
+      e("cong-khai-2", null),
     ];
-    expect(sortAssigned(list).map((x) => x.examId)).toEqual([
-      "dang-lam", "lam-2-ngay-a", "lam-2-ngay-b", "lam-10-ngay", "lam-khong-han", "mo-truoc", "mo-sau",
-      "tre-moi", "tre-cu", "tre-khong-han", "nop-2", "nop-1",
-    ]);
+    expect(sortAssigned(list).map((x) => x.examId)).toEqual(["giao-moi", "giao-cu", "cong-khai-1", "cong-khai-2"]);
   });
 
   it("tìm theo mã, tên, chuyên đề; không phân biệt hoa thường và cách gõ dấu", () => {

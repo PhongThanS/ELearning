@@ -143,8 +143,8 @@ internal sealed class StudentInsightsService(IAppDbContext db, ICurrentUser curr
                     Average = visible.Count > 0 ? Math.Round(visible.Average(), 2, MidpointRounding.AwayFromZero) : (decimal?)null,
                 };
             })
-            .OrderByDescending(s => s.ExamCount)
-            .ThenByDescending(s => s.Average ?? -1)
+            .OrderByDescending(s => s.Average ?? -1)
+            .ThenByDescending(s => s.ExamCount)
             .ThenBy(s => s.FullName, NameComparer)
             .ToList();
 

@@ -19,15 +19,17 @@
 - **Khóa tài khoản:** sai 5 lần liên tiếp thì khóa 15 phút (`AccessFailedCount`, `LockoutEnd`). Đăng nhập thành công thì reset bộ đếm.
 - Admin đặt lại mật khẩu: sinh mật khẩu tạm ngẫu nhiên, bật `MustChangePassword`, đổi `SecurityStamp`, thu hồi mọi refresh token.
 
-### 2.1 Mật khẩu cấp 2 của trang Chấm công & lương (D-67)
+### 2.1 Mật khẩu cấp 2 của trang Chấm công & lương và trang Kế toán (D-67, D-85)
 
-- Mỗi quản trị một mật khẩu riêng, băm như mật khẩu đăng nhập, khác mật khẩu đăng nhập. Đặt lần đầu phải nhập lại mật khẩu đăng nhập.
-- Backend kiểm tra ở mọi endpoint lương của quản trị; token mở khóa là JWT audience riêng `payroll-unlock` (không thay được access token), gắn user + `Stamp` của mật khẩu, sống 30 phút.
+- Hai trang dùng chung một mật khẩu và một phiên mở khóa: nhập một lần thì vào được cả hai, nếu có quyền của trang đó. Mật khẩu cấp 2 không thay quyền `Payroll.Manage` / `Accounting.Manage`.
+- Đặt, nhập và đổi mật khẩu của mình: người có `Payroll.Manage` **hoặc** `Accounting.Manage`. Đặt lại cho người khác: phải có `Payroll.Manage` và đã mở khóa.
+- Mỗi người một mật khẩu riêng, băm như mật khẩu đăng nhập, khác mật khẩu đăng nhập. Đặt lần đầu phải nhập lại mật khẩu đăng nhập.
+- Backend kiểm tra ở mọi endpoint lương của quản trị và mọi endpoint `/api/accounting`; thiếu hoặc hết hạn → 403 `PAYROLL_LOCKED`. Phiếu lương của mình (`/me`) và thời khóa biểu không cần. Token mở khóa là JWT audience riêng `payroll-unlock` (không thay được access token), gắn user + `Stamp` của mật khẩu, sống 30 phút.
 - Sai `Auth:LockoutMaxFailedAttempts` lần thì khóa `Auth:LockoutMinutes` phút; lượt thử được đếm bằng một câu UPDATE nguyên tử.
 - Đặt / đổi / đặt lại / mở khóa / nhập sai đều ghi audit (`PAYROLL_*`), không ghi mật khẩu.
-- **Khóa lại ở trình duyệt:** rời trang lương hoặc bấm nút khóa thì bỏ token sau 1 giây, để ô chấm công vừa gõ kịp tự lưu. Còn lần lưu chưa xong thì chờ lưu xong, tối đa 10 giây tính từ lúc rời trang hoặc bấm khóa. Rời trang rồi mở lại trang lương trước khi khóa xong thì không phải nhập lại mật khẩu cấp 2; đã bấm nút khóa thì vẫn khóa dù mở lại trang. Thời hạn 30 phút của token ở server không đổi (`PayrollGate.tsx`).
+- **Khóa lại ở trình duyệt:** chuyển thẳng giữa hai trang thì không khóa. Rời sang trang khác hoặc bấm nút khóa thì bỏ token sau 1 giây, để ô chấm công, học phí vừa gõ kịp tự lưu. Còn lần lưu chưa xong thì chờ lưu xong, tối đa 10 giây tính từ lúc rời trang hoặc bấm khóa. Rời trang rồi mở lại một trong hai trang trước khi khóa xong thì không phải nhập lại mật khẩu cấp 2; đã bấm nút khóa thì vẫn khóa dù mở lại trang. Thời hạn 30 phút của token ở server không đổi (`PayrollGate.tsx`).
 - **Đăng xuất, hết phiên hoặc đổi người trong cùng tab:** bỏ token ngay, không chờ. Số chấm công đã gõ mà chưa gửi thì bỏ, để không ghi bằng phiên của người sau; lần lưu đã gửi đi trước đó vẫn được server xử lý cho người trước (`services/userSession.ts`, `useCellAutosave.ts`).
-- **Giới hạn đã biết:** audit log của thao tác đổi đơn giá vẫn chứa số tiền (ai có quyền xem audit thì thấy); quản trị chưa đặt mật khẩu cấp 2 thì người biết mật khẩu đăng nhập của họ đặt được.
+- **Giới hạn đã biết:** audit log của thao tác đổi đơn giá vẫn chứa số tiền (ai có quyền xem audit thì thấy); người chưa đặt mật khẩu cấp 2 thì người biết mật khẩu đăng nhập của họ đặt được.
 
 ## 3. Token (D-15)
 
@@ -67,7 +69,8 @@ Nhờ đó, vô hiệu hóa tài khoản hoặc đổi quyền có hiệu lực 
 - Frontend lấy danh sách permission từ `/api/auth/me`, chỉ để ẩn/hiện UI.
 - Policy `StudentOnly`: có role `STUDENT` và tài khoản đang hoạt động.
 - **Kiểm tra quyền sở hữu** (lượt thi thuộc về ai) nằm ở application service, không nằm ở attribute. Tài nguyên của người khác → 404.
-- Vai trò `TEACHER` (D-31): seed cấp `Attendance.Take` một lần khi permission được tạo; phạm vi lớp kiểm ở `AttendanceService` theo `Classrooms.HomeroomTeacherId` (lớp khác → 404). Quản lý đề của riêng giáo viên (theo `CreatedBy`) để sau; thiết kế hiện tại không cản trở việc này.
+- **Địa chỉ đề theo tên (D-91)** đoán được, khác mã dài, nên không được coi là bí mật: tra theo slug đi qua đúng bộ lọc quyền như tra theo mã. Slug không tồn tại, đề nháp và đề không được giao trả cùng mã lỗi, cùng thông báo. Chấp nhận: đuôi `-2` cho biết có đề khác cùng tên.
+- Vai trò `TEACHER` (D-31): seed cấp `Attendance.Take` một lần khi permission được tạo; phạm vi lớp kiểm ở `AttendanceService` theo `Classrooms.HomeroomTeacherId` (lớp khác → 404). `Attempt.Grade` cũng được cấp sẵn và cũng giới hạn theo lớp chủ nhiệm, xem mục 4.2. Quản lý đề của riêng giáo viên (theo `CreatedBy`) để sau; thiết kế hiện tại không cản trở việc này.
 
 ### 4.1 Danh sách permission
 
@@ -79,7 +82,7 @@ Role.View  Role.Manage  Role.Assign
 Category.View  Category.Manage
 Question.View  Question.Create  Question.Update
 Exam.View  Exam.Create  Exam.Update  Exam.Delete  Exam.Publish  Exam.Close  Exam.Assign  Exam.Regrade
-Attempt.View  Attempt.Manage  Attempt.Grade (chấm tay tự luận)
+Attempt.View  Attempt.Manage  Attempt.Grade (chấm tay tự luận của học sinh lớp mình chủ nhiệm; Attendance.ManageAll mở rộng ra mọi học sinh, D-90)
 Result.View  Result.Export
 Report.View
 Audit.View
@@ -92,11 +95,18 @@ PracticeRoom.Manage (quản lý mục và đề của Phòng luyện, D-49; mặ
 Accounting.Manage (kế toán: học phí và sổ thu – chi, D-72; mặc định chỉ ADMIN)
 ```
 
-Nguồn chuẩn: `ELearning.Domain/Identity/Permissions.cs`. Vai trò hệ thống: `ADMIN` (mọi permission), `TEACHER` (mặc định `Attendance.Take` và `Zalo.Send`), `STUDENT` (không có permission, dùng policy `StudentOnly`), `TEACHING_ASSISTANT` — Trợ giảng (D-42, không có permission mặc định, quản trị tự phân quyền).
+Nguồn chuẩn: `ELearning.Domain/Identity/Permissions.cs`. Vai trò hệ thống: `ADMIN` (mọi permission), `TEACHER` (mặc định `Attendance.Take`, `Zalo.Send` và `Attempt.Grade`), `STUDENT` (không có permission, dùng policy `StudentOnly`), `TEACHING_ASSISTANT` — Trợ giảng (D-42, không có permission mặc định, quản trị tự phân quyền).
 
 So với spec gốc:
 - Bỏ `User.Delete` và `Question.Delete` (D-16). Xóa câu hỏi hiện dùng `Question.Update`, xóa chuyên đề dùng `Category.Manage`, xóa nhóm dùng `Group.Manage` (D-36).
 - Bỏ `Exam.Result`, vì tên khó hiểu; thay bằng `Result.View` và `Result.Export`.
+
+### 4.2 Phạm vi của `Attempt.Grade` (D-90)
+
+- Chỉ gồm học sinh đang học lớp đang hoạt động có `HomeroomTeacherId` là người gọi. `ADMIN` và người có thêm `Attendance.ManageAll` thì mọi học sinh. Quy tắc đầy đủ: `02` mục 2.3.
+- Kiểm ở application service, cho **mọi** endpoint cần quyền này: tổng quan, số đếm, danh sách học sinh, danh sách câu, chấm điểm, gửi lại email. Danh sách không chứa bài ngoài phạm vi; chấm hoặc gửi lại email cho bài ngoài phạm vi → 404, không ghi điểm, không ghi audit. Thêm endpoint mới thì phải áp cùng điều kiện.
+- Người có quyền này xem được **đáp án mẫu của câu tự luận** khi chấm, không thấy đáp án các loại câu khác. Xem cả bài làm vẫn cần `Attempt.View`.
+- Lùi về bản trước D-90 thì phải gỡ quyền này khỏi vai trò `TEACHER` trước (`09` mục 5.6), vì bản cũ không giới hạn theo lớp.
 
 ## 5. Rate limit
 

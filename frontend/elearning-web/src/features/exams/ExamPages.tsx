@@ -126,7 +126,7 @@ export function ExamsPage() {
       key: "studentLink",
       header: "Link",
       className: "text-center text-nowrap",
-      render: (e) => <CopyStudentLinkButton compact examId={e.id} status={e.status} accessMode={e.accessMode} />,
+      render: (e) => <CopyStudentLinkButton compact examId={e.id} slug={e.slug} status={e.status} accessMode={e.accessMode} />,
     },
   ];
 
@@ -930,7 +930,7 @@ export function ExamDetailPage() {
             {exam.status !== "DRAFT" && (
               <Link className="btn btn-outline-primary" to={`/admin/exams/${id}/results`}>Kết quả & lượt thi</Link>
             )}
-            <CopyStudentLinkButton examId={id} status={exam.status} accessMode={exam.accessMode} />
+            <CopyStudentLinkButton examId={id} slug={exam.slug} status={exam.status} accessMode={exam.accessMode} />
             {exam.status === "PUBLISHED" && hasPermission(Permissions.ExamClose) && (
               <Button variant="outline-warning" onClick={() => setDialog("close")}>Đóng đề</Button>
             )}

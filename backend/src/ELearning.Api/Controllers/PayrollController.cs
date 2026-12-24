@@ -18,25 +18,25 @@ public sealed class PayrollController(IPayrollService payroll, IPayrollLockServi
 {
     /// <summary>Đã đặt mật khẩu cấp 2 chưa (D-67).</summary>
     [HttpGet("lock")]
-    [HasPermission(Permissions.PayrollManage)]
+    [Authorize(Policies.SecondPassword)]
     [ProducesResponseType<ApiResponse<PayrollLockStatusDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> LockStatus(CancellationToken ct) =>
         Ok(ApiResponse.Ok(await locks.GetStatusAsync(ct), TraceId));
 
     [HttpPost("lock/setup")]
-    [HasPermission(Permissions.PayrollManage)]
+    [Authorize(Policies.SecondPassword)]
     [ProducesResponseType<ApiResponse<PayrollUnlockDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> SetupLock(SetupPayrollPasswordRequest request, CancellationToken ct) =>
         ToResponse(await locks.SetupAsync(request, ct));
 
     [HttpPost("lock/unlock")]
-    [HasPermission(Permissions.PayrollManage)]
+    [Authorize(Policies.SecondPassword)]
     [ProducesResponseType<ApiResponse<PayrollUnlockDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> Unlock(UnlockPayrollRequest request, CancellationToken ct) =>
         ToResponse(await locks.UnlockAsync(request, ct));
 
     [HttpPut("lock/password")]
-    [HasPermission(Permissions.PayrollManage)]
+    [Authorize(Policies.SecondPassword)]
     [ProducesResponseType<ApiResponse<PayrollUnlockDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> ChangeLockPassword(ChangePayrollPasswordRequest request, CancellationToken ct) =>
         ToResponse(await locks.ChangeAsync(request, ct));
@@ -200,6 +200,13 @@ public sealed class TimetableController(ITimetableService timetable, IPayrollSer
     [ProducesResponseType<ApiResponse<int>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> Clear([FromQuery] DateOnly week, [FromQuery] SchoolLevel? level, CancellationToken ct) =>
         ToResponse(await timetable.ClearAsync(week, level, ct));
+
+    /// <summary>Tuần này / tuần sau còn trống thì chép lịch tuần gần nhất (D-88). Trả về số lớp đã chép.</summary>
+    [HttpPost("start-week")]
+    [HasPermission(Permissions.TimetableManage)]
+    [ProducesResponseType<ApiResponse<int>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> StartWeek([FromQuery] DateOnly week, CancellationToken ct) =>
+        Ok(ApiResponse.Ok(await timetable.StartWeekAsync(week, ct), TraceId));
 
     /// <summary>Sao chép lịch tuần <c>fromWeek</c> sang <c>toWeek</c>; lịch sẵn có của khối đó ở tuần đích bị thay.</summary>
     [HttpPost("copy-week")]

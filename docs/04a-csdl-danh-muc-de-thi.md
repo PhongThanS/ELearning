@@ -168,7 +168,7 @@ CREATE TABLE SystemSettings (
 **Seed:**
 - Role: `ADMIN`, `STUDENT`, `TEACHER`, `TEACHING_ASSISTANT` (đều có `IsSystem = true`).
 - Permission: danh sách đầy đủ ở `07-bao-mat.md`.
-- `ADMIN` có mọi permission (seed bổ sung permission mới ở mỗi lần chạy). `TEACHER` nhận `Attendance.Take` (D-31) và `Zalo.Send` (D-45) một lần, lúc từng permission được tạo; quản trị bỏ đi thì lần seed sau không cấp lại. `TEACHING_ASSISTANT` không có quyền mặc định (D-42). `STUDENT` không có permission quản trị nào; quyền của học viên được kiểm tra bằng policy riêng `StudentOnly`.
+- `ADMIN` có mọi permission (seed bổ sung permission mới ở mỗi lần chạy). `TEACHER` nhận `Attendance.Take` (D-31) và `Zalo.Send` (D-45) một lần, lúc từng permission được tạo; quản trị bỏ đi thì lần seed sau không cấp lại. `TEACHER` còn có `Attempt.Grade` (D-90): database mới nhận từ seed, database đã có nhận từ migration dữ liệu `TeacherGradesEssays`, chạy một lần, nên bỏ đi cũng không bị cấp lại. `TEACHING_ASSISTANT` không có quyền mặc định (D-42). `STUDENT` không có permission quản trị nào; quyền của học viên được kiểm tra bằng policy riêng `StudentOnly`.
 
 ## 3. Ngân hàng câu hỏi
 
@@ -368,6 +368,11 @@ ALTER TABLE Exams ADD SourceExamQuestionId UNIQUEIDENTIFIER NULL; -- câu snapsh
 CREATE INDEX IX_Exams_Owner ON Exams(OwnerUserId, SourceExamQuestionId) WHERE OwnerUserId IS NOT NULL;
 -- D-68: lượt thi mà đề gộp "luyện câu sai" sinh ra từ đó (migration AttemptPracticeExams); cố ý không có FK
 ALTER TABLE Exams ADD SourceAttemptId UNIQUEIDENTIFIER NULL;
+-- D-91: địa chỉ trang đề theo tên (migration ExamSlugs). NULL = đề nháp chưa từng phát hành hoặc đề luyện cá nhân
+ALTER TABLE Exams ADD Slug           VARCHAR(120) NULL; -- dạng hiển thị, giữ hoa / thường; tối đa 100 ký tự + số thứ tự khi trùng
+ALTER TABLE Exams ADD NormalizedSlug VARCHAR(120) NULL; -- chữ thường, dùng để tra
+CREATE UNIQUE INDEX UQ_Exams_NormalizedSlug ON Exams(NormalizedSlug); -- PostgreSQL cho nhiều NULL
+-- Slug đặt một lần khi phát hành lần đầu, trong transaction có pg_advisory_xact_lock; đề cũ được điền ở bước --seed, không bằng SQL trong migration
 
 CREATE TABLE ExamVersions (
     Id               UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_ExamVersions PRIMARY KEY DEFAULT NEWSEQUENTIALID(),

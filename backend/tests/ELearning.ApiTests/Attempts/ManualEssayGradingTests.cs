@@ -25,14 +25,14 @@ public class ManualEssayGradingTests(ApiFactory factory)
 
     private sealed record VersionMode(Guid Id, string Status, string EssayGradingMode, decimal MaxScore, string RowVersion);
 
-    private sealed record Submitted(AttemptTestKit Kit, ExamDetail Exam, HttpClient Student, AttemptView Attempt, AttemptQuestionView Essay, EssayResult Result);
+    private sealed record Submitted(AttemptTestKit Kit, ExamDetail Exam, HttpClient Student, AttemptView Attempt, AttemptQuestionView Essay, EssayResult Result, Guid StudentId);
 
     /// <summary>Đề 6 điểm tự động + 3 điểm tự luận; học sinh làm đúng hết phần tự động.</summary>
     private async Task<Submitted> SubmitAsync(string? essayText, string scoreVisibility = "IMMEDIATE", bool image = false, decimal essayScore = 3)
     {
         var kit = await AttemptTestKit.CreateAsync(factory);
         var exam = await kit.CreatePublishedExamAsync(extraQuestions: [EssaySubmissionKit.Essay(score: essayScore)], scoreVisibility: scoreVisibility);
-        var (student, _, _) = await kit.CreateStudentAsync();
+        var (student, studentId, _) = await kit.CreateStudentAsync();
         var attempt = await AttemptTestKit.StartAsync(student, exam.Id);
         var essay = attempt.Questions.Single(q => q.Type == "ESSAY");
         var answers = attempt.Questions.Where(q => q.Type != "ESSAY").OrderBy(q => q.Order)
@@ -50,7 +50,7 @@ public class ManualEssayGradingTests(ApiFactory factory)
         }
 
         var (_, result) = await student.PostJsonAsync<EssayResult>($"/api/student/attempts/{attempt.AttemptId}/submit");
-        return new Submitted(kit, exam, student, attempt, essay, result.Data!);
+        return new Submitted(kit, exam, student, attempt, essay, result.Data!, studentId);
     }
 
     private static Task<(HttpResponseMessage Response, Envelope<GradeResult> Body)> GradeAsync(HttpClient client, Submitted s, decimal score, string? comment = null) =>
@@ -182,7 +182,8 @@ public class ManualEssayGradingTests(ApiFactory factory)
     {
         var s = await SubmitAsync("x = 60");
         var (viewer, _, _) = await EssaySubmissionKit.CreateStaffAsync(factory, s.Kit, Permissions.AttemptView, Permissions.ResultView);
-        var (grader, _, _) = await EssaySubmissionKit.CreateStaffAsync(factory, s.Kit, Permissions.AttemptGrade);
+        var (grader, graderId, _) = await EssaySubmissionKit.CreateStaffAsync(factory, s.Kit, Permissions.AttemptGrade);
+        await EssaySubmissionKit.CreateClassAsync(s.Kit, "Lớp người chấm", graderId, s.StudentId); // chỉ chấm được lớp mình chủ nhiệm (D-90)
 
         (await GradeAsync(viewer, s, 1m)).Response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await GradeAsync(s.Student, s, 1m)).Response.StatusCode.Should().Be(HttpStatusCode.Forbidden);

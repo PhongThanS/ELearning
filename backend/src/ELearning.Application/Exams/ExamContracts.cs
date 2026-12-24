@@ -36,7 +36,8 @@ public sealed record ExamListItemDto(
     DateTime? UpdatedAt,
     Guid? CategoryId = null,
     string? CategoryName = null,
-    ExamKind Kind = ExamKind.Graded);
+    ExamKind Kind = ExamKind.Graded,
+    string? Slug = null);
 
 public sealed record VersionSummaryDto(
     Guid Id,
@@ -74,7 +75,8 @@ public sealed record ExamDetailDto(
     ReviewPolicy? PublishedReviewPolicy = null,
     Guid? CategoryId = null,
     string? CategoryName = null,
-    ExamKind Kind = ExamKind.Graded);
+    ExamKind Kind = ExamKind.Graded,
+    string? Slug = null);
 
 public sealed record VersionOptionDto(string OptionCode, string Content, bool IsCorrect, int DisplayOrder);
 

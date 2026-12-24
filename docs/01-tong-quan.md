@@ -46,13 +46,13 @@ Khi có chi tiết chưa được đặc tả, ưu tiên theo thứ tự:
 - Đăng ký (nếu cấu hình cho phép), đăng nhập, đổi mật khẩu.
 - Xem các đề mình được phép thi và chi tiết đề: Phòng luyện (D-49) và trang Các đề được giao (D-75).
 - Bắt đầu hoặc tiếp tục lượt thi; trả lời, chuyển câu, đánh dấu xem lại; đáp án được tự động lưu.
-- Gửi ảnh bài làm trên giấy cho câu tự luận (D-80).
+- Làm câu tự luận bằng cách gửi ảnh bài làm trên giấy (D-80, D-89).
 - Nộp bài; hệ thống tự nộp khi hết giờ.
 - Xem kết quả theo chính sách của đề, của lớp và của riêng mình (D-65, D-78); xem lịch sử.
 - Xem điểm danh, điểm BTVN và nhận xét theo tháng (trang Thông tin, mở đầu tiên sau khi đăng nhập), xem video bài giảng.
 
 ### TEACHER (giáo viên)
-- Vai trò hệ thống thứ ba (D-31). Mặc định chỉ có hai quyền: `Attendance.Take` (điểm danh và chấm BTVN các lớp mình là giáo viên chủ nhiệm, sửa liên hệ phụ huynh, xuất Excel) và `Zalo.Send` (gửi tin cho phụ huynh, D-45).
+- Vai trò hệ thống thứ ba (D-31). Mặc định có ba quyền: `Attendance.Take` (điểm danh và chấm BTVN các lớp mình là giáo viên chủ nhiệm, sửa liên hệ phụ huynh, xuất Excel), `Zalo.Send` (gửi tin cho phụ huynh, D-45) và `Attempt.Grade` (chấm tự luận của học sinh lớp mình chủ nhiệm, D-90).
 - Admin có thể cấp thêm permission cho vai trò này (ví dụ quản lý câu hỏi, đề thi, video).
 - Nhận email bài nộp của lớp mình chủ nhiệm khi hệ thống bật email (D-80, mặc định tắt).
 

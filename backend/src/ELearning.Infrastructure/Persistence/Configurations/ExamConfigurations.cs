@@ -17,7 +17,11 @@ internal sealed class ExamConfiguration : IEntityTypeConfiguration<Exam>
         builder.Property(e => e.Code).IsCode(100);
         builder.Property(e => e.Name).HasMaxLength(300).IsRequired();
 
+        builder.Property(e => e.Slug).HasMaxLength(ExamSlug.MaxLength);
+        builder.Property(e => e.NormalizedSlug).HasMaxLength(ExamSlug.MaxLength);
+
         builder.HasIndex(e => e.Code).IsUnique().HasDatabaseName("UQ_Exams_Code");
+        builder.HasIndex(e => e.NormalizedSlug).IsUnique().HasDatabaseName("UQ_Exams_NormalizedSlug");
         builder.HasIndex(e => e.Status)
             .IncludeProperties(e => new { e.StartAt, e.EndAt, e.AccessMode })
             .HasDatabaseName("IX_Exams_Status");

@@ -385,6 +385,7 @@ internal sealed class PracticeRoomService(
                 CategoryName = db.QuestionCategories.Where(c => c.Id == e.CategoryId).Select(c => c.Name).FirstOrDefault(),
                 e.StartAt,
                 e.EndAt,
+                e.Slug,
                 SortOrder = db.PracticeSectionExams
                     .Where(l => l.SectionId == sectionId && l.ExamId == e.Id).Select(l => (int?)l.SortOrder).FirstOrDefault(),
             })
@@ -412,7 +413,7 @@ internal sealed class PracticeRoomService(
             r.Id, r.Code, r.Name, r.Kind, r.Status, r.AccessMode, r.AssignmentCount, r.CategoryName, r.StartAt, r.EndAt,
             r.SortOrder != null,
             positions.TryGetValue(r.Id, out var position) ? position : null,
-            others[r.Id].ToList())).ToList();
+            others[r.Id].ToList(), r.Slug)).ToList();
         return new PagedResult<PracticeRoomExamDto>(items, query.Page, query.PageSize, total);
     }
 

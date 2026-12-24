@@ -91,7 +91,8 @@ public sealed record StudentExamDetailDto(
     decimal? OfficialScore,
     ExamAvailability Availability,
     IReadOnlyList<StudentAttemptSummaryDto> Attempts,
-    ExamKind Kind = ExamKind.Graded);
+    ExamKind Kind = ExamKind.Graded,
+    string? Slug = null);
 
 public sealed record AttemptAnswerStateDto(
     IReadOnlyList<string> SelectedOptions, string? AnswerText, bool IsMarkedForReview, long ClientSeq);
@@ -245,6 +246,8 @@ public sealed record StudentExamListQuery : PageRequest
     public bool InPracticeRoom { get; init; }
     /// <summary>Lọc theo loại đề: đề luyện hoặc đề chấm điểm (null = tất cả).</summary>
     public ExamKind? Kind { get; init; }
+    /// <summary>Trang Các đề được giao (D-86): mọi đề chấm điểm, cộng đề luyện được gán cho học viên.</summary>
+    public bool Assigned { get; init; }
 }
 
 public sealed record StudentHistoryQuery : PageRequest

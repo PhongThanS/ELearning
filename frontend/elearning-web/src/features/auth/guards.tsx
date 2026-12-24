@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Navigate, Outlet, useLocation } from "react-router";
+import { Navigate, Outlet, useLocation, useParams } from "react-router";
 import { Alert } from "react-bootstrap";
 import { useTranslation } from "react-i18next";
 import { Loading } from "../../components/common/Feedback";
@@ -41,6 +41,21 @@ export function RequireStudent({ children }: { children?: ReactNode }) {
   return hasRole(StudentRole) ? (children ?? <Outlet />) : <Forbidden />;
 }
 
+/**
+ * Email bài nộp dẫn tới tab chấm trong trang đề (?tab=essays), trang đó cần Exam.View. Giáo viên chỉ có quyền chấm
+ * được đưa sang trang Chấm tự luận của đúng đề (D-90).
+ */
+export function EssayLinkRedirect({ children }: { children: ReactNode }) {
+  const { hasPermission } = useAuth();
+  const { id } = useParams();
+  const essayLink = new URLSearchParams(useLocation().search).get("tab") === "essays";
+  return essayLink && !hasPermission(Permissions.ExamView) && hasPermission(Permissions.AttemptGrade) ? (
+    <Navigate to={`/admin/essay-grading/${id}`} replace />
+  ) : (
+    children
+  );
+}
+
 export function Forbidden() {
   const { t } = useTranslation();
   return (
@@ -60,6 +75,7 @@ export function AdminHome() {
     [Permissions.UserView, "/admin/users"],
     // Giáo viên chỉ có quyền điểm danh (D-31) vào thẳng trang điểm danh
     [Permissions.AttendanceTake, "/admin/attendance"],
+    [Permissions.AttemptGrade, "/admin/essay-grading"],
     [Permissions.PracticeRoomManage, "/admin/practice-room"],
     [Permissions.PayrollManage, "/admin/payroll"],
     [Permissions.TimetableManage, "/admin/timetable"],

@@ -33,6 +33,9 @@ public interface IAttemptService
 
     Task<Result<StudentExamDetailDto>> GetExamAsync(Guid userId, Guid examId, CancellationToken ct);
 
+    /// <summary>Như <see cref="GetExamAsync"/> nhưng tra theo địa chỉ theo tên (D-91), không phân biệt hoa / thường.</summary>
+    Task<Result<StudentExamDetailDto>> GetExamBySlugAsync(Guid userId, string slug, CancellationToken ct);
+
     Task<Result<AttemptDto>> StartAsync(Guid userId, Guid examId, CancellationToken ct);
 
     Task<Result<AttemptDto>> GetAttemptAsync(Guid userId, Guid attemptId, CancellationToken ct);
@@ -106,6 +109,15 @@ internal sealed class AttemptService(
             exams = exams.Where(e => e.Kind == kind);
         }
 
+        // D-86: đề luyện chỉ vào danh sách được giao khi có dòng gán áp dụng cho học viên, kể cả đề công khai
+        if (query.Assigned)
+        {
+            var groupIds = ActiveGroupIds(userId);
+            var classroomIds = ActiveClassroomIds(userId);
+            exams = exams.Where(e => e.Kind == ExamKind.Graded
+                || e.Assignments.Any(a => a.UserId == userId || groupIds.Contains(a.GroupId) || classroomIds.Contains(a.ClassroomId)));
+        }
+
         if (query.InPracticeRoom)
         {
             exams = exams.Where(e => db.PracticeSectionExams.Any(l => l.ExamId == e.Id
@@ -173,14 +185,29 @@ internal sealed class AttemptService(
             .ToListAsync(ct);
     }
 
-    public async Task<Result<StudentExamDetailDto>> GetExamAsync(Guid userId, Guid examId, CancellationToken ct)
+    public async Task<Result<StudentExamDetailDto>> GetExamAsync(Guid userId, Guid examId, CancellationToken ct) =>
+        await ToExamDetailAsync(userId, await AccessibleExams(userId).SingleOrDefaultAsync(e => e.Id == examId, ct), ct);
+
+    public async Task<Result<StudentExamDetailDto>> GetExamBySlugAsync(Guid userId, string slug, CancellationToken ct)
     {
-        var exam = await AccessibleExams(userId).SingleOrDefaultAsync(e => e.Id == examId, ct);
+        if (!ExamSlug.IsValid(slug))
+        {
+            return ExamNotFound;
+        }
+
+        // Slug đoán được: phải qua đúng AccessibleExams như mã đề, ngoài quyền thì trả lỗi giống hệt đề không tồn tại
+        var normalized = ExamSlug.Normalize(slug);
+        return await ToExamDetailAsync(userId, await AccessibleExams(userId).SingleOrDefaultAsync(e => e.NormalizedSlug == normalized, ct), ct);
+    }
+
+    private async Task<Result<StudentExamDetailDto>> ToExamDetailAsync(Guid userId, Exam? exam, CancellationToken ct)
+    {
         if (exam is null)
         {
             return ExamNotFound;
         }
 
+        var examId = exam.Id;
         var state = (await LoadUserExamStatesAsync(userId, [examId], ct))[examId];
         // Lượt học viên tự hủy khi bấm "làm lại" đề luyện ở video (D-38) không hiện cho học viên
         var attempts = await db.ExamAttempts.AsNoTracking()
@@ -211,7 +238,7 @@ internal sealed class AttemptService(
             exam.Id, exam.Code, exam.Name, exam.Description, exam.Instructions, exam.StartAt, state.CloseAt,
             exam.IsPractice ? 0 : state.Version.DurationMinutes, state.Version.QuestionCount ?? 0, state.Version.MaxScore ?? 0, state.Version.PassPercentage,
             exam.IsPractice ? 0 : state.Allowed, state.Used, Math.Max(0, state.Allowed - state.Used), state.InProgressId, state.OfficialScore,
-            state.Availability, summaries, exam.Kind);
+            state.Availability, summaries, exam.Kind, exam.Slug);
     }
 
     // ----- Bắt đầu -----
@@ -794,8 +821,8 @@ internal sealed class AttemptService(
     private sealed record AssignmentInfo(string? ByName, DateTime At);
 
     /// <summary>
-    /// Người giao và ngày giao của từng đề (D-76): trong các dòng gán đang áp dụng cho học viên, dòng gán trực tiếp được ưu tiên,
-    /// sau đó là dòng mới nhất. Đề không có dòng gán nào áp dụng (đề công khai) thì không có trong kết quả.
+    /// Người giao và ngày giao của từng đề: lấy từ dòng gán mới nhất đang áp dụng cho học viên, dù gán trực tiếp hay qua lớp / nhóm,
+    /// để đề gán sau lên đầu danh sách (D-86). Đề không có dòng gán nào áp dụng (đề công khai) thì không có trong kết quả.
     /// </summary>
     private async Task<Dictionary<Guid, AssignmentInfo>> LoadAssignmentInfoAsync(
         Guid userId, IReadOnlyCollection<Guid> examIds, CancellationToken ct)
@@ -808,14 +835,13 @@ internal sealed class AttemptService(
             .Select(a => new
             {
                 a.ExamId,
-                Direct = a.UserId != null,
                 a.CreatedAt,
                 ByName = db.Users.Where(u => u.Id == a.CreatedBy).Select(u => u.FullName).FirstOrDefault(),
             })
             .ToListAsync(ct);
         return rows.GroupBy(a => a.ExamId).ToDictionary(
             g => g.Key,
-            g => g.OrderByDescending(a => a.Direct).ThenByDescending(a => a.CreatedAt)
+            g => g.OrderByDescending(a => a.CreatedAt)
                 .Select(a => new AssignmentInfo(a.ByName, a.CreatedAt)).First());
     }
 

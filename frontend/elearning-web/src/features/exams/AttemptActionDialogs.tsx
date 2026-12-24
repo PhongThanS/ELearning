@@ -21,6 +21,9 @@ export function AttemptActionDialogs({ attemptId, action, onClose }: { attemptId
     void queryClient.invalidateQueries({ queryKey: ["results"] });
     void queryClient.invalidateQueries({ queryKey: ["result-matrix"] });
     void queryClient.invalidateQueries({ queryKey: ["assignments"] });
+    // Hủy / buộc nộp làm đổi số bài chờ chấm tự luận: số đỏ trên menu và các trang chấm (D-90)
+    void queryClient.invalidateQueries({ queryKey: ["essay-grading"] });
+    void queryClient.invalidateQueries({ queryKey: ["manual-grading"] });
   };
   const run = useMutation({
     mutationFn: (send: () => Promise<AdminAttemptDetail>) => send(),

@@ -211,7 +211,8 @@ function VersionEditor({
       for (const key of ["version", "exam", "answer-key-corrections"]) {
         void queryClient.invalidateQueries({ queryKey: [key, key === "version" ? version.id : exam.id] });
       }
-      for (const key of ["results", "attempts", "result-matrix", "question-stats", "admin-attempt", "question-report"]) {
+      // essay-grading, manual-grading: hủy câu tự luận làm đổi số bài chờ chấm (D-90)
+      for (const key of ["results", "attempts", "result-matrix", "question-stats", "admin-attempt", "question-report", "essay-grading", "manual-grading"]) {
         void queryClient.invalidateQueries({ queryKey: [key] });
       }
     },

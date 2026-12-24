@@ -45,7 +45,8 @@ export function PracticeButton({ video, size = "sm", variant = "warning", classN
       }
       setAsk(null);
       void queryClient.invalidateQueries({ queryKey: ["student-exams"] });
-      void queryClient.invalidateQueries({ queryKey: ["student-exam", result.examId] });
+      // Trang đề có thể đang giữ trong bộ nhớ theo mã hoặc theo tên (D-91)
+      void queryClient.invalidateQueries({ queryKey: ["student-exam"] });
       if (restart) toast.success("Đã xóa kết quả cũ. Bắt đầu làm lại đề luyện.");
       if (onReady) {
         onReady(result.examId);

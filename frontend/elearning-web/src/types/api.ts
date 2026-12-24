@@ -357,6 +357,8 @@ export type ExamKind = "GRADED" | "PRACTICE";
 export interface ExamListItem {
   kind?: ExamKind;
   id: string;
+  /** Địa chỉ theo tên của trang đề phía học viên (D-91); null: đề nháp hoặc đề luyện cá nhân. */
+  slug?: string | null;
   code: string;
   name: string;
   status: ExamStatus;
@@ -390,6 +392,7 @@ export interface VersionSummary {
 export interface ExamDetail {
   kind?: ExamKind;
   id: string;
+  slug?: string | null;
   code: string;
   name: string;
   description: string | null;
@@ -733,6 +736,7 @@ export interface PracticeSection extends StudentPracticeSection {
 /** Đề trong trang quản lý Phòng luyện (đề trong mục, hoặc đề để chọn thêm). */
 export interface PracticeRoomExam {
   examId: string;
+  slug?: string | null;
   code: string;
   name: string;
   kind: ExamKind;
@@ -794,6 +798,8 @@ export interface StudentAttemptSummary {
 }
 
 export interface StudentExamDetail extends Omit<StudentExamItem, never> {
+  /** Địa chỉ theo tên (D-91); null: chỉ mở được bằng mã. */
+  slug?: string | null;
   description: string | null;
   instructions: string | null;
   maxScore: number;
@@ -1306,6 +1312,46 @@ export interface ManualGradingItem {
   /** Ảnh trong nội dung: id → URL đã ký, chỉ gồm ảnh của các trường được trả về (D-27). */
   media?: MediaUrlMap;
   images?: AnswerImage[] | null;
+}
+
+/** Lọc bài chấm tay theo trạng thái. */
+export type GradingStatus = "PENDING" | "GRADED" | "ALL";
+
+/** Trang Chấm tự luận (D-90). Một "bài" = một học sinh ở một đề, dù nộp mấy lượt. */
+export interface EssayGradingExam {
+  examId: string;
+  code: string;
+  name: string;
+  endAt: string | null;
+  submissionCount: number;
+  essayQuestionCount: number;
+  gradedCount: number;
+}
+
+export interface EssayGradingOverview {
+  examCount: number;
+  submissionCount: number;
+  pendingCount: number;
+  gradedCount: number;
+  /** false: chỉ thấy học sinh các lớp mình chủ nhiệm. */
+  seesAllClasses: boolean;
+  exams: Paged<EssayGradingExam>;
+}
+
+export interface EssayGradingStudent {
+  userId: string;
+  userName: string;
+  fullName: string;
+  /** Lần nộp gần nhất. */
+  submittedAt: string | null;
+  attemptCount: number;
+  questionCount: number;
+  gradedQuestionCount: number;
+}
+
+export interface EssayGradingStudents extends EssayGradingExam {
+  pendingCount: number;
+  students: Paged<EssayGradingStudent>;
 }
 
 export interface ManualGradeResult {

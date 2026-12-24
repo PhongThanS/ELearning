@@ -93,4 +93,32 @@ public class StudentInsightsTests(ApiFactory factory)
         var secret = history.Data.Items.Single(i => i.ExamId == hidden.Id);
         (secret.ScoreVisible, secret.CorrectCount, secret.TotalQuestion).Should().Be((false, (int?)null, (int?)null));
     }
+
+    [Fact]
+    public async Task Leaderboard_ranks_by_average_score_before_number_of_exams()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var (clientA, studentA, _) = await kit.CreateStudentAsync();
+        var (clientB, studentB, _) = await kit.CreateStudentAsync();
+        var (_, cls) = await kit.Admin.PostJsonAsync<ClassItem>("/api/classes", new { code = ApiClientExtensions.UniqueName("HV-"), name = "Lớp xếp hạng" });
+        await kit.Admin.PostJsonAsync<ClassItem>($"/api/classes/{cls.Data!.Id}/students", new { userIds = new[] { studentA, studentB } });
+        var first = await kit.CreatePublishedExamAsync();
+        var second = await kit.CreatePublishedExamAsync();
+
+        // A làm nhiều đề hơn nhưng bỏ trắng; B làm một đề và đúng hết
+        foreach (var exam in new[] { first, second })
+        {
+            var blank = await AttemptTestKit.StartAsync(clientA, exam.Id);
+            (await clientA.PostJsonAsync<object>($"/api/student/attempts/{blank.AttemptId}/submit")).Item1.StatusCode.Should().Be(HttpStatusCode.OK);
+        }
+
+        var full = await AttemptTestKit.StartAsync(clientB, first.Id);
+        await AttemptTestKit.SaveAllCorrectAsync(clientB, full);
+        (await clientB.PostJsonAsync<object>($"/api/student/attempts/{full.AttemptId}/submit")).Item1.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var (_, board) = await clientA.GetJsonAsync<Leaderboard>("/api/student/leaderboard");
+        board.Data!.Top.Select(t => (t.Rank, t.StudentId, t.ExamCount, t.AverageScore))
+            .Should().Equal((1, studentB, 1, (decimal?)10m), (2, studentA, 2, (decimal?)0m));
+        board.Data.Me!.Rank.Should().Be(2);
+    }
 }

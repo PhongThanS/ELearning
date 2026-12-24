@@ -71,7 +71,7 @@ public sealed class PracticeSection : Entity, IHasRowVersion
         }
     }
 
-    /// <summary>Thêm đề vào cuối mục, theo thứ tự truyền vào; đề đã có trong mục thì bỏ qua. Trả về id các đề vừa thêm.</summary>
+    /// <summary>Thêm đề lên đầu mục (D-87), theo thứ tự truyền vào; đề đã có trong mục thì bỏ qua. Trả về id các đề vừa thêm.</summary>
     public IReadOnlyList<Guid> AddExams(IEnumerable<Guid> examIds, Guid by, DateTime now)
     {
         var present = _exams.Select(e => e.ExamId).ToHashSet();
@@ -89,7 +89,7 @@ public sealed class PracticeSection : Entity, IHasRowVersion
         var ordered = Ordered();
         var links = added.Select(id => new PracticeSectionExam(Id, id, by, now)).ToList();
         _exams.AddRange(links);
-        ordered.AddRange(links);
+        ordered.InsertRange(0, links);
         Renumber(ordered);
         Touch(by, now);
         return added;

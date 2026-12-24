@@ -3,9 +3,12 @@ import { Button } from "react-bootstrap";
 import { useToast } from "../../components/common/toast";
 import type { AccessMode, ExamStatus } from "../../types/api";
 
-/** Link học sinh mở để vào đề: trang đề phía học sinh (chưa đăng nhập thì đăng nhập xong quay lại đúng trang này). */
-export function studentExamLink(examId: string, origin: string = window.location.origin): string {
-  return `${origin}/student/exams/${examId}`;
+/**
+ * Link học sinh mở để vào đề: trang đề phía học sinh (chưa đăng nhập thì đăng nhập xong quay lại đúng trang này).
+ * Dùng địa chỉ theo tên đề (D-91), đề chưa có thì dùng mã.
+ */
+export function studentExamLink(exam: { examId: string; slug?: string | null }, origin: string = window.location.origin): string {
+  return `${origin}/student/exams/${exam.slug || exam.examId}`;
 }
 
 /** Chép văn bản: Clipboard API, trình duyệt chặn thì thử cách cũ (ô ẩn + execCommand). Trả false nếu không chép được. */
@@ -39,11 +42,13 @@ async function copyText(text: string): Promise<boolean> {
  */
 export function CopyStudentLinkButton({
   examId,
+  slug,
   status,
   accessMode,
   compact = false,
 }: {
   examId: string;
+  slug: string | null | undefined;
   status: ExamStatus;
   accessMode: AccessMode;
   compact?: boolean;
@@ -57,7 +62,7 @@ export function CopyStudentLinkButton({
     // Nút nằm trong dòng bấm được (bảng đề, danh sách mục): không mở dòng
     e.stopPropagation();
     e.preventDefault();
-    const link = studentExamLink(examId);
+    const link = studentExamLink({ examId, slug });
     if (!(await copyText(link))) {
       toast.info(`Trình duyệt chặn sao chép tự động — hãy chép link này: ${link}`);
       return;

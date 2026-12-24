@@ -169,7 +169,7 @@ export function SectionExamList({ section, onAdd }: { section: PracticeSection; 
                   />
                   <PracticeExamInfo exam={exam} />
                   <div className="practice-row-actions">
-                    <CopyStudentLinkButton compact examId={exam.examId} status={exam.status} accessMode={exam.accessMode} />
+                    <CopyStudentLinkButton compact examId={exam.examId} slug={exam.slug} status={exam.status} accessMode={exam.accessMode} />
                     <Button
                       size="sm"
                       variant="outline-secondary"

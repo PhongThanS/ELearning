@@ -20,11 +20,20 @@ public sealed class HasPermissionAttribute(string permission) : AuthorizeAttribu
 public static class Policies
 {
     public const string StudentOnly = "StudentOnly";
+
+    /// <summary>Đặt / nhập mật khẩu cấp 2: người dùng trang Chấm công &amp; lương hoặc trang Kế toán (D-85).</summary>
+    public const string SecondPassword = "SecondPassword";
 }
 
 internal sealed class PermissionRequirement(string permission) : IAuthorizationRequirement
 {
     public string Permission { get; } = permission;
+}
+
+/// <summary>Chỉ cần một trong các quyền.</summary>
+internal sealed class AnyPermissionRequirement(params string[] permissions) : IAuthorizationRequirement
+{
+    public IReadOnlyList<string> Permissions { get; } = permissions;
 }
 
 internal sealed class StudentRequirement : IAuthorizationRequirement;
@@ -39,7 +48,7 @@ internal sealed class AccessAuthorizationHandler(IUserAccessService userAccess) 
     public async Task HandleAsync(AuthorizationHandlerContext context)
     {
         var pending = context.PendingRequirements
-            .Where(r => r is PermissionRequirement or StudentRequirement)
+            .Where(r => r is PermissionRequirement or AnyPermissionRequirement or StudentRequirement)
             .ToList();
         if (pending.Count == 0)
         {
@@ -63,6 +72,7 @@ internal sealed class AccessAuthorizationHandler(IUserAccessService userAccess) 
             var satisfied = requirement switch
             {
                 PermissionRequirement p => access.Permissions.Contains(p.Permission),
+                AnyPermissionRequirement any => any.Permissions.Any(access.Permissions.Contains),
                 StudentRequirement => access.Roles.Contains(Role.StudentCode),
                 _ => false,
             };
@@ -101,7 +111,9 @@ public static class AuthorizationSetup
     {
         services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
-            .AddPolicy(Policies.StudentOnly, p => p.RequireAuthenticatedUser().AddRequirements(new StudentRequirement()));
+            .AddPolicy(Policies.StudentOnly, p => p.RequireAuthenticatedUser().AddRequirements(new StudentRequirement()))
+            .AddPolicy(Policies.SecondPassword, p => p.RequireAuthenticatedUser()
+                .AddRequirements(new AnyPermissionRequirement(Permissions.PayrollManage, Permissions.AccountingManage)));
 
         services.AddAuthorization(options =>
         {

@@ -127,7 +127,8 @@ internal sealed class ExamService(
                 e.UpdatedAt,
                 e.CategoryId,
                 db.QuestionCategories.Where(c => c.Id == e.CategoryId).Select(c => c.Name).FirstOrDefault(),
-                e.Kind))
+                e.Kind,
+                e.Slug))
             .ToListAsync(ct);
 
         return new PagedResult<ExamListItemDto>(items, query.Page, query.PageSize, total);
@@ -730,6 +731,7 @@ internal sealed class ExamService(
             exam.CategoryId is { } categoryId
                 ? await db.QuestionCategories.AsNoTracking().Where(c => c.Id == categoryId).Select(c => c.Name).SingleOrDefaultAsync(ct)
                 : null,
-            exam.Kind);
+            exam.Kind,
+            exam.Slug);
     }
 }

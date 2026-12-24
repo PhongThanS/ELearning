@@ -49,8 +49,6 @@ function vnMonth(iso: string): string {
 
 export type AssignedState = "DOING" | "TODO" | "UPCOMING" | "OVERDUE" | "DONE";
 
-/** Thứ tự nhóm trạng thái ở trang Các đề được giao: việc cần làm lên đầu. */
-const STATE_ORDER: AssignedState[] = ["DOING", "TODO", "UPCOMING", "OVERDUE", "DONE"];
 
 /**
  * Trạng thái một đề được giao. Đã nộp tính cả lượt trên phiên bản cũ của đề (latestAttemptId):
@@ -80,6 +78,11 @@ export interface DueDisplay {
   tone: "warn" | "over" | null;
 }
 
+/** Đề luyện đã làm mà vẫn mở thì làm lại được (D-33). */
+export function canRedoPractice(exam: StudentExamItem): boolean {
+  return exam.kind === "PRACTICE" && assignedState(exam) === "DONE" && exam.availability === "AVAILABLE";
+}
+
 /** Ô Hạn nộp: cam khi còn phải làm, đỏ khi quá hạn; đề bị đóng tay trước hạn (hoặc không có hạn) ghi "Đã đóng". */
 export function dueDisplay(exam: StudentExamItem, now = Date.now()): DueDisplay {
   const state = assignedState(exam);
@@ -90,26 +93,12 @@ export function dueDisplay(exam: StudentExamItem, now = Date.now()): DueDisplay 
   return { kind: "DATE", tone: state === "OVERDUE" ? "over" : needsAction(exam) ? "warn" : null };
 }
 
-/**
- * Sắp đề được giao theo nhóm trạng thái. Trong nhóm: Đang làm / Chưa làm hạn gần trước, Sắp mở giờ mở gần trước,
- * Quá hạn mới qua hạn trước (đề không có mốc nằm cuối), bằng nhau thì theo tên; Đã nộp giữ thứ tự API trả về.
- */
+/** Đề giao sau nằm trên đầu (D-86). Đề không có ngày giao (đề công khai không gán cho mình) xếp sau, giữ thứ tự API trả về. */
 export function sortAssigned(exams: StudentExamItem[]): StudentExamItem[] {
-  const time = (iso: string | null) => (iso ? Date.parse(iso) : null);
+  const time = (e: StudentExamItem) => (e.assignedAt ? Date.parse(e.assignedAt) : 0);
   return exams
-    .map((exam, index) => ({ exam, index, state: assignedState(exam) }))
-    .sort((a, b) => {
-      if (a.state !== b.state) return STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state);
-      if (a.state === "DONE") return a.index - b.index;
-      const x = time(a.state === "UPCOMING" ? a.exam.startAt : a.exam.endAt);
-      const y = time(b.state === "UPCOMING" ? b.exam.startAt : b.exam.endAt);
-      if (x !== y) {
-        if (x === null) return 1;
-        if (y === null) return -1;
-        return a.state === "OVERDUE" ? y - x : x - y;
-      }
-      return a.exam.name.localeCompare(b.exam.name, "vi") || a.index - b.index;
-    })
+    .map((exam, index) => ({ exam, index }))
+    .sort((a, b) => time(b.exam) - time(a.exam) || a.index - b.index)
     .map((r) => r.exam);
 }
 

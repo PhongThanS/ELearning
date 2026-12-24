@@ -176,7 +176,7 @@ Không viết hàng trăm lệnh `.Has...()` trong `OnModelCreating`; dùng `App
 | `IAttemptService` | Start, tải, lưu đáp án, nộp, tự nộp, ghi sự kiện, kiểm tra quyền sở hữu và thời hạn | Tự chấm (phải gọi `IGradingService`) |
 | `IAttemptAdminService` | Gia hạn, buộc nộp, hủy, cấp thêm lượt | |
 | `IGradingService` | Khóa đáp án, tải dữ liệu chấm, chấm từng câu, tính tổng | Biết về HTTP, JWT, UI; chạy ngoài transaction lưu kết quả |
-| `IManualGradingService` | Chấm tay câu tự luận của phiên bản `MANUAL` (D-80) | Chấm phiên bản `NONE`; sửa bài làm |
+| `IManualGradingService` | Chấm tay câu tự luận của phiên bản `MANUAL` (D-80); số liệu trang Chấm tự luận, giới hạn theo lớp chủ nhiệm (D-90) | Chấm phiên bản `NONE`; sửa bài làm; trả bài ngoài phạm vi của người gọi |
 | `IResultService` | Lưu kết quả, lịch sử điểm, áp chính sách hiển thị, export | |
 | `IAuditService` | Ghi audit trong cùng transaction với thao tác | |
 | `IClassroomService`, `IAttendanceService` | Lớp học; điểm danh & BTVN theo buổi (D-28, D-31) | |
@@ -287,6 +287,7 @@ src/
 │   ├── questions/        # Chuyên đề, câu hỏi, import Excel, nhập đề Markdown / Word
 │   ├── exams/            # Danh sách / chi tiết đề, VersionBuilderPage, pool ngẫu nhiên, kết quả, chấm tay, audit log;
 │   │                     #   AssignmentTables (D-78), EditContentTab (D-79), ScoreBalanceCard (D-82)
+│   ├── essayGrading/     # Trang Chấm tự luận và số đỏ trên menu (D-90)
 │   ├── attempts/         # ExamPlayerPage (+ playerState, playerHooks), AnswerImageField (D-80), các trang của học viên
 │   ├── student/          # StudentPortal, AssignedExams: khu vực học viên
 │   ├── practiceRoom/     # Quản trị Phòng luyện (D-49)

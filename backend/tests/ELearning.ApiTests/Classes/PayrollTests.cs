@@ -1,7 +1,11 @@
+using System.Diagnostics;
 using System.Net;
 using ELearning.ApiTests.Admin;
 using ELearning.ApiTests.Attempts;
 using ELearning.Domain.Identity;
+using ELearning.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ELearning.ApiTests.Classes;
 
@@ -274,6 +278,245 @@ public class PayrollTests(ApiFactory factory)
         (await kit.Admin.SendJsonAsync<int>(HttpMethod.Delete, $"/api/timetable/slots?week={w}&level=THPT")).Item1.StatusCode.Should().Be(HttpStatusCode.OK);
         var (_, cleared) = await kit.Admin.GetJsonAsync<TimetableView>($"/api/timetable?week={w}");
         cleared.Data!.Slots.Should().NotContain(s => s.Id == again.Data!.Id || s.Level == "THPT");
+    }
+
+    /// <summary>D-88: tuần này / tuần sau còn trống thì lấy lịch tuần trước; đã xóa thì không tự chép lại.</summary>
+    [Fact]
+    public async Task Empty_week_starts_from_the_previous_week_once()
+    {
+        var kit = await CreateUnlockedKitAsync();
+        await ResetTimetableAsync();
+        var today = DateOnly.FromDateTime(factory.Time.GetUtcNow().AddHours(7).DateTime);
+        var current = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+        var next = current.AddDays(7).ToString("yyyy-MM-dd");
+        var week = current.ToString("yyyy-MM-dd");
+        await kit.Admin.SendJsonAsync<object>(HttpMethod.Put, "/api/timetable/shifts", new { shifts = new[] { new { code = "CA_SANG", label = "Ca sáng" } } });
+        await kit.Admin.SendJsonAsync<int>(HttpMethod.Delete, $"/api/timetable/slots?week={week}");
+        var (created, _) = await kit.Admin.PostJsonAsync<TimetableSlotView>("/api/timetable/slots",
+            new { weekStart = week, dayOfWeek = 5, shiftCode = "CA_SANG", level = "THPT", className = "Lớp chép tuần" });
+        created.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var (_, first) = await kit.Admin.PostJsonAsync<int>($"/api/timetable/start-week?week={next}");
+        var (_, again) = await kit.Admin.PostJsonAsync<int>($"/api/timetable/start-week?week={next}");
+        var (_, copied) = await kit.Admin.GetJsonAsync<TimetableView>($"/api/timetable?week={next}");
+        await kit.Admin.SendJsonAsync<int>(HttpMethod.Delete, $"/api/timetable/slots?week={next}");
+        var (_, afterClear) = await kit.Admin.PostJsonAsync<int>($"/api/timetable/start-week?week={next}");
+        var (_, farAway) = await kit.Admin.PostJsonAsync<int>($"/api/timetable/start-week?week={current.AddDays(70):yyyy-MM-dd}");
+
+        first.Data.Should().BeGreaterThan(0);
+        copied.Data!.Slots.Should().Contain(s => s.ClassName == "Lớp chép tuần");
+        (again.Data, afterClear.Data, farAway.Data).Should().Be((0, 0, 0));
+    }
+
+    /// <summary>D-88: bỏ khung giờ, thứ hoặc phòng làm tuần hết lớp cũng là xóa lịch, mở lại không được tự chép tuần trước vào.</summary>
+    [Theory]
+    [InlineData("shift")]
+    [InlineData("day")]
+    [InlineData("room")]
+    public async Task Week_emptied_by_a_layout_change_is_not_filled_again(string removed)
+    {
+        var kit = await CreateUnlockedKitAsync();
+        var today = DateOnly.FromDateTime(factory.Time.GetUtcNow().AddHours(7).DateTime);
+        var current = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+        var (week, next) = (current.ToString("yyyy-MM-dd"), current.AddDays(7).ToString("yyyy-MM-dd"));
+        object Shifts(params string[] codes) => new { shifts = codes.Select(c => new { code = c, label = c }) };
+        async Task SaveAsync(string url, object body) =>
+            (await kit.Admin.SendJsonAsync<object>(HttpMethod.Put, url, body)).Response.StatusCode.Should().Be(HttpStatusCode.OK);
+        async Task AddAsync(string weekStart, int day, string shift, string room) =>
+            (await kit.Admin.PostJsonAsync<object>("/api/timetable/slots", new { weekStart, dayOfWeek = day, shiftCode = shift, level = "THPT", className = "Lớp bỏ khung", room }))
+                .Response.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        await ResetTimetableAsync();
+        await SaveAsync("/api/timetable/shifts", Shifts("CA_SANG", "CA_BO"));
+        await SaveAsync("/api/timetable/layout", new { days = new[] { 1, 2 }, thcsRooms = Array.Empty<string>(), thptRooms = new[] { "P1", "P2" } });
+        await AddAsync(week, 1, "CA_SANG", "P1");
+        await AddAsync(next, removed == "day" ? 2 : 1, removed == "shift" ? "CA_BO" : "CA_SANG", removed == "room" ? "P2" : "P1");
+
+        await (removed switch
+        {
+            "shift" => SaveAsync($"/api/timetable/shifts?fromWeek={week}", Shifts("CA_SANG")),
+            "day" => SaveAsync($"/api/timetable/layout?fromWeek={week}", new { days = new[] { 1 }, thcsRooms = Array.Empty<string>(), thptRooms = new[] { "P1", "P2" } }),
+            _ => SaveAsync($"/api/timetable/layout?fromWeek={week}", new { days = new[] { 1, 2 }, thcsRooms = Array.Empty<string>(), thptRooms = new[] { "P1" } }),
+        });
+
+        (await kit.Admin.PostJsonAsync<int>($"/api/timetable/start-week?week={next}")).Body.Data.Should().Be(0);
+        (await kit.Admin.GetJsonAsync<TimetableView>($"/api/timetable?week={next}")).Body.Data!.Slots.Should().BeEmpty();
+        (await kit.Admin.GetJsonAsync<TimetableView>($"/api/timetable?week={week}")).Body.Data!.Slots.Should().ContainSingle();
+    }
+
+    /// <summary>
+    /// BUG-01: nút "Xóa các lớp chưa gán phòng" gửi các lệnh xóa cùng lúc; các lệnh cùng đánh dấu một tuần không được làm nhau thất bại.
+    /// </summary>
+    [Theory]
+    [InlineData(-7)]
+    [InlineData(0)]
+    [InlineData(7)]
+    public async Task Slots_of_an_unmarked_week_can_be_deleted_in_parallel(int offset)
+    {
+        var kit = await CreateUnlockedKitAsync();
+        var current = CurrentWeek();
+        var week = current.AddDays(offset);
+        await SaveShiftAsync(kit, "CA_SANG");
+
+        for (var round = 0; round < 3; round++)
+        {
+            await ResetTimetableAsync();
+            // Tuần nguồn: có lịch để tự chép, nên tuần vừa xóa hết phải nhờ dòng đánh dấu mới giữ được trạng thái trống
+            await AddSlotAsync(kit, week.AddDays(-7), 1, "Tuần nguồn");
+            var ids = new List<Guid>();
+            for (var day = 1; day <= 6; day++)
+            {
+                ids.Add(await AddSlotAsync(kit, week, day, $"Lớp {day}"));
+            }
+
+            var deleted = await Task.WhenAll(ids.Select(id => kit.Admin.SendJsonAsync<object>(HttpMethod.Delete, $"/api/timetable/slots/{id}")));
+
+            deleted.Select(d => d.Response.StatusCode).Should().AllBeEquivalentTo(HttpStatusCode.NoContent);
+            (await SlotsAsync(kit, week)).Should().BeEmpty();
+            (await kit.Admin.PostJsonAsync<int>($"/api/timetable/start-week?week={week:yyyy-MM-dd}")).Body.Data.Should().Be(0);
+            (await SlotsAsync(kit, week)).Should().BeEmpty("tuần đã xóa hết lớp thì không tự chép lại");
+        }
+    }
+
+    /// <summary>BUG-01: nhiều lệnh xóa cả tuần gửi cùng lúc cũng không báo trùng.</summary>
+    [Fact]
+    public async Task Week_can_be_cleared_in_parallel()
+    {
+        var kit = await CreateUnlockedKitAsync();
+        await ResetTimetableAsync();
+        await SaveShiftAsync(kit, "CA_SANG");
+        var week = CurrentWeek();
+
+        var cleared = await Task.WhenAll(Enumerable.Range(0, 8)
+            .Select(_ => kit.Admin.SendJsonAsync<int>(HttpMethod.Delete, $"/api/timetable/slots?week={week:yyyy-MM-dd}")));
+
+        cleared.Select(c => c.Response.StatusCode).Should().AllBeEquivalentTo(HttpStatusCode.OK);
+    }
+
+    /// <summary>D-88: nhiều người mở cùng một tuần trống cùng lúc thì lịch chỉ được chép một lần.</summary>
+    [Fact]
+    public async Task Parallel_start_week_copies_only_once()
+    {
+        var kit = await CreateUnlockedKitAsync();
+        var current = CurrentWeek();
+        await SaveShiftAsync(kit, "CA_SANG");
+
+        for (var round = 0; round < 3; round++)
+        {
+            await ResetTimetableAsync();
+            await AddSlotAsync(kit, current.AddDays(-7), 1, "Lớp A");
+            await AddSlotAsync(kit, current.AddDays(-7), 2, "Lớp B");
+
+            var calls = await Task.WhenAll(Enumerable.Range(0, 12)
+                .Select(_ => kit.Admin.PostJsonAsync<int>($"/api/timetable/start-week?week={current:yyyy-MM-dd}")));
+
+            calls.Select(c => c.Response.StatusCode).Should().AllBeEquivalentTo(HttpStatusCode.OK);
+            calls.Select(c => c.Body.Data).Where(n => n > 0).Should().Equal(2);
+            (await SlotsAsync(kit, current)).Select(s => s.ClassName).Should().BeEquivalentTo("Lớp A", "Lớp B");
+        }
+    }
+
+    /// <summary>
+    /// BUG-FE-02, BUG-FE-03: hai người mở tuần trống lệch nhau vài mili giây. Lịch không được nhân đôi, và người nhận 0 tải lại
+    /// ngay phải thấy đủ lịch người kia vừa chép.
+    /// </summary>
+    [Theory]
+    [InlineData(3)]
+    [InlineData(6)]
+    [InlineData(10)]
+    [InlineData(15)]
+    [InlineData(25)]
+    public async Task Start_week_a_few_milliseconds_apart_copies_only_once(int lagMs)
+    {
+        var kit = await CreateUnlockedKitAsync();
+        var current = CurrentWeek();
+        await SaveShiftAsync(kit, "CA_SANG");
+        await ResetTimetableAsync();
+        await AddSlotAsync(kit, current.AddDays(-7), 1, "Lớp A");
+        await AddSlotAsync(kit, current.AddDays(-7), 2, "Lớp B");
+
+        for (var round = 0; round < 15; round++)
+        {
+            await ResetWeekAsync(current);
+            var clock = Stopwatch.StartNew();
+            var calls = await Task.WhenAll(OpenAsync(0), OpenAsync(lagMs));
+
+            calls.Select(c => c.Copied).Should().BeEquivalentTo([2, 0], "vòng {0}", round);
+            calls.Should().OnlyContain(c => c.Seen == 2, "vòng {0}: tải lại sau start-week phải thấy đủ lịch", round);
+
+            async Task<(int Copied, int Seen)> OpenAsync(int afterMs)
+            {
+                // Task.Delay chỉ chính xác tới ~15 ms trên Windows
+                while (clock.ElapsedMilliseconds < afterMs)
+                {
+                    await Task.Yield();
+                }
+
+                var (response, body) = await kit.Admin.PostJsonAsync<int>($"/api/timetable/start-week?week={current:yyyy-MM-dd}");
+                response.StatusCode.Should().Be(HttpStatusCode.OK);
+                return (body.Data, (await SlotsAsync(kit, current)).Count);
+            }
+        }
+    }
+
+    /// <summary>AC-38: chỉ người có Timetable.Manage mới khởi tạo được tuần; người khác bị từ chối và lịch không đổi.</summary>
+    [Fact]
+    public async Task Start_week_requires_the_timetable_permission()
+    {
+        var kit = await CreateUnlockedKitAsync();
+        await ResetTimetableAsync();
+        var current = CurrentWeek();
+        await SaveShiftAsync(kit, "CA_SANG");
+        await AddSlotAsync(kit, current.AddDays(-7), 1, "Lớp tuần trước");
+        var url = $"/api/timetable/start-week?week={current:yyyy-MM-dd}";
+        var (teacher, _) = await CreateStaffAsync(kit, Role.TeacherCode);
+        var (accountant, _, _) = await EssaySubmissionKit.CreateStaffAsync(factory, kit, Permissions.AccountingManage, Permissions.PayrollManage);
+        var (scheduler, _, _) = await EssaySubmissionKit.CreateStaffAsync(factory, kit, Permissions.TimetableManage);
+
+        (await teacher.PostJsonAsync<object>(url)).Response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await accountant.PostJsonAsync<object>(url)).Response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await SlotsAsync(kit, current)).Should().BeEmpty();
+
+        // Lần bị từ chối không để lại dấu: người có quyền vẫn chép được
+        (await scheduler.PostJsonAsync<int>(url)).Body.Data.Should().Be(1);
+    }
+
+    private DateOnly CurrentWeek()
+    {
+        var today = DateOnly.FromDateTime(factory.Time.GetUtcNow().AddHours(7).DateTime);
+        return today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+    }
+
+    private static async Task SaveShiftAsync(AttemptTestKit kit, string code) =>
+        (await kit.Admin.SendJsonAsync<object>(HttpMethod.Put, "/api/timetable/shifts", new { shifts = new[] { new { code, label = code } } }))
+            .Response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+    private static async Task<Guid> AddSlotAsync(AttemptTestKit kit, DateOnly weekStart, int dayOfWeek, string className)
+    {
+        var (response, body) = await kit.Admin.PostJsonAsync<TimetableSlotView>(
+            "/api/timetable/slots", new { weekStart, dayOfWeek, shiftCode = "CA_SANG", level = "THPT", className });
+        response.StatusCode.Should().Be(HttpStatusCode.Created, string.Join(",", body.Errors.Select(e => e.Code)));
+        return body.Data!.Id;
+    }
+
+    private static async Task<List<TimetableSlotView>> SlotsAsync(AttemptTestKit kit, DateOnly week) =>
+        (await kit.Admin.GetJsonAsync<TimetableView>($"/api/timetable?week={week:yyyy-MM-dd}")).Body.Data!.Slots;
+
+    /// <summary>Các test dùng chung database: đưa mọi tuần về trống và chưa từng khởi tạo.</summary>
+    private async Task ResetTimetableAsync()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<ELearningDbContext>().Database.ExecuteSqlRawAsync(
+            """DELETE FROM "TimetableSlots"; DELETE FROM "SystemSettings" WHERE "Key" LIKE 'Timetable.Week.%';""");
+    }
+
+    /// <summary>Đưa riêng một tuần về trống và chưa từng khởi tạo.</summary>
+    private async Task ResetWeekAsync(DateOnly week)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var key = $"Timetable.Week.{week:yyyy-MM-dd}";
+        await scope.ServiceProvider.GetRequiredService<ELearningDbContext>().Database.ExecuteSqlInterpolatedAsync(
+            $"""DELETE FROM "TimetableSlots" WHERE "WeekStart" = {week}; DELETE FROM "SystemSettings" WHERE "Key" = {key};""");
     }
 
     /// <summary>Quản trị của bộ test đã mở khóa trang lương bằng mật khẩu cấp 2 (D-67).</summary>

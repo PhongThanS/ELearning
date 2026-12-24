@@ -1,10 +1,12 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { Alert, Button, Card, Form, ListGroup, Modal, Spinner } from "react-bootstrap";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { payrollLockApi } from "../../services/api";
 import { payrollLock } from "../../services/payrollLock";
 import { ConfirmDialog, ErrorAlert, Loading } from "../../components/common/Feedback";
+import { useAuth } from "../auth/useAuth";
+import { Permissions } from "../../constants/permissions";
 import { useToast } from "../../components/common/toast";
 import { cellSavesSettled } from "./useCellAutosave";
 import type { PayrollLockUser, PayrollUnlock } from "../../types/api";
@@ -18,36 +20,41 @@ const SAVE_WAIT_MS = 10_000;
 /** Tăng mỗi lần vào / rời trang: vào lại trang thì lệnh khóa của lần rời trước hết hiệu lực. */
 let visit = 0;
 
-/** Khóa trang lương khi các ô chấm công đã lưu xong. Đã khóa rồi mở lại (token mới) thì lệnh này hết hiệu lực. */
-function lockAfterSaves(stillWanted: () => boolean = () => true) {
+/** Chờ các lệnh lưu học phí / thu chi đang chạy hoặc đang xếp hàng ở trang Kế toán. */
+async function mutationsSettled(queryClient: QueryClient) {
+  while (queryClient.isMutating() > 0) await new Promise((resolve) => window.setTimeout(resolve, 100));
+}
+
+/** Khóa khi các ô đang sửa đã lưu xong. Đã khóa rồi mở lại (token mới) thì lệnh này hết hiệu lực. */
+function lockAfterSaves(queryClient: QueryClient, stillWanted: () => boolean = () => true) {
   const token = payrollLock.token();
   const lock = () => {
     if (payrollLock.token() === token && stillWanted()) payrollLock.set(null);
   };
-  window.setTimeout(() => void cellSavesSettled().then(lock), FLUSH_MS);
+  window.setTimeout(() => void cellSavesSettled().then(() => mutationsSettled(queryClient)).then(lock), FLUSH_MS);
   window.setTimeout(lock, SAVE_WAIT_MS);
 }
 
 const open = (unlock: PayrollUnlock) => payrollLock.set(unlock.token);
 
-/** Chặn trang lương cho đến khi nhập mật khẩu cấp 2 (D-67). Server kiểm tra lại ở mọi endpoint lương. */
+/** Chặn trang lương / kế toán cho đến khi nhập mật khẩu cấp 2 (D-67, D-85). Server kiểm tra lại ở mọi endpoint. */
 export function PayrollGate({ children }: { children: ReactNode }) {
   const unlocked = useSyncExternalStore(payrollLock.subscribe, payrollLock.isUnlocked);
   const queryClient = useQueryClient();
 
-  // Rời trang lương là khóa lại (hoãn một nhịp để các ô đang chờ được lưu)
+  // Rời trang được bảo vệ là khóa lại (chuyển thẳng giữa lương và kế toán thì không) (hoãn một nhịp để các ô đang chờ được lưu)
   useEffect(() => {
     visit++;
     return () => {
       const left = ++visit;
-      lockAfterSaves(() => visit === left);
+      lockAfterSaves(queryClient, () => visit === left);
     };
-  }, []);
+  }, [queryClient]);
 
   useEffect(() => {
     if (!unlocked) {
-      // Bỏ số liệu lương khỏi bộ nhớ khi khóa
-      queryClient.removeQueries({ predicate: (q) => String(q.queryKey[0]).startsWith("payroll-") });
+      // Bỏ số liệu lương và kế toán khỏi bộ nhớ khi khóa
+      queryClient.removeQueries({ predicate: (q) => /^(payroll-|accounting|tuition)/.test(String(q.queryKey[0])) });
       return;
     }
     const timer = window.setTimeout(() => payrollLock.set(null), UNLOCK_MS);
@@ -162,11 +169,12 @@ function SetupForm() {
 
 function UnlockedBar() {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const [manage, setManage] = useState(false);
   const [locking, setLocking] = useState(false);
   const lock = () => {
     setLocking(true);
-    lockAfterSaves();
+    lockAfterSaves(queryClient);
   };
 
   return (
@@ -197,10 +205,21 @@ function ManageModal({ show, onHide }: { show: boolean; onHide: () => void }) {
       </Modal.Header>
       <Modal.Body>
         <ChangeForm />
-        <hr />
-        <OtherAdmins />
+        <ResetSection />
       </Modal.Body>
     </Modal>
+  );
+}
+
+/** Đặt lại cho người khác vẫn cần quyền lương. Chỉ dựng khi hộp thoại mở. */
+function ResetSection() {
+  const { hasPermission } = useAuth();
+  if (!hasPermission(Permissions.PayrollManage)) return null;
+  return (
+    <>
+      <hr />
+      <OtherAdmins />
+    </>
   );
 }
 

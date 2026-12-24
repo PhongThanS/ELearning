@@ -1129,6 +1129,7 @@ internal sealed class ExamVersionService(
 
             version.Publish(currentUser.RequiredUserId, Now);
             exam.MarkPublished(currentUser.RequiredUserId, Now);
+            await db.AssignSlugAsync(exam, ct);
             audit.Write(
                 AuditActions.ExamPublished, nameof(ExamVersion), version.Id,
                 previous is null ? null : new { ArchivedVersion = previous.VersionNumber },

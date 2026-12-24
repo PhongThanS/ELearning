@@ -7,9 +7,11 @@ using Microsoft.AspNetCore.Mvc;
 namespace ELearning.Api.Controllers;
 
 /// <summary>
-/// Kế toán: học phí theo lớp / học viên và sổ thu – chi (D-72, docs/05-api.md mục 6.8e). Mọi endpoint cần <c>Accounting.Manage</c>.
+/// Kế toán: học phí theo lớp / học viên và sổ thu – chi (D-72, docs/05-api.md mục 6.8e). Mọi endpoint cần <c>Accounting.Manage</c>
+/// và phiên mở khóa bằng mật khẩu cấp 2 (D-85).
 /// </summary>
 [Route("api/accounting")]
+[RequirePayrollUnlock]
 public sealed class AccountingController(IAccountingService accounting) : ApiControllerBase
 {
     [HttpGet("overview")]

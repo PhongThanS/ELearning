@@ -80,6 +80,12 @@ public sealed class StudentController(
     public async Task<ActionResult> GetExam(Guid examId, CancellationToken ct) =>
         ToResponse(await attempts.GetExamAsync(UserId, examId, ct));
 
+    /// <summary>Trang đề theo địa chỉ theo tên (D-91). Slug không cấp quyền: ngoài quyền trả 404 như đề không tồn tại.</summary>
+    [HttpGet("exams/by-slug/{slug}")]
+    [ProducesResponseType<ApiResponse<StudentExamDetailDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> GetExamBySlug(string slug, CancellationToken ct) =>
+        ToResponse(await attempts.GetExamBySlugAsync(UserId, slug, ct));
+
     /// <summary>201 khi tạo lượt mới; 200 kèm resumed = true khi trả về lượt đang làm (D-07).</summary>
     [HttpPost("exams/{examId:guid}/start")]
     [EnableRateLimiting(RateLimitPolicies.AttemptAction)]

@@ -61,7 +61,7 @@ describe("Các đề được giao", () => {
     vi.spyOn(studentApi, "classes").mockResolvedValue([{ id: "c1", name: "2K11T1" }] as never);
   });
 
-  it("đủ cột, đúng thứ tự nhóm, đúng nút theo trạng thái", async () => {
+  it("đủ cột, đề giao sau lên đầu, đúng nút theo trạng thái", async () => {
     vi.spyOn(studentApi, "exams").mockImplementation(async (q) => pageOf(list, q as never));
     wrap(<AssignedExamsPage />);
     await screen.findByText("Đề moi");
@@ -69,18 +69,18 @@ describe("Các đề được giao", () => {
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
       "STT", "Đề thi", "Giáo viên giao", "Ngày giao", "Hạn nộp", "Thời gian", "Trạng thái", "Điểm", "Thao tác",
     ]);
-    expect(names()).toEqual(["Đề dang", "Đề moi", "Đề sap-mo", "Đề tre", "Đề dong", "Đề nop", "Đề an-diem", "Đề ban-moi"]);
+    expect(names()).toEqual(["Đề moi", "Đề nop", "Đề an-diem", "Đề ban-moi", "Đề tre", "Đề dong", "Đề sap-mo", "Đề dang"]);
     expect(await screen.findByText(/giao cho lớp 2K11T1 • Làm đúng hạn/)).toBeInTheDocument();
 
     const moi = within(row("Đề moi"));
-    expect(moi.getByText("Hàm số • 10 câu")).toBeInTheDocument();
+    expect(moi.getByText("Đề tính điểm • Hàm số • 10 câu")).toBeInTheDocument();
     expect(moi.getByText("Cô Lan")).toBeInTheDocument();
     expect(moi.getByText("Chưa làm")).toBeInTheDocument();
     expect(moi.getByText(/01\/01\/2030/)).toHaveClass("sp-due-warn");
     expect(moi.getByRole("link", { name: "Làm bài" })).toHaveAttribute("href", "/student/exams/moi");
 
     const dang = within(row("Đề dang"));
-    expect(dang.getByText("MA-dang • 10 câu")).toBeInTheDocument();
+    expect(dang.getByText("Đề tính điểm • MA-dang • 10 câu")).toBeInTheDocument();
     expect(dang.queryByText(/0 phút/)).toBeNull();
     expect(dang.getByRole("link", { name: "Tiếp tục làm bài" })).toHaveAttribute("href", "/student/attempts/ip");
 
@@ -100,12 +100,12 @@ describe("Các đề được giao", () => {
     await screen.findByText("Đề moi");
 
     await userEvent.click(screen.getByRole("button", { name: "Cần làm" }));
-    expect(names()).toEqual(["Đề dang", "Đề moi"]);
+    expect(names()).toEqual(["Đề moi", "Đề dang"]);
     const search = screen.getByRole("searchbox");
     await userEvent.type(search, "hàm");
     expect(names()).toEqual(["Đề moi"]);
     await userEvent.clear(search);
-    expect(names()).toEqual(["Đề dang", "Đề moi"]);
+    expect(names()).toEqual(["Đề moi", "Đề dang"]);
 
     await userEvent.click(screen.getByRole("button", { name: "Đã nộp" }));
     expect(names()).toEqual(["Đề nop", "Đề an-diem", "Đề ban-moi"]);
@@ -115,7 +115,7 @@ describe("Các đề được giao", () => {
     expect(screen.getByText("Không có đề nào phù hợp.")).toBeInTheDocument();
   });
 
-  it("hơn 100 đề: chỉ xin đề chấm điểm, tải đủ các trang; số Cần làm ở trang và ở ô Phòng luyện bằng nhau", async () => {
+  it("hơn 100 đề: xin danh sách được giao, tải đủ các trang; số Cần làm ở trang và ở ô Phòng luyện bằng nhau", async () => {
     const many = Array.from({ length: 130 }, (_, i) => exam(`${i}`, i < 5 ? { usedAttempts: 1 } : {}));
     const exams = vi.spyOn(studentApi, "exams").mockImplementation(async (q) => pageOf(many, q as never));
     wrap(<><AssignedExamsCard /><AssignedExamsPage /></>);
@@ -124,8 +124,8 @@ describe("Các đề được giao", () => {
     expect(screen.getByText("130 đề")).toBeInTheDocument();
     expect(screen.getByText("125", { selector: ".sp-stat b" })).toBeInTheDocument();
     expect(exams.mock.calls.map(([q]) => q)).toEqual([
-      { page: 1, pageSize: 100, kind: "GRADED" },
-      { page: 2, pageSize: 100, kind: "GRADED" },
+      { page: 1, pageSize: 100, assigned: true },
+      { page: 2, pageSize: 100, assigned: true },
     ]);
     expect(screen.queryByText(/Chỉ hiện/)).toBeNull();
   });
@@ -227,7 +227,7 @@ describe("Trang Thông tin", () => {
     expect(within(dialog).getByText("KT tháng: 7,5")).toBeInTheDocument();
     expect([...dialog.querySelectorAll("td.day b")].map((b) => b.textContent)).toEqual(["16/12/2026", "09/12/2026", "02/12/2026"]);
     expect(within(dialog).queryByRole("button", { name: /Zalo/ })).toBeNull();
-    expect(dialog.querySelector("svg")).not.toBeNull();
+    expect(dialog.querySelector("svg")).toBeNull();
 
     await userEvent.keyboard("{Escape}");
     await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

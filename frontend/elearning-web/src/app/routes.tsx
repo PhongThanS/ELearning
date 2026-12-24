@@ -4,7 +4,7 @@ import { Permissions } from "../constants/permissions";
 import { Features } from "../constants/features";
 import { AdminLayout, PlayerLayout, PublicLayout, StudentLayout } from "../layouts/Layouts";
 import { ChangePasswordPage, ForgotPasswordPage, LoginPage, ProfilePage, RegisterPage } from "../features/auth/AuthPages";
-import { AdminHome, HomeRedirect, RequireAuth, RequirePermission, RequireStudent } from "../features/auth/guards";
+import { AdminHome, EssayLinkRedirect, HomeRedirect, RequireAuth, RequirePermission, RequireStudent } from "../features/auth/guards";
 import { Loading } from "../components/common/Feedback";
 import { withChunkReload } from "./chunkReload";
 import { pageLoaders } from "./pageLoaders";
@@ -37,6 +37,7 @@ const {
   videoWatch,
   attendance,
   questionReports,
+  essayGrading,
   practiceRoom,
   payroll,
   accounting,
@@ -120,12 +121,19 @@ export const routes: RouteObject[] = [
           { path: "exams/:id/preview", element: guard(Permissions.ExamView, page(examPreview, "ExamPreviewPage")) },
           { path: "exams/:id/versions/:versionId", element: guard(Permissions.ExamView, page(builder, "VersionBuilderPage")) },
           // Từng tab trong trang tự kiểm tra quyền riêng, API cũng chặn theo quyền đó
-          { path: "exams/:id/results", element: guard(Permissions.ExamView, page(results, "ExamResultsPage")) },
+          {
+            path: "exams/:id/results",
+            element: <EssayLinkRedirect>{guard(Permissions.ExamView, page(results, "ExamResultsPage"))}</EssayLinkRedirect>,
+          },
           { path: "attempts/:attemptId", element: guard(Permissions.AttemptView, page(results, "AttemptAdminPage")) },
+          // Chấm tự luận chỉ cần quyền chấm; backend giới hạn theo lớp chủ nhiệm (D-90)
+          { path: "essay-grading", element: guard(Permissions.AttemptGrade, page(essayGrading, "EssayGradingPage")) },
+          { path: "essay-grading/:examId", element: guard(Permissions.AttemptGrade, page(essayGrading, "EssayGradingExamPage")) },
+          { path: "essay-grading/:examId/students/:userId", element: guard(Permissions.AttemptGrade, page(essayGrading, "EssayGradingStudentPage")) },
           { path: "question-reports", element: guard(Permissions.QuestionReportManage, page(questionReports, "QuestionReportsPage")) },
           { path: "practice-room", element: guard(Permissions.PracticeRoomManage, page(practiceRoom, "PracticeRoomAdminPage")) },
           { path: "payroll", element: guard(Permissions.PayrollManage, page(payroll, "PayrollRoute")) },
-          { path: "accounting", element: guard(Permissions.AccountingManage, page(accounting, "AccountingPage")) },
+          { path: "accounting", element: guard(Permissions.AccountingManage, page(accounting, "AccountingRoute")) },
           { path: "timetable", element: guard(Permissions.TimetableManage, page(timetable, "TimetablePage")) },
           // Giáo viên / trợ giảng xem lịch dạy và phiếu lương của mình; backend kiểm tra vai trò
           { path: "my-teaching", element: page(myTeaching, "MyTeachingPage") },

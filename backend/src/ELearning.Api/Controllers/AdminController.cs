@@ -52,6 +52,25 @@ public sealed class AdminController(
 
     // ----- Chấm tay câu tự luận -----
 
+    [HttpGet("admin/essay-grading")]
+    [HasPermission(Permissions.AttemptGrade)]
+    [ProducesResponseType<ApiResponse<EssayGradingOverviewDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> EssayGradingOverview([FromQuery] EssayGradingExamQuery query, CancellationToken ct) =>
+        Ok(ApiResponse.Ok(await manualGrading.OverviewAsync(query, ct), TraceId));
+
+    [HttpGet("admin/essay-grading/pending-count")]
+    [HasPermission(Permissions.AttemptGrade)]
+    [ProducesResponseType<ApiResponse<int>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> EssayGradingPendingCount(CancellationToken ct) =>
+        Ok(ApiResponse.Ok(await manualGrading.PendingCountAsync(ct), TraceId));
+
+    /// <summary>Học sinh có bài tự luận ở một đề (D-90).</summary>
+    [HttpGet("admin/essay-grading/{examId:guid}/students")]
+    [HasPermission(Permissions.AttemptGrade)]
+    [ProducesResponseType<ApiResponse<EssayGradingStudentsDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> EssayGradingStudents(Guid examId, [FromQuery] EssayGradingStudentQuery query, CancellationToken ct) =>
+        ToResponse(await manualGrading.ListStudentsAsync(examId, query, ct));
+
     [HttpGet("admin/exams/{examId:guid}/manual-grading")]
     [HasPermission(Permissions.AttemptGrade)]
     [ProducesResponseType<ApiResponse<PagedResult<ManualGradingItemDto>>>(StatusCodes.Status200OK)]

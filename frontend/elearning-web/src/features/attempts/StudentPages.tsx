@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Alert, Badge, Button, Card, Col, ListGroup, ProgressBar, Row, Table } from "react-bootstrap";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { studentApi } from "../../services/api";
@@ -464,16 +464,45 @@ export function MyClassDetailPage() {
   );
 }
 
+const EXAM_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/**
+ * Trang đề mở bằng mã đề hoặc bằng địa chỉ theo tên (D-91). Mở bằng mã, hoặc sai hoa / thường, thì thanh địa chỉ tự đổi
+ * sang địa chỉ theo tên mà không thêm bước vào lịch sử trình duyệt.
+ */
+function useStudentExam() {
+  const { examId: address = "" } = useParams();
+  const { search, hash, state } = useLocation();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: ["student-exam", address],
+    queryFn: () => (EXAM_ID.test(address) ? studentApi.exam(address) : studentApi.examBySlug(address)),
+  });
+  const { data, dataUpdatedAt, isFetching } = query;
+  const slug = data?.slug;
+  useEffect(() => {
+    // Đang tải lại thì chờ số liệu mới: không chép số lượt cũ sang địa chỉ mới (vừa làm lại đề luyện từ video)
+    if (!slug || slug === address || isFetching) return;
+    const key = ["student-exam", slug];
+    if ((queryClient.getQueryState(key)?.dataUpdatedAt ?? 0) < dataUpdatedAt) {
+      queryClient.setQueryData(key, data, { updatedAt: dataUpdatedAt });
+    }
+    void navigate({ pathname: `/student/exams/${encodeURIComponent(slug)}`, search, hash }, { replace: true, state });
+  }, [slug, address, isFetching, data, dataUpdatedAt, queryClient, navigate, search, hash, state]);
+  return query;
+}
+
 export function StudentExamDetailPage() {
   const { t } = useTranslation();
-  const { examId = "" } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [confirm, setConfirm] = useState(false);
   const [openedAt] = useState(() => Date.now());
-  const query = useQuery({ queryKey: ["student-exam", examId], queryFn: () => studentApi.exam(examId) });
+  const query = useStudentExam();
   const start = useMutation({
-    mutationFn: () => studentApi.start(examId),
+    // Bắt đầu làm bài chỉ nhận mã đề, còn địa chỉ trang có thể là tên
+    mutationFn: (examId: string) => studentApi.start(examId),
     onSuccess: (attempt) => {
       refreshExamLists(queryClient);
       navigate(`/student/attempts/${attempt.attemptId}`);
@@ -591,7 +620,7 @@ export function StudentExamDetailPage() {
         body={t("student.startConfirm")}
         busy={start.isPending}
         onCancel={() => setConfirm(false)}
-        onConfirm={() => start.mutate()}
+        onConfirm={() => start.mutate(exam.examId)}
       />
     </>
   );

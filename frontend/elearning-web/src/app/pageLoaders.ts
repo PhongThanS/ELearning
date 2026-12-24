@@ -20,9 +20,10 @@ export const pageLoaders = {
   videoWatch: () => import("../features/videos/VideoWatchPage"),
   attendance: () => import("../features/attendance/AttendancePage"),
   questionReports: () => import("../features/questionReports/QuestionReportsPage"),
+  essayGrading: () => import("../features/essayGrading/EssayGradingPages"),
   practiceRoom: () => import("../features/practiceRoom/PracticeRoomAdminPage"),
   payroll: () => import("../features/payroll/PayrollRoute"),
-  accounting: () => import("../features/accounting/AccountingPage"),
+  accounting: () => import("../features/accounting/AccountingRoute"),
   timetable: () => import("../features/payroll/TimetablePage"),
   myTeaching: () => import("../features/payroll/MyTeachingPage"),
 } satisfies Record<string, () => Promise<unknown>>;
@@ -31,7 +32,7 @@ type PageKey = keyof typeof pageLoaders;
 
 /** Thứ tự tải ngầm: trang hay dùng trước. Học viên: phòng thi trước để vào thi không phải chờ. */
 const prefetchOrder: Record<"admin" | "student", PageKey[]> = {
-  admin: ["questions", "exams", "classes", "attendance", "videos", "dashboard", "markdownImport", "builder", "results", "examPreview", "identity", "videoWatch", "questionReports", "practiceRoom"],
+  admin: ["questions", "exams", "classes", "attendance", "essayGrading", "videos", "dashboard", "markdownImport", "builder", "results", "examPreview", "identity", "videoWatch", "questionReports", "practiceRoom"],
   student: ["player", "student", "studentAttendance", "studentVideos", "videoWatch"],
 };
 

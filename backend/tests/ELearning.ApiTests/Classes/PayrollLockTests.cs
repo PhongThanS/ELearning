@@ -113,6 +113,37 @@ public class PayrollLockTests(ApiFactory factory)
         rightBody.Errors.Should().Contain(e => e.Code == "PAYROLL_PASSWORD_LOCKED_OUT", "đang khóa thì mật khẩu đúng cũng bị từ chối");
     }
 
+    /// <summary>D-84: người chỉ có quyền kế toán tự đặt và mở khóa được, nhưng mở khóa không cấp thêm quyền lương.</summary>
+    [Fact]
+    public async Task Accounting_only_user_can_unlock_accounting_but_not_payroll()
+    {
+        const string staffPassword = "GiaoVien@2026";
+        const string overview = "/api/accounting/overview?year=2039&month=1";
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        var (accountant, _, _) = await EssaySubmissionKit.CreateStaffAsync(factory, kit, Permissions.AccountingManage);
+        var (other, _, _) = await EssaySubmissionKit.CreateStaffAsync(factory, kit, Permissions.AttemptGrade);
+
+        var (locked, lockedBody) = await accountant.GetJsonAsync<object>(overview);
+        locked.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        lockedBody.Errors.Should().Contain(e => e.Code == "PAYROLL_LOCKED");
+
+        await UnlockAsync(accountant, staffPassword);
+        (await accountant.GetJsonAsync<object>(overview)).Response.StatusCode.Should().Be(HttpStatusCode.OK);
+        foreach (var url in new[] { Month, "/api/payroll/lock/users" })
+        {
+            var (denied, deniedBody) = await accountant.GetJsonAsync<object>(url);
+            denied.StatusCode.Should().Be(HttpStatusCode.Forbidden, url);
+            deniedBody.Errors.Should().NotContain(e => e.Code == "PAYROLL_LOCKED", "thiếu quyền chứ không phải chưa mở khóa");
+        }
+
+        // Không có quyền lương lẫn kế toán: không đặt, không xem được trạng thái mật khẩu cấp 2
+        (await other.GetJsonAsync<object>("/api/payroll/lock")).Response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await other.PostJsonAsync<object>("/api/payroll/lock/setup", new { loginPassword = staffPassword, newPassword = SecondPassword }))
+            .Response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await other.PostJsonAsync<object>("/api/payroll/lock/unlock", new { password = SecondPassword }))
+            .Response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
     private static void Use(HttpClient client, string token)
     {
         client.DefaultRequestHeaders.Remove(Header);

@@ -227,7 +227,7 @@ describe("QuestionCard", () => {
     expect(screen.getAllByRole("textbox")).toHaveLength(1);
   });
 
-  it("câu tự luận có ô soạn bài và bộ đếm ký tự", () => {
+  it("câu tự luận không có ô gõ, chỉ có phần đính kèm ảnh", () => {
     render(
       <QuestionCard
         question={{ ...base, type: "ESSAY", answerDataType: null, options: [] }}
@@ -236,11 +236,12 @@ describe("QuestionCard", () => {
         onSelect={vi.fn()}
         onText={vi.fn()}
         onMark={vi.fn()}
+        attachments={<p>Phần đính kèm ảnh</p>}
       />,
     );
 
-    expect(screen.getByRole("textbox", { name: "Viết bài làm của bạn…" }).tagName).toBe("TEXTAREA");
-    expect(screen.getByText("7 / 20000 ký tự")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.getByText("Phần đính kèm ảnh")).toBeInTheDocument();
   });
 
   it("render Markdown nhưng không render HTML thô", () => {

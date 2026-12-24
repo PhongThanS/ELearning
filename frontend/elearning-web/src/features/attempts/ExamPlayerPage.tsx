@@ -30,9 +30,6 @@ import { refreshExamLists } from "../student/studentQueries";
 import "../student/student-portal.css";
 import { useAttemptEvents, useAutosave, useCountdown, useQuestionTimer, type SaveStatus } from "./playerHooks";
 
-/** Khớp giới hạn server (AttemptContracts.MaxAnswerTextLength). */
-const ESSAY_MAX_LENGTH = 20_000;
-
 /** Hết giờ mà ảnh còn đang tải: chờ thêm trong thời gian ân hạn của server (30 giây) rồi mới tự nộp. */
 const UPLOAD_WAIT_AT_TIMEOUT_MS = 20_000;
 
@@ -544,23 +541,8 @@ export function QuestionCard({
             onText={onText}
           />
         ) : question.type === "ESSAY" ? (
-          <>
-          <Form.Group controlId={`${name}-essay`} className="mt-3">
-            <Form.Label className="visually-hidden">{t("player.essayPlaceholder")}</Form.Label>
-            <Form.Control
-              as="textarea"
-              rows={10}
-              value={draft.answerText ?? ""}
-              placeholder={t("player.essayPlaceholder")}
-              maxLength={ESSAY_MAX_LENGTH}
-              readOnly={readOnly}
-              onChange={(e) => onText(e.target.value)}
-              onPaste={onPaste}
-            />
-            <Form.Text>{t("player.essayCount", { count: (draft.answerText ?? "").length, max: ESSAY_MAX_LENGTH })}</Form.Text>
-          </Form.Group>
-          {attachments}
-          </>
+          // Bài tự luận chỉ nộp bằng ảnh (D-89)
+          attachments
         ) : question.type === "FILL_IN" && question.answerDataType === "NUMBER" ? (
           <SquareGridAnswerBox
             value={draft.answerText ?? ""}
