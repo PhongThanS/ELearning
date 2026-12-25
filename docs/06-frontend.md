@@ -296,6 +296,7 @@ type PlayerState = {
 - Dùng `useReducer` (`playerState.ts`). Trạng thái đang nộp là `useState` riêng ở `Player`.
 - **Không** lưu `remainingSeconds` trong state; giá trị này được suy ra mỗi lần render: `remaining = expiredAt − (Date.now() + clockOffsetMs)`.
 - Một câu "chưa lưu" khi `clientSeq > syncedSeq`.
+- **Nội dung câu chỉ dựng lại khi đổi nội dung (CS-304).** `Player` vẽ lại mỗi giây (đồng hồ) và khoảng ba lần cho mỗi lần chọn đáp án (chọn, đang lưu, đã lưu). `MarkdownView` có `memo` nên các lần đó không phân tích lại Markdown và công thức. Component bọc nội dung câu phải truyền chuỗi và bảng `media` giữ nguyên giữa các lần vẽ; tạo object `media` mới trong lúc vẽ là mất tác dụng.
 
 ### 4.4 Autosave (D-18, D-98)
 Phần gửi, giãn cách và lưu nốt nằm ở `answerSaver.ts` (không phụ thuộc React); `useAutosave` nối nó với state. Chỉ có một bộ hẹn giờ và một request lưu.

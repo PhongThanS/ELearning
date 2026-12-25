@@ -1,14 +1,16 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { MediaUrlMap } from "../../types/api";
 
-const MediaUrlsContext = createContext<MediaUrlMap>({});
+/** Dùng chung một object rỗng: object mới mỗi lần vẽ sẽ làm mọi MarkdownView bên trong dựng lại. */
+const NO_MEDIA: MediaUrlMap = {};
+const MediaUrlsContext = createContext<MediaUrlMap>(NO_MEDIA);
 
 /**
  * Bảng ảnh (id → URL đã ký) của DTO đang hiển thị (D-27). Mọi MarkdownView bên trong dùng bảng này để
  * hiển thị `![](media:<id>)`; ảnh không có trong bảng (ví dụ ảnh của giải thích chưa được xem) không được tải.
  */
 export function MediaUrls({ value, children }: { value: MediaUrlMap | undefined; children: ReactNode }) {
-  return <MediaUrlsContext.Provider value={value ?? {}}>{children}</MediaUrlsContext.Provider>;
+  return <MediaUrlsContext.Provider value={value ?? NO_MEDIA}>{children}</MediaUrlsContext.Provider>;
 }
 
 export function useMediaUrls(): MediaUrlMap {

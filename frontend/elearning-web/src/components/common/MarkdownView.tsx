@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -36,8 +36,11 @@ type Props = {
  * (không dùng rehype-raw / dangerouslySetInnerHTML). Liên kết chỉ http/https, mở tab mới.
  * Ảnh chỉ nhận `media:<id>` có trong bảng URL đã ký của server (D-27); ảnh ngoài bị bỏ.
  * Công thức toán viết bằng LaTeX trong $...$ / $...$, vẽ bằng KaTeX (D-29); KaTeX tự sinh phần tử, không nhận HTML thô.
+ *
+ * `memo`: phân tích Markdown và dựng công thức rất tốn CPU trên máy yếu, mà màn làm bài vẽ lại mỗi giây và vài lần
+ * mỗi lần bấm. Chỉ dựng lại khi nội dung hoặc bảng ảnh đổi, nên `media` truyền vào phải giữ nguyên object giữa các lần vẽ.
  */
-export function MarkdownView({ content, format = "MARKDOWN", inline = false, media }: Props) {
+export const MarkdownView = memo(function MarkdownView({ content, format = "MARKDOWN", inline = false, media }: Props) {
   const { t } = useTranslation();
   const contextMedia = useMediaUrls();
   const urls = media ?? contextMedia;
@@ -93,4 +96,4 @@ export function MarkdownView({ content, format = "MARKDOWN", inline = false, med
       </ReactMarkdown>
     </Wrapper>
   );
-}
+});

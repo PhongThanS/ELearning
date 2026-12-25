@@ -1,6 +1,6 @@
 # Việc cần sửa sau đợt review hiệu năng và kiến trúc
 
-Lập ngày 24/12/2026 từ báo cáo của bốn chuyên gia. Cập nhật ngày 25/12/2026: Đợt 1 đã sửa đủ 15 mục; CS-109 và CS-113 đã qua TESTER và QA, còn chờ cấu hình trên server. Mọi thay đổi **chưa commit, chưa đưa lên server**. Đợt 2 trở đi chưa làm.
+Lập ngày 24/12/2026 từ báo cáo của bốn chuyên gia. Cập nhật ngày 25/12/2026: Đợt 1 đã sửa đủ 15 mục; CS-109 và CS-113 đã qua TESTER và QA, còn chờ cấu hình trên server. Đợt 1 đã commit (`c817b69`), **chưa đưa lên server**. Từ Đợt 2 trở đi mới làm CS-304.
 
 ## Cách đọc
 
@@ -85,7 +85,7 @@ CS-220 đến CS-228 do TESTER và QA đề xuất khi kiểm tra Đợt 1.
 | CS-301 | Chưa làm | Màn làm bài gửi thời gian từng câu mỗi 15 giây dù học viên ngồi yên: ít nhất 33 request/giây với 500 người | `FE/features/attempts/playerHooks.ts:239`, `:276-320` | Gửi mỗi 60 giây, bỏ lần gửi khi đổi câu, giữ lần gửi khi rời trang và trước khi nộp; còn khoảng 8 request/giây. Nên làm cùng CS-106 vì chung file | Nhỏ | Đã đo nhịp gửi; request/giây là phép tính |
 | CS-302 | Chưa làm | Lưu một câu nhưng đọc cả đề: 413,6 KB mỗi lần với đề 50 câu dài | `BE/Attempts/AttemptService.cs:322`, `:341`, `BE/Attempts/AttemptFinalizer.cs:43-49` | Chỉ nạp câu được gửi lên, không lấy nội dung và lời giải | Nhỏ đến vừa | Đã đo |
 | CS-303 | Chưa làm | Bắt đầu, xem lại và chấm bài đều nạp lại cả đề | `BE/Attempts/AttemptService.cs:930`, `:1058`, `BE/Grading/GradingService.cs:59-62` | Tách truy vấn hoặc chỉ lấy cột cần; nếu vẫn chậm thì giữ đề đã phát hành trong `IMemoryCache`, xóa cache khi sửa đáp án | Vừa | Đã đọc; lợi ích của cache: Suy luận |
-| CS-304 | Chưa làm | Màn làm bài vẽ lại toàn bộ câu hỏi mỗi giây: bận 172 ms mỗi giây trên CPU giả lập điện thoại | `FE/features/attempts/ExamPlayerPage.tsx:158`, `:216`, `FE/components/common/MarkdownView.tsx:40` | `memo` cho `MarkdownView`, tách đồng hồ thành component riêng | Nhỏ | Đã đo |
+| CS-304 | Xong | Màn làm bài vẽ lại toàn bộ câu hỏi mỗi giây: bận 172 ms mỗi giây trên CPU giả lập điện thoại; mỗi lần chọn đáp án vẽ lại thêm khoảng ba lần nên học viên thấy khựng khi bấm | `FE/features/attempts/ExamPlayerPage.tsx:158`, `:216`, `FE/components/common/MarkdownView.tsx:40` | `memo` cho `MarkdownView`. Không tách đồng hồ: sau khi sửa, mỗi giây chỉ còn bận khoảng 7 ms ở đề không giới hạn giờ, 25 ms ở đề có đếm ngược (Chrome, CPU chậm 6 lần) | Nhỏ | Đã đo |
 | CS-305 | Chưa làm | Trang Điểm danh vẽ lại cả bảng theo từng phím, gõ trễ trên máy yếu | `FE/features/attendance/AttendancePage.tsx:172`, `:288-300`, `:875` | Tách dòng học sinh thành component có `memo` | Vừa | Đã đo |
 | CS-306 | Chưa làm | Chấm công và Kế toán tải lại cả tháng sau mỗi lần lưu | `FE/features/payroll/PayrollPage.tsx:317-335`, `FE/features/payroll/MyTeachingPage.tsx:234-249`, `FE/features/accounting/AccountingPage.tsx` | Gộp nhiều lần lưu liên tiếp thành một lần tải lại | Nhỏ | Đã đọc |
 | CS-307 | Chưa làm | Kế toán nạp mọi học viên để xem hoặc sửa một em | `BE/Accounting/AccountingService.cs:120`, `:147`, `:185`, `:309` | Thêm bộ lọc `studentId` | Nhỏ | Đã đọc |

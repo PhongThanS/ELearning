@@ -107,6 +107,7 @@
   - Autosave có debounce; hàng đợi chỉ gửi một request tại một thời điểm.
   - Mất mạng → "Chưa lưu" → có mạng → gửi lại.
   - Khôi phục từ `sessionStorage` khi backup có `clientSeq` lớn hơn.
+  - Đồng hồ chạy, chọn đáp án, tự lưu, đánh dấu xem lại: số lần dựng Markdown bằng 0; chuyển câu thì dựng đúng một lần (CS-304, `playerRendering.test.tsx`).
 - **Ảnh bài làm:** chỉ có ảnh vẫn là đã trả lời; đang tải thì chưa nộp được; lỗi thì thử lại hoặc nộp không kèm ảnh.
 - **Timer:** tính từ `clockOffsetMs` (giả lập đồng hồ máy lệch 10 phút vẫn hiển thị đúng); hết giờ thì gọi submit.
 - Hộp thoại nộp bài ghi số câu chưa trả lời, đang đánh dấu và chưa lưu.
