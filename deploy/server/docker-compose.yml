@@ -6,7 +6,9 @@
 
 name: elearning
 
-x-sql-app: &sql-app "Host=postgres;Port=5432;Database=${DB_NAME:-elearning_db};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD chưa đặt};Include Error Detail=true"
+# Quản trị: chỉ dùng cho migration. API: tài khoản riêng DB_APP_USER, chưa đặt trong .env thì dùng tạm tài khoản quản trị.
+x-sql-admin: &sql-admin "Host=postgres;Port=5432;Database=${DB_NAME:-elearning_db};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD chưa đặt}"
+x-sql-app: &sql-app "Host=postgres;Port=5432;Database=${DB_NAME:-elearning_db};Username=${DB_APP_USER:-${POSTGRES_USER:-postgres}};Password=${DB_APP_PASSWORD:-${POSTGRES_PASSWORD}};Maximum Pool Size=${DB_MAX_POOL_SIZE:-50}"
 
 x-api-env: &api-env
   ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
@@ -38,6 +40,22 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       PGDATA: /var/lib/postgresql/data/pgdata
+    # Cỡ bộ nhớ mặc định cho máy 4 GB RAM; chỉnh trong .env theo bảng ở docs/09-van-hanh.md mục 5.9.
+    # Log truy vấn chậm không kèm giá trị tham số (log_parameter_max_length=0) vì đó là dữ liệu của người dùng.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-512MB}
+      - -c
+      - effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-1536MB}
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - log_min_duration_statement=${POSTGRES_LOG_SLOW_MS:-500}
+      - -c
+      - log_parameter_max_length=0
+    shm_size: ${POSTGRES_SHM_SIZE:-256m}
+    mem_limit: ${POSTGRES_MEMORY_LIMIT:-1536m}
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ${BACKUP_DIR:-./backups}:/backups
@@ -53,13 +71,61 @@ services:
   # Áp migration bằng bundle, trước khi API chạy
   migrate:
     image: ${IMAGE_REGISTRY:-ghcr.io/phongthans}/elearning-migrator:${IMAGE_TAG:-latest}
-    command: ["--connection", *sql-app]
+    command: ["--connection", *sql-admin]
     environment:
-      ConnectionStrings__DefaultConnection: *sql-app
+      ConnectionStrings__DefaultConnection: *sql-admin
     networks: [backend]
     depends_on:
       postgres:
         condition: service_healthy
+    restart: "no"
+
+  # Tài khoản PostgreSQL riêng cho API, chỉ đọc và ghi dữ liệu (docs/09-van-hanh.md mục 4). Chạy lại sau mỗi migration
+  # để cấp quyền trên bảng mới; đổi DB_APP_PASSWORD trong .env thì mật khẩu được đổi theo. Khối này giống nhau ở
+  # docker-compose.yml và deploy/server/docker-compose.yml; phần GRANT giống SqlServerTestDatabase.CreateAppUserAsync.
+  db-role:
+    image: postgres:17-alpine
+    environment:
+      PGHOST: postgres
+      PGDATABASE: ${DB_NAME:-elearning_db}
+      PGUSER: ${POSTGRES_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      APP_USER: ${DB_APP_USER:-}
+      APP_PASSWORD: ${DB_APP_PASSWORD:-}
+    # Image postgres khai báo sẵn một volume; không có dòng này thì mỗi lần deploy có thể sót lại một volume rỗng.
+    tmpfs:
+      - /var/lib/postgresql/data
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        if [ -z "$$APP_USER$$APP_PASSWORD" ]; then
+          echo "CẢNH BÁO: chưa đặt DB_APP_USER và DB_APP_PASSWORD trong .env, API đang dùng tài khoản quản trị của PostgreSQL ($$PGUSER)."
+          exit 0
+        fi
+        if [ -z "$$APP_USER" ] || [ -z "$$APP_PASSWORD" ] || [ "$$APP_USER" = "$$PGUSER" ]; then
+          echo "LỖI: phải đặt cả DB_APP_USER và DB_APP_PASSWORD trong .env, và DB_APP_USER phải khác POSTGRES_USER." >&2
+          exit 1
+        fi
+        psql -X -q -1 -v ON_ERROR_STOP=1 <<'SQL'
+        \getenv app_user APP_USER
+        \getenv app_password APP_PASSWORD
+        -- Không để mật khẩu lọt vào pg_stat_statements hay log của PostgreSQL
+        SET pg_stat_statements.track = 'none';
+        SET log_min_duration_statement = -1;
+        SET log_min_error_statement = panic;
+        SELECT format('CREATE ROLE %I', :'app_user') WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'app_user') \gexec
+        ALTER ROLE :"app_user" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'app_password';
+        GRANT CONNECT ON DATABASE :"DBNAME" TO :"app_user";
+        GRANT USAGE ON SCHEMA public TO :"app_user";
+        GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO :"app_user";
+        GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO :"app_user";
+        REVOKE INSERT, UPDATE, DELETE ON "__EFMigrationsHistory" FROM :"app_user";
+        SQL
+        echo "Tài khoản $$APP_USER đã sẵn sàng cho API."
+    networks: [backend]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     restart: "no"
 
   # Seed role, permission, admin khởi tạo (admin phải đổi mật khẩu lần đầu; không có dữ liệu demo)
@@ -69,7 +135,7 @@ services:
     environment: *api-env
     networks: [backend]
     depends_on:
-      migrate:
+      db-role:
         condition: service_completed_successfully
     restart: "no"
 
@@ -89,6 +155,8 @@ services:
   api:
     image: ${IMAGE_REGISTRY:-ghcr.io/phongthans}/elearning-api:${IMAGE_TAG:-latest}
     environment: *api-env
+    # Hết bộ nhớ thì chỉ API khởi động lại, không kéo theo PostgreSQL và cả máy (docs/09-van-hanh.md mục 5.9)
+    mem_limit: ${API_MEMORY_LIMIT:-1536m}
     volumes:
       - ${MEDIA_DIR:-./media}:/var/lib/elearning/media
     networks: [backend]
@@ -102,8 +170,10 @@ services:
     image: ${IMAGE_REGISTRY:-ghcr.io/phongthans}/elearning-web:${IMAGE_TAG:-latest}
     environment:
       API_UPSTREAM: api:8080
+      # Chỉ tin IP và giao thức của khách do địa chỉ này báo; trống = không có tunnel (docs/09-van-hanh.md mục 5.10)
+      TUNNEL_IP: ${TUNNEL_IP:-127.0.0.1}
     ports:
-      - "${HTTP_PORT:-8080}:80"
+      - "${HTTP_BIND:+${HTTP_BIND}:}${HTTP_PORT:-8080}:80"
     networks: [backend]
     depends_on:
       - api
@@ -117,8 +187,10 @@ services:
       ALERT_WEBHOOK_FIELD: ${ALERT_WEBHOOK_FIELD:-text}
       ALERT_ENV_NAME: ${ALERT_ENV_NAME:-}
       DB_NAME: ${DB_NAME:-elearning_db}
-      BACKUP_FULL_MAX_AGE_HOURS: ${BACKUP_FULL_MAX_AGE_HOURS:-}
-      BACKUP_LOG_MAX_AGE_MINUTES: ${BACKUP_LOG_MAX_AGE_MINUTES:-}
+      # Không khai trong .env = 45 phút; khai mà để trống = tắt kiểm tra sao lưu
+      BACKUP_MAX_AGE_MINUTES: ${BACKUP_MAX_AGE_MINUTES-45}
+      BACKUP_OFFSITE_TARGET: ${BACKUP_OFFSITE_TARGET:-}
+      DISK_MAX_USED_PERCENT: ${DISK_MAX_USED_PERCENT:-85}
       MONITOR_INTERVAL_SECONDS: ${MONITOR_INTERVAL_SECONDS:-60}
     volumes:
       - ${BACKUP_DIR:-./backups}:/backups:ro
@@ -137,7 +209,10 @@ services:
       # auto = QUIC (UDP 7844). Nhà mạng VN hay bóp UDP đi quốc tế: tunnel nối qua một số điểm Cloudflare (vd. SIN)
       # rất chậm. Đặt CLOUDFLARE_TUNNEL_PROTOCOL=http2 trong .env để chạy TCP (deploy/server/README.md mục 6).
       TUNNEL_TRANSPORT_PROTOCOL: ${CLOUDFLARE_TUNNEL_PROTOCOL:-auto}
-    networks: [backend]
+    # Địa chỉ cố định để Nginx nhận ra tunnel; trống = Docker tự cấp, khi đó mọi khách bị tính chung một IP
+    networks:
+      backend:
+        ipv4_address: ${TUNNEL_IP:-}
     depends_on:
       - web
     restart: unless-stopped

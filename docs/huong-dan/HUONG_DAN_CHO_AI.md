@@ -148,7 +148,7 @@ Lưu ý khi tư vấn cấp quyền: **Xem người dùng** cho thấy danh sác
 - **Ai dùng:** học viên.
 - **Đường vào:** trang của đề → **Bắt đầu làm bài** → xác nhận.
 - **Các bước:** trả lời từng câu; chuyển câu bằng **← Câu trước**, **Câu sau →** hoặc **Danh sách câu**; dùng **Đánh dấu xem lại** cho câu phân vân.
-- **Lưu bài:** tự lưu. **Đã lưu** là xong. **Chưa lưu — đang thử lại** thì đừng đóng trang.
+- **Lưu bài:** tự lưu. **Đã lưu** là xong. **Chưa lưu — đang thử lại** thì đừng đóng trang. **Chưa lưu được câu …**: sửa lại câu đó. **Chưa lưu được, máy chủ từ chối**: sửa một câu bất kỳ để gửi lại, vẫn lỗi thì báo giáo viên.
 - **Cách làm và tính điểm:**
   - Chọn một: đúng thì trọn điểm.
   - Chọn nhiều: phải chọn đúng và đủ. Câu được bật chấm từng phần thì đúng một phần có điểm, chọn sai bị trừ, không xuống dưới 0.
@@ -177,6 +177,8 @@ Lưu ý khi tư vấn cấp quyền: **Xem người dùng** cho thấy danh sác
 - **Ai dùng:** học viên.
 - **Các bước:** **Nộp bài** → xem số câu còn trống, đang đánh dấu, chưa lưu → **Nộp bài** để xác nhận, hoặc **Làm tiếp**.
 - **Cảnh báo:** nộp rồi không sửa được câu trả lời.
+- **Lỗi hay gặp:** "Chưa nộp: còn … câu chưa lưu" nghĩa là bài **chưa** được nộp. **Thử lại**: lưu rồi nộp, nên chọn trước. **Vẫn nộp**: nộp ngay, các câu đó được chấm theo bản đã lưu trước đó hoặc tính là bỏ trống. **Làm tiếp**: quay lại bài.
+- **Hỏi:** Thấy "Có … câu trả lời chưa kịp lưu nên không được tính"? **Đáp:** Hết giờ mà máy chủ chưa nhận được các câu đó. Báo giáo viên.
 - **Hỏi:** Quên bấm nộp thì sao? **Đáp:** Hết giờ hệ thống tự nộp các câu đã lưu.
 
 ### E6. Xem kết quả và đáp án

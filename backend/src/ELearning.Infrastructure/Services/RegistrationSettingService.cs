@@ -18,45 +18,6 @@ public sealed class RegistrationSettingService(
     public const string RegistrationKey = "Auth.AllowSelfRegistration";
     // 0: unset, 1: false, 2: true
     private static int _cachedState;
-    private static bool _tableEnsured;
-    private static readonly SemaphoreSlim Lock = new(1, 1);
-
-    private async Task EnsureTableAsync(CancellationToken ct)
-    {
-        if (_tableEnsured)
-        {
-            return;
-        }
-
-        await Lock.WaitAsync(ct);
-        try
-        {
-            if (_tableEnsured)
-            {
-                return;
-            }
-
-            const string sql = """
-                CREATE TABLE IF NOT EXISTS "SystemSettings" (
-                    "Key" VARCHAR(100) PRIMARY KEY,
-                    "Value" TEXT NOT NULL,
-                    "Description" VARCHAR(500) NULL,
-                    "UpdatedAt" TIMESTAMP WITH TIME ZONE NOT NULL,
-                    "UpdatedBy" UUID NULL
-                );
-                """;
-            await db.Database.ExecuteSqlRawAsync(sql, ct);
-            _tableEnsured = true;
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Không thể kiểm tra/tạo bảng SystemSettings tự động.");
-        }
-        finally
-        {
-            Lock.Release();
-        }
-    }
 
     public async Task<bool> IsSelfRegistrationAllowedAsync(CancellationToken ct = default)
     {
@@ -65,8 +26,6 @@ public sealed class RegistrationSettingService(
         {
             return state == 2;
         }
-
-        await EnsureTableAsync(ct);
 
         try
         {
@@ -89,7 +48,6 @@ public sealed class RegistrationSettingService(
 
     public async Task<bool> SetSelfRegistrationAllowedAsync(bool allow, Guid? adminId, CancellationToken ct = default)
     {
-        await EnsureTableAsync(ct);
         var now = time.GetUtcNow().UtcDateTime;
 
         var setting = await db.SystemSettings.SingleOrDefaultAsync(s => s.Key == RegistrationKey, ct);

@@ -2,13 +2,11 @@ import { Fragment, useEffect, useState } from "react";
 import { Button, Col, Container, Nav, Navbar, NavDropdown, Row } from "react-bootstrap";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
-import { useQuery } from "@tanstack/react-query";
 import { Permissions, StudentRole } from "../constants/permissions";
 import { OpenQuestionReportsBadge } from "../features/questionReports/OpenQuestionReportsBadge";
 import { PendingEssaysBadge } from "../features/essayGrading/PendingEssaysBadge";
 import { Features } from "../constants/features";
 import { useAuth } from "../features/auth/useAuth";
-import { categoriesApi } from "../services/api";
 import { useAllClassrooms } from "../hooks/useClassrooms";
 import { RECENT_LIMIT, rememberRecent, useRecent, type RecentItem } from "./recentItems";
 import { QuickSearch, type QuickPage } from "./QuickSearch";
@@ -109,19 +107,6 @@ function UserMenu({ showRole = false }: { showRole?: boolean }) {
       </NavDropdown.Item>
     </NavDropdown>
   );
-}
-
-function getCodeColor(code: string): string {
-  let hash = 0;
-  for (let i = 0; i < code.length; i++) {
-    hash = code.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const colors = [
-    "#163e8a", "#0d9488", "#d97706", "#7c3aed",
-    "#2563eb", "#059669", "#dc2626", "#4f46e5",
-    "#0891b2", "#9333ea", "#c026d3", "#e11d48",
-  ];
-  return colors[Math.abs(hash) % colors.length] ?? "#2563eb";
 }
 
 interface AdminNavLeaf {
@@ -437,16 +422,12 @@ const landingFeatures: [string, string, string][] = [
   ["feature3", "bi-graph-up-arrow", "teal"],
 ];
 
-/** Trang đăng nhập / đăng ký / quên mật khẩu: giới thiệu bên trái, khung form bên phải, nền pastel. */
+/**
+ * Trang đăng nhập / đăng ký / quên mật khẩu: giới thiệu bên trái, khung form bên phải, nền pastel.
+ * Không gọi API cần đăng nhập ở đây: mỗi lần mở sẽ tốn thêm request 401 và refresh vào giới hạn theo IP (CS-108).
+ */
 export function PublicLayout() {
   const { t } = useTranslation();
-  const { data: catData } = useQuery({
-    queryKey: ["public-active-categories"],
-    queryFn: () => categoriesApi.list({ isActive: true, pageSize: 5, sortBy: "name" }),
-    staleTime: 60_000,
-  });
-  const categories = catData?.items ?? [];
-
   return (
     <div className="auth-page">
       {/* Mảng màu loang và hình vẽ trang trí (không nhận chuột) */}
@@ -487,20 +468,7 @@ export function PublicLayout() {
               ))}
             </ul>
             <div className="d-flex flex-wrap gap-2 mt-3">
-              {categories.length > 0 ? (
-                categories.map((c) => (
-                  <span
-                    key={c.id}
-                    className="auth-chip"
-                    style={{ color: getCodeColor(c.code), borderColor: `${getCodeColor(c.code)}40`, backgroundColor: `${getCodeColor(c.code)}12` }}
-                  >
-                    <i className="bi bi-bookmark-star-fill me-1" aria-hidden="true" />
-                    {c.name}
-                  </span>
-                ))
-              ) : (
-                <span className="auth-chip">{t("landing.tagline")}</span>
-              )}
+              <span className="auth-chip">{t("landing.tagline")}</span>
             </div>
           </Col>
           <Col lg={6}>

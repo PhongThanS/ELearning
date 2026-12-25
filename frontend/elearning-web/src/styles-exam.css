@@ -77,6 +77,48 @@
   padding: 0.45em 0.8em;
 }
 
+/* Nhãn lỗi có danh sách câu nên dài: cho xuống dòng. Khung hẹp (điện thoại, cạnh video) thì nằm riêng một hàng dưới tên đề
+   và đồng hồ, không đẩy đồng hồ ra ngoài màn hình. */
+.player-save-long {
+  max-width: 45%;
+  border-radius: 0.8rem;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+}
+
+.player-embedded .player-header > .container-fluid:has(.player-save-long) {
+  flex-wrap: wrap;
+  row-gap: 0.4rem !important;
+}
+
+.player-embedded .player-header > .container-fluid:has(.player-save-long) > .flex-grow-1 {
+  flex-basis: 0;
+}
+
+.player-embedded .player-save-long {
+  order: 1;
+  flex-basis: 100%;
+  max-width: 100%;
+}
+
+@media (max-width: 767.98px) {
+  .player-header > .container-fluid:has(.player-save-long) {
+    flex-wrap: wrap;
+    row-gap: 0.4rem !important;
+  }
+
+  .player-header > .container-fluid:has(.player-save-long) > .flex-grow-1 {
+    flex-basis: 0;
+  }
+
+  .player-save-long {
+    order: 1;
+    flex-basis: 100%;
+    max-width: 100%;
+  }
+}
+
 /* Đồng hồ dạng viên: xanh trời bình thường, vàng khi còn ≤ 5 phút, đỏ nhấp nháy khi còn ≤ 1 phút */
 .player-timer {
   display: inline-flex;

@@ -49,6 +49,7 @@ Sửa `.env` (Windows: `notepad .env`). Bắt buộc:
 | Biến | Giá trị |
 |---|---|
 | `POSTGRES_PASSWORD` | chuỗi ngẫu nhiên (`openssl rand -base64 48`) |
+| `DB_APP_PASSWORD` | chuỗi ngẫu nhiên khác (`openssl rand -hex 24`): mật khẩu tài khoản PostgreSQL riêng của API, đi cùng `DB_APP_USER` |
 | `JWT_SIGNING_KEY` | chuỗi ngẫu nhiên khác |
 | `ADMIN_INITIAL_PASSWORD` | mật khẩu admin lần đầu (bắt buộc đổi khi đăng nhập) |
 | `PUBLIC_ORIGIN` | địa chỉ người dùng gõ vào trình duyệt, ví dụ `http://192.168.1.20` |
@@ -64,14 +65,17 @@ docker compose up -d
 docker compose ps
 ```
 
-`postgres`, `api`, `web`, `monitor` phải `running`; `migrate`, `seed`, `media-init` chạy một lần rồi `exited (0)`.
+`postgres`, `api`, `web`, `monitor` phải `running`; `migrate`, `db-role`, `seed`, `media-init` chạy một lần rồi `exited (0)`.
 Mở `PUBLIC_ORIGIN` trên trình duyệt, đăng nhập `admin` / `ADMIN_INITIAL_PASSWORD`, đổi mật khẩu.
 
 **HTTPS (có tên miền):** đặt `fullchain.pem`, `privkey.pem` vào thư mục `certs/` cạnh file compose,
-đặt `SERVER_NAME=<tên miền>` và `PUBLIC_ORIGIN=https://<tên miền>` trong `.env`, rồi chạy mọi lệnh với cả hai file:
+đặt `SERVER_NAME=<tên miền>`, `PUBLIC_ORIGIN=https://<tên miền>` và một trong hai dòng sau trong `.env`, rồi `docker compose up -d`:
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml   # Linux
+COMPOSE_FILE=docker-compose.yml;docker-compose.https.yml   # Windows
 ```
+Thiếu dòng này thì `docker compose up -d` và cả `update.ps1` chỉ đọc file gốc, nên trang mất cổng 443. Kiểm tra trước khi
+chạy: `docker compose config web` phải có `published: "443"`. Dùng Cloudflare Tunnel (mục 6) thì không đặt dòng này.
 
 ## 5. Cập nhật bản mới
 
@@ -93,7 +97,7 @@ tải `docker-compose.yml` mới nhất (bản cũ giữ ở `docker-compose.yml
 Cuối cùng in phiên bản đang chạy và xác nhận đúng commit mới nhất. Không đụng tới `.env`. Tham số: `-SkipBackup`,
 `-KeepCompose`, `-NoWait` (không chờ GitHub build, lấy ngay bản đã build gần nhất).
 
-Khôi phục từ bản sao lưu (ví dụ): `docker compose exec -T postgres pg_restore -U postgres -d elearning_db --clean /backups/before-update-<thời gian>.dump`.
+Khôi phục từ bản sao lưu: dùng `restore.sh` (mục 7).
 
 **Thủ công (mọi hệ điều hành):**
 
@@ -116,8 +120,22 @@ Không cần mở cổng trên modem, có HTTPS tự động. Cần một tên m
    (chuỗi sau `--token` trong lệnh mẫu).
 2. *Public Hostname*: subdomain `thi`, domain của bạn, Service **HTTP**, URL **`web:80`** → Save.
 3. Trong `.env`: bỏ `#` ở `COMPOSE_PROFILES=tunnel`, dán token vào `CLOUDFLARE_TUNNEL_TOKEN=`,
+   bỏ `#` ở `TUNNEL_IP=172.28.0.250` (đã đổi `DOCKER_SUBNET` thì chọn địa chỉ trong dải đó),
    đặt `PUBLIC_ORIGIN=https://thi.<tên miền>`.
 4. `docker compose up -d` rồi `docker compose logs tunnel` phải có `Registered tunnel connection`.
+5. Trên Cloudflare: bật **Always Use HTTPS** (SSL/TLS → Edge Certificates), để tắt **Remove visitor IP headers**
+   (Rules → Transform Rules → Managed Transforms).
+
+**Máy đã chạy tunnel từ trước:** thêm dòng `TUNNEL_IP` ở bước 3 rồi khởi động lại bằng hai lệnh ở đoạn dưới. Thiếu dòng này thì mọi khách bị
+tính chung một IP (dễ bị chặn khi đăng nhập đông), nhật ký ghi sai IP và cookie phiên thiếu `Secure`. Cách kiểm tra và
+lùi lại: `docs/09-van-hanh.md` mục 5.10.
+
+**Gõ sai `TUNNEL_IP` có thể làm trang ngừng chạy**, vì Docker cấp chính địa chỉ này cho dịch vụ `tunnel`. `update.ps1` kiểm trước và
+dừng nếu sai. Tự chạy tay thì dùng hai lệnh, lệnh đầu không lỗi mới chạy lệnh sau: `docker compose up -d web`, rồi
+`docker compose up -d tunnel`. Trang đã ngừng thì xóa giá trị sau `TUNNEL_IP=` trong `.env` và chạy `docker compose up -d`.
+
+`cloudflared` cài thẳng trên máy Windows (không dùng dịch vụ `tunnel`) thì đặt
+`TUNNEL_IP` là địa chỉ gateway `172.28.0.1` và bắt buộc thêm `HTTP_BIND=127.0.0.1`.
 
 **Có máy vào rất chậm, máy khác lại nhanh** (tải file lên vài chục giây, ping vài trăm ms tới vài giây): người dùng
 vào Cloudflare ở điểm nào (Singapore, Hồng Kông…) là do nhà mạng của họ; tunnel mặc định chạy QUIC (UDP), nhà mạng VN
@@ -135,8 +153,11 @@ Không dùng `docker-compose.https.yml` cùng tunnel (HTTPS do Cloudflare lo).
 ## 7. Lưu ý
 
 - Dữ liệu nằm trong volume Docker `elearning_pgdata` và thư mục `media/` (ảnh câu hỏi). Xóa volume là mất dữ liệu.
-- Backup: script trong `deploy/scripts/` hiện vẫn viết cho SQL Server, **chưa dùng được với PostgreSQL**;
-  vì vậy `BACKUP_*_MAX_AGE_*` để rỗng để monitor không báo lỗi backup.
+- **Sao lưu định kỳ:** máy chủ này không có mã nguồn nên phải chép thêm script. Tải thư mục `deploy/scripts/` của repo
+  vào `deploy/scripts/` cạnh `docker-compose.yml` (ví dụ `C:\elearning\deploy\scripts\backup.sh`), rồi làm theo
+  `docs/09-van-hanh.md` mục 6. Windows cần Git for Windows (Git Bash) và chạy `register-backup-tasks.ps1` một lần.
+  Chưa đặt lịch thì `monitor` báo lỗi mục `backup`; muốn tắt kiểm tra thì để trống `BACKUP_MAX_AGE_MINUTES=`.
+- **Bộ nhớ:** mặc định cho máy 4 GB RAM; máy khác chỉnh theo bảng ở `docs/09-van-hanh.md` mục 5.9.
 - Docker Desktop (Windows / Mac) làm mọi người dùng hiện ra cùng một IP → giới hạn tần suất theo IP bị gộp chung.
   Máy chủ Linux không bị.
 - Giữ `deploy/server/docker-compose.yml` đồng bộ với `docker-compose.yml` ở gốc repo khi thêm / sửa service.

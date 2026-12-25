@@ -138,13 +138,15 @@ export function useAnswerImages(attemptId: string) {
 
   const discardAll = useCallback(() => [...files.current.keys()].forEach(forget), [forget]);
 
-  /** Đợi hàng đợi chạy xong, tối đa `ms`; trả về số ảnh vẫn chưa lên server. */
+  /** Đợi hàng đợi chạy xong, tối đa `ms`. */
   const settle = useCallback(async (ms: number) => {
     await Promise.race([queue.current, new Promise((resolve) => window.setTimeout(resolve, ms))]);
-    return files.current.size;
   }, []);
 
-  return { pending, notice, add, retry, discard: forget, discardAll, remove, move, refreshUrls, settle };
+  /** Số ảnh chưa lên server ngay lúc này, không chờ React vẽ lại. */
+  const missingCount = useCallback(() => files.current.size, []);
+
+  return { pending, notice, add, retry, discard: forget, discardAll, remove, move, refreshUrls, settle, missingCount };
 }
 
 export type AnswerImages = ReturnType<typeof useAnswerImages>;

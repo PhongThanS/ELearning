@@ -16,6 +16,7 @@ function renderWithAuth(ui: ReactNode, auth: Partial<AuthContextValue>, initialP
     login: vi.fn(),
     logout: vi.fn(),
     applySession: vi.fn(),
+    retrySession: vi.fn(),
     hasPermission: () => false,
     hasRole: () => false,
     ...auth,

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Navigate, Outlet, useLocation, useParams } from "react-router";
-import { Alert } from "react-bootstrap";
+import { Alert, Button } from "react-bootstrap";
 import { useTranslation } from "react-i18next";
 import { Loading } from "../../components/common/Feedback";
 import { Permissions, StudentRole } from "../../constants/permissions";
@@ -16,6 +16,9 @@ export function RequireAuth({ children }: { children?: ReactNode }) {
 
   if (status === "loading") {
     return <Loading />;
+  }
+  if (status === "unavailable") {
+    return <ServerUnavailable />;
   }
   if (status === "anonymous" || !user) {
     // Chủ động đăng xuất: không nhớ trang cũ (người đăng nhập tiếp theo có thể là người khác).
@@ -56,6 +59,20 @@ export function EssayLinkRedirect({ children }: { children: ReactNode }) {
   );
 }
 
+/** Chưa gọi được máy chủ khi mở trang: giữ nguyên địa chỉ (ví dụ trang làm bài), tự thử lại ở AuthProvider. */
+function ServerUnavailable() {
+  const { t } = useTranslation();
+  const { retrySession } = useAuth();
+  return (
+    <Alert variant="warning" className="m-3 d-flex justify-content-between align-items-center gap-3" role="status">
+      <span>{t("auth.serverUnavailable")}</span>
+      <Button size="sm" variant="outline-dark" className="flex-shrink-0" onClick={retrySession}>
+        {t("common.retry")}
+      </Button>
+    </Alert>
+  );
+}
+
 export function Forbidden() {
   const { t } = useTranslation();
   return (
@@ -89,6 +106,9 @@ export function HomeRedirect() {
   const { status, user, hasRole } = useAuth();
   if (status === "loading") {
     return <Loading />;
+  }
+  if (status === "unavailable") {
+    return <ServerUnavailable />;
   }
   if (!user) {
     return <Navigate to="/login" replace />;

@@ -177,7 +177,8 @@
     "mustChangePassword": "Bạn cần đổi mật khẩu trước khi tiếp tục.",
     "passwordChanged": "Đã đổi mật khẩu.",
     "sessionExpired": "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
-    "forbidden": "Bạn không có quyền truy cập trang này."
+    "forbidden": "Bạn không có quyền truy cập trang này.",
+    "serverUnavailable": "Chưa kết nối được máy chủ. Hệ thống đang tự thử lại."
   },
   "enums": {
     "questionType": {
@@ -302,7 +303,16 @@
     "backToDocument": "Quay lại tài liệu",
     "clearSelection": "Bỏ chọn",
     "essayScore": "tự luận, {{score}} điểm",
-    "confirmEssay": "Phần tự luận sẽ được giáo viên chấm."
+    "confirmEssay": "Phần tự luận sẽ được giáo viên chấm.",
+    "confirmUnfinished": "Câu {{orders}}: số chưa gõ xong nên chưa được lưu. Nếu nộp, máy chủ dùng đáp án đã lưu trước đó của câu này, nếu có.",
+    "savingBeforeSubmit": "Đang lưu câu trả lời…",
+    "notSavedTitle": "Chưa nộp: còn {{count}} câu chưa lưu",
+    "notSavedText": "Máy chủ chưa nhận được câu trả lời mới nhất của câu {{orders}}. Nếu vẫn nộp, các câu này được chấm theo bản đã lưu trước đó, hoặc tính là bỏ trống. Sau khi nộp không sửa được.",
+    "submitAnyway": "Vẫn nộp",
+    "answersLost": "Có {{count}} câu trả lời chưa kịp lưu nên không được tính.",
+    "saveRejected": "Chưa lưu được câu {{orders}}",
+    "saveRefused": "Chưa lưu được, máy chủ từ chối",
+    "moreOrders": "và {{count}} câu khác"
   },
   "student": {
     "unlimitedTime": "Không giới hạn thời gian",

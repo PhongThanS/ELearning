@@ -17,6 +17,7 @@ import {
   clearBackup,
   initPlayerState,
   isAnswered,
+  isUnfinishedNumber,
   isUnsaved,
   isUntimedAttempt,
   loadBackup,
@@ -28,10 +29,24 @@ import { AnswerImageField } from "./AnswerImageField";
 import { useAnswerImages } from "./useAnswerImages";
 import { refreshExamLists } from "../student/studentQueries";
 import "../student/student-portal.css";
+import { within } from "./answerSaver";
 import { useAttemptEvents, useAutosave, useCountdown, useQuestionTimer, type SaveStatus } from "./playerHooks";
 
 /** Hết giờ mà ảnh còn đang tải: chờ thêm trong thời gian ân hạn của server (30 giây) rồi mới tự nộp. */
 const UPLOAD_WAIT_AT_TIMEOUT_MS = 20_000;
+/** Hết giờ: nộp chậm nhất 25 giây sau hạn, chừa 5 giây trước khi hết ân hạn (Exam:SubmitGraceSeconds = 30, đổi thì sửa mốc này). */
+const SUBMIT_AFTER_TIME_UP_MS = 25_000;
+/** Bấm nộp: sau thời gian này mà chưa lưu xong thì hỏi học viên. */
+const SAVE_BEFORE_SUBMIT_MS = 15_000;
+/** Thời gian từng câu chỉ để xem lại bài: chờ thêm tối đa 2 giây, không kịp thì bỏ qua. */
+const QUESTION_TIMES_WAIT_MS = 2000;
+const MAX_LISTED_ORDERS = 10;
+
+/** "3, 5, 8"; quá 10 câu thì thêm "và N câu khác". */
+function listOrders(t: TFunction, orders: number[]): string {
+  const listed = orders.slice(0, MAX_LISTED_ORDERS).join(", ");
+  return orders.length > MAX_LISTED_ORDERS ? `${listed} ${t("player.moreOrders", { count: orders.length - MAX_LISTED_ORDERS })}` : listed;
+}
 
 /** Trang làm bài (docs/06-frontend.md mục 4). */
 export function ExamPlayerPage() {
@@ -98,7 +113,10 @@ function Player({ attempt, onFinished }: { attempt: Attempt; onFinished?: (attem
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [state, dispatch] = useReducer(playerReducer, attempt, (a) => initPlayerState(a, Date.now(), loadBackup(a.attemptId)));
+  const toast = useToast();
   const [showConfirm, setShowConfirm] = useState(false);
+  /** Đã bấm nộp nhưng còn câu chưa lưu được; nhớ lựa chọn "Nộp không kèm ảnh này" cho lần thử sau. */
+  const [notSaved, setNotSaved] = useState<{ withoutImages: boolean } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [multiTab, setMultiTab] = useState(false);
@@ -107,7 +125,16 @@ function Player({ attempt, onFinished }: { attempt: Attempt; onFinished?: (attem
   const questions = [...attempt.questions].sort((a, b) => a.order - b.order);
   const current = questions[state.currentIndex]!;
 
-  const finish = useCallback(() => {
+  const finished = useRef(false);
+  /** Kết thúc ở giao diện đúng một lần. `lost`: số câu trả lời chưa kịp lưu, báo cho học viên. */
+  const finish = useCallback((lost = 0) => {
+    if (finished.current) {
+      return;
+    }
+    finished.current = true;
+    if (lost > 0) {
+      toast.error(t("player.answersLost", { count: lost }));
+    }
     clearBackup(attempt.attemptId);
     refreshExamLists(queryClient);
     if (onFinished) {
@@ -115,42 +142,110 @@ function Player({ attempt, onFinished }: { attempt: Attempt; onFinished?: (attem
       return;
     }
     navigate(`/student/results/${attempt.attemptId}`, { replace: true });
-  }, [attempt.attemptId, navigate, onFinished, queryClient]);
+  }, [attempt.attemptId, navigate, onFinished, queryClient, toast, t]);
 
-  const autosave = useAutosave(state, dispatch, finish);
+  const { saver, status: saveStatus, rejectedIds } = useAutosave(state, dispatch, finish);
   const events = useAttemptEvents(attempt.attemptId, () => setMultiTab(true));
-  const toast = useToast();
   const images = useAnswerImages(attempt.attemptId);
   const questionTimer = useQuestionTimer(attempt.attemptId, attempt.questions, current.id);
 
-  const { settle, discardAll } = images;
-  const submit = useCallback(async (withoutPendingImages = false) => {
-    setSubmitting(true);
-    setSubmitError(null);
-    if (withoutPendingImages) {
-      discardAll();
-    }
-    // Nút nộp chỉ bấm được khi không còn ảnh đang tải; ở đây chỉ còn trường hợp hết giờ
-    const missingImages = await settle(UPLOAD_WAIT_AT_TIMEOUT_MS);
-    await Promise.all([autosave.flush(), questionTimer.flush()]);
-    // Nộp bài là idempotent: lỗi mạng thì thử lại tối đa 3 lần
-    for (let i = 0; i < 3; i++) {
-      try {
-        await studentApi.submit(attempt.attemptId);
-        autosave.stop();
-        if (missingImages > 0) {
-          toast.error(t("answerImages.notSubmitted", { count: missingImages }));
-        }
-        finish();
-        return;
-      } catch (error) {
-        if (i === 2) {
-          setSubmitError(describeError(error));
+  /** Luồng nộp đang chạy; luồng mới (hết giờ giữa lúc nộp tay) làm luồng cũ tự dừng. */
+  const flow = useRef(0);
+  const timeUpRef = useRef(false);
+  const submitCall = useRef<Promise<boolean> | null>(null);
+  const { settle, discardAll, missingCount: missingImageCount } = images;
+
+  /** Gọi API nộp; đang có lệnh nộp chạy thì dùng chung. Nộp bài là idempotent nên lỗi thì thử lại, tối đa 3 lần. */
+  const callSubmit = useCallback((withoutImages: boolean) => {
+    submitCall.current ??= (async () => {
+      if (withoutImages) {
+        discardAll();
+      }
+      let failure: unknown;
+      for (let i = 0; i < 3; i++) {
+        try {
+          await studentApi.submit(attempt.attemptId);
+          const missingImages = missingImageCount();
+          const lost = timeUpRef.current ? saver.unsavedCount() : 0;
+          saver.stop();
+          if (missingImages > 0) {
+            toast.error(t("answerImages.notSubmitted", { count: missingImages }));
+          }
+          finish(lost);
+          return true;
+        } catch (error) {
+          failure = error;
         }
       }
+      setSubmitError(describeError(failure));
+      return false;
+    })().finally(() => {
+      submitCall.current = null;
+    });
+    return submitCall.current;
+  }, [attempt.attemptId, saver, finish, discardAll, missingImageCount, toast, t]);
+
+  /**
+   * Nộp bài (D-98, docs/06-frontend.md mục 4.5, 4.6):
+   * - confirm: học viên bấm nộp. Còn câu chưa lưu được thì không nộp mà hỏi lại;
+   * - force: học viên đã chọn "Vẫn nộp";
+   * - timeUp: hết giờ. Lưu và chờ ảnh song song, tới 25 giây sau hạn thì nộp dù còn câu chưa lưu.
+   */
+  const submit = useCallback(async (mode: "confirm" | "force" | "timeUp", withoutImages = false) => {
+    const id = ++flow.current;
+    const replaced = () => flow.current !== id || finished.current;
+    setSubmitting(true);
+    setSubmitError(null);
+
+    if (mode === "timeUp" && submitCall.current) {
+      // Hết giờ đúng lúc lệnh nộp tay đang chạy: chờ kết quả của nó, không gọi lần nữa
+      if ((await submitCall.current) || replaced()) {
+        return;
+      }
+      setSubmitError(null);
     }
-    setSubmitting(false);
-  }, [attempt.attemptId, autosave, questionTimer, finish, settle, discardAll, toast, t]);
+
+    const times = questionTimer.flush();
+    if (mode === "confirm") {
+      const until = Date.now() + SAVE_BEFORE_SUBMIT_MS;
+      const [result] = await Promise.all([
+        saver.flush({ until, delays: [1000, 2000], maxFailures: 3 }),
+        withoutImages ? undefined : settle(SAVE_BEFORE_SUBMIT_MS),
+      ]);
+      if (replaced()) {
+        return;
+      }
+      if (result !== "saved") {
+        setNotSaved({ withoutImages });
+        setSubmitting(false);
+        return;
+      }
+      await within(times, QUESTION_TIMES_WAIT_MS);
+    } else if (mode === "timeUp") {
+      const until = new Date(state.expiredAt).getTime() - state.clockOffsetMs + SUBMIT_AFTER_TIME_UP_MS;
+      const left = () => Math.max(0, until - Date.now());
+      const [result] = await Promise.all([
+        saver.flush({ until, delays: [1000, 2000, 4000, 8000], jitter: true }),
+        settle(Math.min(UPLOAD_WAIT_AT_TIMEOUT_MS, left())),
+      ]);
+      if (replaced()) {
+        return;
+      }
+      if (result === "saved") {
+        await within(times, Math.min(QUESTION_TIMES_WAIT_MS, left()));
+      }
+    }
+    if (replaced()) {
+      return;
+    }
+    await callSubmit(withoutImages);
+    if (!replaced()) {
+      setSubmitting(false);
+    }
+  }, [saver, questionTimer, settle, callSubmit, state.expiredAt, state.clockOffsetMs]);
+
+  // Rời màn làm bài giữa lúc đang lưu để nộp: không nộp nữa
+  useEffect(() => () => void flow.current++, []);
 
   // Trước đây đọc attempt.durationMinutes (API không trả) nên mọi đề bị coi là không giới hạn giờ: không đếm ngược, không tự nộp
   const isUntimed = isUntimedAttempt(attempt);
@@ -159,15 +254,21 @@ function Player({ attempt, onFinished }: { attempt: Attempt; onFinished?: (attem
     if (isUntimed) {
       return;
     }
+    timeUpRef.current = true;
     setTimeUp(true);
-    void submit();
+    setShowConfirm(false);
+    setNotSaved(null);
+    void submit("timeUp");
   });
 
   // Cảnh báo khi rời trang còn câu chưa lưu
-  const unsavedCount = Object.values(state.answers).filter(isUnsaved).length;
+  const ordersOf = (match: (id: string) => boolean) => questions.filter((q) => match(q.id)).map((q) => q.order);
+  const unfinishedOrders = ordersOf((id) => isUnsaved(state.answers[id]!) && isUnfinishedNumber(state, id));
+  const unsavedOrders = ordersOf((id) => isUnsaved(state.answers[id]!) && !isUnfinishedNumber(state, id));
+  const unsavedCount = unsavedOrders.length;
   const pendingImageCount = images.pending.length;
   const uploadingCount = images.pending.filter((p) => p.status === "uploading").length;
-  const hasUnsaved = unsavedCount + pendingImageCount > 0;
+  const hasUnsaved = unsavedCount + unfinishedOrders.length + pendingImageCount > 0;
   useEffect(() => {
     if (!hasUnsaved) {
       return;
@@ -183,6 +284,12 @@ function Player({ attempt, onFinished }: { attempt: Attempt; onFinished?: (attem
   const missingCount = questions.length - answeredCount;
   // Chỉ tô đỏ con số trong câu "còn N câu bỏ trống"
   const [missingBefore, missingAfter] = t("player.confirmMissing", { missing: missingCount }).split(String(missingCount));
+  // Tự lưu xong trong lúc đang hỏi thì trở về hộp xác nhận bình thường
+  const askNotSaved = notSaved !== null && !submitting && unsavedCount > 0;
+  const closeConfirm = () => {
+    setShowConfirm(false);
+    setNotSaved(null);
+  };
   const markedCount = questions.filter((q) => state.answers[q.id]?.isMarkedForReview).length;
 
   return (
@@ -198,7 +305,7 @@ function Player({ attempt, onFinished }: { attempt: Attempt; onFinished?: (attem
               {t("player.answeredCount", { answered: answeredCount, total: questions.length })}
             </div>
           </div>
-          <SaveIndicator status={autosave.status} online={state.online} />
+          <SaveIndicator status={saveStatus} online={state.online} rejectedOrders={listOrders(t, ordersOf((id) => rejectedIds.includes(id)))} />
           <Timer remainingMs={remaining} isUntimed={isUntimed} isPractice={attempt.kind === "PRACTICE"} />
         </div>
         {/* Thanh tiến độ: số câu đã trả lời */}
@@ -221,7 +328,7 @@ function Player({ attempt, onFinished }: { attempt: Attempt; onFinished?: (attem
               onText={(text) => dispatch({ type: "text", questionId: current.id, text })}
               onMark={(marked) => dispatch({ type: "mark", questionId: current.id, marked })}
               onPaste={events.recordPaste}
-              attachments={<AnswerImageField questionId={current.id} images={current.images ?? []} uploads={images} />}
+              attachments={timeUp ? undefined : <AnswerImageField questionId={current.id} images={current.images ?? []} uploads={images} />}
             />
             <PlayerHint key={current.id} attempt={attempt} question={current} />
             <div className="d-flex justify-content-between mt-3">
@@ -266,57 +373,85 @@ function Player({ attempt, onFinished }: { attempt: Attempt; onFinished?: (attem
         </div>
       </div>
 
-      <Modal show={showConfirm} onHide={() => !submitting && setShowConfirm(false)} centered className="player-modal">
+      <Modal show={showConfirm} onHide={() => !submitting && closeConfirm()} centered className="player-modal">
         <Modal.Header closeButton={!submitting}>
           <Modal.Title as="h2" className="h5">
-            {t("player.confirmTitle")}
+            {askNotSaved ? t("player.notSavedTitle", { count: unsavedCount }) : t("player.confirmTitle")}
           </Modal.Title>
         </Modal.Header>
         <Modal.Body>
           {submitError && <Alert variant="danger">{submitError}</Alert>}
-          <p className="mb-2">
-            {t("player.confirmSummary", { answered: answeredCount, total: questions.length })}
-            {missingCount > 0 && (
-              <>
-                , {missingBefore}
-                <b className="player-missing">{missingCount}</b>
-                {missingAfter}
-              </>
-            )}
-            .
-          </p>
-          {(markedCount > 0 || unsavedCount > 0) && (
-            <ul className="mb-2">
-              {markedCount > 0 && <li>{t("player.confirmMarked", { count: markedCount })}</li>}
-              {unsavedCount > 0 && <li>{t("player.confirmUnsaved", { count: unsavedCount })}</li>}
-            </ul>
-          )}
-          <p className="mb-0">{t("player.confirmText")}</p>
-          {questions.some((q) => q.type === "ESSAY" && q.score > 0) && <p className="mt-2 mb-0">{t("player.confirmEssay")}</p>}
-          {pendingImageCount > 0 && (
-            <Alert variant="warning" className="mt-3 mb-0">
-              <div>{uploadingCount > 0 ? t("answerImages.stillUploading", { count: uploadingCount }) : t("answerImages.failedBeforeSubmit", { count: pendingImageCount })}</div>
-              <div className="d-flex flex-wrap gap-2 mt-2">
-                {uploadingCount === 0 && (
-                  <Button size="sm" variant="outline-primary" disabled={submitting} onClick={() => images.pending.forEach(images.retry)}>
-                    {t("answerImages.retry")}
-                  </Button>
+          {askNotSaved ? (
+            <p className="mb-0">{t("player.notSavedText", { orders: listOrders(t, unsavedOrders) })}</p>
+          ) : (
+            <>
+              <p className="mb-2">
+                {t("player.confirmSummary", { answered: answeredCount, total: questions.length })}
+                {missingCount > 0 && (
+                  <>
+                    , {missingBefore}
+                    <b className="player-missing">{missingCount}</b>
+                    {missingAfter}
+                  </>
                 )}
-                <Button size="sm" variant="outline-danger" disabled={submitting} onClick={() => void submit(true)}>
-                  {t("answerImages.submitWithout")}
-                </Button>
-              </div>
-            </Alert>
+                .
+              </p>
+              {(markedCount > 0 || unsavedCount > 0 || unfinishedOrders.length > 0) && (
+                <ul className="mb-2">
+                  {markedCount > 0 && <li>{t("player.confirmMarked", { count: markedCount })}</li>}
+                  {unsavedCount > 0 && <li>{t("player.confirmUnsaved", { count: unsavedCount })}</li>}
+                  {unfinishedOrders.length > 0 && <li>{t("player.confirmUnfinished", { orders: listOrders(t, unfinishedOrders) })}</li>}
+                </ul>
+              )}
+              <p className="mb-0">{t("player.confirmText")}</p>
+              {questions.some((q) => q.type === "ESSAY" && q.score > 0) && <p className="mt-2 mb-0">{t("player.confirmEssay")}</p>}
+              {pendingImageCount > 0 && (
+                <Alert variant="warning" className="mt-3 mb-0">
+                  <div>{uploadingCount > 0 ? t("answerImages.stillUploading", { count: uploadingCount }) : t("answerImages.failedBeforeSubmit", { count: pendingImageCount })}</div>
+                  <div className="d-flex flex-wrap gap-2 mt-2">
+                    {uploadingCount === 0 && (
+                      <Button size="sm" variant="outline-primary" disabled={submitting} onClick={() => images.pending.forEach(images.retry)}>
+                        {t("answerImages.retry")}
+                      </Button>
+                    )}
+                    <Button size="sm" variant="outline-danger" disabled={submitting} onClick={() => void submit("confirm", true)}>
+                      {t("answerImages.submitWithout")}
+                    </Button>
+                  </div>
+                </Alert>
+              )}
+            </>
+          )}
+          {submitting && unsavedCount > 0 && (
+            <p className="mt-3 mb-0" role="status">
+              {t("player.savingBeforeSubmit")}
+            </p>
           )}
         </Modal.Body>
         <Modal.Footer>
-          <Button variant="outline-primary" className="player-step" onClick={() => setShowConfirm(false)} disabled={submitting}>
+          <Button variant="outline-primary" className="player-step" onClick={closeConfirm} disabled={submitting}>
             {t("player.keepWorking")}
           </Button>
-          <Button variant="success" className="btn-strong player-step" onClick={() => void submit()} disabled={submitting || pendingImageCount > 0}>
-            {submitting && <Spinner size="sm" animation="border" className="me-2" />}
-            {t("player.submit")}
-          </Button>
+          {askNotSaved ? (
+            <>
+              <Button variant="outline-danger" className="player-step" onClick={() => void submit("force", notSaved.withoutImages)}>
+                {t("player.submitAnyway")}
+              </Button>
+              <Button variant="success" className="btn-strong player-step" onClick={() => void submit("confirm", notSaved.withoutImages)}>
+                {t("common.retry")}
+              </Button>
+            </>
+          ) : (
+            <Button
+              variant="success"
+              className="btn-strong player-step"
+              onClick={() => void submit("confirm")}
+              disabled={submitting || pendingImageCount > 0}
+            >
+              {submitting && <Spinner size="sm" animation="border" className="me-2" />}
+              {t("player.submit")}
+            </Button>
+          )}
         </Modal.Footer>
       </Modal>
 
@@ -398,19 +533,22 @@ function Timer({ remainingMs, isUntimed, isPractice }: { remainingMs: number; is
   );
 }
 
-function SaveIndicator({ status, online }: { status: SaveStatus; online: boolean }) {
+function SaveIndicator({ status, online, rejectedOrders }: { status: SaveStatus; online: boolean; rejectedOrders: string }) {
   const { t } = useTranslation();
   const map: Record<SaveStatus, [string, string]> = {
     saved: ["success", t("player.saved")],
     saving: ["secondary", t("player.saving")],
     unsaved: ["warning", t("player.unsaved")],
+    rejected: ["danger", t("player.saveRejected", { orders: rejectedOrders })],
+    refused: ["danger", t("player.saveRefused")],
   };
   // Mất mạng: câu đã lưu vẫn là đã lưu; câu đang chờ hiển thị "chưa lưu" (không phải "đang lưu").
   const effective = !online && status === "saving" ? "unsaved" : status;
   const [bg, text] = map[effective];
+  const long = effective === "rejected" || effective === "refused";
   const icon = effective === "saved" ? "bi-cloud-check-fill" : effective === "saving" ? "bi-arrow-repeat" : "bi-cloud-slash-fill";
   return (
-    <Badge bg={bg} text={bg === "warning" ? "dark" : undefined} role="status" className="player-save">
+    <Badge bg={bg} text={bg === "warning" ? "dark" : undefined} role="status" className={`player-save${long ? " player-save-long" : ""}`}>
       <i className={`bi ${icon} me-1`} aria-hidden="true" />
       {text}
     </Badge>

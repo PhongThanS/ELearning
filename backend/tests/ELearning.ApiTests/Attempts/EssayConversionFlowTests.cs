@@ -4,8 +4,6 @@ using ELearning.ApiTests.Exams;
 using ELearning.Application.Users;
 using ELearning.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ELearning.ApiTests.Attempts;
@@ -34,12 +32,6 @@ public class EssayConversionFlowTests(ApiFactory factory) : IClassFixture<ApiFac
             (await Client.GetJsonAsync<EssayResult>($"/api/student/attempts/{Attempt.AttemptId}/result")).Body.Data!;
     }
 
-    private async Task MigrateAsync(string? target)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<ELearningDbContext>().GetService<IMigrator>().MigrateAsync(target);
-    }
-
     /// <summary>Đề luyện 6 điểm tự động + 3 điểm tự luận, đang tắt chấm tự luận như trước D-93.</summary>
     private static Task<ExamDetail> OldPracticeAsync(AttemptTestKit kit) =>
         kit.CreatePublishedExamAsync(extraQuestions: [EssaySubmissionKit.Essay()], kind: "PRACTICE", essayGradingMode: "NONE");
@@ -63,7 +55,7 @@ public class EssayConversionFlowTests(ApiFactory factory) : IClassFixture<ApiFac
     [Fact]
     public async Task Old_submissions_enter_the_grading_queue_and_can_be_graded_to_the_end()
     {
-        await MigrateAsync(Previous);
+        await factory.MigrateDatabaseAsync(Previous);
         var kit = await AttemptTestKit.CreateAsync(factory);
         var exam = await OldPracticeAsync(kit);
         var old = await AnswerAsync(kit, exam);
@@ -92,7 +84,7 @@ public class EssayConversionFlowTests(ApiFactory factory) : IClassFixture<ApiFac
         var opened = (await kit.Admin.GetJsonAsync<VersionMode>(draftUrl)).Body.Data!;
         var before = await PendingCountAsync(kit);
 
-        await MigrateAsync(null);
+        await factory.MigrateDatabaseAsync(null);
 
         (await PendingCountAsync(kit)).Should().Be(before + 1, "bài đã nộp vào hàng chờ; lượt đã hủy và lượt đang làm thì không");
         (await old.ResultAsync()).Should().Match<EssayResult>(r => r.TotalScore == null && r.PendingManualGrading && r.Questions == null);
@@ -123,7 +115,7 @@ public class EssayConversionFlowTests(ApiFactory factory) : IClassFixture<ApiFac
     [Fact]
     public async Task Exams_and_locked_accounts_can_still_be_deleted_and_the_revert_ignores_them()
     {
-        await MigrateAsync(Previous);
+        await factory.MigrateDatabaseAsync(Previous);
         var kit = await AttemptTestKit.CreateAsync(factory);
         var deletedExam = await OldPracticeAsync(kit);
         await (await AnswerAsync(kit, deletedExam)).SubmitAsync();
@@ -133,7 +125,7 @@ public class EssayConversionFlowTests(ApiFactory factory) : IClassFixture<ApiFac
         var kept = await AnswerAsync(kit, keptExam);
         await kept.SubmitAsync();
 
-        await MigrateAsync(null);
+        await factory.MigrateDatabaseAsync(null);
 
         (await kit.Admin.SendJsonAsync<object>(HttpMethod.Delete, $"/api/exams/{deletedExam.Id}?force=true"))
             .Response.StatusCode.Should().Be(HttpStatusCode.NoContent);
@@ -146,13 +138,13 @@ public class EssayConversionFlowTests(ApiFactory factory) : IClassFixture<ApiFac
             (await scope.ServiceProvider.GetRequiredService<ELearningDbContext>().ExamResults.AnyAsync(r => r.UserId == locked.Id)).Should().BeFalse();
         }
 
-        await MigrateAsync(Previous);
+        await factory.MigrateDatabaseAsync(Previous);
 
         (await kept.ResultAsync()).Should().Match<EssayResult>(r => r.TotalScore == 6 && r.MaxScore == 6 && !r.PendingManualGrading);
 
         // Dọn đề còn lại để test kia (chung database) không đếm thêm bài này khi chuyển đổi. Tiến schema trước: code xóa đề cần cả
         // các bảng của migration sau (D-95)
-        await MigrateAsync(null);
+        await factory.MigrateDatabaseAsync(null);
         (await kit.Admin.SendJsonAsync<object>(HttpMethod.Delete, $"/api/exams/{keptExam.Id}?force=true"))
             .Response.StatusCode.Should().Be(HttpStatusCode.NoContent);
     }

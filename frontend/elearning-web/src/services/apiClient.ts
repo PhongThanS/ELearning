@@ -7,8 +7,19 @@ import { payrollLock } from "./payrollLock";
  * Một instance Axios duy nhất (docs/03-kien-truc.md mục 7):
  * - access token chỉ giữ trong bộ nhớ (D-15), không lưu localStorage;
  * - gặp 401 thì refresh MỘT lần, các request song song dùng chung promise, rồi gửi lại;
- * - refresh thất bại thì báo AuthProvider đăng xuất.
+ * - chỉ khi server trả 401 / 403 cho lệnh refresh mới báo AuthProvider hết phiên; mất mạng, 5xx, 429 thì giữ phiên (CS-105).
  */
+
+/** Lưu đáp án và nộp bài chờ tối đa 15 giây: request treo không được chặn lần lưu sau và việc nộp (CS-107). */
+export const EXAM_WRITE_TIMEOUT_MS = 15_000;
+const REFRESH_TIMEOUT_MS = 10_000;
+
+/**
+ * Lỗi tạm thời khi refresh thì thử lại ngay vài lần. Lần refresh bị mất phản hồi có thể đã xoay vòng token ở server, nên
+ * phải gửi lại trong 30 giây (Auth:RefreshReuseGraceSeconds, D-24); vì vậy quá 15 giây thì không bắt đầu lần thử mới.
+ */
+const REFRESH_RETRY_DELAYS_MS = [1000, 2000];
+const REFRESH_RETRY_WINDOW_MS = 15_000;
 
 let accessToken: string | null = null;
 let onSessionExpired: (() => void) | null = null;
@@ -88,6 +99,7 @@ apiClient.interceptors.response.use(
     const isAuthCall = config?.url?.startsWith("/auth/") ?? false;
     if (error.response?.status === 401 && config && !config._retried && !isAuthCall) {
       config._retried = true;
+      // Lỗi tạm thời khi refresh: ném ra cho nơi gọi thử lại như lỗi mạng, không đăng xuất
       const session = await refreshSession();
       if (session) {
         config.headers.set("Authorization", `Bearer ${session.accessToken}`);
@@ -103,28 +115,54 @@ apiClient.interceptors.response.use(
   },
 );
 
-/** Refresh dùng chung một promise cho mọi request đang chờ. */
+/**
+ * Refresh dùng chung một promise cho mọi request đang chờ.
+ * Trả về null khi server xác nhận hết phiên (401 / 403); ném ApiError khi chưa biết phiên còn hay không (mất mạng, 5xx, 429).
+ */
 export function refreshSession(): Promise<AuthResponse | null> {
   if (!refreshPromise) {
-    refreshPromise = apiClient
-      .post<ApiEnvelope<AuthResponse>>("/auth/refresh")
-      .then((response) => {
-        const session = response.data.data;
-        if (session) {
-          tokenStore.set(session.accessToken);
-          onSessionRefreshed?.(session);
-        }
-        return session;
-      })
-      .catch(() => {
-        tokenStore.set(null);
-        return null;
-      })
-      .finally(() => {
-        refreshPromise = null;
-      });
+    refreshPromise = refreshWithRetry().finally(() => {
+      refreshPromise = null;
+    });
   }
   return refreshPromise;
+}
+
+async function refreshWithRetry(): Promise<AuthResponse | null> {
+  const tokenBefore = accessToken;
+  const startedAt = Date.now();
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await apiClient.post<ApiEnvelope<AuthResponse>>("/auth/refresh", undefined, { timeout: REFRESH_TIMEOUT_MS });
+      const session = response.data.data;
+      if (!session?.accessToken) {
+        // 200 nhưng không phải response của API (ví dụ trang đăng nhập wifi)
+        throw new ApiError(0, "NETWORK_ERROR", "Không kết nối được máy chủ. Kiểm tra mạng và thử lại.", [], null);
+      }
+      tokenStore.set(session.accessToken);
+      onSessionRefreshed?.(session);
+      return session;
+    } catch (error) {
+      const apiError = toApiError(error);
+      // Đã đăng nhập / đăng xuất trong lúc chờ: kết quả này là của phiên cũ, không đụng tới phiên hiện tại
+      if (accessToken !== tokenBefore) {
+        throw apiError;
+      }
+      if (apiError.status === 401 || apiError.status === 403) {
+        tokenStore.set(null);
+        return null;
+      }
+      const delay = REFRESH_RETRY_DELAYS_MS[attempt];
+      // 429: giới hạn tính theo phút, thử lại ngay chỉ tốn thêm lượt
+      if (delay === undefined || apiError.status === 429 || Date.now() - startedAt + delay > REFRESH_RETRY_WINDOW_MS) {
+        throw apiError;
+      }
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      if (accessToken !== tokenBefore) {
+        throw apiError;
+      }
+    }
+  }
 }
 
 /**
@@ -170,10 +208,12 @@ export async function request<T>(config: AxiosRequestConfig): Promise<T> {
   return response.data.data as T;
 }
 
+type RequestOptions = Pick<AxiosRequestConfig, "timeout">;
+
 export const http = {
   get: <T>(url: string, params?: object) => request<T>({ method: "GET", url, params }),
-  post: <T>(url: string, data?: unknown) => request<T>({ method: "POST", url, data }),
-  put: <T>(url: string, data?: unknown) => request<T>({ method: "PUT", url, data }),
+  post: <T>(url: string, data?: unknown, options?: RequestOptions) => request<T>({ ...options, method: "POST", url, data }),
+  put: <T>(url: string, data?: unknown, options?: RequestOptions) => request<T>({ ...options, method: "PUT", url, data }),
   patch: <T>(url: string, data?: unknown) => request<T>({ method: "PATCH", url, data }),
   delete: <T>(url: string) => request<T>({ method: "DELETE", url }),
 };

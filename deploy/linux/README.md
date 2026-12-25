@@ -112,25 +112,29 @@ curl -fsSL https://get.docker.com | sh
 apt install -y git
 git clone https://github.com/PhongThanS/ELearning.git /opt/elearning
 cd /opt/elearning
-cp .env.example .env          # đổi POSTGRES_PASSWORD, JWT_SIGNING_KEY, ADMIN_INITIAL_PASSWORD, PUBLIC_ORIGIN
+cp .env.example .env          # đổi POSTGRES_PASSWORD, DB_APP_PASSWORD, JWT_SIGNING_KEY, ADMIN_INITIAL_PASSWORD, PUBLIC_ORIGIN
 docker compose up -d --build
 ```
 
+- **Bắt buộc:** đặt lịch sao lưu và nơi chép bản sao ra ngoài máy (`docs/09-van-hanh.md` mục 6), đặt dịch vụ kiểm tra từ bên ngoài (mục 7.2).
+- Máy không phải 4 GB RAM thì chỉnh giới hạn bộ nhớ trong `.env` (mục 5.9).
+
 - Repo private: chạy `git config --global credential.helper store`, rồi `git pull` một lần và nhập Personal Access Token để server tự nhớ.
 - RAM 4 GB nên thêm swap 2 GB để build không bị OOM: `fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab`.
-- HTTPS trực tiếp (không Cloudflare): đặt `fullchain.pem`, `privkey.pem` vào `deploy/certs/`, đặt `SERVER_NAME` và `PUBLIC_ORIGIN=https://<domain>` trong `.env`. `update.sh` tự dùng `docker-compose.prod.yml` khi thấy `deploy/certs/fullchain.pem`.
+- **Đi qua Cloudflare Tunnel:** đặt `TUNNEL_IP` trong `.env` theo `docs/09-van-hanh.md` mục 5.10. `load-images.sh` và `update.sh` nhắc khi thấy `cloudflared` đang chạy mà chưa có biến này.
+- HTTPS trực tiếp (không Cloudflare): đặt `fullchain.pem`, `privkey.pem` vào `deploy/certs/`, đặt `SERVER_NAME` và `PUBLIC_ORIGIN=https://<domain>` trong `.env`. `load-images.sh` và `update.sh` tự dùng `docker-compose.prod.yml` khi thấy `deploy/certs/fullchain.pem`. **Lệnh `docker compose` gõ tay thì không:** thêm `COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml` vào `.env`, nếu không `up -d` sẽ làm mất cổng 443 (`docs/09-van-hanh.md` mục 5.1).
 
 ## Lưu ý
 
 - `.env`, `media/`, `backups/` nằm ngoài git nên không bị `git reset --hard` ảnh hưởng. **Không sửa file trực tiếp trong `/opt/elearning`**: mọi thay đổi code phải qua git.
 - Migration tự chạy ở mỗi lần cập nhật (service `migrate`). Bản `.dump` trước cập nhật nằm ở `/opt/elearning/backups/before-update-*.dump`.
-- Cập nhật lỗi: `ssh -p 24700 root@<server> "cd /opt/elearning && docker compose logs --tail=100 api migrate"`.
+- Cập nhật lỗi: `ssh -p 24700 root@<server> "cd /opt/elearning && docker compose logs --tail=100 web api migrate"`.
 - Quay lại bản ngay trước đó (không cần build): trên server
 
   ```bash
   cd /opt/elearning && git reset --hard <commit cũ>
   for n in api web migrator; do docker tag elearning-$n:prev elearning-$n:local; done
-  docker compose up -d --no-build   # thêm các file -f docker-compose.prod.yml / override nếu server đang dùng
+  docker compose up -d --no-build   # server HTTPS trực tiếp: .env phải có COMPOSE_FILE
   ```
 
   - **Lùi qua bản chuyển đề luyện sang chấm tự luận (D-94):** làm theo `docs/09-van-hanh.md` mục 5.8, dùng tag `truoc-d94` thay cho `prev` và chạy thêm một file SQL.
@@ -151,7 +155,7 @@ Không mở cổng 5432 ra Internet. Mở cổng chỉ trên `127.0.0.1` của s
          - "127.0.0.1:5432:5432"
    ```
 
-   Áp dụng: `cd /opt/elearning && docker compose -f docker-compose.yml -f docker-compose.override.yml up -d postgres`
+   Áp dụng: `cd /opt/elearning && docker compose -f docker-compose.yml -f docker-compose.override.yml up -d postgres`. `.env` có `COMPOSE_FILE` thì nối thêm `:docker-compose.override.yml` vào dòng đó.
 
 2. Trên máy local, mở tunnel (giữ cửa sổ này mở):
 

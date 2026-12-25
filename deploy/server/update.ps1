@@ -93,12 +93,35 @@ function EnvValue([string]$name, [string]$default) {
     return $value
 }
 
+# Trả về lý do TUNNEL_IP sai, hoặc $null nếu dùng được. Khi có dịch vụ "tunnel", đây còn là địa chỉ Docker cấp cho nó:
+# sai kiểu, ngoài DOCKER_SUBNET hoặc trùng gateway thì "docker compose up" dừng giữa chừng và trang ngừng chạy.
+function Get-TunnelIpError([string]$ip, [string]$subnet, [bool]$tunnelService) {
+    if (-not $ip) { return $null }
+    $octet = "(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])"
+    if ($ip -notmatch "^$octet\.$octet\.$octet\.$octet$") {
+        return "chỉ điền một địa chỉ IPv4, không kèm cổng, http://, dấu <> hay dải mạng"
+    }
+    if (-not $tunnelService -or $subnet -notmatch "^$octet\.$octet\.$octet\.$octet/([0-9]|[12][0-9]|3[0-2])$") { return $null }
+    $toNumber = { param($a) $n = [long]0; foreach ($part in $a.Split(".")) { $n = $n * 256 + [long]$part }; $n }
+    $base, $bits = $subnet -split "/"
+    $size = [long][Math]::Pow(2, 32 - [int]$bits)
+    $first = & $toNumber $base
+    $first -= $first % $size
+    $offset = (& $toNumber $ip) - $first
+    if ($offset -lt 0 -or $offset -ge $size) { return "phải nằm trong DOCKER_SUBNET ($subnet)" }
+    if ($offset -le 1 -or $offset -eq $size - 1) { return "địa chỉ này Docker đã dùng (gateway, đầu hoặc cuối dải); chọn một địa chỉ khác gần cuối dải $subnet" }
+    return $null
+}
+
 Say "Cập nhật SClass — $Dir — $(Get-Date -Format 'dd/MM/yyyy HH:mm')" White
 
 # ---------------------------------------------------------------- 0. Kiểm tra thư mục
 Step "Kiểm tra thư mục cài đặt"
 if (-not (Test-Path (Join-Path $Dir ".env"))) { Fail "Không thấy file .env trong $Dir. Đặt update.ps1 cạnh .env và docker-compose.yml." }
 if (-not (Test-Path (Join-Path $Dir "docker-compose.yml"))) { Fail "Không thấy docker-compose.yml trong $Dir." }
+$tunnelIp = ((EnvValue "TUNNEL_IP" "") -replace '(^|\s+)#.*$', '').Trim().Trim('"', "'")
+$tunnelIpError = Get-TunnelIpError $tunnelIp (EnvValue "DOCKER_SUBNET" "172.28.0.0/24") ((EnvValue "COMPOSE_PROFILES" "") -match "tunnel")
+if ($tunnelIpError) { Fail "TUNNEL_IP=$tunnelIp trong .env không hợp lệ: $tunnelIpError (README mục 6). Chưa thay đổi gì, bản cũ vẫn chạy." }
 Ok "Có .env và docker-compose.yml"
 
 # ---------------------------------------------------------------- 1. Docker
@@ -248,25 +271,40 @@ foreach ($svc in "migrate", "seed") {
 # ---------------------------------------------------------------- 5. Kiểm tra
 Step "Kiểm tra web và API"
 $port = EnvValue "HTTP_PORT" "8080"
-$local = if ($port -eq "80") { "http://localhost" } else { "http://localhost:$port" }
+# Nginx tự phục vụ HTTPS: cổng 80 chỉ chuyển hướng, và chứng chỉ cấp cho tên miền chứ không cho localhost nên phải bỏ qua bước kiểm chứng chỉ
+$https = (EnvValue "COMPOSE_FILE" "") -match "docker-compose\.https\.yml"
+$local = if ($https) { "https://localhost" } elseif ($port -eq "80") { "http://localhost" } else { "http://localhost:$port" }
+function Get-LocalStatus([string]$path, [int]$timeoutSec) {
+    if (-not $https) { return (Invoke-WebRequest "$local$path" -UseBasicParsing -TimeoutSec $timeoutSec -ErrorAction Stop).StatusCode }
+    $code = curl.exe -sk -o NUL -w "%{http_code}" --max-time $timeoutSec "$local$path"
+    if ($code -ne "200") { throw "HTTP $code" }
+    return [int]$code
+}
 $healthy = $false
 for ($i = 0; $i -lt 40; $i++) {
     try {
-        $r = Invoke-WebRequest "$local/health/ready" -UseBasicParsing -TimeoutSec 5 -ErrorAction Stop
-        if ($r.StatusCode -eq 200) { $healthy = $true; break }
+        if ((Get-LocalStatus "/health/ready" 5) -eq 200) { $healthy = $true; break }
     } catch { }
     Start-Sleep -Seconds 3
 }
-if (-not $healthy) { Fail "API chưa sẵn sàng sau 2 phút ($local/health/ready). Xem: docker compose logs api --tail 50" }
+if (-not $healthy) { Fail "API chưa sẵn sàng sau 2 phút ($local/health/ready). Xem: docker compose logs web api --tail 50" }
 Ok "API sẵn sàng"
 try {
-    $page = Invoke-WebRequest "$local/" -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop
-    Ok "Web trả về $($page.StatusCode)"
+    Ok "Web trả về $(Get-LocalStatus "/" 10)"
 } catch { Fail "Web không trả lời tại $local/ : $($_.Exception.Message)" }
+
+if (-not (EnvValue "DB_APP_USER" "")) {
+    Warn "Chưa đặt DB_APP_USER và DB_APP_PASSWORD trong .env: API đang dùng tài khoản quản trị của PostgreSQL (README mục 3)"
+}
+
+# Container web cảnh báo khi TUNNEL_IP viết sai hoặc không có tác dụng (chỉ tìm chữ ASCII, tránh lệch bảng mã)
+$tunnelWarning = docker compose logs web --no-log-prefix 2>$null | Where-Object { $_ -match '^[^"]*TUNNEL_IP' } | Select-Object -Last 1
+if ($tunnelWarning) { Warn $tunnelWarning }
 
 $services = docker compose ps --services --status running 2>$null
 if ((EnvValue "COMPOSE_PROFILES" "") -match "tunnel") {
     if ($services -contains "tunnel") { Ok "Cloudflare Tunnel đang chạy" } else { Warn "Cloudflare Tunnel KHÔNG chạy — xem: docker compose logs tunnel --tail 20" }
+    if (-not (EnvValue "TUNNEL_IP" "")) { Warn "Chưa đặt TUNNEL_IP trong .env: mọi khách qua tunnel bị tính chung một IP (README mục 6)" }
 }
 
 # Lấy nhãn dạng JSON rồi đọc trong PowerShell: PowerShell 5.1 làm hỏng dấu " khi truyền --format cho docker

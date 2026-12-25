@@ -1179,7 +1179,9 @@ internal sealed class ExamVersionService(
         IQueryable<ExamVersion> query = db.ExamVersions
             .Include(v => v.Questions).ThenInclude(q => q.Options)
             .Include(v => v.Questions).ThenInclude(q => q.AcceptedAnswers)
-            .Include(v => v.PoolRules);
+            .Include(v => v.PoolRules)
+            // Một câu truy vấn thì số dòng = câu × phương án × quy tắc bốc
+            .AsSplitQuery();
         return (tracking ? query : query.AsNoTracking()).SingleOrDefaultAsync(v => v.Id == versionId && v.ExamId == examId, ct);
     }
 

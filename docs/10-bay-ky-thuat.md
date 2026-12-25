@@ -53,7 +53,12 @@ Danh sách các lỗi cụ thể, rất dễ mắc khi triển khai stack này. 
   var strategy = db.Database.CreateExecutionStrategy();
   await strategy.ExecuteAsync(async () => { await using var tx = await db.Database.BeginTransactionAsync(ct); ... });
   ```
-- Khối bên trong phải an toàn khi bị chạy lại: không gửi email, không gọi dịch vụ ngoài bên trong khối (mục 19d); gọi `db.ChangeTracker.Clear()` ở đầu khối nếu trước đó đã nạp entity.
+- Khối bên trong phải an toàn khi bị chạy lại: không gửi email, không gọi dịch vụ ngoài bên trong khối (mục 19d).
+- **Lỗi lúc commit làm mất dữ liệu mà vẫn báo thành công (CS-103).** `SaveChanges` xong thì EF coi giá trị mới là đã lưu; commit hỏng, database rollback nhưng `ChangeTracker` không. Lần chạy lại đọc trúng entity cũ trong bộ nhớ, thấy không có gì thay đổi nên không ghi.
+  - Dùng `db.InTransactionAsync(...)`: từ lần chạy thứ hai nó tự gọi `ChangeTracker.Clear()`. Tự viết `CreateExecutionStrategy()` thì phải tự gọi `Clear()` ở đầu khối.
+  - **Entity cần sửa phải được nạp bên trong khối.** Entity nạp từ trước bị bỏ theo dõi ở lần chạy lại, sửa nó sẽ không được lưu. Entity mới tạo từ trước thì được, miễn là `Add` nằm trong khối.
+  - Không gọi `Clear()` vô điều kiện trong hàm dùng chung: nơi gọi có thể đang giữ thay đổi chưa lưu.
+  - Test: `CommitRetryTests` ép lỗi `40001` đúng lúc commit (`ProbedApiFactory`). Thêm thao tác ghi quan trọng thì thêm ca ở đó.
 
 ## 6. Khóa dòng khi nộp bài / lưu đáp án (D-21)
 
@@ -120,7 +125,7 @@ Danh sách các lỗi cụ thể, rất dễ mắc khi triển khai stack này. 
 - Query đọc: `AsNoTracking()` và `Select` thẳng sang DTO.
 - Tải lượt thi cho học viên: **một** query lấy câu hỏi, option và câu trả lời (projection), không lặp theo từng câu.
 - Chấm điểm: tải toàn bộ `ExamQuestions` của version cùng option / đáp án chấp nhận một lần, rồi chấm trong bộ nhớ.
-- Bật `QuerySplittingBehavior.SplitQuery` khi `Include` nhiều collection.
+- Gọi `AsSplitQuery()` khi `Include` từ hai collection cùng cấp trở lên. Không tách thì số dòng nhân lên: đề 20 quy tắc bốc × 100 câu × 4 phương án thành 160.000 dòng, mỗi dòng lặp lại nội dung câu hỏi (CS-102). `PoolQueryRowsTests` đếm số dòng của truy vấn lớn nhất.
 - Log cảnh báo khi một request thực hiện trên 20 query (dev).
 
 ## 13. Lộ đáp án qua serialize
@@ -199,6 +204,8 @@ Danh sách các lỗi cụ thể, rất dễ mắc khi triển khai stack này. 
 ## 19c. Phát hiện khi triển khai Docker / Nginx
 
 - **`location /x/` (có `/` cuối) + `proxy_pass` làm Nginx trả 301 cho request `/x`** (không có `/` cuối). Với `location /api/media/`, `POST /api/media` (upload ảnh) bị chuyển hướng và hỏng — chỉ lộ ra khi đi qua Nginx, không lộ khi dev qua Vite proxy. Cách làm: thêm `location = /api/media` khớp chính xác; bật `absolute_redirect off` để redirect giữ đúng host / cổng (container nghe 80, bên ngoài 8080).
+- **Sau Cloudflare Tunnel, `$remote_addr` là địa chỉ của tunnel và `$scheme` là `http`** cho mọi khách. Mọi thứ dựa trên IP hoặc `Request.IsHttps` (rate limit, audit, cờ `Secure`) sai mà không báo lỗi. Trong Nginx dùng `$client_proto` thay cho `$scheme` khi báo cho API; thêm file template mới thì phải định nghĩa biến này. Không lấy IP từ `X-Forwarded-For` của Cloudflare: phần đầu do khách tự gửi (D-103).
+- **Biến `${X}` trong template Nginx chỉ được thay khi biến môi trường tồn tại.** Thêm biến mới thì đặt mặc định bằng `ENV` trong Dockerfile, nếu không image mới chạy với file compose cũ sẽ không khởi động. Giá trị người vận hành tự gõ phải được kiểm trong `/docker-entrypoint.d/*.envsh` trước khi render: Nginx gặp giá trị sai là dừng, trong khi `docker compose up -d` vẫn báo thành công.
 - **Ảnh `loading="lazy"` không tải khi tab bị ẩn**: kiểm tra tự động trên trình duyệt ẩn sẽ thấy ảnh `complete=false` dù server trả đúng — không phải lỗi.
 
 ## 19d. Phát hiện khi làm ảnh bài làm, email và ngân hàng nhỏ (D-80, D-81)

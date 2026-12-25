@@ -1,0 +1,48 @@
+# Dùng cho deploy/nginx/test/run.sh: Nginx với cấu hình trong repo, một API giả in lại header nhận được, và hai máy gọi
+# tới có địa chỉ cố định (tunnel, stranger). Mạng riêng, không mở cổng ra ngoài.
+name: elearning-nginx-test
+
+services:
+  api:
+    image: nginx:1.29-alpine
+    volumes:
+      - ./echo-api.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [test]
+
+  web:
+    image: ${WEB_IMAGE:-nginx:1.29-alpine}
+    environment:
+      API_UPSTREAM: api:8080
+      TUNNEL_IP: ${TEST_TUNNEL_IP:-172.31.77.10}
+    volumes:
+      - ../conf.d:/etc/nginx/templates:ro
+      - ../snippets:/etc/nginx/snippets:ro
+      - ../tls:/etc/nginx/templates-tls:ro
+      - ../15-tunnel-ip.envsh:/test/15-tunnel-ip.envsh:ro
+    # Entrypoint chỉ nạp file có quyền chạy, mà file gắn từ ngoài vào thì không chắc có
+    entrypoint: ["sh", "-c", "install -m 755 /test/15-tunnel-ip.envsh /docker-entrypoint.d/ && exec /docker-entrypoint.sh \"$$@\"", "sh"]
+    command: ["nginx", "-g", "daemon off;"]
+    networks: [test]
+    depends_on: [api]
+
+  tunnel:
+    image: curlimages/curl:8.14.1
+    entrypoint: ["sleep", "600"]
+    init: true
+    networks:
+      test:
+        ipv4_address: 172.31.77.10
+
+  stranger:
+    image: curlimages/curl:8.14.1
+    entrypoint: ["sleep", "600"]
+    init: true
+    networks:
+      test:
+        ipv4_address: 172.31.77.11
+
+networks:
+  test:
+    ipam:
+      config:
+        - subnet: 172.31.77.0/24

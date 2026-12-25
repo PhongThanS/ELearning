@@ -5,7 +5,8 @@ import { RouterProvider, createMemoryRouter } from "react-router";
 import { AuthContext, type AuthContextValue } from "../features/auth/useAuth";
 import { Permissions } from "../constants/permissions";
 import { adminApi, questionReportsApi } from "../services/api";
-import { AdminLayout, PlayerLayout, StudentLayout } from "./Layouts";
+import { fail, fakeServer } from "../test/fakeServer";
+import { AdminLayout, PlayerLayout, PublicLayout, StudentLayout } from "./Layouts";
 
 vi.mock("../app/pageLoaders", () => ({ prefetchPages: () => undefined }));
 // jsdom không tính CSS: chỉ kiểm tra trạng thái đóng mở, còn kích thước do TESTER đo trên trình duyệt
@@ -137,5 +138,25 @@ describe("cổng học viên (AC-401, AC-402)", () => {
     expect(document.body.dataset.portal).toBe("student");
     await act(() => router.navigate("/admin/payroll"));
     expect(document.body.dataset.portal).toBe("admin");
+  });
+});
+
+describe("trang đăng nhập (CS-108)", () => {
+  it("khung trang không gọi API nào: người chưa đăng nhập chỉ nhận 401 và tốn giới hạn theo IP", async () => {
+    const server = fakeServer(() => fail(401, "TOKEN_INVALID"));
+    const router = createMemoryRouter([{ path: "/login", element: <PublicLayout />, children: [{ index: true, element: <p>Form</p> }] }], {
+      initialEntries: ["/login"],
+    });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    server.restore();
+    expect(screen.getByText("Form")).toBeInTheDocument();
+    expect(server.urls()).toEqual([]);
   });
 });

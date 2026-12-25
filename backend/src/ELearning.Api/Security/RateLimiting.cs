@@ -35,29 +35,45 @@ public static class RateLimitPolicies
                 $"refresh:{IpKey(ctx)}",
                 _ => FixedWindow(Limit("AuthRefreshPerMinute", 1200))));
 
-            options.AddPolicy(AttemptWrite, ctx => RateLimitPartition.GetTokenBucketLimiter(
-                $"attempt-write:{UserKey(ctx)}",
-                _ => new TokenBucketRateLimiterOptions
-                {
-                    TokenLimit = Limit("AttemptWriteBurst", 20),
-                    TokensPerPeriod = Limit("AttemptWritePerMinute", 60),
-                    ReplenishmentPeriod = TimeSpan.FromMinutes(1),
-                    QueueLimit = 0,
-                    AutoReplenishment = true,
-                }));
+            options.AddPolicy(AttemptWrite, ctx => UserId(ctx) is { } userId
+                ? RateLimitPartition.GetTokenBucketLimiter(
+                    $"attempt-write:{userId}",
+                    _ => new TokenBucketRateLimiterOptions
+                    {
+                        TokenLimit = Limit("AttemptWriteBurst", 20),
+                        TokensPerPeriod = Limit("AttemptWritePerMinute", 60),
+                        ReplenishmentPeriod = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                        AutoReplenishment = true,
+                    })
+                : AnonymousPartition(ctx));
 
-            options.AddPolicy(AttemptAction, ctx => RateLimitPartition.GetFixedWindowLimiter(
-                $"attempt-action:{UserKey(ctx)}",
-                _ => FixedWindow(Limit("AttemptActionPerMinute", 10))));
+            options.AddPolicy(AttemptAction, ctx => UserId(ctx) is { } userId
+                ? RateLimitPartition.GetFixedWindowLimiter(
+                    $"attempt-action:{userId}",
+                    _ => FixedWindow(Limit("AttemptActionPerMinute", 10)))
+                : AnonymousPartition(ctx));
 
-            // Mặc định cho mọi endpoint còn lại
+            // GlobalLimiter chạy trước policy và áp cho mọi request, nên phải tự bỏ qua endpoint đã có giới hạn riêng
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
-                RateLimitPartition.GetFixedWindowLimiter(
-                    $"default:{UserKey(ctx)}",
-                    _ => FixedWindow(Limit("DefaultPerMinute", 300))));
+            {
+                if (ctx.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>() is not null)
+                {
+                    return RateLimitPartition.GetNoLimiter("own-policy");
+                }
+
+                return UserId(ctx) is { } userId
+                    ? RateLimitPartition.GetFixedWindowLimiter($"default:{userId}", _ => FixedWindow(Limit("DefaultPerMinute", 300)))
+                    : AnonymousPartition(ctx);
+            });
         });
 
         return services;
+
+        // Chưa đăng nhập hoặc token đã hết hạn: cả phòng thi chung một IP dùng chung mức này
+        RateLimitPartition<string> AnonymousPartition(HttpContext ctx) => RateLimitPartition.GetFixedWindowLimiter(
+            $"anonymous:{IpKey(ctx)}",
+            _ => FixedWindow(Limit("AnonymousPerMinute", 3000)));
     }
 
     private static FixedWindowRateLimiterOptions FixedWindow(int permitLimit) => new()
@@ -70,8 +86,7 @@ public static class RateLimitPolicies
 
     private static string IpKey(HttpContext ctx) => ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
-    private static string UserKey(HttpContext ctx) =>
-        ctx.User.FindFirst(AuthClaimTypes.Subject)?.Value is { } userId ? $"u:{userId}" : $"ip:{IpKey(ctx)}";
+    private static string? UserId(HttpContext ctx) => ctx.User.FindFirst(AuthClaimTypes.Subject)?.Value;
 
     private static async ValueTask WriteRejectionAsync(OnRejectedContext context, CancellationToken ct)
     {

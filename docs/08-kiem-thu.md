@@ -58,6 +58,7 @@
 - Đăng nhập sai 5 lần → `ACCOUNT_LOCKED`.
 - Vô hiệu hóa user → request tiếp theo (sau khi xóa cache) trả 401.
 - Vượt rate limit login → 429.
+- **IP và giao thức sau proxy (D-103):** API chỉ tin Nginx (`ReverseProxyTests`: IP lưu trong phiên, cờ `Secure` của cookie). Nginx chỉ tin `TUNNEL_IP`: `bash deploy/nginx/test/run.sh` chạy Nginx thật với cấu hình trong repo, gồm ca giả header, ca 1000 khách qua tunnel không bị tính chung giới hạn, và ca viết sai `TUNNEL_IP` (cảnh báo, trang vẫn chạy; script cập nhật dừng sớm).
 
 **Tính toàn vẹn:**
 - Lượt thi đã nộp không nhận thêm câu trả lời → 409 `ATTEMPT_NOT_IN_PROGRESS`.
@@ -109,6 +110,8 @@
 - **Ảnh bài làm:** chỉ có ảnh vẫn là đã trả lời; đang tải thì chưa nộp được; lỗi thì thử lại hoặc nộp không kèm ảnh.
 - **Timer:** tính từ `clockOffsetMs` (giả lập đồng hồ máy lệch 10 phút vẫn hiển thị đúng); hết giờ thì gọi submit.
 - Hộp thoại nộp bài ghi số câu chưa trả lời, đang đánh dấu và chưa lưu.
+- **Lưu lỗi và nộp bài (D-98)** (`saveAndSubmit.test.tsx`, đồng hồ giả lập và server giả ở `src/test/fakeServer.ts`): lịch thử lại trong 10 phút; câu bị từ chối không chặn câu khác; không có hai request lưu cùng chạy; còn câu chưa lưu thì không nộp; hết giờ thì nộp chậm nhất 25 giây sau hạn, kể cả khi đồng hồ máy lệch 10 phút; chỉ kết thúc một lần.
+- **Phiên đăng nhập khi máy chủ lỗi** (`session.test.ts`, `sessionRestore.test.tsx`): mất mạng, 5xx, 429 không đăng xuất; 401 / 403 thì đăng xuất.
 - Trang kết quả: điểm bị ẩn; xem lại bài.
 - **Tab Sửa nội dung (D-79)** (`editContent.test.tsx`): sửa đáp án hỏi lý do một lần; sửa chữ tạo bản nháp; lỗi giữa chừng không gửi lại câu đã lưu; rời trang khi chưa lưu thì hỏi lại.
 - **Cân đối điểm (D-82)** (`scoreBalance.test.ts`, `scoreBalanceCard.test.tsx`): 10 điểm chia 30 câu ra đúng tổng 10; chỉ lưu khi bấm Áp dụng.

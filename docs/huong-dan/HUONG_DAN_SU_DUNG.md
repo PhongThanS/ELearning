@@ -89,7 +89,7 @@ Gồm các đề tính điểm bạn được làm và đề luyện được gi
 | Điền đáp án | Đáp án là số: điền vào các ô, mỗi ô một ký tự. Đáp án là chữ: gõ vào ô trả lời | Đúng thì trọn điểm |
 | Tự luận | Làm ra giấy, chụp ảnh rồi gửi | Giáo viên chấm, hoặc không tính điểm. Đầu câu có ghi rõ |
 
-**Lưu bài.** Bài tự lưu trong lúc làm. Nhìn dòng trạng thái: **Đã lưu** là yên tâm; **Chưa lưu — đang thử lại** thì đừng đóng trang.
+**Lưu bài.** Bài tự lưu trong lúc làm. Nhìn dòng trạng thái: **Đã lưu** là yên tâm; **Chưa lưu — đang thử lại** thì đừng đóng trang. **Chưa lưu được câu …** thì sửa lại câu đó.
 
 **Mất mạng hoặc hỏng máy.** Đăng nhập lại, kể cả trên máy khác, rồi bấm **Tiếp tục làm bài**. Câu đã lưu vẫn còn, nhưng đồng hồ vẫn chạy.
 
@@ -117,6 +117,12 @@ Mỗi câu tối đa 10 ảnh, mỗi ảnh tối đa 10 MB, nhận JPG, PNG, HEI
 1. Bấm **Nộp bài**.
 2. Xem số câu còn trống, câu đang đánh dấu và câu chưa lưu.
 3. Bấm **Nộp bài** để xác nhận, hoặc **Làm tiếp**.
+
+Nếu hiện **Chưa nộp: còn … câu chưa lưu** thì bài chưa được nộp:
+
+- **Thử lại**: lưu lại rồi nộp. Nên chọn cách này trước.
+- **Vẫn nộp**: nộp ngay. Các câu chưa lưu được chấm theo bản đã lưu trước đó, hoặc tính là bỏ trống.
+- **Làm tiếp**: quay lại bài, hệ thống vẫn tự thử lưu.
 
 Nộp rồi thì không sửa được. Hết giờ thì hệ thống tự nộp các câu đã lưu.
 

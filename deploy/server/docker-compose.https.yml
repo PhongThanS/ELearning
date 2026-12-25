@@ -1,5 +1,5 @@
 # HTTPS do Nginx tự phục vụ (TLS + HSTS, HTTP chuyển hướng sang HTTPS).
-#   docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
+#   .env: COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml (Windows: dấu ; thay cho :), rồi docker compose up -d
 # Chuẩn bị: đặt fullchain.pem và privkey.pem vào ${CERT_DIR:-./certs}; đặt SERVER_NAME và
 # PUBLIC_ORIGIN=https://<domain> trong .env. Template HTTPS có sẵn trong image web.
 

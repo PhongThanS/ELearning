@@ -251,13 +251,7 @@ internal sealed class ExamService(
 
     public async Task<Result> DeleteAsync(Guid id, bool force, CancellationToken ct)
     {
-        var exam = await db.Exams
-            .Include(e => e.Assignments)
-            .Include(e => e.Versions).ThenInclude(v => v.Questions).ThenInclude(q => q.Options)
-            .Include(e => e.Versions).ThenInclude(v => v.Questions).ThenInclude(q => q.AcceptedAnswers)
-            .Include(e => e.Versions).ThenInclude(v => v.PoolRules)
-            .SingleOrDefaultAsync(e => e.Id == id, ct);
-        if (exam is null)
+        if (!await db.Exams.AnyAsync(e => e.Id == id, ct))
         {
             return ExamNotFound;
         }
@@ -277,8 +271,20 @@ internal sealed class ExamService(
         }
 
         var imageKeys = new List<string>();
-        await db.InTransactionAsync(async () =>
+        var deleted = await db.InTransactionAsync(async () =>
         {
+            var exam = await db.Exams
+                .Include(e => e.Assignments)
+                .Include(e => e.Versions).ThenInclude(v => v.Questions).ThenInclude(q => q.Options)
+                .Include(e => e.Versions).ThenInclude(v => v.Questions).ThenInclude(q => q.AcceptedAnswers)
+                .Include(e => e.Versions).ThenInclude(v => v.PoolRules)
+                .AsSplitQuery()
+                .SingleOrDefaultAsync(e => e.Id == id, ct);
+            if (exam is null)
+            {
+                return false;
+            }
+
             if (attemptCount > 0)
             {
                 imageKeys = await db.Database.SqlQuery<string>($"""
@@ -348,6 +354,11 @@ internal sealed class ExamService(
             await db.SaveChangesAsync(ct);
             return true;
         }, ct);
+        if (!deleted)
+        {
+            return ExamNotFound;
+        }
+
         // Xóa file sau khi commit: xóa trước mà transaction hỏng thì mất ảnh của bài vẫn còn
         imageKeys.ForEach(answerImages.Delete);
         return Result.Success();
@@ -443,6 +454,7 @@ internal sealed class ExamService(
             .Include(e => e.Versions).ThenInclude(v => v.Questions).ThenInclude(q => q.Options)
             .Include(e => e.Versions).ThenInclude(v => v.Questions).ThenInclude(q => q.AcceptedAnswers)
             .Include(e => e.Versions).ThenInclude(v => v.PoolRules)
+            .AsSplitQuery()
             .SingleOrDefaultAsync(e => e.Id == id, ct);
         if (source is null)
         {

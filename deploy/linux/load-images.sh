@@ -25,6 +25,10 @@ if [ "$HEAD_SHA" != "$EXPECTED" ]; then
   exit 1
 fi
 
+# shellcheck source=../scripts/lib.sh
+. deploy/scripts/lib.sh
+check_tunnel_ip
+
 # Có chứng chỉ trong deploy/certs thì dùng cấu hình HTTPS, không thì HTTP mặc định
 COMPOSE=(docker compose -f docker-compose.yml)
 if [ -f deploy/certs/fullchain.pem ]; then
@@ -76,6 +80,13 @@ for i in $(seq 1 40); do
   if curl -fsS "http://localhost:${HTTP_PORT}/health/ready" >/dev/null 2>&1 \
      || curl -fsSk "https://localhost/health/ready" >/dev/null 2>&1; then
     echo "OK: hệ thống đã chạy."
+    # Chưa có tài khoản DB riêng cho API thì nhắc ở đây, vì ít người xem log của service db-role
+    "${COMPOSE[@]}" logs --no-log-prefix --tail 5 db-role | grep 'CẢNH BÁO' || true
+    # Container web cảnh báo khi TUNNEL_IP viết sai hoặc không có tác dụng
+    "${COMPOSE[@]}" logs --no-log-prefix web | grep '^CẢNH BÁO.*TUNNEL_IP' | tail -n 1 || true
+    if [ -z "${TUNNEL_IP:-}" ] && pgrep -x cloudflared >/dev/null; then
+      echo "CẢNH BÁO: máy này chạy Cloudflare Tunnel nhưng .env chưa có TUNNEL_IP: mọi khách bị tính chung một IP (docs/09-van-hanh.md mục 5.10)."
+    fi
     rm -f "$ARCHIVE"
     docker image prune -f >/dev/null
     exit 0
@@ -83,5 +94,5 @@ for i in $(seq 1 40); do
   sleep 3
 done
 
-echo "LỖI: /health/ready không trả về OK. Xem log: docker compose logs --tail=100 api migrate" >&2
+echo "LỖI: /health/ready không trả về OK. Xem log: docker compose logs --tail=100 web api migrate" >&2
 exit 1

@@ -29,8 +29,29 @@ jobs:
           docker compose -f deploy/server/docker-compose.yml --env-file deploy/server/.env.example config -q
           docker compose -f deploy/server/docker-compose.yml -f deploy/server/docker-compose.https.yml --env-file deploy/server/.env.example config -q
 
+          # Dòng COMPOSE_FILE mẫu trong .env.example phải giữ được cổng 443 khi chạy lệnh docker compose không kèm -f
+          for dir in . deploy/server; do
+            files=$(sed -n 's/^# COMPOSE_FILE=//p' $dir/.env.example)
+            (cd $dir && COMPOSE_FILE="$files" docker compose --env-file .env.example config web) | grep 'published: "443"'
+          done
+
+          # Service db-role viết hai lần vì máy chủ chỉ tải một file compose: hai bản phải giống nhau
+          block() { sed -n '/^  db-role:/,/^$/p' "$1"; }
+          test -n "$(block docker-compose.yml)"
+          diff <(block docker-compose.yml) <(block deploy/server/docker-compose.yml)
+
       - name: Build images (api, migrator, web)
         run: docker compose build
+
+      # Qua Cloudflare Tunnel: đúng IP và giao thức của khách, không tin header giả (CS-109, CS-113)
+      - name: Nginx behind Cloudflare Tunnel
+        run: |
+          WEB_IMAGE=elearning-web:local bash deploy/nginx/test/run.sh
+          # Compose cũ chưa có TUNNEL_IP thì image mới vẫn phải khởi động được
+          docker run --rm --add-host api:127.0.0.1 elearning-web:local nginx -t
+          # Gõ sai TUNNEL_IP: image thật phải cảnh báo và vẫn khởi động được
+          docker run --rm --add-host api:127.0.0.1 -e TUNNEL_IP=172.28.0.1:8080 elearning-web:local nginx -t 2>&1 | tee /tmp/tunnel.log
+          grep 'TUNNEL_IP=172.28.0.1:8080 không hợp lệ' /tmp/tunnel.log
 
       - name: Smoke test full stack
         run: |
@@ -39,13 +60,47 @@ jobs:
           curl -fsS http://localhost:8080/health/ready
           curl -fsS -o /dev/null http://localhost:8080/
           curl -fsSI http://localhost:8080/ | grep -i "content-security-policy"
+          # API không được chạy bằng tài khoản quản trị (CS-115)
+          users=$(docker compose exec -T postgres psql -U postgres -d elearning_db -At -c "SELECT DISTINCT usename FROM pg_stat_activity WHERE client_addr IS NOT NULL")
+          echo "API kết nối bằng: $users"
+          test "$users" = elearning_app
+          # Cookie phiên có Secure khi khách vào bằng HTTPS qua tunnel, không có khi vào thẳng bằng HTTP.
+          # curl từ máy chạy CI tới cổng 8080 mang địa chỉ gateway, giống cloudflared cài trên máy chủ.
+          login() {
+            curl -fsS -o /dev/null -D - -H 'Content-Type: application/json' -H 'X-Requested-With: XMLHttpRequest' "$@" \
+              -d "$(jq -n --arg p "$(grep '^ADMIN_INITIAL_PASSWORD=' .env | cut -d= -f2-)" '{userName: "admin", password: $p}')" \
+              http://localhost:8080/api/auth/login | grep -i '^set-cookie:'
+          }
+          TUNNEL_IP=172.28.0.1 docker compose up -d web
+          for i in $(seq 1 30); do curl -fsS http://localhost:8080/health/ready && break; sleep 1; done
+          login -H 'CF-Connecting-IP: 203.0.113.9' -H 'X-Forwarded-Proto: https' | grep -i '; secure'
+          if login | grep -i '; secure'; then echo "Cookie có Secure khi vào bằng HTTP"; exit 1; fi
+          docker compose up -d web
+          for i in $(seq 1 30); do curl -fsS http://localhost:8080/health/ready && break; sleep 1; done
+
+      # Chạy bằng root như cron trên máy chủ (thư mục backups/ do Docker tạo thuộc về root)
+      - name: Backup and restore test
+        run: |
+          code=0; sudo deploy/scripts/backup.sh full || code=$?
+          test "$code" = 2   # kiểu gọi của bản SQL Server cũ phải bị từ chối
+          mkdir offsite
+          stale=backups/.elearning_db_auto_20260101T000000Z.dump.partial
+          sudo touch "$stale"   # file dở của một lần bị kill -9: lần chạy sau phải dọn
+          sudo BACKUP_OFFSITE_TARGET="$PWD/offsite" deploy/scripts/backup.sh
+          sudo test ! -e "$stale"
+          sudo sh -c 'ls offsite/*_auto_*.dump'
+          sudo deploy/scripts/restore-test.sh
+          # Tên database có gạch ngang: đã sao lưu được thì phải khôi phục được
+          sudo sh -c 'deploy/scripts/restore.sh --target thi-2026 "$(basename "$(ls offsite/*_auto_*.dump)")"'
+          sudo DB_NAME=thi-2026 deploy/scripts/backup.sh
+          sudo DB_NAME=thi-2026 deploy/scripts/restore-test.sh
 
       - name: Monitoring checks
         run: |
           # /health/alerts chỉ dùng nội bộ: qua Nginx phải là 404
           test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/health/alerts)" = 404
-          # Một vòng monitor.sh trong mạng compose; chưa có backup nên bỏ kiểm tra backup
-          docker compose run --rm --no-deps -e MONITOR_ONCE=1 -e BACKUP_FULL_MAX_AGE_HOURS= -e BACKUP_LOG_MAX_AGE_MINUTES= monitor
+          # Một vòng monitor.sh trong mạng compose, gồm cả kiểm tra có bản sao lưu mới; ổ đĩa của máy CI vốn gần đầy
+          docker compose run --rm --no-deps -e MONITOR_ONCE=1 -e DISK_MAX_USED_PERCENT=99 monitor
 
       # Chạy cả 4 kịch bản k6 với ít VU: kiểm tra kịch bản còn khớp API và các ngưỡng về tính đúng
       # (không 5xx, mỗi học viên 1 lượt, nộp idempotent, job tự nộp). Đo hiệu năng thật chạy trên staging.

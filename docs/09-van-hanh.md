@@ -30,7 +30,7 @@
 - Chuỗi kết nối (PostgreSQL, định dạng Npgsql). Mặc định cho dev trong `appsettings.Development.json`:
   `Host=localhost;Port=5432;Database=elearning_db;Username=postgres;Password=postgres;Include Error Detail=true`
   Máy khác thì ghi đè bằng user-secrets hoặc biến môi trường `ConnectionStrings__DefaultConnection`.
-- `Include Error Detail=true` đưa giá trị dữ liệu vào thông báo lỗi của PostgreSQL (và vào log). Hữu ích khi dev; các file compose hiện cũng bật ở Production — nên tắt khi dữ liệu thật nhạy cảm.
+- `Include Error Detail=true` đưa giá trị dữ liệu vào thông báo lỗi của PostgreSQL (và vào log API), nên chỉ bật ở dev. Các file compose không bật.
 - Gửi tin Zalo: section `Zalo` (mặc định tắt) — xem mục 7b.
 - Email bài nộp: section `Email` (mặc định `Mode = OFF`) — xem mục 5.5. Khối trên chỉ ghi các khóa chính; còn `Email:Host`, `Username`, `Password`, `From` (đặt bằng biến môi trường), `WorkerEnabled`, `PollSeconds` (15), `BatchSize` (50).
 - Tùy chọn ít dùng: `Exam:ExpirationWorkerEnabled` (tắt job tự nộp trên một instance), `Monitoring:SnapshotEnabled`.
@@ -65,7 +65,7 @@ Tạo builder
 - API chạy bằng `dotnet run --project src/ELearning.Api --launch-profile http` (cổng 5136), hoặc từ Visual Studio / `dotnet watch`.
 - Frontend chạy bằng `npm run dev` (cổng 5173; Vite proxy `/api` và `/health` → `http://localhost:5136`).
 
-`docker-compose.yml` ở gốc repo chạy cả hệ thống (`postgres`, `migrate`, `seed`, `media-init`, `api`, `web`, `monitor`) ở chế độ Production, dùng khi muốn chạy thử cả stack (mục 5.1).
+`docker-compose.yml` ở gốc repo chạy cả hệ thống (`postgres`, `migrate`, `db-role`, `seed`, `media-init`, `api`, `web`, `monitor`) ở chế độ Production, dùng khi muốn chạy thử cả stack (mục 5.1).
 
 Seed dữ liệu cho Development (tự chạy mỗi lần API khởi động ở Development):
 - Tài khoản `admin` (`Seed:AdminPassword`), `teacher01`, `student01`, `student02` (`Seed:DevPassword`; riêng `teacher01` dùng mật khẩu dev cố định trong `DatabaseSeeder`); tất cả có `MustChangePassword = false`. Mật khẩu dev mặc định nằm trong `appsettings.Development.json`.
@@ -86,7 +86,18 @@ Seed dữ liệu cho Development (tự chạy mỗi lần API khởi động ở
   - Service `migrate` trong compose chạy bundle **trước** khi API mới khởi động; lỗi thì các service sau không chạy.
 - **Không gọi `Database.Migrate()` lúc khởi động** ở Staging / Production, vì nhiều instance sẽ chạy migration cùng lúc, và tài khoản ứng dụng không nên có quyền DDL.
 - Migration phải tương thích ngược với phiên bản API đang chạy (mở rộng trước, thu hẹp sau). Không đổi tên cột hay xóa cột trong cùng một lần deploy.
-- **Tài khoản DB (hiện trạng):** `migrate`, `seed` và `api` đều kết nối bằng cùng một tài khoản `POSTGRES_USER` (mặc định `postgres`, superuser). Mục tiêu thiết kế là API dùng tài khoản riêng chỉ có quyền đọc / ghi dữ liệu, không có quyền DDL; phần này **chưa làm lại cho PostgreSQL** (`deploy/sql/init-app-login.sql` là script SQL Server cũ, không dùng được). Xem mục 10.
+- **Tài khoản DB (D-101, CS-115):**
+
+  | Tài khoản | Ai dùng | Quyền |
+  |---|---|---|
+  | `POSTGRES_USER` (`postgres`) | `migrate`, `db-role`, sao lưu và khôi phục, người vận hành | Quản trị |
+  | `DB_APP_USER` (`elearning_app`) | `seed`, `api` | Đọc, thêm, sửa, xóa dữ liệu; không đổi được cấu trúc bảng, không đọc được file trên máy chủ. `__EFMigrationsHistory` chỉ đọc |
+
+  - Service `db-role` tạo tài khoản và cấp quyền sau `migrate`, chạy lại ở mỗi lần `docker compose up -d` nên bảng mới luôn có quyền.
+  - **`.env` cũ chưa có `DB_APP_USER` và `DB_APP_PASSWORD`** thì API vẫn chạy bằng tài khoản quản trị, kèm cảnh báo ở cuối `load-images.sh`, `update.ps1` và trong `docker compose logs db-role`. Chuyển sang tài khoản riêng: thêm hai dòng đó vào `.env` (mật khẩu: `openssl rand -hex 24`), rồi `docker compose up -d` (server HTTPS trực tiếp: xem `COMPOSE_FILE` ở mục 5.1 trước). Chỉ đặt một trong hai dòng thì `db-role` báo lỗi và API không khởi động.
+  - Đổi mật khẩu: sửa `DB_APP_PASSWORD`, rồi `docker compose up -d` (server HTTPS trực tiếp: xem `COMPOSE_FILE` ở mục 5.1 trước).
+  - Code API không được tạo hay sửa bảng lúc chạy; mọi thay đổi cấu trúc nằm trong migration. API test chạy bằng tài khoản có đúng các quyền này. Cần thêm quyền thì sửa cả `db-role` ở hai file compose và `SqlServerTestDatabase.CreateAppUserAsync`.
+  - Lùi về bản cũ: image API cũ chạy được với tài khoản mới (chỉ ghi một cảnh báo khi không tạo được bảng `SystemSettings` đã có sẵn).
 - Lịch sử migration bắt đầu từ `InitialPostgreSql`; database SQL Server cũ không nâng cấp được bằng migration.
 
 ## 5. Kiến trúc triển khai
@@ -101,10 +112,10 @@ Nginx (TLS, gzip, CSP/HSTS headers, rate limit thô)
                       PostgreSQL 17  (+ thư mục MEDIA_DIR trên đĩa: ảnh câu hỏi, ảnh bài làm trong answers/)
 ```
 
-Máy chủ hiện tại không mở cổng ra Internet mà đi qua **Cloudflare Tunnel** (service `tunnel` trong `deploy/server/docker-compose.yml`, trỏ tới `http://web:80`); HTTPS do Cloudflare lo, Nginx chạy HTTP. Chi tiết: `deploy/server/README.md` mục 6.
+sclass.vn đi qua **Cloudflare Tunnel**: HTTPS do Cloudflare lo, Nginx chạy HTTP. `cloudflared` chạy trên máy chủ, hoặc là service `tunnel` trong `deploy/server/docker-compose.yml` (`docker-compose.yml` ở gốc repo không có service này). Bắt buộc đặt `TUNNEL_IP`, xem mục 5.10.
 
 - Frontend và API **cùng domain** (D-15).
-- Nginx gửi `X-Forwarded-For` / `X-Forwarded-Proto`; API cấu hình `ForwardedHeaders` với `KnownProxies`.
+- Nginx gửi `X-Forwarded-For` / `X-Forwarded-Proto`; API cấu hình `ForwardedHeaders` với `KnownNetworks`.
 - Trang lỗi tĩnh (502/503) không để lộ thông tin nội bộ.
 - **Chỉ scale API ngang khi thực sự cần.** Khi chạy nhiều instance:
   - Cache permission / trạng thái user phải chuyển sang Redis, hoặc giảm TTL xuống 30 giây.
@@ -116,14 +127,13 @@ Máy chủ hiện tại không mở cổng ra Internet mà đi qua **Cloudflare 
 ### 5.1 Triển khai bằng Docker Compose (M10, đã làm)
 
 ```text
-docker-compose.yml          postgres → migrate → seed → media-init → api → web → monitor (build từ mã nguồn)
+docker-compose.yml          postgres → migrate → db-role → seed → media-init → api → web → monitor (build từ mã nguồn)
 docker-compose.prod.yml     override: Nginx HTTPS (80 → 443, HSTS), gắn chứng chỉ
 deploy/server/              compose cho máy chủ chỉ kéo image (+ docker-compose.https.yml, update.ps1, tunnel)
 backend/Dockerfile          target api (aspnet, user không phải root) và migrator (EF migration bundle)
 frontend/elearning-web/Dockerfile   build Vite → nginx (template envsubst)
 deploy/nginx/               cấu hình Nginx: header bảo mật, cache, proxy /api, trang lỗi tĩnh
-deploy/scripts/             monitor.sh, notify.sh, media-sync.sh, demo-data.mjs; backup.sh / restore*.sh (CHƯA chuyển sang PostgreSQL, mục 6)
-deploy/sql/init-app-login.sql       script SQL Server cũ, không còn dùng
+deploy/scripts/             backup.sh, restore.sh, restore-test.sh (mục 6); monitor.sh, notify.sh (mục 7); media-sync.sh, prune-backups.sh, lib.sh, demo-data.mjs
 .env.example                mọi bí mật / tham số (sao chép thành .env, không commit)
 ```
 
@@ -137,29 +147,42 @@ docker compose up -d --build
 **Thứ tự khởi động** (mỗi bước chỉ chạy khi bước trước thành công):
 1. `postgres` healthy (`pg_isready`). Dữ liệu nằm ở volume `pgdata`; `BACKUP_DIR` được gắn vào `/backups` trong container.
 2. `migrate`: migration bundle, kết nối bằng `POSTGRES_USER`.
-3. `seed`: `--seed` (role, permission, admin khởi tạo), rồi thoát.
-4. `media-init`: đặt quyền thư mục ảnh `MEDIA_DIR` (gắn vào `/var/lib/elearning/media`) cho user của API (uid 1654), kể cả file chép lại khi khôi phục.
-5. `api` (Kestrel HTTP 8080, chỉ trong mạng nội bộ) và `web` (Nginx, cổng `HTTP_PORT`).
-6. `monitor` (mục 7.1). Trên máy chủ có thêm `tunnel` khi bật `COMPOSE_PROFILES=tunnel`.
+3. `db-role`: tạo tài khoản riêng của API và cấp quyền (mục 4).
+4. `seed`: `--seed` (role, permission, admin khởi tạo), rồi thoát.
+5. `media-init`: đặt quyền thư mục ảnh `MEDIA_DIR` (gắn vào `/var/lib/elearning/media`) cho user của API (uid 1654), kể cả file chép lại khi khôi phục.
+6. `api` (Kestrel HTTP 8080, chỉ trong mạng nội bộ) và `web` (Nginx, cổng `HTTP_PORT`).
+7. `monitor` (mục 7.1). Trên máy chủ có thêm `tunnel` khi bật `COMPOSE_PROFILES=tunnel`.
 
-**Production có HTTPS:** đặt `fullchain.pem`, `privkey.pem` vào `deploy/certs/`, đặt `SERVER_NAME`, `PUBLIC_ORIGIN=https://<domain>`, rồi
-`docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build`. Nếu TLS kết thúc ở load balancer phía trước thì giữ cấu hình HTTP và bật module realip của Nginx.
+**Production có HTTPS trực tiếp:** đặt `fullchain.pem`, `privkey.pem` vào `deploy/certs/`, đặt `SERVER_NAME`, `PUBLIC_ORIGIN=https://<domain>` và dòng sau trong `.env`, rồi `docker compose up -d --build`:
+
+```bash
+COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
+```
+
+> **Thiếu dòng `COMPOSE_FILE` thì mọi lệnh `docker compose up -d` trong tài liệu này chỉ đọc file gốc: `web` được tạo lại ở cổng `HTTP_PORT` và trang HTTPS (cổng 443) ngừng chạy.** Lỡ rồi thì thêm dòng đó và chạy lại `docker compose up -d`.
+
+- Kiểm tra trước khi chạy: `docker compose config web | grep published` phải có `443`.
+- Server có `docker-compose.override.yml` thì nối thêm `:docker-compose.override.yml`, vì khi đã đặt `COMPOSE_FILE` thì file này không còn được tự nạp.
+- Máy chủ kéo image dùng `docker-compose.https.yml` thay cho `docker-compose.prod.yml`. Trên Windows ngăn cách bằng `;` thay cho `:`.
+- `load-images.sh` và `update.sh` tự chọn file nên không phụ thuộc dòng này.
+- **Đi qua Cloudflare Tunnel, hoặc TLS kết thúc ở load balancer phía trước:** không đặt dòng này, giữ cấu hình HTTP. Tunnel thì đặt `TUNNEL_IP` (mục 5.10). Load balancer khác không gửi `CF-Connecting-IP`, nên phải sửa phần này trong `deploy/nginx/conf.d/default.conf.template`.
 
 **Máy chủ chỉ kéo image (không cần mã nguồn):** GitHub Actions `release.yml` build `elearning-api`, `elearning-migrator`, `elearning-web`, `elearning-monitor` và đẩy lên `ghcr.io/phongthans/*` (tag `latest`, `sha-xxxxxxx`, `x.y.z` khi đẩy tag `v*`). Máy chủ chỉ cần thư mục `deploy/server/` (compose + `.env`) rồi `docker compose pull && docker compose up -d`; chi tiết `deploy/server/README.md`. Template HTTPS và script giám sát nằm sẵn trong image.
 
 **Máy chủ Linux, build ở máy dev (cập nhật một cú bấm):** server giữ bản clone ở `/opt/elearning`; trên máy dev Windows bấm `deploy\linux\deploy.cmd` để build 3 image `linux/amd64`, `git push`, gửi image bằng `scp` rồi chạy `deploy/linux/load-images.sh` trên server qua SSH (`git reset --hard` → sao lưu `pg_dump` → `docker load` → `docker compose up -d --no-build` → chờ `/health/ready`; image cũ giữ tag `prev`). `deploy/linux/update.sh` (build trên server) chỉ là cách dự phòng. Mỗi người dùng khóa SSH riêng; cài đặt và quy trình ở `deploy/linux/README.md`.
 
 **Cập nhật phiên bản:**
+- Server HTTPS trực tiếp: `.env` phải có `COMPOSE_FILE` (ở trên) trước khi chạy các lệnh dưới đây.
 - Build từ mã nguồn: `docker compose build` → `docker compose up -d`.
 - Máy chủ kéo image: `docker compose pull && docker compose up -d`, hoặc trên Windows chạy `update.cmd` / `update.ps1` (chờ GitHub Actions build xong image của commit mới nhất → `pg_dump` database vào `BACKUP_DIR/before-update-*.dump`, giữ 10 bản → tải compose mới → pull → up → kiểm tra `/health/ready` và đúng phiên bản).
 - `migrate` / `seed` chạy lại (idempotent) trước khi `api` mới khởi động. Không deploy khi có đề đang mở (mục 5).
 - Quay lại bản cũ: đặt `IMAGE_TAG=sha-xxxxxxx` trong `.env` rồi pull + up (chỉ khi migration của bản mới còn tương thích).
 
 **Ghi chú:**
-- API tin `X-Forwarded-For` chỉ từ mạng compose `172.28.0.0/24` (`ReverseProxy:KnownNetworks`); Nginx **ghi đè** header này bằng IP thật của client, nên client không giả mạo được IP (rate limit theo IP phụ thuộc vào điều này).
+- API tin `X-Forwarded-For` chỉ từ mạng compose `172.28.0.0/24` (`ReverseProxy:KnownNetworks`); Nginx **ghi đè** header này bằng IP thật của client, nên client không giả mạo được IP (rate limit theo IP phụ thuộc vào điều này). Sau Cloudflare Tunnel, IP thật lấy theo mục 5.10.
 - Nginx: CSP `default-src 'self'` (chỉ `style-src` có `'unsafe-inline'` cho thuộc tính style của React), `X-Frame-Options DENY`, `nosniff`, HSTS chỉ qua HTTPS; `index.html` không cache, `/assets/*` cache 1 năm; `client_max_body_size 6m` cho import Excel, riêng `/api/questions/import-markdown/docx-*` (file đề Word, API nhận tối đa 30 MB) là `31m` và đường tải ảnh bài làm `/api/student/attempts/{id}/questions/{id}/images` (D-80, API nhận tối đa 10 MB mỗi ảnh) là `11m`, đường nạp ảnh đã chữa `/api/admin/attempts/{id}/questions/{id}/manual-grade/with-images` (D-95, tổng ảnh tối đa 30 MB) là `31m`; rate limit thô 200 request/giây/IP cho `/api`, trừ hai đường xem ảnh qua URL đã ký `/api/media/` và `/api/attempt-images/`; trang 50x tĩnh.
 - **Docker Desktop (Windows / Mac) chuyển tiếp cổng qua proxy**, nên mọi client hiện ra cùng một IP gateway (`172.28.0.1`) → rate limit theo IP gom chung. Chỉ dùng để chạy thử; máy chủ Linux (Docker Engine) giữ nguyên IP thật của client.
-- CI (`docker.yml`) dựng cả stack này trên mỗi thay đổi liên quan: kiểm tra file compose, build image, `/health/ready`, header CSP, `/health/alerts` bị chặn từ ngoài, một vòng `monitor`, và 4 kịch bản k6 ở chế độ smoke.
+- CI (`docker.yml`) dựng cả stack này trên mỗi thay đổi liên quan: kiểm tra file compose, build image, IP và giao thức của khách qua tunnel (`deploy/nginx/test/run.sh`, chạy được trên máy dev có Docker), `/health/ready`, header CSP, `/health/alerts` bị chặn từ ngoài, một vòng `monitor`, và 4 kịch bản k6 ở chế độ smoke.
 - Image `postgres:17-alpine`; không có giới hạn dung lượng theo license như SQL Server Express.
 
 ### 5.4 Mốc ghép nhận xét riêng và nhận xét nhóm (D-77)
@@ -252,7 +275,7 @@ for n in api web migrator; do docker tag elearning-$n:local elearning-$n:truoc-d
 ```bash
 cd /opt/elearning
 docker compose logs migrate
-docker compose up -d --no-build   # thêm các file -f docker-compose.prod.yml / override nếu server đang dùng
+docker compose up -d --no-build   # server HTTPS trực tiếp: .env phải có COMPOSE_FILE (mục 5.1)
 ```
 
 **Sau khi deploy:** `migrate` thoát mã 0, rồi đối chiếu số phiên bản đã chuyển và số lượt chờ chấm:
@@ -302,44 +325,196 @@ docker compose exec -T postgres psql -U postgres -d elearning_db -v ON_ERROR_STO
 - Bản nháp đã chuyển rồi được phát hành, và phiên bản tạo sau chuyển đổi, giữ nguyên `MANUAL`.
 - Khôi phục từ `pg_dump` chỉ là cách cuối, vì mất mọi bài nộp sau lúc deploy.
 
+### 5.9 Bộ nhớ, kết nối và truy vấn chậm
+
+Đặt trong `.env`; mặc định dành cho máy **4 GB RAM**. Đổi xong chạy `docker compose up -d` (server HTTPS trực tiếp: xem `COMPOSE_FILE` ở mục 5.1 trước). PostgreSQL khởi động lại, nên không làm khi có đề đang mở.
+
+| RAM của máy | `POSTGRES_SHARED_BUFFERS` | `POSTGRES_EFFECTIVE_CACHE_SIZE` | `POSTGRES_MEMORY_LIMIT` | `API_MEMORY_LIMIT` |
+|---|---|---|---|---|
+| 2 GB | `256MB` | `512MB` | `768m` | `768m` |
+| 4 GB (mặc định) | `512MB` | `1536MB` | `1536m` | `1536m` |
+| 8 GB | `2GB` | `5GB` | `4g` | `2g` |
+| 16 GB | `4GB` | `10GB` | `8g` | `4g` |
+
+- Các số là điểm bắt đầu, chưa đo trên server thật. Máy còn chạy việc khác thì chọn dòng thấp hơn.
+- Hai điều phải giữ: tổng hai giới hạn không quá 75% RAM; `POSTGRES_SHARED_BUFFERS` không quá một nửa `POSTGRES_MEMORY_LIMIT`, nếu không PostgreSQL bị dừng khi dùng hết phần được cấp. Giới hạn bằng `0` là không giới hạn.
+- API vượt giới hạn thì chỉ container `api` khởi động lại. Xem mức đang dùng: `docker stats --no-stream`.
+- `DB_MAX_POOL_SIZE` (50): số kết nối tối đa của API. PostgreSQL nhận 100; phần còn lại dành cho sao lưu, migration và `psql`. Chạy thêm API thì tổng của các API không quá 80.
+
+**Truy vấn chậm.** Truy vấn trên `POSTGRES_LOG_SLOW_MS` (500 ms) nằm trong `docker compose logs postgres`, không kèm giá trị tham số vì đó là dữ liệu của người dùng. Khi một câu lệnh **lỗi**, log của container `postgres` vẫn có thể chứa dữ liệu của dòng lỗi (`DETAIL`), nên không gửi log này ra ngoài.
+
+Thống kê cộng dồn dùng `pg_stat_statements`. Tạo extension **một lần** trên mỗi server, trong database `postgres` để không lẫn vào bản sao lưu của ứng dụng:
+
+```bash
+docker compose exec -T postgres psql -U postgres -d postgres -c 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements;'
+# 10 truy vấn tốn nhiều thời gian nhất
+docker compose exec -T postgres psql -U postgres -d postgres -c "SELECT calls, round(mean_exec_time) AS tb_ms, round(total_exec_time) AS tong_ms, left(query, 120) AS truy_van FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 10;"
+```
+
+### 5.10 IP và giao thức của khách sau Cloudflare Tunnel (D-103)
+
+Mọi request qua tunnel đến Nginx từ cùng một địa chỉ và bằng HTTP. `TUNNEL_IP` trong `.env` cho Nginx biết địa chỉ đó, để lấy IP và giao thức thật của khách từ header của Cloudflare. Thiếu biến này thì trang vẫn chạy, nhưng mọi người dùng chung một giới hạn đăng nhập và request, IP trong audit log sai, cookie phiên thiếu `Secure`.
+
+Chạy mọi lệnh dưới đây trên máy chủ, trong thư mục cài đặt.
+
+**Bước 1. Kiểm tra chứng chỉ:** `ls deploy/certs/fullchain.pem` (bản kéo image: `ls certs/fullchain.pem`). **Có file này thì dừng lại, hỏi người phát triển.** Server có cả tunnel lẫn chứng chỉ thì `load-images.sh` và `update.sh` tự chọn cấu hình HTTPS trực tiếp, và cấu hình này bỏ qua `TUNNEL_IP`.
+
+**Bước 2. Tìm địa chỉ của tunnel.** Mở `https://<tên miền>` bằng điện thoại, rồi chạy:
+
+```bash
+docker compose logs web --no-log-prefix --since 10m \
+  | awk -F'"' 'NF>7 && $(NF-1)!="-"{split($1,a," ");print a[1]}' | sort | uniq -c
+```
+
+Khi chưa đặt `TUNNEL_IP`, lệnh này phải ra một địa chỉ nội bộ (`172.…`, `192.168.…` hoặc `10.…`). Đối chiếu với bảng:
+
+| `cloudflared` chạy ở đâu | `TUNNEL_IP` |
+|---|---|
+| Cài trên máy chủ Linux, trỏ tới `http://localhost:<HTTP_PORT>` | `172.28.0.1` (gateway của mạng compose). Nên đặt thêm `HTTP_BIND` |
+| Cài trên máy Windows / Mac dùng Docker Desktop, trỏ tới `http://localhost:<HTTP_PORT>` | `172.28.0.1`, và **bắt buộc** đặt `HTTP_BIND=127.0.0.1`: ở đây mọi máy trong mạng LAN cũng hiện ra dưới địa chỉ này nên sẽ giả được IP |
+| Service `tunnel` trong `deploy/server/docker-compose.yml` | `172.28.0.250`: compose đặt địa chỉ này cho container. Đã đổi `DOCKER_SUBNET` thì chọn một địa chỉ cao trong dải đó. Không dùng địa chỉ gateway (`….1`) hay ngoài dải: **trang sẽ ngừng chạy** |
+| Một container khác | Địa chỉ lệnh trên in ra. Tạo lại container có thể đổi địa chỉ, khi đó phải sửa lại |
+
+Lệnh in ra nhiều địa chỉ hoặc địa chỉ không khớp bảng thì dừng lại, hỏi người phát triển.
+
+**Bước 3. Đặt giá trị.** Thêm `TUNNEL_IP=<địa chỉ>` vào `.env`: đúng một địa chỉ IPv4, viết liền sau dấu `=`, **không** kèm cổng, `http://`, dấu `<>` hay dải mạng (`/24`). Rồi deploy bản có D-103. Đã chạy bản đó rồi thì chỉ cần khởi động lại (trang gián đoạn vài giây):
+
+```bash
+docker compose up -d web
+docker compose up -d tunnel   # chỉ khi dùng service "tunnel" của deploy/server; lệnh trên không lỗi mới chạy
+```
+
+- `load-images.sh`, `update.sh` và `update.ps1` kiểm giá trị trước. Gõ sai thì chúng dừng với dòng `TUNNEL_IP … không hợp lệ`, bản cũ vẫn chạy. Sửa `.env` rồi chạy lại; trên server Linux không cần gửi lại image: `bash deploy/linux/load-images.sh $(git rev-parse HEAD)`.
+- **Dùng service `tunnel` thì không gộp thành một lệnh `docker compose up -d` khi vừa đổi `TUNNEL_IP`.** Docker từ chối địa chỉ sai hoặc ngoài dải sau khi đã dừng `web`, nên trang ngừng chạy. Tách hai lệnh thì `web` và tunnel cũ vẫn chạy. Riêng địa chỉ gateway thì tách ra tunnel vẫn dừng.
+
+Xem Nginx đã nhận chưa:
+
+```bash
+docker compose logs web --no-log-prefix | grep -E '^(CẢNH BÁO|Cloudflare Tunnel:)' | tail -n 1
+```
+
+| Kết quả | Nghĩa là |
+|---|---|
+| `Cloudflare Tunnel: nhận IP và giao thức của khách do … báo.` | Đã nhận, sang bước 4 |
+| `CẢNH BÁO: TUNNEL_IP=… không hợp lệ nên bị bỏ qua` | Gõ sai. Trang vẫn chạy như khi chưa đặt; sửa `.env` rồi khởi động lại như trên |
+| `CẢNH BÁO: … TUNNEL_IP không có tác dụng` | Server đang dùng cấu hình HTTPS trực tiếp, xem bước 1 |
+| Không có dòng nào | Bản đang chạy cũ hơn D-103, hoặc `.env` chưa có `TUNNEL_IP` |
+
+Script cập nhật cũng in lại hai dòng cảnh báo trên.
+
+**Bước 4. Kiểm tra.** Vào lại từ hai mạng khác nhau (Wi-Fi và 4G):
+- Lệnh ở bước 2 in ra IP Internet của từng máy, không còn địa chỉ nội bộ ở các request mới. Vẫn ra địa chỉ nội bộ thì `TUNNEL_IP` chưa đúng địa chỉ.
+- Đăng nhập, mở DevTools → Application → Cookies: `elearning_rt` có dấu ở cột Secure. F5 vẫn còn đăng nhập.
+- Audit log của lần đăng nhập đó hiện đúng IP.
+- Thử giả IP từ một máy khác (không phải máy chủ), trong PowerShell hoặc cmd; trên Linux, macOS gõ `curl` thay cho `curl.exe`. Chép nguyên văn, giữ nháy kép. Lệnh đầu là đối chứng, lệnh sau tự nhận một IP giả:
+
+  ```
+  curl.exe -s "https://<tên miền>/health/ready?thu=1"
+  curl.exe -s -H "CF-Connecting-IP: 203.0.113.99" "https://<tên miền>/health/ready?thu=2"
+  ```
+
+  Rồi xem trên máy chủ: `docker compose logs web --no-log-prefix --since 10m | grep 'ready?thu='`. IP thật của máy thử là dòng `ip=` khi mở `https://<tên miền>/cdn-cgi/trace` trên máy đó.
+
+  | Dòng `thu=1` | Lệnh thứ hai | Nghĩa là |
+  |---|---|---|
+  | Bắt đầu bằng IP thật | Dòng `thu=2` cũng bắt đầu bằng IP thật | Đạt |
+  | Bắt đầu bằng IP thật | Không có dòng `thu=2`, lệnh in trang lỗi của Cloudflare | Đạt: Cloudflare từ chối header giả |
+  | Bất kỳ | Dòng `thu=2` bắt đầu bằng `203.0.113.99` | **Khách giả được IP:** lùi lại và báo người phát triển |
+  | Không có dòng này, hoặc không phải IP thật | Bất kỳ | Chưa kiểm được gì: tunnel lỗi, Cloudflare chặn vì lý do khác, hoặc `TUNNEL_IP` chưa đúng |
+
+  Kết quả khác bảng này thì coi như chưa kiểm được, làm lại.
+
+**Lùi lại:** xóa giá trị sau `TUNNEL_IP=` trong `.env` (có đặt `HTTP_BIND` mà trang không vào được thì xóa cả dòng đó), rồi `docker compose up -d`. Dùng được cả khi trang đang ngừng vì địa chỉ sai. Hệ thống trở về cách chạy cũ, không mất dữ liệu hay phiên đăng nhập.
+
+**Trên Cloudflare:**
+- SSL/TLS → Edge Certificates: bật **Always Use HTTPS**. Không bật thì ai gõ `http://` sẽ gửi mật khẩu không mã hóa tới Cloudflare; người đã có cookie `Secure` mà vào bằng `http://` thì F5 là bị đăng xuất.
+- Rules → Transform Rules → Managed Transforms: **Remove visitor IP headers** phải tắt, vì nó xóa `CF-Connecting-IP`.
+- Network → Pseudo IPv4 không để "Overwrite Headers", vì IP của khách dùng IPv6 sẽ bị thay bằng số giả.
+
+**`HTTP_BIND=127.0.0.1`** (chỉ khi `cloudflared` cài thẳng trên máy chủ): cổng `HTTP_PORT` chỉ còn nhận kết nối từ chính máy chủ. Trên Linux, kết nối IPv6 từ ngoài vào cổng này cũng có thể mang địa chỉ gateway và giả được IP. Sau khi đặt, `http://<IP máy chủ>:<cổng>` không vào được nữa. **Không đặt** khi `cloudflared` chạy trong container hoặc ở máy khác mà trỏ tới cổng này: trang sẽ ngừng chạy.
+
 ## 6. Backup và khôi phục
 
-> **Hiện trạng (sau khi chuyển sang PostgreSQL, D-35): chưa có backup định kỳ.**
-> - Bản sao lưu duy nhất đang chạy là `pg_dump` do `update.ps1` thực hiện **mỗi lần cập nhật** (`BACKUP_DIR/before-update-<thời gian>.dump`, giữ 10 bản).
-> - `deploy/scripts/backup.sh`, `restore.sh`, `restore-test.sh` và `deploy/scripts/windows/register-backup-tasks.ps1` vẫn viết cho SQL Server (`sqlcmd`, service `sqlserver`, file `.bak` / `.trn`) và **không chạy được** với compose hiện tại.
-> - Vì vậy mục tiêu RPO / RTO bên dưới **chưa được đáp ứng**, và chưa có lần thử khôi phục nào trên PostgreSQL. Để `BACKUP_FULL_MAX_AGE_HOURS` và `BACKUP_LOG_MAX_AGE_MINUTES` rỗng trong `.env` để `monitor` không báo lỗi backup giả.
+Script chạy trên máy chủ, ở thư mục gốc của bản cài (`/opt/elearning`). Mục tiêu: mất tối đa 15 phút dữ liệu (5 phút trong ngày thi), khôi phục trong 1 giờ *(cần xác nhận)*.
 
-**Sao lưu và khôi phục thủ công (dùng được ngay):** (các lệnh trong file này dùng tên mặc định `elearning_db`, `postgres`; máy nào đặt `DB_NAME`, `POSTGRES_USER` khác trong `.env` thì thay theo)
+> **Có script chưa có nghĩa là đã an toàn.** Trên mỗi server phải làm đủ ba việc: đặt lịch (6.1), đặt nơi chép ra ngoài máy (6.2), khôi phục thử từ bản sao ở máy khác (6.3).
+
+`deploy/scripts/backup.sh` (không nhận tham số), mỗi lần chạy:
+1. Xóa file dở `.<database>_auto_*.dump.partial` mà lần trước để lại khi máy mất điện hoặc bị `kill -9`. Dừng và báo lỗi nếu ổ đĩa còn trống dưới `BACKUP_MIN_FREE_MB` (1024).
+2. `pg_dump` ra `BACKUP_DIR/<database>_auto_<giờ UTC>.dump`. File chỉ mang tên thật sau khi đọc lại được toàn bộ.
+3. Xóa bớt bản cũ: giữ mọi bản trong `BACKUP_KEEP_HOURS` (48) giờ, sau đó mỗi ngày một bản trong `BACKUP_KEEP_DAYS` (30) ngày. Tuổi tính theo bản mới nhất, nên sao lưu ngừng chạy thì bản cũ không bị xóa dần. `before-update-*.dump` và file khác không bị đụng tới.
+4. Chép ảnh mới từ `MEDIA_DIR` (ảnh đề và `answers/`) sang `BACKUP_DIR/media`. Cùng ổ đĩa thì dùng hard link nên không tốn thêm dung lượng. Ảnh trong bản sao không tự xóa.
+5. Chép sang `BACKUP_OFFSITE_TARGET` nếu có đặt.
+
+`DB_NAME` chỉ dùng chữ không dấu, số và `_` `.` `-`, tối đa 63 ký tự. Tên khác thì `backup.sh` báo lỗi và không sao lưu, vì script khôi phục không nhận tên đó.
+
+Bước nào lỗi thì gửi webhook (mục 7.1, tối đa mỗi giờ một lần) và thoát khác 0. Một lần dump lâu hơn 1 phút thì cân nhắc chuyển sang lưu WAL.
+
+### 6.1 Đặt lịch
+
+**Linux**, chạy bằng `root`:
+
 ```bash
-# Sao lưu (định dạng custom, nén) vào BACKUP_DIR của máy chủ
-docker compose exec -T postgres pg_dump -U postgres -d elearning_db -Fc -f /backups/manual-$(date +%Y%m%d-%H%M).dump
-# Khôi phục đè lên database đang có (dừng api trước: docker compose stop api)
-docker compose exec -T postgres pg_restore -U postgres -d elearning_db --clean --if-exists /backups/<tên file>.dump
+cat > /etc/cron.d/elearning-backup <<'EOF'
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+*/15 * * * * root cd /opt/elearning && deploy/scripts/backup.sh >> backups/backup.log 2>&1
+EOF
 ```
-Thư mục ảnh `MEDIA_DIR` (gồm cả ảnh bài làm của học viên trong `answers/`, D-80) phải được chép cùng (`deploy/scripts/media-sync.sh <MEDIA_DIR> <đích>` chép tăng dần, dùng được độc lập với database).
 
-**Mục tiêu thiết kế** (giữ làm đích khi viết lại script): RPO 15 phút (5 phút trong ngày thi), RTO 1 giờ *(cần xác nhận)*.
+Ngày thi đổi `*/15` thành `*/5`, thi xong đổi lại. Sau 15 phút, `tail /opt/elearning/backups/backup.log` phải có dòng `xong`.
 
-| Loại (thiết kế SQL Server cũ) | Tần suất | Tương đương trên PostgreSQL |
-|---|---|---|
-| Full | Hằng ngày 01:00 (giờ VN), giữ 30 ngày | `pg_dump -Fc` hằng ngày, hoặc `pg_basebackup` |
-| Differential | Mỗi 6 giờ | Không có khái niệm tương đương; dùng `pg_dump` dày hơn hoặc WAL |
-| Transaction log | Mỗi 15 phút (5 phút ngày thi lớn) | Lưu trữ WAL liên tục (`archive_mode`) + khôi phục theo thời điểm (PITR) |
+**Windows** (Docker Desktop, cần Git Bash): `powershell -ExecutionPolicy Bypass -File deploy\scripts\windows\register-backup-tasks.ps1`, thêm `-IntervalMinutes 5` trong ngày thi. Task chỉ chạy khi người dùng đã đăng nhập.
 
-Chỉ `pg_dump` theo lịch thì RPO bằng khoảng cách giữa hai lần dump; muốn đạt 15 phút phải bật lưu trữ WAL.
+**Máy từng chạy bản SQL Server** còn ba task cũ `Backup full`, `Backup diff`, `Backup log`. Chúng gọi `backup.sh` kèm tham số nên bị từ chối (mã 2), không sao lưu gì. Lệnh trên tự gỡ chúng; máy không cần sao lưu thì chạy với `-RemoveOnly`.
 
-- Lưu backup ở một vị trí khác với máy chủ DB (ổ riêng và bản sao offsite), có mã hóa.
-- **Thử khôi phục mỗi tháng** vào một server riêng, có ghi lại thời gian khôi phục thực tế. Backup chưa từng được khôi phục thử thì chưa được coi là chiến lược backup hợp lệ.
-- Sự cố DB giữa giờ thi: khôi phục xong thì admin dùng chức năng **gia hạn** cho các lượt thi bị ảnh hưởng. `ExpiredAt` không tự dừng khi hệ thống ngừng hoạt động.
+### 6.2 Chép ra ngoài máy
 
-**Công cụ của bản SQL Server (M10) — KHÔNG còn chạy được, giữ lại làm đặc tả cho bản PostgreSQL cần viết lại** (cùng hành vi: kiểm tra bản sao lưu, xóa bản quá hạn, báo webhook khi lỗi, thử khôi phục vào database tạm và so số dòng):
-- `deploy/scripts/backup.sh full|diff|log`: backup `WITH CHECKSUM`, kiểm tra `RESTORE VERIFYONLY`, xóa bản quá hạn (full 30 ngày, diff / log 7 ngày). Lịch chạy bằng cron của máy chủ (ví dụ ở đầu script).
-- **Máy Windows chạy Docker Desktop** (không có cron): `powershell -ExecutionPolicy Bypass -File deploy/scripts/windows/register-backup-tasks.ps1` đăng ký 3 task trong Task Scheduler (`ELearningBackup full|diff|log`, cùng lịch như trên). Task chạy `backup.sh` qua Git Bash, ẩn cửa sổ (`run-backup.vbs`), chạy bù khi lỡ lịch, ghi log vào `backups/backup.log`; chỉ chạy khi người dùng đã đăng nhập (Docker Desktop cũng vậy), nên bật "Start Docker Desktop when you sign in".
-- `deploy/scripts/restore.sh --target <db> [--replace] full.bak [diff.bak] [log.trn ...]`: khôi phục một chuỗi backup.
-- `deploy/scripts/restore-test.sh`: lấy full mới nhất + diff mới nhất sau nó + mọi log sau đó, khôi phục vào `<DB>_RestoreTest`, so số dòng các bảng chính với bản gốc, chạy `DBCC CHECKDB`, in thời gian khôi phục, rồi xóa database thử. **Chạy mỗi tháng** và ghi kết quả vào sổ vận hành.
-- File backup nằm ở `BACKUP_DIR` trên máy chủ; cần đồng bộ ra nơi khác (offsite).
-- **Ảnh câu hỏi (D-27):** mỗi lần `backup.sh` chạy (full / diff / log), sau khi backup database xong, `media-sync.sh` chép ảnh mới từ `MEDIA_DIR` sang `BACKUP_DIR/media`. Ảnh bất biến, tên theo SHA-256 và không bị xóa, nên bản sao là tăng dần, không cần chính sách giữ lại, và luôn đủ cho mọi bản backup database (RPO của ảnh bằng RPO của log backup).
-- Khôi phục: `restore.sh ... --with-media` chép ảnh còn thiếu từ `BACKUP_DIR/media` về `MEDIA_DIR` (chỉ thêm, không ghi đè) rồi chạy `media-init`. `restore-test.sh` kiểm tra mọi dòng `MediaFiles` của bản khôi phục có file trong bản sao ảnh; thiếu thì thất bại.
+Đặt `BACKUP_OFFSITE_TARGET` trong `.env` theo một trong hai dạng. Cả hai chỉ thêm file, không ghi đè bản đã có, và dọn bản cũ theo cùng thời hạn giữ.
+
+- **Máy khác qua SSH**, ví dụ `backup@10.0.0.5:/srv/elearning`. Cài `rsync` ở cả hai máy, rồi trên server:
+
+  ```bash
+  ssh-keygen -t ed25519 -N '' -f /root/.ssh/elearning_backup
+  ssh-copy-id -i /root/.ssh/elearning_backup.pub -p 22 backup@10.0.0.5   # lần đầu trả lời yes để nhớ máy kia
+  ssh -i /root/.ssh/elearning_backup -p 22 backup@10.0.0.5 'mkdir -p /srv/elearning && echo ok'
+  ```
+
+  Đặt `BACKUP_OFFSITE_SSH_KEY=/root/.ssh/elearning_backup` và `BACKUP_OFFSITE_SSH_PORT` nếu khác 22.
+- **NAS hoặc ổ rời đã gắn vào máy**, ví dụ `/mnt/nas/elearning`. Tạo sẵn thư mục này **trên ổ đó**: script báo lỗi khi không thấy thư mục, để không chép nhầm vào ổ của máy khi ổ kia chưa được gắn.
+
+Bản sao có thông tin cá nhân, mã băm mật khẩu và ảnh bài làm: máy hoặc ổ chứa phải hạn chế người đọc và nên mã hóa ổ đĩa. Dịch vụ lưu trữ đám mây chưa được hỗ trợ trực tiếp.
+
+### 6.3 Thử khôi phục
+
+Mỗi tháng một lần, không làm trong giờ thi, và ghi thời gian vào sổ vận hành:
+
+```bash
+deploy/scripts/restore-test.sh             # bản mới nhất trong BACKUP_DIR
+deploy/scripts/restore-test.sh <file.dump> # một bản cụ thể
+```
+
+Script khôi phục vào `<database>_restore_test`, đếm bảng và số dòng, kiểm tra mọi ảnh mà database nhắc tới đều có trong `BACKUP_DIR/media`, rồi xóa database thử. Database đang chạy không bị đụng tới. Bản sao chưa từng khôi phục thử thì chưa tính là sao lưu.
+
+**Từ bản sao ở máy khác** (bắt buộc ít nhất một lần): trên một máy có Docker và mã nguồn, chép `.env.example` thành `.env`, đặt `BACKUP_DIR` là thư mục chứa bản sao, rồi:
+
+```bash
+docker compose up -d postgres
+deploy/scripts/restore-test.sh
+```
+
+### 6.4 Khôi phục thật
+
+```bash
+docker compose stop api
+deploy/scripts/restore.sh --target elearning_db --replace --with-media <file.dump>
+docker compose up -d   # server HTTPS trực tiếp: .env phải có COMPOSE_FILE (mục 5.1)
+```
+
+- `<file.dump>` là tên file trong `BACKUP_DIR` hoặc một đường dẫn; dùng được cả `before-update-*.dump`. Mọi thay đổi sau thời điểm của bản sao lưu sẽ không còn.
+- Script khôi phục vào database tạm rồi mới đổi tên, nên file hỏng không làm mất dữ liệu đang có. Database cũ được giữ với tên `elearning_db_truoc_<thời gian>`; script in lệnh xóa khi không cần nữa.
+- Bản sao lưu không mang theo quyền; script tự tạo lại tài khoản của API và cấp quyền theo `.env` của máy đang khôi phục. Đừng dùng `pg_restore` trực tiếp: máy chưa có tài khoản đó sẽ báo lỗi giữa chừng.
+- `--with-media` chép ảnh còn thiếu từ `BACKUP_DIR/media` về `MEDIA_DIR`, không ghi đè.
+- Sự cố giữa giờ thi: khôi phục xong thì admin **gia hạn** cho các lượt thi bị ảnh hưởng, vì `ExpiredAt` không tự dừng khi hệ thống ngừng.
 
 ## 7. Giám sát
 
@@ -385,9 +560,29 @@ Chỉ `pg_dump` theo lịch thì RPO bằng khoảng cách giữa hai lần dump
 | `expiration-worker` | Job tự nộp chạy trên instance này nhưng không xong vòng quét nào trong 3 chu kỳ (`Exam:ExpirationSweepIntervalSeconds`) |
 
 - `/health/alerts` **bị Nginx chặn** (404) từ bên ngoài; chỉ gọi trong mạng nội bộ (`http://api:8080`).
-- Container `monitor` (`deploy/scripts/monitor.sh`, image `curlimages/curl`) mỗi phút kiểm tra `/health/ready`, `/health/alerts`, trang chủ qua Nginx, và có file backup mới (`BACKUP_FULL_MAX_AGE_HOURS`, `BACKUP_LOG_MAX_AGE_MINUTES`). **Phần kiểm tra backup còn tìm file `<DB>_full_*.bak` / `<DB>_log_*.trn` của SQL Server**, nên hiện phải để rỗng hai biến này (bỏ qua kiểm tra); `.env.example` ở gốc repo vẫn ghi 26 / 30 và cần xóa giá trị khi dùng. Khi một mục chuyển sang lỗi, còn lỗi sau mỗi 30 phút, hoặc hết lỗi, nó gửi webhook `ALERT_WEBHOOK_URL` (Slack, Mattermost, Google Chat, Teams; Discord đặt `ALERT_WEBHOOK_FIELD=content`). Không đặt webhook thì cảnh báo nằm trong `docker compose logs monitor`.
-- `deploy/scripts/notify.sh` gửi một cảnh báo qua webhook (dùng được độc lập). Cảnh báo "backup thất bại" phụ thuộc `backup.sh`, hiện chưa hoạt động (mục 6).
+- Container `monitor` (`deploy/scripts/monitor.sh`, image `curlimages/curl`) mỗi phút kiểm tra `/health/ready`, `/health/alerts`, trang chủ qua Nginx, và:
+
+  | Mục | Lỗi khi |
+  |---|---|
+  | `backup` | Không có `<database>_auto_*.dump` mới trong `BACKUP_MAX_AGE_MINUTES` phút. Không khai biến này thì là 45; khai mà để trống thì không kiểm tra |
+  | `backup-offsite` | Có đặt `BACKUP_OFFSITE_TARGET` nhưng chưa chép được ra ngoài trong khoảng trên |
+  | `disk-docker`, `disk-backup` | Ổ chứa dữ liệu Docker, hoặc ổ chứa `BACKUP_DIR`, dùng từ `DISK_MAX_USED_PERCENT` (85) phần trăm |
+
+  Khi một mục chuyển sang lỗi, còn lỗi sau mỗi 30 phút, hoặc hết lỗi, nó gửi webhook `ALERT_WEBHOOK_URL` (Slack, Mattermost, Google Chat, Teams; Discord đặt `ALERT_WEBHOOK_FIELD=content`). Không đặt webhook thì cảnh báo chỉ nằm trong `docker compose logs monitor`.
+- `BACKUP_FULL_MAX_AGE_HOURS` và `BACKUP_LOG_MAX_AGE_MINUTES` của bản cũ không còn tác dụng, xóa khỏi `.env`.
+- `deploy/scripts/notify.sh` gửi một cảnh báo qua webhook (dùng được độc lập). `backup.sh` và `restore-test.sh` dùng script này khi lỗi.
 - Kiểm tra nhanh: `docker compose run --rm -e MONITOR_ONCE=1 monitor` (thoát 1 nếu có mục lỗi; CI chạy bước này).
+
+### 7.2 Kiểm tra từ bên ngoài
+
+`monitor` chạy trên chính máy chủ: máy mất điện, mất mạng hoặc hết ổ đĩa thì nó cũng không báo được. Cần một dịch vụ ở nơi khác (UptimeRobot, Better Stack hoặc tương đương):
+
+1. Tạo một kiểm tra HTTP(S) tới `https://<tên miền>/health/ready`, mỗi 1 đến 5 phút, coi là lỗi khi mã trả về khác 200 hoặc quá 10 giây.
+2. Gửi cảnh báo tới ít nhất hai người, qua kênh đọc được ngoài giờ làm việc.
+3. Đặt `ALERT_WEBHOOK_URL` trong `.env` để nhận cả cảnh báo của `monitor`, rồi `docker compose up -d monitor`. Gửi thử: `docker compose exec monitor sh /scripts/notify.sh "thử cảnh báo"`.
+4. Thử thật ngoài giờ học: `docker compose stop web`, chờ cảnh báo tới, rồi `docker compose start web`.
+
+Đường dẫn này không trả dữ liệu người dùng. RAM và số kết nối database chưa có cảnh báo tự động; xem bằng `docker stats --no-stream`.
 
 ## 7b. Gửi tin Zalo cho phụ huynh (D-45)
 
@@ -442,7 +637,7 @@ GitHub Actions, 4 workflow trong `.github/workflows/`, chạy theo đường d�
 
 - HTTPS và HSTS hoạt động; bí mật nằm ngoài repo; options được validate khi khởi động.
 - Migration được áp dụng bằng bundle / script, không áp lúc khởi động.
-- Backup chạy theo lịch và **đã thử khôi phục** ít nhất một lần. *(Chưa đạt trên PostgreSQL — mục 6.)*
+- Backup chạy theo lịch và **đã thử khôi phục** ít nhất một lần. *(Script đã có; đạt khi server làm xong mục 6.1 đến 6.3.)*
 - Log và health check hoạt động; có cảnh báo tối thiểu.
 - Rate limit hoạt động; CORS bị giới hạn (hoặc không cần vì cùng origin).
 - Build production của frontend hoạt động; Nginx proxy đúng; trang lỗi an toàn.
@@ -461,10 +656,13 @@ GitHub Actions, 4 workflow trong `.github/workflows/`, chạy theo đường d�
 - **Lịch backup, RPO / RTO và ngưỡng cảnh báo** là giả định *(cần xác nhận)* với đơn vị vận hành.
 - **Seq / Elastic** là gợi ý; công cụ gom log cụ thể tùy hạ tầng.
 - **(M10) Docker Compose là cách triển khai tham chiếu** (một máy chủ). Kubernetes / nhiều instance API chưa làm; khi cần xem mục 5 (cache permission, rate limit dùng chung).
-- **(M10 → D-35) Tài khoản DB tách biệt — chưa có trên PostgreSQL.** Bản SQL Server có `db-init` tạo login riêng cho API (không có quyền DDL). Sau khi chuyển sang PostgreSQL, mọi service dùng chung `POSTGRES_USER`. Khi làm lại: tạo role riêng cho API với `SELECT/INSERT/UPDATE/DELETE` trên bảng và `USAGE` trên sequence `"QuestionCodeSequence"`; `migrate` giữ tài khoản chủ sở hữu schema. Lưu ý `RegistrationSettingService` đang chạy `CREATE TABLE IF NOT EXISTS "SystemSettings"` lúc chạy, cần quyền tạo bảng hoặc phải bỏ đoạn đó.
-- **(D-35) Việc còn nợ sau khi chuyển PostgreSQL:** (1) viết lại backup / restore / thử khôi phục và lịch chạy; (2) sửa phần kiểm tra backup của `monitor.sh`; (3) tài khoản DB quyền tối thiểu; (4) tắt `Include Error Detail` ở Production; (5) sửa connection string mặc định của `e2e/scripts/start-api.mjs`; (6) xóa `deploy/sql/init-app-login.sql` và các gói / hằng SQL Server còn sót.
+- **(D-101, CS-115) API dùng tài khoản DB riêng, không phải superuser** (mục 4). Tài khoản được tạo bằng một service trong compose thay vì migration, vì mật khẩu nằm trong `.env` và quyền phải cấp lại sau mỗi migration. Dùng image `postgres` thay vì image API, để lùi về image API cũ vẫn chạy được.
+- **(D-35) Việc còn nợ sau khi chuyển PostgreSQL:** (1) sửa connection string mặc định của `e2e/scripts/start-api.mjs`; (2) xóa các gói / hằng SQL Server còn sót.
 - **(M10) `ReverseProxy:KnownNetworks` (CIDR)** được thêm bên cạnh `KnownProxies`, vì IP container Nginx thay đổi mỗi lần tạo lại.
-- **(M10) Lịch backup dự kiến chạy bằng cron / Task Scheduler của máy chủ**, không thêm container scheduler (không thêm hạ tầng khi chưa có quyết định). Hiện chưa có lịch nào chạy (mục 6).
+- **(M10) Lịch backup chạy bằng cron / Task Scheduler của máy chủ**, không thêm container scheduler (không thêm hạ tầng khi chưa có quyết định). Người vận hành phải tự đặt lịch (mục 6.1).
+- **(D-100, CS-101) Sao lưu bằng `pg_dump` mỗi 15 phút, chưa dùng WAL**, vì database còn nhỏ. Thời hạn giữ (48 giờ, 30 ngày) là giả định *(cần xác nhận)*.
+- **(D-102, CS-110, CS-111) Cỡ bộ nhớ và số kết nối mặc định giả định máy 4 GB RAM** *(cần xác nhận với server thật)*.
+- **(D-103, CS-109, CS-113) `TUNNEL_IP` để trống mặc định**, không tự tin địa chỉ gateway, vì trên Docker Desktop mọi máy trong mạng LAN cũng hiện ra dưới địa chỉ đó. Giá trị viết sai thì Nginx cảnh báo và chạy như chưa đặt, để một lỗi gõ không làm trang ngừng.
 - **(D-27) Ảnh lưu trên đĩa (bind mount `MEDIA_DIR`)**, không dùng object storage để không thêm hạ tầng; chạy nhiều instance API thì `MEDIA_DIR` phải là thư mục dùng chung (NFS / SMB) hoặc chuyển sang object storage (cần quyết định mới).
 - **(M10) D-26 — Giám sát không thêm hạ tầng:** chỉ số qua `System.Diagnostics.Metrics` + dòng log `Monitoring` mỗi phút; cảnh báo qua health check `/health/alerts` + container `monitor` gửi webhook. Chưa dùng Prometheus / OpenTelemetry / Grafana (sau MVP); khi thêm, meter `ELearning` dùng lại được nguyên vẹn.
 - **(M10) Tổng trong cửa sổ trượt là của từng instance.** Chạy nhiều instance API thì mỗi instance tự tính tỉ lệ 5xx; `attempt-backlog` đọc từ database nên đúng cho cả hệ thống.

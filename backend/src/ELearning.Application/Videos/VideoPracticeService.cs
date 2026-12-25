@@ -57,7 +57,7 @@ internal sealed class VideoPracticeService(
             return Error.NotFound("PRACTICE_EXAM_NOT_SET", "Video này không có đề luyện đó.");
         }
 
-        var exam = await db.Exams.Include(e => e.Assignments).SingleOrDefaultAsync(e => e.Id == examId, ct);
+        var exam = await db.Exams.AsNoTracking().Include(e => e.Assignments).SingleOrDefaultAsync(e => e.Id == examId, ct);
         if (exam is null)
         {
             return Error.NotFound("PRACTICE_EXAM_NOT_SET", "Video này chưa có đề luyện.");
@@ -107,12 +107,8 @@ internal sealed class VideoPracticeService(
                 // Đưa đề vào danh sách bài tập của học viên: gán trực tiếp khi đề giới hạn người thi mà học viên chưa thấy
                 if (!canSee)
                 {
-                    exam.SetAssignments(
-                        exam.Assignments.Where(a => a.GroupId is not null).Select(a => a.GroupId!.Value).ToList(),
-                        [.. exam.Assignments.Where(a => a.UserId is not null).Select(a => a.UserId!.Value), userId],
-                        userId,
-                        now,
-                        exam.Assignments.Where(a => a.ClassroomId is not null).Select(a => a.ClassroomId!.Value).ToList());
+                    var target = await db.Exams.Include(e => e.Assignments).SingleAsync(e => e.Id == examId, ct);
+                    target.AssignUser(userId, userId, now);
                     audit.Write(AuditActions.ExamAssignmentsChanged, nameof(Exam), exam.Id, newValue: new { AddedUserId = userId, VideoId = video.Id });
                 }
 

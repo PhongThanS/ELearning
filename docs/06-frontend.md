@@ -73,7 +73,13 @@ Nguồn chuẩn của bảng route là `src/app/routes.tsx`. Route lạ chuyển
 ## 2. Xác thực phía client
 
 - Access token giữ **trong bộ nhớ** (module-level, hoặc `AuthContext` + `ref`). **Không** lưu vào `localStorage` / `sessionStorage`.
-- Khi tải trang: gọi `POST /api/auth/refresh`, trình duyệt tự gửi cookie. Thành công thì có access token; thất bại thì chuyển tới `/login`.
+- Khi tải trang: gọi `POST /api/auth/refresh`, trình duyệt tự gửi cookie. Thành công thì có access token; server trả 401 / 403 thì chuyển tới `/login`.
+- **Lỗi tạm thời khi refresh không phải là hết phiên (CS-105):** mất mạng, quá thời gian chờ, 5xx, 429.
+  - `refreshSession` trả `null` khi hết phiên, ném `ApiError` khi lỗi tạm thời. Mất mạng và 5xx được thử lại sau 1 và 2 giây; không bắt đầu lần thử mới sau 15 giây, vì server chỉ cho dùng lại refresh token trong 30 giây (D-24). 429 thì không thử lại ngay.
+  - Đang dùng trang: request gốc báo lỗi như lỗi mạng, người dùng vẫn đăng nhập, autosave tự gửi lại.
+  - Mới mở trang: `status = "unavailable"`, giữ nguyên địa chỉ, hiện "Chưa kết nối được máy chủ" kèm nút "Thử lại"; tự thử lại sau 3, 5, 10 rồi mỗi 15 giây (cộng tối đa 1 giây ngẫu nhiên) và ngay khi có mạng.
+- **Thời gian chờ tối đa (CS-107):** refresh 10 giây; lưu đáp án, gửi thời gian từng câu và nộp bài 15 giây; tải ảnh bài làm 120 giây. Các request khác không đặt.
+- Trang đăng nhập / đăng ký không gọi API cần đăng nhập (CS-108): trước đây truy vấn chuyên đề tốn ba request thừa mỗi lần mở.
 - Chỉ **một request refresh** được chạy tại một thời điểm; các request 401 khác chờ chung promise đó.
 - Đăng xuất: gọi `/api/auth/logout`, xóa token trong bộ nhớ, xóa cache của TanStack Query, xóa backup bài làm trong `sessionStorage`.
 - Đồng bộ đăng xuất giữa các tab qua `BroadcastChannel('auth')`.
@@ -291,13 +297,18 @@ type PlayerState = {
 - **Không** lưu `remainingSeconds` trong state; giá trị này được suy ra mỗi lần render: `remaining = expiredAt − (Date.now() + clockOffsetMs)`.
 - Một câu "chưa lưu" khi `clientSeq > syncedSeq`.
 
-### 4.4 Autosave (D-18)
+### 4.4 Autosave (D-18, D-98)
+Phần gửi, giãn cách và lưu nốt nằm ở `answerSaver.ts` (không phụ thuộc React); `useAutosave` nối nó với state. Chỉ có một bộ hẹn giờ và một request lưu.
+
 1. Người dùng thay đổi câu trả lời: cập nhật state ngay, tăng `clientSeq`, ghi backup.
 2. Debounce **500 ms** cho mỗi câu. Hết debounce thì đưa câu vào hàng đợi gửi.
 3. Hàng đợi gom mọi câu chưa lưu thành một batch `PUT /answers` (tối đa 50 phần tử). **Mỗi thời điểm chỉ có một request lưu đang chạy.**
 4. Thành công: cập nhật `syncedSeq`, `clockOffsetMs`, `expiredAt` từ response.
-5. Lỗi mạng hoặc 5xx: thử lại theo backoff (1s, 2s, 4s, tối đa 15s), giữ nguyên dữ liệu và hiển thị "Chưa lưu". Khi có sự kiện `online`, gửi lại ngay.
-6. Lỗi `ATTEMPT_EXPIRED` / `ATTEMPT_NOT_IN_PROGRESS` / `ATTEMPT_NOT_FOUND`: dừng lưu, xóa backup, chuyển sang trang kết quả (trong khung cạnh video thì hiện kết quả tại chỗ).
+5. Khi lưu lỗi:
+   - **Lỗi tạm thời** (mất mạng, hết thời gian chờ, 408, 409, 429, 5xx): thử lại mãi sau 1, 2, 4, 8, 15 giây rồi giữ 15 giây, mỗi lần cộng ngẫu nhiên 0–20%. Hiển thị "Chưa lưu — đang thử lại". Sửa thêm không làm lần thử sớm hay muộn hơn. Khi có sự kiện `online`, gửi lại ngay.
+   - **4xx khác, `errors[].field` dạng `answers[i]…` chỉ ra câu sai:** để riêng câu đó, gửi ngay các câu còn lại, hiển thị "Chưa lưu được câu N". Câu đó chỉ được gửi lại khi học viên sửa nó hoặc khi nộp bài.
+   - **4xx khác, không rõ câu nào:** dừng, hiển thị "Chưa lưu được, máy chủ từ chối". Gửi lại một lần khi học viên sửa câu bất kỳ hoặc khi nộp bài.
+6. Lỗi `ATTEMPT_EXPIRED` / `ATTEMPT_NOT_IN_PROGRESS` / `ATTEMPT_NOT_FOUND`: dừng lưu, xóa backup, báo số câu chưa kịp lưu (nếu có), chuyển sang trang kết quả (trong khung cạnh video thì hiện kết quả tại chỗ).
 7. `clientSeq` được sinh bằng `max(lastSeq + 1, Date.now())`. Như vậy seq tăng dần ngay cả qua các lần tải lại trang, và giữa các tab trên cùng một máy.
 8. Câu điền số sai định dạng (gõ dở như `0,` hay `-`) **không** được đưa vào batch, vì server từ chối cả batch (`INVALID_NUMBER_FORMAT`). Câu đó vẫn ở trạng thái "Chưa lưu" (có backup trên máy), server giữ đáp án hợp lệ lưu gần nhất; gõ thành số hợp lệ thì gửi như thường.
 
@@ -307,7 +318,7 @@ type PlayerState = {
 - Khi tải lại trang:
   - Lấy lượt thi từ server.
   - Với từng câu, nếu backup có `clientSeq` lớn hơn giá trị server trả về thì dùng bản backup và đưa vào hàng đợi gửi lại.
-- Xóa backup khi nộp bài thành công hoặc khi đăng xuất.
+- Xóa backup khi server xác nhận lượt thi đã kết thúc (nộp thành công, hoặc mã lỗi ở điểm 6) hoặc khi đăng xuất. Nộp lỗi thì giữ nguyên.
 
 **Nhiều tab:**
 - Dùng `BroadcastChannel('attempt_{id}')` để phát hiện tab khác đang mở cùng lượt thi.
@@ -319,7 +330,9 @@ type PlayerState = {
 - Cảnh báo ở mốc 5 phút và 1 phút: thông báo `role="status"`; ở mốc 1 phút đồng hồ chuyển màu **và** có chữ "Sắp hết giờ".
 - Khi `remaining ≤ 0`:
   - Hiển thị lớp phủ "Đã hết giờ, đang nộp bài…".
-  - Đẩy hàng đợi lưu (nếu còn trong khoảng ân hạn) rồi gọi `submit`.
+  - Đóng hộp thoại đang mở; đang lưu để nộp tay thì chuyển sang luồng này, đang gọi `submit` thì chờ lệnh đó.
+  - Lưu nốt câu trả lời và chờ ảnh (tối đa 20 giây) **song song**. Lưu lỗi tạm thời thì thử lại sau 1, 2, 4, 8 giây rồi giữ 8 giây.
+  - Gọi `submit` khi xong cả hai, chậm nhất **25 giây sau hạn** theo giờ server (ân hạn là 30 giây, `Exam:SubmitGraceSeconds`; đặt thấp hơn thì phải sửa mốc này). Còn câu chưa lưu thì báo số câu sau khi nộp (D-98).
   - Backend vẫn là bên quyết định cuối cùng; nếu tab bị đóng, job nền sẽ nộp.
 - `clockOffsetMs` và `expiredAt` lấy lúc mở trang làm bài, sau đó chỉ cập nhật từ response của `PUT /answers`. Không có lệnh gọi định kỳ nào hỏi lại server.
 - *Lệch chưa xử lý (12/2026), chờ quyết định sửa code:* thiết kế ban đầu là mỗi 60 giây gọi `GET /attempts/{id}` để nhận gia hạn, code chưa làm. Quản trị gia hạn mà từ đó tới hạn cũ học viên không lưu thêm câu nào và không tải lại trang thì trình duyệt vẫn tự nộp theo hạn cũ, phần gia hạn bị mất. Cách tạm: sau khi gia hạn, báo học viên tải lại trang làm bài.
@@ -327,12 +340,15 @@ type PlayerState = {
 ### 4.6 Nộp bài
 - `SubmitExamDialog` hiển thị số câu chưa trả lời, số câu đánh dấu xem lại, và cảnh báo nếu còn câu chưa lưu.
 - Khi xác nhận:
-  - Lưu nốt mọi câu còn trong hàng đợi.
-  - Gọi `submit` và vô hiệu hóa nút.
+  - Lưu nốt mọi câu, theo lô 50 câu, gồm cả câu đang bị để riêng. Dừng khi gặp lỗi 4xx (sau khi đã lưu các câu không sai), ba lần lỗi tạm thời, hoặc đủ 15 giây.
+  - Lưu đủ thì gọi `submit` và vô hiệu hóa nút.
+  - **Còn câu chưa lưu thì không gọi `submit` (D-98):** hộp thoại nêu số câu và ba nút "Thử lại", "Vẫn nộp" (nộp ngay, không chờ request đang treo), "Làm tiếp". Tự lưu xong trong lúc đang hỏi thì hộp thoại trở về dạng xác nhận, không tự nộp.
+  - Số gõ dở (`0,`) không chặn việc nộp; hộp xác nhận ghi một dòng riêng.
+  - Thời gian từng câu chỉ được chờ thêm tối đa 2 giây.
   - Lỗi mạng thì thử lại. `submit` là idempotent nên an toàn khi gọi lặp.
 - `beforeunload` cảnh báo khi còn câu chưa lưu hoặc ảnh chưa tải lên.
 - **Ảnh bài làm (D-80):** `useAnswerImages` đặt ở `Player` nên chuyển câu vẫn tải tiếp; các thao tác ảnh chạy lần lượt để giữ thứ tự trang. Mỗi ảnh được thu nhỏ và xuất lại JPEG (`utils/answerImage.ts`) trước khi gửi. Đọc ảnh và hiện ảnh nhỏ bằng `data:`, không dùng `blob:` vì CSP chặn. Ảnh HEIC mà trình duyệt không đọc được thì báo chọn ảnh JPG.
-  - Còn ảnh đang tải hoặc lỗi: nút "Nộp bài" trong hộp xác nhận bị khóa; học sinh thử lại, hoặc chọn "Nộp không kèm ảnh này".
+  - Còn ảnh đang tải hoặc lỗi: nút "Nộp bài" trong hộp xác nhận bị khóa; học sinh thử lại, hoặc chọn "Nộp không kèm ảnh này". Ảnh chỉ bị bỏ đúng lúc gọi `submit`.
   - Hết giờ: chờ ảnh đang tải tối đa 20 giây rồi nộp; ảnh không kịp thì báo số ảnh bị thiếu.
 - Hộp nộp bài của đề chấm tay ghi "Phần tự luận sẽ được giáo viên chấm."; không nhắc tới email.
 

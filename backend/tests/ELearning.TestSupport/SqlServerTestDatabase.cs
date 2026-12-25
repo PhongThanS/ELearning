@@ -20,6 +20,7 @@ public sealed class SqlServerTestDatabase : IAsyncLifetime
     private PostgreSqlContainer? _container;
     private string? _serverConnection;
     private string? _databaseName;
+    private string? _appUser;
 
     public string ConnectionString { get; private set; } = null!;
 
@@ -57,6 +58,48 @@ public sealed class SqlServerTestDatabase : IAsyncLifetime
         await context.Database.MigrateAsync();
     }
 
+    /// <summary>
+    /// Tạo tài khoản chỉ có quyền như API ở production (service db-role trong docker-compose.yml, giữ đồng bộ phần GRANT)
+    /// và trả về connection string của nó: API cần thêm quyền nào thì test lỗi ngay, không đợi tới lúc deploy.
+    /// </summary>
+    public async Task<string> CreateAppUserAsync()
+    {
+        _appUser = $"app_{Guid.NewGuid():N}";
+        var password = Guid.NewGuid().ToString("N");
+        await ExecuteAsync($"CREATE ROLE {_appUser} LOGIN PASSWORD '{password}';");
+        await GrantAppUserAsync();
+        return new NpgsqlConnectionStringBuilder(ConnectionString) { Username = _appUser, Password = password }.ConnectionString;
+    }
+
+    /// <summary>Áp migration như lúc deploy: chạy bằng tài khoản quản trị, rồi cấp lại quyền cho tài khoản của API.</summary>
+    /// <param name="target">Migration đích; null là mới nhất.</param>
+    public async Task MigrateAsync(string? target)
+    {
+        await using (var context = CreateContext())
+        {
+            await context.Database.MigrateAsync(target);
+        }
+
+        await GrantAppUserAsync();
+    }
+
+    private Task GrantAppUserAsync() =>
+        ExecuteAsync($"""
+            GRANT USAGE ON SCHEMA public TO {_appUser};
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {_appUser};
+            GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO {_appUser};
+            REVOKE INSERT, UPDATE, DELETE ON "__EFMigrationsHistory" FROM {_appUser};
+            """);
+
+    private async Task ExecuteAsync(string sql)
+    {
+        await using var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteNonQueryAsync();
+    }
+
     public async Task DisposeAsync()
     {
         NpgsqlConnection.ClearAllPools();
@@ -70,6 +113,11 @@ public sealed class SqlServerTestDatabase : IAsyncLifetime
                 await using var cmd = adminConn.CreateCommand();
                 cmd.CommandText = $"DROP DATABASE IF EXISTS \"{_databaseName}\" WITH (FORCE);";
                 await cmd.ExecuteNonQueryAsync();
+                if (_appUser is not null)
+                {
+                    cmd.CommandText = $"DROP ROLE IF EXISTS {_appUser};";
+                    await cmd.ExecuteNonQueryAsync();
+                }
             }
             catch
             {

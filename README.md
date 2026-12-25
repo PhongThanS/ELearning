@@ -20,7 +20,7 @@ Thiết kế đầy đủ nằm ở [`docs/`](docs/00-muc-luc.md). Quy tắc cho
 | M10 | Triển khai: Docker Compose (PostgreSQL, migration bundle, API, Nginx + HTTPS / Cloudflare Tunnel), image dựng sẵn trên GHCR, giám sát (chỉ số, `/health/alerts`, container `monitor` gửi webhook) | Xong |
 | Sau MVP | Import câu hỏi Excel, xáo câu / đáp án, pool ngẫu nhiên, độ khó / tag, tự luận + chấm tay, chấm từng phần, ảnh trong đề / lựa chọn / giải thích | Xong |
 | Sau MVP | Lớp học, điểm danh & BTVN, kho video bài giảng, chuyên đề 2 cấp, đề luyện, nhập đề từ file Markdown / Word, import tài khoản Excel | Xong |
-| Còn nợ | Backup định kỳ / thử khôi phục và tài khoản DB quyền tối thiểu chưa chuyển sang PostgreSQL ([docs/09-van-hanh.md](docs/09-van-hanh.md) mục 6, 10) | Chưa làm |
+| Còn nợ | Sao lưu định kỳ, thử khôi phục và tài khoản DB riêng cho API: trên server còn phải đặt lịch, đặt nơi chép ra ngoài máy, khôi phục thử và thêm tài khoản vào `.env` ([docs/09-van-hanh.md](docs/09-van-hanh.md) mục 4, 6) | Xong phần code, chờ server |
 
 ## Yêu cầu
 

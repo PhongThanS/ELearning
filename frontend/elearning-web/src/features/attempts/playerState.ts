@@ -128,6 +128,10 @@ function updateAnswer(state: PlayerState, questionId: string, patch: Partial<Ans
 
 export const isUnsaved = (draft: AnswerDraft) => draft.clientSeq > draft.syncedSeq;
 
+/** Câu điền số đang gõ dở ("0,", "-"): chưa gửi được lên server. */
+export const isUnfinishedNumber = (state: PlayerState, id: string) =>
+  state.numberQuestionIds.includes(id) && !isValidNumberAnswer(state.answers[id]?.answerText);
+
 /** imageCount: số ảnh bài làm đã tải lên (câu tự luận, D-80); câu chỉ có ảnh cũng là đã trả lời. */
 export const isAnswered = (draft: AnswerDraft | undefined, imageCount = 0) =>
   imageCount > 0 || (!!draft && (draft.selectedOptions.length > 0 || (draft.answerText ?? "").trim().length > 0));
@@ -135,12 +139,16 @@ export const isAnswered = (draft: AnswerDraft | undefined, imageCount = 0) =>
 /**
  * Các câu cần gửi, dạng body gửi lên API (tối đa 50 mỗi lô).
  * Bỏ qua câu điền số sai định dạng (gõ dở như "0," hay "-"): server từ chối cả lô nếu có một câu như vậy.
- * Câu đó vẫn là "chưa lưu" và được gửi khi gõ xong.
+ * Câu đó vẫn là "chưa lưu" và được gửi khi gõ xong. `isPending` cho nơi gọi tự quyết định câu nào còn chờ.
  */
-export function pendingItems(state: PlayerState, max = 50): SaveAnswerItem[] {
+export function pendingItems(
+  state: PlayerState,
+  max = 50,
+  isPending: (id: string, draft: AnswerDraft) => boolean = (_, draft) => isUnsaved(draft),
+): SaveAnswerItem[] {
   return state.questionIds
     .map((id) => [id, state.answers[id]!] as const)
-    .filter(([id, draft]) => isUnsaved(draft) && !(state.numberQuestionIds.includes(id) && !isValidNumberAnswer(draft.answerText)))
+    .filter(([id, draft]) => isPending(id, draft) && !isUnfinishedNumber(state, id))
     .slice(0, max)
     .map(([questionId, draft]) => ({
       questionId,

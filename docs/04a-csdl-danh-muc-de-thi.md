@@ -567,7 +567,7 @@ Index: `IX_PracticeSectionExams_Section_SortOrder` (SectionId, SortOrder), `IX_P
 - **(D-35) Chuyển sang PostgreSQL** (migration `InitialPostgreSql`, 09/10/2026): schema giữ nguyên về cấu trúc, đổi kiểu dữ liệu theo bảng ở mục 1. Migration SQL Server cũ đã bỏ; lịch sử migration bắt đầu lại từ `InitialPostgreSql`.
 - **(M3) Mã câu hỏi tự sinh** `Q000001`… lấy từ sequence `"QuestionCodeSequence"`; nếu trùng mã do admin tự đặt thì bỏ qua và lấy số tiếp theo. Mã sinh khi nhập đề Markdown: xem `02-nghiep-vu.md` mục 1.5.
 - **(M1) Cột enum dùng `varchar(40)`**, một độ dài chung (hai cột thêm ở D-80 khai báo `varchar(20)`, mục 1). Collation nhị phân của bản SQL Server không còn cần: PostgreSQL so sánh chuỗi phân biệt hoa thường, nên CHECK constraint và partial index so khớp đúng chữ hoa. (Hằng `ELearningDbContext.EnumCollation` còn sót trong code, không được dùng.)
-- **`SystemSettings` có thể được tạo ngoài migration:** `RegistrationSettingService` chạy `CREATE TABLE IF NOT EXISTS "SystemSettings"` ở lần dùng đầu, để database chưa áp migration `AddSystemSettings` vẫn chạy được. Câu lệnh đó phải giữ khớp với bảng ở mục 2.
+- **(D-101) `SystemSettings` chỉ do migration `AddSystemSettings` tạo.** Trước CS-115, `RegistrationSettingService` tự chạy `CREATE TABLE IF NOT EXISTS` ở lần dùng đầu; lệnh đó đã bỏ. Không thêm lại lệnh tạo hay sửa bảng vào code API: tài khoản DB riêng của API không có quyền này (`09-van-hanh.md` mục 4).
 - **(M1) Bảng mới không có `DEFAULT`**; giá trị mặc định do entity gán. Ngoại lệ là các cột thêm vào bảng đã có dữ liệu (mục 1).
 - **(M1) EF tự tạo thêm index cho các cột FK chưa được index nào bao phủ** (ví dụ `IX_ExamAttempts_CancelledBy`). Chấp nhận, vì chi phí nhỏ và giúp kiểm tra FK khi xóa.
 

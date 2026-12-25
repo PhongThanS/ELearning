@@ -7,10 +7,12 @@ import type { AuthResponse, AuthUser } from "../../types/api";
 import { AuthContext, type AuthContextValue, type AuthStatus, type SessionEnd } from "./useAuth";
 
 const channelName = "elearning-auth";
+const RESTORE_BACKOFF_MS = [3000, 5000, 10_000, 15_000];
 
 /**
  * Trạng thái đăng nhập (docs/06-frontend.md mục 2):
  * - khi tải trang gọi /auth/refresh (trình duyệt tự gửi cookie HttpOnly) để lấy access token;
+ * - mất mạng, 5xx hoặc 429 lúc đó thì giữ nguyên trang và tự thử lại, chỉ về trang đăng nhập khi server trả 401 / 403 (CS-105);
  * - access token chỉ nằm trong bộ nhớ;
  * - đăng xuất đồng bộ giữa các tab qua BroadcastChannel.
  */
@@ -20,6 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [sessionEnd, setSessionEnd] = useState<SessionEnd | null>(null);
   const userIdRef = useRef<string | null>(null);
+  const restoreRef = useRef<() => void>(() => undefined);
 
   const applySession = useCallback((session: AuthResponse) => {
     tokenStore.set(session.accessToken);
@@ -50,16 +53,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setSessionHandlers({ expired: () => clearSession("EXPIRED"), refreshed: applySession });
     let cancelled = false;
-    void refreshSession().then((session) => {
-      if (cancelled) {
+    let running = false;
+    let failures = 0;
+    let timer: number | undefined;
+    const startVersion = userSession.version();
+    // Đã đăng nhập bằng form trong lúc còn thử lại: không đụng tới phiên mới
+    const superseded = () => cancelled || userSession.version() !== startVersion;
+    const restore = async () => {
+      window.clearTimeout(timer);
+      if (running || superseded()) {
         return;
       }
-      if (session) {
-        applySession(session);
-      } else {
-        setStatus("anonymous");
+      running = true;
+      try {
+        const session = await refreshSession();
+        if (session && !cancelled) {
+          applySession(session);
+        } else if (!superseded()) {
+          setStatus("anonymous");
+        }
+      } catch {
+        if (!superseded()) {
+          setStatus("unavailable");
+          // Lệch ngẫu nhiên để cả phòng thi không gửi lại cùng một lúc
+          const delay = RESTORE_BACKOFF_MS[Math.min(failures++, RESTORE_BACKOFF_MS.length - 1)]!;
+          timer = window.setTimeout(() => void restore(), delay + Math.random() * 1000);
+        }
+      } finally {
+        running = false;
       }
-    });
+    };
+    const onOnline = () => {
+      if (failures > 0) {
+        void restore();
+      }
+    };
+    restoreRef.current = () => {
+      if (!superseded()) {
+        setStatus("loading"); // đang có lần thử chạy ngầm thì chỉ hiện trạng thái tải, chờ kết quả của lần đó
+        void restore();
+      }
+    };
+    window.addEventListener("online", onOnline);
+    void restore();
 
     const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(channelName);
     if (channel) {
@@ -72,6 +108,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
+      window.removeEventListener("online", onOnline);
       channel?.close();
     };
   }, [applySession, clearSession]);
@@ -98,6 +136,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [clearSession]);
 
+  const retrySession = useCallback(() => restoreRef.current(), []);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       status,
@@ -106,10 +146,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       logout,
       applySession,
+      retrySession,
       hasPermission: (permission) => user?.permissions.includes(permission) ?? false,
       hasRole: (role) => user?.roles.includes(role) ?? false,
     }),
-    [status, user, sessionEnd, login, logout, applySession],
+    [status, user, sessionEnd, login, logout, applySession, retrySession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

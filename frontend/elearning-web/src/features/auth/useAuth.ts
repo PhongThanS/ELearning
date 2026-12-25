@@ -1,7 +1,8 @@
 import { createContext, useContext } from "react";
 import type { AuthResponse, AuthUser } from "../../types/api";
 
-export type AuthStatus = "loading" | "authenticated" | "anonymous";
+/** unavailable: mở trang nhưng chưa gọi được máy chủ nên chưa biết còn phiên hay không; AuthProvider tự thử lại (CS-105). */
+export type AuthStatus = "loading" | "unavailable" | "authenticated" | "anonymous";
 
 /**
  * LOGOUT: người dùng chủ động đăng xuất (kể cả từ tab khác) → đăng nhập lại về trang chủ.
@@ -52,6 +53,8 @@ export interface AuthContextValue {
   login: (userName: string, password: string) => Promise<AuthUser>;
   logout: () => Promise<void>;
   applySession: (session: AuthResponse) => void;
+  /** Thử lấy lại phiên ngay (khi status là unavailable). */
+  retrySession: () => void;
   hasPermission: (permission: string) => boolean;
   hasRole: (role: string) => boolean;
 }

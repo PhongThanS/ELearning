@@ -79,12 +79,21 @@ public static class TransactionExtensions
     /// <summary>
     /// Chạy một khối trong transaction, bọc bởi execution strategy (bắt buộc khi bật EnableRetryOnFailure,
     /// docs/10-bay-ky-thuat.md mục 5). Khối bên trong không được gọi dịch vụ ngoài.
+    /// Khi database lỗi tạm thời, cả khối chạy lại với bộ nhớ theo dõi trống: entity cần sửa phải được nạp bên trong khối.
     /// </summary>
     public static Task<T> InTransactionAsync<T>(this IAppDbContext db, Func<Task<T>> action, CancellationToken ct)
     {
         var strategy = db.Database.CreateExecutionStrategy();
+        var isRetry = false;
         return strategy.ExecuteAsync(async () =>
         {
+            if (isRetry)
+            {
+                // Lần trước đã rollback nhưng EF vẫn coi giá trị mới là đã lưu; giữ lại thì lần này không ghi gì mà vẫn báo thành công
+                db.ChangeTracker.Clear();
+            }
+
+            isRetry = true;
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             var result = await action();
             await tx.CommitAsync(ct);

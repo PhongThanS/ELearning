@@ -9,7 +9,8 @@ using Microsoft.Extensions.Time.Testing;
 namespace ELearning.ApiTests;
 
 /// <summary>
-/// Chạy API thật (môi trường Development, có seed tài khoản demo) trên database SQL Server tạm.
+/// Chạy API thật (môi trường Development, có seed tài khoản demo) trên database PostgreSQL tạm,
+/// kết nối bằng tài khoản quyền tối thiểu như ở production.
 /// Đồng hồ là FakeTimeProvider để test ân hạn / hết hạn.
 /// </summary>
 public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
@@ -20,6 +21,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public const string StudentPassword = "Student@123456";
 
     private readonly SqlServerTestDatabase _database = new();
+    private string _appConnection = null!;
 
     /// <summary>Thư mục ảnh riêng cho mỗi factory (Media:RootPath), xóa khi xong.</summary>
     public string MediaRoot { get; } = Path.Combine(Path.GetTempPath(), $"elearning-media-{Guid.NewGuid():N}");
@@ -28,10 +30,29 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public Classes.FakeZaloSender ZaloSender { get; } = new();
 
-    /// <summary>Giới hạn login mỗi phút; test rate limit dùng factory riêng với giá trị thấp.</summary>
-    protected virtual int LoginRateLimitPerMinute => 10_000;
+    /// <summary>Nới rộng để các test chung một địa chỉ IP không chặn nhau.</summary>
+    protected static readonly IReadOnlyDictionary<string, int> RelaxedRateLimits = new Dictionary<string, int>
+    {
+        ["AuthLoginPerMinute"] = 10_000,
+        ["AuthRefreshPerMinute"] = 10_000,
+        ["AnonymousPerMinute"] = 100_000,
+        ["DefaultPerMinute"] = 100_000,
+        ["AttemptActionPerMinute"] = 100_000,
+        ["AttemptWritePerMinute"] = 100_000,
+        ["AttemptWriteBurst"] = 100_000,
+    };
 
-    public async Task InitializeAsync() => await _database.InitializeAsync();
+    /// <summary>Mức ghi đè mục RateLimits; test rate limit dùng factory riêng, để trống là chạy với mức mặc định.</summary>
+    protected virtual IReadOnlyDictionary<string, int> RateLimits => RelaxedRateLimits;
+
+    public async Task InitializeAsync()
+    {
+        await _database.InitializeAsync();
+        _appConnection = await _database.CreateAppUserAsync();
+    }
+
+    /// <summary>Đưa database về một migration (null: mới nhất) như bước migrate lúc deploy; API không có quyền tự làm.</summary>
+    public Task MigrateDatabaseAsync(string? target) => _database.MigrateAsync(target);
 
     async Task IAsyncLifetime.DisposeAsync()
     {
@@ -55,15 +76,14 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
-        builder.UseSetting("ConnectionStrings:DefaultConnection", _database.ConnectionString);
+        builder.UseSetting("ConnectionStrings:DefaultConnection", _appConnection);
         builder.UseSetting("Seed:AdminPassword", AdminPassword);
         builder.UseSetting("Seed:DevPassword", StudentPassword);
-        builder.UseSetting("RateLimits:AuthLoginPerMinute", LoginRateLimitPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        builder.UseSetting("RateLimits:AuthRefreshPerMinute", "10000");
-        builder.UseSetting("RateLimits:DefaultPerMinute", "100000");
-        builder.UseSetting("RateLimits:AttemptActionPerMinute", "100000");
-        builder.UseSetting("RateLimits:AttemptWritePerMinute", "100000");
-        builder.UseSetting("RateLimits:AttemptWriteBurst", "100000");
+        foreach (var (name, limit) in RateLimits)
+        {
+            builder.UseSetting($"RateLimits:{name}", limit.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
         builder.UseSetting("Exam:ExpirationWorkerEnabled", "false");
         builder.UseSetting("Monitoring:SnapshotEnabled", "false");
         builder.UseSetting("Media:RootPath", MediaRoot);

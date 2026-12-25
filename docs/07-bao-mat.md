@@ -42,7 +42,7 @@
 ### 3.2 Refresh token
 - Là 32 byte ngẫu nhiên (`RandomNumberGenerator`), mã hóa base64url. **DB chỉ lưu SHA-256 hex.**
 - Hiệu lực tối đa 7 ngày (`RefreshTokenDays`), nhưng một lần đăng nhập chỉ dùng được tối đa `SessionMaxHours` giờ (mặc định 12) kể từ lúc nhập mật khẩu: token mới khi xoay vòng giữ nguyên mốc hết hạn, không gia hạn trượt (D-34).
-- Gửi qua cookie `elearning_rt` với các thuộc tính: `HttpOnly; Secure; SameSite=Strict; Path=/api/auth`.
+- Gửi qua cookie `elearning_rt` với các thuộc tính: `HttpOnly; Secure; SameSite=Strict; Path=/api/auth`. `Secure` chỉ có khi khách vào bằng HTTPS (D-103).
 - **Xoay vòng:** mỗi lần refresh thì thu hồi token cũ (`ROTATED`, ghi `ReplacedByTokenId`) và cấp token mới cùng `FamilyId`.
 - **Phát hiện dùng lại:** nếu một token đã bị thu hồi mà vẫn được gửi lên, thu hồi **cả family** (`REUSE_DETECTED`), ghi audit `REFRESH_TOKEN_REUSE`, buộc đăng nhập lại.
 - Thu hồi mọi token của user khi: đổi mật khẩu, admin đặt lại mật khẩu, vô hiệu hóa tài khoản, đổi vai trò.
@@ -111,7 +111,7 @@ So với spec gốc:
 
 ## 5. Rate limit
 
-Dùng `Microsoft.AspNetCore.RateLimiting`. Key theo IP với các endpoint chưa đăng nhập, theo `UserId` với các endpoint còn lại.
+Dùng `Microsoft.AspNetCore.RateLimiting`. Request chưa đăng nhập tính theo IP, request đã đăng nhập tính theo `UserId`. Mỗi request chỉ chịu **một** dòng trong bảng: endpoint có policy riêng không tính vào `default` hay `anonymous`.
 
 | Policy | Áp dụng | Giới hạn *(cần xác nhận)* |
 |---|---|---|
@@ -119,11 +119,13 @@ Dùng `Microsoft.AspNetCore.RateLimiting`. Key theo IP với các endpoint chưa
 | `auth-refresh` | `/api/auth/refresh` | 1200 request / phút / IP |
 | `attempt-write` | lưu đáp án, sự kiện, thời gian từng câu, thêm / xóa / sắp thứ tự ảnh bài làm | 60 request / phút / user (token bucket, cho phép dồn 20) |
 | `attempt-action` | start, submit, mở gợi ý, tạo đề luyện từ câu sai, "Luyện đề" ở video, báo câu hỏi lỗi | 10 request / phút / user |
-| `default` | mọi endpoint khác | 300 request / phút / user |
+| `default` | mọi endpoint khác, đã đăng nhập | 300 request / phút / user |
+| `anonymous` | mọi endpoint khác khi chưa đăng nhập; `attempt-write` và `attempt-action` khi token đã hết hạn | 3000 request / phút / IP |
 
 - Vượt giới hạn → 429 `RATE_LIMITED`, kèm `Retry-After`.
-- Giới hạn theo IP phải đủ cho **cả phòng thi dùng chung một IP NAT** đăng nhập cùng lúc (chỉ tiêu 500 lượt start / 60 giây ở `01-tong-quan.md` mục 6). Nếu một điểm thi có nhiều học viên hơn sau cùng một IP, tăng `RateLimits:AuthLoginPerMinute` và `RateLimits:AuthRefreshPerMinute`.
+- Giới hạn theo IP phải đủ cho **cả phòng thi dùng chung một IP NAT** đăng nhập cùng lúc (chỉ tiêu 500 lượt start / 60 giây ở `01-tong-quan.md` mục 6). Nếu một điểm thi có nhiều học viên hơn sau cùng một IP, tăng cả ba mức theo IP: `RateLimits:AuthLoginPerMinute`, `RateLimits:AuthRefreshPerMinute` và `RateLimits:AnonymousPerMinute`.
 - Khi chạy sau Nginx: cấu hình `ForwardedHeaders` với `KnownProxies` / `KnownNetworks` để lấy đúng IP thật. **Không** tin header `X-Forwarded-For` từ nguồn bất kỳ.
+- Sau Cloudflare Tunnel (D-103): Nginx chỉ nhận IP (`CF-Connecting-IP`) và giao thức (`X-Forwarded-Proto`) của khách từ địa chỉ `TUNNEL_IP`. Server đi qua Tunnel mà chưa đặt biến này thì mọi khách dùng chung một IP: các mức theo IP ở bảng trên tính cho cả hệ thống, IP trong audit log sai và cookie phiên thiếu `Secure`. Cách đặt: `09-van-hanh.md` mục 5.10.
 
 ## 6. Chống lộ đáp án
 
@@ -240,7 +242,7 @@ Tham chiếu: Nghị định 13/2023/NĐ-CP và Luật Bảo vệ dữ liệu c�
 - **(M2) Kiểm tra hạn access token** dùng `LifetimeValidator` với cùng `TimeProvider` của ứng dụng, để bên phát token và bên kiểm tra token dùng một nguồn thời gian duy nhất.
 - **(M2) Đăng ký không tự đăng nhập:** `POST /api/auth/register` trả 201 kèm thông tin user; client gọi `login` sau đó.
 - **(M2) Đăng nhập nhận username hoặc email.**
-- **(M2) Cookie refresh luôn `Secure`:** trình duyệt vẫn gửi cookie này qua `http://localhost` khi dev.
+- **(D-103, thay quyết định M2 "luôn `Secure`") Cookie refresh có `Secure` khi request là HTTPS** theo giao thức mà proxy tin cậy báo. Ép `Secure` trên server nội bộ chạy HTTP thì trình duyệt bỏ cookie, F5 là bị đăng xuất.
 
 - **D-14:** permission được tra ở server có cache, thay vì để trong JWT.
 - **D-15:** refresh token nằm trong cookie `SameSite=Strict`, access token trong bộ nhớ, như phương án "bảo mật cao" của spec gốc §79. Phương án này yêu cầu frontend và API cùng site; điều kiện đó được đảm bảo bằng Nginx và Vite proxy.
@@ -252,4 +254,10 @@ Tham chiếu: Nghị định 13/2023/NĐ-CP và Luật Bảo vệ dữ liệu c�
   - Lý do: học viên trong một phòng thi thường đi ra Internet qua cùng một IP NAT. SPA gọi `/auth/refresh` mỗi lần tải trang. Với 10 / 30 thì đợt đăng nhập đầu giờ bị 429, trái với chỉ tiêu 500 lượt start / 60 giây.
   - Chống dò mật khẩu từng tài khoản vẫn do cơ chế khóa tài khoản đảm nhận (5 lần sai → khóa 15 phút). Giới hạn theo IP chỉ còn vai trò chặn phun request hàng loạt.
   - Đã cân nhắc đổi key của `auth-refresh` sang theo refresh token, nhưng token xoay vòng sau mỗi lần refresh nên key mới liên tục; giữ theo IP.
+  - Mức này chỉ có tác dụng từ CS-108: trước đó `GlobalLimiter` (300 / phút / IP) áp chồng lên cả đăng nhập và làm mới phiên.
   - *(cần xác nhận)* Nếu muốn chặt hơn: thêm `limit_req` theo IP ở Nginx cho `/api/auth/login`, cấu hình riêng theo mạng của điểm thi.
+- **(D-99, CS-108) Mức `anonymous` 3000 request / phút / IP** *(cần xác nhận)*, và mỗi request chỉ chịu một mức (mục 5).
+  - Lý do: 500 người vào trong một phút, mỗi người tối đa 6 request ngoài đăng nhập và làm mới phiên (cờ tự đăng ký, đăng xuất, request gửi bằng token vừa hết hạn).
+  - Token hết hạn thì server coi là chưa đăng nhập. Nếu tính các request đó vào mức 10 hoặc 60 của một người thì cả phòng cùng IP nhận 429 thay vì 401, và trình duyệt không biết để làm mới phiên.
+  - Dò mật khẩu không dễ hơn: đăng nhập vẫn có mức riêng và khóa tài khoản. Nginx vẫn chặn thô 200 request / giây / IP.
+- **(D-101, CS-115) API kết nối PostgreSQL bằng tài khoản riêng**, chỉ đọc và ghi dữ liệu, không phải superuser (`09-van-hanh.md` mục 4). Tài khoản này vẫn đọc được mọi dữ liệu của ứng dụng, nên không thay cho việc kiểm tra quyền trong API.

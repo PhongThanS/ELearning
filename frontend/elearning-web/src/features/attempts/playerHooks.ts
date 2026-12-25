@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch } from "react";
 import { studentApi } from "../../services/api";
-import { ApiError } from "../../services/apiClient";
 import type { AttemptEventType } from "../../types/api";
-import { isUnsaved, pendingItems, remainingMs, saveBackup, type PlayerAction, type PlayerState } from "./playerState";
+import { AnswerSaver, type SaverStatus } from "./answerSaver";
+import { isUnsaved, remainingMs, saveBackup, type PlayerAction, type PlayerState } from "./playerState";
 
-const DEBOUNCE_MS = 500;
-const BACKOFF_MS = [1000, 2000, 4000, 8000, 15000];
-const TERMINAL_CODES = new Set(["ATTEMPT_EXPIRED", "ATTEMPT_NOT_IN_PROGRESS", "ATTEMPT_NOT_FOUND"]);
-
-export type SaveStatus = "saved" | "saving" | "unsaved";
+/** rejected: có câu bị server từ chối; refused: server từ chối cả lô. Hai trạng thái này không tự gửi lại. */
+export type SaveStatus = "saved" | "saving" | "unsaved" | "rejected" | "refused";
 
 /** Giữ giá trị mới nhất trong ref, cập nhật sau render (không đọc/ghi ref trong lúc render). */
 function useLatest<T>(value: T) {
@@ -20,117 +17,57 @@ function useLatest<T>(value: T) {
 }
 
 /**
- * Autosave (D-18, docs/06-frontend.md mục 4.4):
- * - debounce 500 ms sau lần sửa cuối, gom mọi câu chưa lưu thành một lô;
- * - mỗi thời điểm chỉ một request lưu; lỗi mạng / 5xx thì thử lại theo backoff;
- * - lượt thi đã kết thúc / hết giờ thì dừng và báo onFinished.
- * Trả về `flush` để lưu ngay (trước khi nộp bài).
+ * Tự lưu câu trả lời: nối `AnswerSaver` với state của màn làm bài. Mỗi lần state đổi thì ghi bản dự phòng ngay rồi báo cho saver.
+ * onFinished được gọi khi server báo lượt thi đã kết thúc, kèm số câu chưa kịp lưu.
  */
-export function useAutosave(state: PlayerState, dispatch: Dispatch<PlayerAction>, onFinished: (code: string) => void) {
+export function useAutosave(state: PlayerState, dispatch: Dispatch<PlayerAction>, onFinished: (lost: number) => void) {
   const stateRef = useLatest(state);
   const onFinishedRef = useLatest(onFinished);
-  const inFlight = useRef<Promise<void> | null>(null);
-  const failures = useRef(0);
-  const stopped = useRef(false);
-  const [saving, setSaving] = useState(false);
+  const [saver] = useState(() => new AnswerSaver());
+  const [saverStatus, setSaverStatus] = useState<SaverStatus>({ saving: false, rejectedIds: [], refused: false });
 
-  const hasPending = pendingItems(state, 1).length > 0;
-  // Trạng thái hiển thị được suy ra, không đồng bộ bằng effect
-  // Câu chưa gửi được (số gõ dở) vẫn tính là chưa lưu, không báo "đã lưu"
-  const allSaved = !Object.values(state.answers).some(isUnsaved);
-  const status: SaveStatus = allSaved ? "saved" : saving ? "saving" : "unsaved";
-
-  const run = useCallback((): Promise<void> => {
-    if (inFlight.current) {
-      return inFlight.current;
-    }
-    const current = stateRef.current;
-    const items = pendingItems(current);
-    if (stopped.current || items.length === 0) {
-      return Promise.resolve();
-    }
-
-    setSaving(true);
-    inFlight.current = studentApi
-      .saveAnswers(current.attemptId, items)
-      .then((response) => {
-        failures.current = 0;
-        dispatch({ type: "synced", response, receivedAt: Date.now() });
-      })
-      .catch((error: unknown) => {
-        if (error instanceof ApiError && TERMINAL_CODES.has(error.code)) {
-          stopped.current = true;
-          onFinishedRef.current(error.code);
-          return;
-        }
-        const permanent = error instanceof ApiError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429;
-        // Lỗi dữ liệu (ví dụ số sai định dạng) không thử lại vô hạn.
-        failures.current = permanent ? BACKOFF_MS.length : failures.current + 1;
-        if (error instanceof ApiError && error.isNetworkError) {
-          dispatch({ type: "online", online: false });
-        }
-        throw error;
-      })
-      .finally(() => {
-        inFlight.current = null;
-        setSaving(false);
-      });
-    return inFlight.current;
-  }, [dispatch, stateRef, onFinishedRef]);
-
-  // Mỗi khi state đổi: ghi backup ngay, rồi debounce gửi lên server.
   useEffect(() => {
-    saveBackup(state);
-    if (!hasPending || stopped.current) {
-      return;
-    }
-    const delay = failures.current === 0 ? DEBOUNCE_MS : BACKOFF_MS[Math.min(failures.current - 1, BACKOFF_MS.length - 1)]!;
-    const timer = window.setTimeout(() => void run().catch(() => undefined), delay);
-    return () => window.clearTimeout(timer);
-  }, [state, hasPending, run]);
-
-  // Còn câu chưa lưu: thử lại định kỳ và ngay khi có mạng trở lại
-  useEffect(() => {
-    if (!hasPending) {
-      return;
-    }
-    const retry = window.setInterval(() => {
-      if (!inFlight.current && !stopped.current && failures.current > 0 && failures.current <= BACKOFF_MS.length) {
-        void run().catch(() => undefined);
-      }
-    }, 5000);
+    saver.attach({
+      getState: () => stateRef.current,
+      dispatch,
+      onStatus: setSaverStatus,
+      onFinished: (lost) => onFinishedRef.current(lost),
+    });
     const onOnline = () => {
       dispatch({ type: "online", online: true });
-      failures.current = Math.min(failures.current, 1);
-      void run().catch(() => undefined);
+      saver.online();
     };
     const onOffline = () => dispatch({ type: "online", online: false });
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
     return () => {
-      window.clearInterval(retry);
+      saver.detach();
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
     };
-  }, [hasPending, run, dispatch]);
+  }, [saver, dispatch, stateRef, onFinishedRef]);
 
-  /** Lưu ngay mọi câu còn chờ (gọi trước khi nộp). Trả về false nếu vẫn còn câu chưa lưu. */
-  const flush = useCallback(async (): Promise<boolean> => {
-    for (let i = 0; i < 3; i++) {
-      await inFlight.current?.catch(() => undefined);
-      if (pendingItems(stateRef.current, 1).length === 0) {
-        return true;
-      }
-      await run().catch(() => undefined);
+  useEffect(() => {
+    // Lượt thi đã kết thúc thì bản dự phòng vừa bị xóa, không ghi lại
+    if (!saver.isStopped) {
+      saveBackup(state);
     }
-    return pendingItems(stateRef.current, 1).length === 0;
-  }, [run, stateRef]);
+    saver.changed();
+  }, [state, saver]);
 
-  const stop = useCallback(() => {
-    stopped.current = true;
-  }, []);
+  // Số gõ dở chưa gửi được vẫn tính là chưa lưu, không báo "đã lưu"
+  const allSaved = !Object.values(state.answers).some(isUnsaved);
+  const status: SaveStatus = allSaved
+    ? "saved"
+    : saverStatus.saving
+      ? "saving"
+      : saverStatus.refused
+        ? "refused"
+        : saverStatus.rejectedIds.length > 0
+          ? "rejected"
+          : "unsaved";
 
-  return { status, flush, stop };
+  return { status, rejectedIds: saverStatus.rejectedIds, saver };
 }
 
 /** Đồng hồ: render lại mỗi giây, tính từ expiredAt + độ lệch với server; gọi onTimeUp đúng một lần. */

@@ -1,4 +1,4 @@
-import { apiClient, http, request, toApiError } from "./apiClient";
+import { EXAM_WRITE_TIMEOUT_MS, apiClient, http, request, toApiError } from "./apiClient";
 import type { AnswerImage,
   EssayGradingMode,
   SubmissionEmailStatus,
@@ -415,13 +415,14 @@ export const studentApi = {
   examBySlug: (slug: string) => http.get<StudentExamDetail>(`/student/exams/by-slug/${encodeURIComponent(slug)}`),
   start: (id: string) => http.post<Attempt>(`/student/exams/${id}/start`),
   attempt: (id: string) => http.get<Attempt>(`/student/attempts/${id}`),
-  saveAnswers: (id: string, answers: SaveAnswerItem[]) => http.put<SaveAnswersResponse>(`/student/attempts/${id}/answers`, { answers }),
+  saveAnswers: (id: string, answers: SaveAnswerItem[]) =>
+    http.put<SaveAnswersResponse>(`/student/attempts/${id}/answers`, { answers }, { timeout: EXAM_WRITE_TIMEOUT_MS }),
   events: (id: string, events: { type: AttemptEventType; clientTime: string; detail?: string }[]) =>
     http.post<{ accepted: number }>(`/student/attempts/${id}/events`, { events }),
-  /** Tổng thời gian (giây, cộng dồn) từng câu hiện trên màn hình; chỉ để xem lại bài. */
+  /** Tổng thời gian (giây, cộng dồn) từng câu hiện trên màn hình; chỉ để xem lại bài. Có thời gian chờ vì lệnh nộp đợi nó. */
   questionTimes: (id: string, items: { questionId: string; seconds: number }[]) =>
-    http.post<{ updated: number }>(`/student/attempts/${id}/question-times`, { items }),
-  submit: (id: string) => http.post<StudentResult>(`/student/attempts/${id}/submit`),
+    http.post<{ updated: number }>(`/student/attempts/${id}/question-times`, { items }, { timeout: EXAM_WRITE_TIMEOUT_MS }),
+  submit: (id: string) => http.post<StudentResult>(`/student/attempts/${id}/submit`, undefined, { timeout: EXAM_WRITE_TIMEOUT_MS }),
   result: (id: string) => http.get<StudentResult>(`/student/attempts/${id}/result`),
   /** Ảnh bài làm câu tự luận (D-80); mỗi lệnh trả lại toàn bộ ảnh của câu. */
   uploadAnswerImage: (id: string, questionId: string, file: File) => {
