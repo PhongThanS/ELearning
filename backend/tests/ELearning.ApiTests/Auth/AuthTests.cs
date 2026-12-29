@@ -140,6 +140,45 @@ public class AuthTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Remembered_login_lasts_thirty_days_from_the_password_entry()
+    {
+        var client = factory.CreateHttpsClient();
+        var (login, _) = await client.PostJsonAsync<LoginData>(
+            "/api/auth/login", new { userName = ApiFactory.StudentUserName, password = ApiFactory.StudentPassword, rememberMe = true });
+        login.StatusCode.Should().Be(HttpStatusCode.OK);
+        var cookie = ApiClientExtensions.ReadRefreshCookie(login)!;
+
+        // Mở lại sau 10, 20, 29 ngày: vẫn còn đăng nhập (làm mới không rút ngắn phiên)
+        foreach (var days in new[] { 10, 10, 9 })
+        {
+            factory.Time.Advance(TimeSpan.FromDays(days));
+            var (refreshed, _) = await client.PostJsonAsync<object>("/api/auth/refresh", csrf: true, refreshCookie: cookie);
+            refreshed.StatusCode.Should().Be(HttpStatusCode.OK);
+            cookie = ApiClientExtensions.ReadRefreshCookie(refreshed) ?? cookie;
+        }
+
+        // Quá 30 ngày kể từ lúc nhập mật khẩu: phải đăng nhập lại (D-108)
+        factory.Time.Advance(TimeSpan.FromDays(1) + TimeSpan.FromMinutes(1));
+        var (expired, _) = await client.PostJsonAsync<object>("/api/auth/refresh", csrf: true, refreshCookie: cookie);
+        expired.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Logout_ends_a_remembered_login()
+    {
+        var client = factory.CreateHttpsClient();
+        var (login, _) = await client.PostJsonAsync<LoginData>(
+            "/api/auth/login", new { userName = ApiFactory.StudentUserName, password = ApiFactory.StudentPassword, rememberMe = true });
+        var cookie = ApiClientExtensions.ReadRefreshCookie(login)!;
+
+        await client.PostJsonAsync<object>("/api/auth/logout", csrf: true, refreshCookie: cookie);
+        factory.Time.Advance(TimeSpan.FromMinutes(5));
+
+        var (refreshed, _) = await client.PostJsonAsync<object>("/api/auth/refresh", csrf: true, refreshCookie: cookie);
+        refreshed.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task Refresh_without_csrf_header_is_forbidden()
     {
         var client = factory.CreateHttpsClient();
@@ -191,6 +230,28 @@ public class AuthTests(ApiFactory factory)
         me.StatusCode.Should().Be(HttpStatusCode.OK);
         meBody.Data!.Roles.Should().Equal(Role.StudentCode);
         meBody.Data.Permissions.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(true, HttpStatusCode.OK)]
+    [InlineData(false, HttpStatusCode.Unauthorized)]
+    public async Task Change_password_keeps_a_remembered_login_but_not_beyond_a_normal_one(bool rememberMe, HttpStatusCode afterOneDay)
+    {
+        var (userName, password) = await CreateUserAsync();
+        var client = factory.CreateHttpsClient();
+        var (login, loginBody) = await client.PostJsonAsync<LoginData>("/api/auth/login", new { userName, password, rememberMe });
+        client.UseToken(loginBody.Data!.AccessToken);
+
+        var (changed, _) = await client.PostJsonAsync<LoginData>(
+            "/api/auth/change-password",
+            new { currentPassword = password, newPassword = "MatKhauMoi@2026" },
+            refreshCookie: ApiClientExtensions.ReadRefreshCookie(login));
+        changed.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        factory.Time.Advance(TimeSpan.FromDays(1));
+        var (refreshed, _) = await factory.CreateHttpsClient().PostJsonAsync<object>(
+            "/api/auth/refresh", csrf: true, refreshCookie: ApiClientExtensions.ReadRefreshCookie(changed));
+        refreshed.StatusCode.Should().Be(afterOneDay);
     }
 
     [Fact]

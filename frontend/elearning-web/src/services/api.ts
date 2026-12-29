@@ -143,7 +143,8 @@ type Query = PageQuery & Record<string, string | number | boolean | undefined | 
 
 export const authApi = {
   getRegistrationStatus: () => http.get<RegistrationStatus>("/auth/registration-status"),
-  login: (userName: string, password: string) => http.post<AuthResponse>("/auth/login", { userName, password }),
+  login: (userName: string, password: string, rememberMe: boolean) =>
+    http.post<AuthResponse>("/auth/login", { userName, password, rememberMe }),
   register: (body: { userName: string; email: string; fullName: string; password: string; acceptTerms: boolean }) =>
     http.post<AuthUser>("/auth/register", body),
   logout: () => http.post<void>("/auth/logout"),

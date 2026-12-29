@@ -322,7 +322,7 @@ type PlayerState = {
 ### 4.4 Autosave (D-18, D-98)
 Phần gửi, giãn cách và lưu nốt nằm ở `answerSaver.ts` (không phụ thuộc React); `useAutosave` nối nó với state. Chỉ có một bộ hẹn giờ và một request lưu.
 
-1. Người dùng thay đổi câu trả lời: cập nhật state ngay, tăng `clientSeq`, ghi backup.
+1. Người dùng thay đổi câu trả lời: cập nhật state ngay, tăng `clientSeq`, ghi backup. Giao diện **không chờ** server; các bước sau chạy ngầm.
 2. Debounce **500 ms** cho mỗi câu. Hết debounce thì đưa câu vào hàng đợi gửi.
 3. Hàng đợi gom mọi câu chưa lưu thành một batch `PUT /answers` (tối đa 50 phần tử). **Mỗi thời điểm chỉ có một request lưu đang chạy.**
 4. Thành công: cập nhật `syncedSeq`, `clockOffsetMs`, `expiredAt` từ response.
@@ -333,6 +333,16 @@ Phần gửi, giãn cách và lưu nốt nằm ở `answerSaver.ts` (không ph�
 6. Lỗi `ATTEMPT_EXPIRED` / `ATTEMPT_NOT_IN_PROGRESS` / `ATTEMPT_NOT_FOUND`: dừng lưu, xóa backup, báo số câu chưa kịp lưu (nếu có), chuyển sang trang kết quả (trong khung cạnh video thì hiện kết quả tại chỗ).
 7. `clientSeq` được sinh bằng `max(lastSeq + 1, Date.now())`. Như vậy seq tăng dần ngay cả qua các lần tải lại trang, và giữa các tab trên cùng một máy.
 8. Câu điền số sai định dạng (gõ dở như `0,` hay `-`) **không** được đưa vào batch, vì server từ chối cả batch (`INVALID_NUMBER_FORMAT`). Câu đó vẫn ở trạng thái "Chưa lưu" (có backup trên máy), server giữ đáp án hợp lệ lưu gần nhất; gõ thành số hợp lệ thì gửi như thường.
+
+**Bàn phím số trên trang** (câu điền số; bỏ ngày 11/12/2026, người dùng yêu cầu hiện lại ngày 29/12/2026): 0–9, dấu âm, dấu phẩy, Xóa lùi, Xóa hết. Ô nhập đặt `inputMode="none"` để điện thoại không mở thêm bàn phím riêng; bàn phím máy tính vẫn gõ được.
+
+**Phản hồi nhanh khi làm bài:** chọn đáp án và lưu xong đều làm trang render lại, nên phần nặng không được dựng lại theo:
+- `MarkdownView` bọc `memo`: Markdown và công thức KaTeX chỉ dựng lại khi nội dung câu đổi.
+- `NavigatorCell` bọc `memo`: chọn đáp án chỉ vẽ lại ô câu vừa đổi.
+- Ô đáp án, ô câu và nút chuyển câu trên màn làm bài không có `transition`, để màu đổi ngay khi bấm.
+- `usePreloadImages` tải trước hình của 2 câu kế tiếp.
+- `useCountdown` chỉ nằm trong component `Timer`, để nhịp mỗi giây không render cả trang.
+- Đầu trang không hiện "Đã lưu" / "Đang lưu" (người dùng yêu cầu ngày 29/12/2026); chỉ hiện nhãn "Chưa lưu" khi gửi lỗi, mất mạng hoặc số đang gõ dở.
 
 **Backup cục bộ:**
 - Key `exam_attempt_{attemptId}` trong **`sessionStorage`** (không dùng `localStorage`, vì phòng máy dùng chung).
@@ -405,7 +415,7 @@ Phần gửi, giãn cách và lưu nốt nằm ở `answerSaver.ts` (không ph�
 - Dữ liệu buổi không tải lại ngầm (`staleTime: Infinity`, không refetch khi focus) để không ghi đè thao tác đang làm.
 - Thẻ thống kê (sĩ số / có mặt / muộn / có phép / không phép) bấm để lọc; thêm lọc "chưa điểm danh", "BTVN cần lưu ý" (thiếu, không làm hoặc điểm < 5); sắp xếp theo STT hoặc điểm.
 - Điểm: nút − / + (bước 0,5), gõ được dấu phẩy, tối đa 2 chữ số thập phân (gõ thừa thì làm tròn); `Enter` / `↓` / `↑` sang dòng khác; phím `/` tìm học sinh. Nhập điểm khi chưa chọn mức BTVN thì gợi ý mức (≥ 8,5 Xuất sắc, ≥ 5 Đạt, còn lại Làm thiếu).
-- Cột **Điểm KTĐG** (thay cột chọn mức BTVN) nhập giống cột **Điểm BTVN**: nút − / +, gõ dấu phẩy, `Enter` / `↓` / `↑` sang dòng khác; báo cáo học tập ngày (bảng và ảnh PNG) có thêm cột ĐIỂM KTĐG.
+- Cột **Điểm KTĐG** (thay cột chọn mức BTVN) nhập giống cột **Điểm BTVN**: nút − / +, gõ dấu phẩy, `Enter` / `↓` / `↑` sang dòng khác; báo cáo học tập ngày (bảng và ảnh PNG) có cột ĐIỂM KTĐG đứng trước ĐIỂM BTVN. Ô tích "Chỉ học sinh đã điểm danh" bỏ các em chưa có trạng thái điểm danh (em vắng vẫn giữ).
 - Học sinh chưa chọn trạng thái điểm danh thì **để trống** ở nơi chỉ hiển thị trạng thái (lịch sử, báo cáo, tin tổng kết, file Excel). Ô chọn và bộ lọc trên màn điểm danh vẫn có mục "Chưa điểm danh".
 - "Tất cả có mặt" / "100% Đạt BTVN" chỉ áp cho học sinh chưa điểm danh / chưa chấm, không ghi đè lựa chọn đã có.
 - Nhận xét nhanh (chip) theo trạng thái và học lực; không thêm câu đã có.

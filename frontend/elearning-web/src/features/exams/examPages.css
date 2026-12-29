@@ -41,11 +41,11 @@
 .sm-t .nm small { display: block; color: #64748b; font-family: ui-monospace, monospace; font-size: 11.5px; }
 .sm-t tbody tr:hover td { background: #f5f8ff; }
 .sm-tq { display: block; font-size: 10.5px; color: #64748b; font-weight: 500; line-height: 1.1; margin-top: 1px; font-variant-numeric: tabular-nums; }
-.sm-ok { color: #16a34a; font-weight: 800; font-size: 15px; }
-.sm-no { color: #dc2626; font-weight: 800; font-size: 15px; }
+.sm-ok { color: #16a34a; font-weight: 700; font-size: 15px; }
+.sm-no { color: #dc2626; font-weight: 700; font-size: 15px; }
 .sm-bl { color: #94a3b8; }
 .sm-t .tm { min-width: 92px; color: #475569; }
-.sm-t .sc { min-width: 80px; font-weight: 800; color: #0c2363; }
+.sm-t .sc { min-width: 80px; font-weight: 700; color: #0c2363; }
 .sm-t thead .sc { padding: 0; }
 .sm-t thead .sc button { width: 100%; border: 0; padding: 7px 6px; background: none; color: #fff; font: inherit; }
 .sm-t thead .sc button:hover { background: #143b87; }

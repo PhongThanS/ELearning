@@ -1,21 +1,21 @@
 /* Kế toán: học phí theo lớp / học viên và sổ thu – chi (D-72). Bố cục theo file thiết kế sclass_quan_tri. */
 .kt{color:#0f172a}
 .kt-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
-.kt-top h2{font-size:15px;font-weight:800;letter-spacing:.06em;color:#0c2363;margin:0}
+.kt-top h2{font-size:15px;font-weight:700;letter-spacing:.06em;color:#0c2363;margin:0}
 .kt-month{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #e5e9f0;border-radius:10px;padding:4px 10px}
 .kt-month select{border:0;background:transparent;font-weight:700;font-size:14px;outline:0;cursor:pointer;color:#0c2363}
 .kt-sum{display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border:1px solid #e5e9f0;border-radius:10px;margin-bottom:16px;overflow:hidden}
 .kt-cell{display:flex;align-items:center;gap:12px;padding:13px 18px;border-left:1px solid #e5e9f0}.kt-cell:first-child{border-left:0}
 .kt-cell .ic{width:38px;height:38px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
-.kt-cell .l{font-size:12.5px;color:#64748b}.kt-cell .v{font-size:20px;font-weight:800;line-height:1.2;white-space:nowrap}.kt-cell .s{font-size:12px;color:#94a3b8}
+.kt-cell .l{font-size:12.5px;color:#64748b}.kt-cell .v{font-size:20px;font-weight:700;line-height:1.2;white-space:nowrap}.kt-cell .s{font-size:12px;color:#94a3b8}
 .kt-card{background:#fff;border:1px solid #e5e9f0;border-radius:10px;padding:16px 18px;height:100%}
-.kt-h{display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}.kt-h h3{font-size:15px;font-weight:800;letter-spacing:.05em;color:#0c2363;margin:0}.kt-h>i{color:#143b87;font-size:18px}
+.kt-h{display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}.kt-h h3{font-size:15px;font-weight:700;letter-spacing:.05em;color:#0c2363;margin:0}.kt-h>i{color:#143b87;font-size:18px}
 .kt-t{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;border:1px solid #dfe4ee;border-radius:8px;overflow:hidden}
 .kt-t th{background:#0c2363;color:#fff;font-weight:700;font-size:12.5px;letter-spacing:.03em;padding:10px 12px;text-transform:uppercase;white-space:nowrap}
 .kt-t td{padding:10px 12px;border-top:1px solid #e9edf3;vertical-align:middle}
 .kt-t tbody tr:nth-child(even) td{background:#f7f9fc}.kt-t tbody tr:hover td{background:#eef3ff}
 .kt-t .c{text-align:center}.kt-t .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.kt-t tfoot td{background:#eef3ff;border-top:2px solid #0c2363;font-weight:800;color:#0c2363}
+.kt-t tfoot td{background:#eef3ff;border-top:2px solid #0c2363;font-weight:700;color:#0c2363}
 .kt-bar{height:8px;background:#e9edf3;border-radius:99px;overflow:hidden;min-width:90px}.kt-bar i{display:block;height:100%;border-radius:99px}
 .kt-in{color:#15803d;font-weight:700}.kt-out{color:#dc2626;font-weight:700}
 .kt-tag{font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;white-space:nowrap}

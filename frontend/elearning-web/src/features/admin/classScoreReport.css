@@ -15,7 +15,7 @@
 .score-report__title {
   margin: 0;
   font-size: 1.25rem;
-  font-weight: 800;
+  font-weight: 700;
   text-transform: uppercase;
   color: #101828;
 }
@@ -134,7 +134,7 @@
   padding: 0.1rem 0.55rem;
   border-radius: 999px;
   border: 1px solid transparent;
-  font-weight: 800;
+  font-weight: 700;
   text-align: center;
 }
 .score-avg.is-good { background: #f0fdf4; color: #15803d; border-color: #22c55e; }

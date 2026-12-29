@@ -243,6 +243,13 @@
   transform: none;
 }
 
+/* Tích đáp án, đổi câu: đổi màu ngay, không mờ dần (hiệu ứng 0,15 giây tạo cảm giác bị trễ) */
+.player-main .option-item,
+.player-navigator .nav-question.btn,
+.player-main .player-step {
+  transition: none;
+}
+
 .player-main .option-item:has(input:checked) {
   background: #eff4ff !important;
   border-color: #2563eb !important;
@@ -1079,7 +1086,7 @@
   background: #ffffff;
   font-family: var(--sclass-font-display);
   font-size: 1.5rem;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--sclass-ink);
 }
 
@@ -1118,7 +1125,7 @@
 /* Tên mục: chữ to, in hoa */
 .section-card-title {
   font-size: 1.6rem;
-  font-weight: 800;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.02em;
   margin-bottom: 0.5rem;
@@ -1155,4 +1162,45 @@
   .section-card:hover {
     transform: none;
   }
+}
+
+/* ---------- Bàn phím số của câu trả lời ngắn ---------- */
+.num-keypad {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.3rem;
+  max-width: 340px;
+  margin: 0 auto;
+}
+
+.num-keypad-wide {
+  grid-column: span 2;
+}
+
+/* Bấm nhanh trên điện thoại: phím phản hồi ngay, không phóng to trang khi bấm đúp */
+.num-keypad .btn {
+  transition: none;
+  touch-action: manipulation;
+}
+
+/* Bàn phím số khi làm câu trả lời ngắn: không đổi màu khi rê chuột / bấm (nút viền đen có nền trắng cố định nên
+   chữ trắng lúc hover bị mất). Chỉ thu nhỏ nhẹ khi bấm để biết đã nhấn. */
+.num-keypad .btn:hover,
+.num-keypad .btn:focus,
+.num-keypad .btn:focus-visible,
+.num-keypad .btn:active,
+.num-keypad .btn.active {
+  color: var(--bs-btn-color);
+  background-color: var(--bs-btn-bg);
+  border-color: var(--bs-btn-border-color);
+  box-shadow: none;
+}
+
+.num-keypad .btn:active {
+  transform: scale(0.96);
+}
+
+.num-keypad .btn:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 1px;
 }

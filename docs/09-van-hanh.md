@@ -6,7 +6,7 @@
 ```json
 {
   "ConnectionStrings": { "DefaultConnection": "" },
-  "Jwt": { "Issuer": "ELearning", "Audience": "ELearning.Web", "AccessTokenMinutes": 15, "RefreshTokenDays": 7, "SessionMaxHours": 12 },
+  "Jwt": { "Issuer": "ELearning", "Audience": "ELearning.Web", "AccessTokenMinutes": 15, "RefreshTokenDays": 7, "SessionMaxHours": 12, "RememberMeDays": 30 },
   "Auth": { "AllowSelfRegistration": false, "LockoutMaxFailedAttempts": 5, "LockoutMinutes": 15, "RefreshReuseGraceSeconds": 30 },
   "Exam": { "SubmitGraceSeconds": 30, "ExpirationSweepIntervalSeconds": 60, "ExpirationSweepBatchSize": 100 },
   "App": { "BusinessTimeZone": "Asia/Ho_Chi_Minh", "PublicOrigin": "https://elearning.example.vn", "CombinedCommentFrom": "2026-12-22" },

@@ -39,6 +39,8 @@ type Props = {
  * Component duy nhất render nội dung câu hỏi (D-17): Markdown giới hạn, KHÔNG có HTML thô
  * (không dùng rehype-raw / dangerouslySetInnerHTML). Liên kết chỉ http/https, mở tab mới.
  * Ảnh chỉ nhận `media:<id>` có trong bảng URL đã ký của server (D-27); ảnh ngoài bị bỏ.
+ * Bọc `memo`: dựng Markdown + KaTeX tốn hàng chục ms, nên chỉ dựng lại khi nội dung đổi, không theo mỗi lần trang cha render
+ * (trang làm bài render lại khi chọn đáp án và khi lưu xong).
  * Công thức toán viết bằng LaTeX trong $...$ / $...$, vẽ bằng KaTeX (D-29); KaTeX tự sinh phần tử, không nhận HTML thô.
  *
  * `memo`: phân tích Markdown và dựng công thức rất tốn CPU trên máy yếu, mà màn làm bài vẽ lại mỗi giây và vài lần

@@ -18,6 +18,8 @@ export interface SaverStatus {
   rejectedIds: string[];
   /** Server từ chối cả lô mà không chỉ ra câu nào. */
   refused: boolean;
+  /** Lần gửi gần nhất lỗi tạm thời, đang chờ gửi lại. */
+  failing: boolean;
 }
 
 export interface SaverHost {
@@ -270,6 +272,7 @@ export class AnswerSaver {
       saving: this.inFlight !== null,
       rejectedIds: state.questionIds.filter((id) => this.rejected.get(id) === state.answers[id]!.clientSeq),
       refused: this.refusedSeq > 0 && latestSeq(state) <= this.refusedSeq,
+      failing: this.failures > 0,
     };
     const key = JSON.stringify(status);
     if (key !== this.lastStatus) {

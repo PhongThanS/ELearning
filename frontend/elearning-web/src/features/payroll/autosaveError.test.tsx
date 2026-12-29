@@ -301,7 +301,7 @@ describe("Lịch dạy & lương của tôi: đổi người khi lần lưu trư
         <MyTeachingPage />
       </>
     ) : (
-      <button onClick={() => void login("B", "x")}>Đăng nhập B</button>
+      <button onClick={() => void login("B", "x", false)}>Đăng nhập B</button>
     );
   }
   let tokens: (string | null)[];

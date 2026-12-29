@@ -48,4 +48,11 @@ public sealed class JwtOptions
     /// </summary>
     [Range(0, 2160)]
     public int SessionMaxHours { get; init; } = 12;
+
+    /// <summary>
+    /// Thời gian tối đa (ngày) của một lần đăng nhập có tích "Ghi nhớ đăng nhập" (D-108), thay cho SessionMaxHours.
+    /// Cũng tính từ lúc nhập mật khẩu, làm mới token không kéo dài.
+    /// </summary>
+    [Range(1, 90)]
+    public int RememberMeDays { get; init; } = 30;
 }

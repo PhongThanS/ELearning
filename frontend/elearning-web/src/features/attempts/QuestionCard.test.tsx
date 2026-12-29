@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QuestionCard } from "./ExamPlayerPage";
@@ -187,26 +188,60 @@ describe("QuestionCard", () => {
     expect(screen.queryByText(/Số không hợp lệ/)).toBeNull();
   });
 
-  it("câu điền số gõ bằng bàn phím của thiết bị, không có bàn phím ảo trên trang", async () => {
-    const onText = vi.fn();
-    render(
-      <QuestionCard
-        question={{ ...base, type: "FILL_IN", answerDataType: "NUMBER", options: [] }}
-        total={1}
-        draft={{ selectedOptions: [], answerText: "", isMarkedForReview: false }}
-        onSelect={vi.fn()}
-        onText={onText}
-        onMark={vi.fn()}
-      />,
-    );
+  describe("câu điền số: bàn phím số trên trang", () => {
+    function NumberQuestion({ initial = "", readOnly = false }: { initial?: string; readOnly?: boolean }) {
+      const [text, setText] = useState(initial);
+      return (
+        <>
+          <QuestionCard
+            question={{ ...base, type: "FILL_IN", answerDataType: "NUMBER", options: [] }}
+            total={1}
+            draft={{ selectedOptions: [], answerText: text, isMarkedForReview: false }}
+            onSelect={vi.fn()}
+            onText={setText}
+            onMark={vi.fn()}
+            readOnly={readOnly}
+          />
+          <output>{text}</output>
+        </>
+      );
+    }
+    const answer = () => screen.getByRole("status").textContent;
+    const press = (name: string) => userEvent.click(screen.getByRole("button", { name }));
 
-    const cells = screen.getAllByRole("textbox");
-    for (const cell of cells) expect(cell).not.toHaveAttribute("inputmode", "none");
-    expect(screen.queryByRole("button", { name: "7" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Xóa lùi/ })).toBeNull();
+    it("bấm phím điền lần lượt từng ô, có dấu âm và dấu phẩy; Xóa lùi, Xóa hết", async () => {
+      render(<NumberQuestion />);
+      for (const key of ["Dấu âm", "2", "Dấu phẩy", "5"]) await press(key);
+      expect(answer()).toBe("-2,5");
+      await press("Xóa lùi");
+      expect(answer()).toBe("-2,");
+      await press("7");
+      expect(answer()).toBe("-2,7");
+      await press("Xóa hết");
+      expect(answer()).toBe("");
+    });
 
-    await userEvent.type(cells[0]!, "5");
-    expect(onText).toHaveBeenLastCalledWith("5");
+    it("không mở bàn phím điện thoại; bàn phím máy tính vẫn gõ được", async () => {
+      render(<NumberQuestion />);
+      const cells = screen.getAllByRole("textbox");
+      for (const cell of cells) expect(cell).toHaveAttribute("inputmode", "none");
+      await userEvent.type(cells[0]!, "5");
+      expect(answer()).toBe("5");
+    });
+
+    it("bấm vào ô trống phía sau rồi gõ thì điền vào ô trống đầu tiên và chọn ô kế tiếp", async () => {
+      render(<NumberQuestion initial="1" />);
+      const cells = screen.getAllByRole("textbox");
+      await userEvent.click(cells[3]!);
+      await userEvent.keyboard("2");
+      expect(answer()).toBe("12");
+      expect(cells[2]).toHaveFocus();
+    });
+
+    it("chỉ xem thì không có bàn phím", () => {
+      render(<NumberQuestion initial="5" readOnly />);
+      expect(screen.queryByRole("group", { name: "Bàn phím số" })).toBeNull();
+    });
   });
 
   it("câu điền chữ dùng một ô nhập nhận được chữ cái", async () => {

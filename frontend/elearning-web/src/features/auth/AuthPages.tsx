@@ -15,7 +15,27 @@ import { BackButton } from "../../layouts/Layouts";
 const loginSchema = z.object({
   userName: z.string().trim().min(1, "Vui lòng nhập tên đăng nhập."),
   password: z.string().min(1, "Vui lòng nhập mật khẩu."),
+  rememberMe: z.boolean(),
 });
+
+const REMEMBER_KEY = "login-remember";
+
+/** Chỉ nhớ ô "Ghi nhớ đăng nhập" có được tích hay không (D-108); không lưu tên đăng nhập, mật khẩu hay token. */
+function loadRemember(): boolean {
+  try {
+    return localStorage.getItem(REMEMBER_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function saveRemember(remember: boolean) {
+  try {
+    localStorage.setItem(REMEMBER_KEY, remember ? "1" : "0");
+  } catch {
+    // Trình duyệt chặn lưu: lần sau phải tự tích lại
+  }
+}
 
 export function LoginPage() {
   const { t } = useTranslation();
@@ -25,7 +45,10 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const redirectState = location.state as LoginRedirectState | null;
   const notice = redirectState?.notice;
-  const { register, handleSubmit, formState } = useForm<z.infer<typeof loginSchema>>({ resolver: zodResolver(loginSchema) });
+  const { register, handleSubmit, formState } = useForm<z.infer<typeof loginSchema>>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { userName: "", password: "", rememberMe: loadRemember() },
+  });
   // Quản trị khóa tự đăng ký (D-10) thì ẩn luôn lời mời "Chưa có tài khoản? Đăng ký"; chỉ hiện khi chắc chắn đang mở
   const registration = useQuery({
     queryKey: ["registrationStatus"],
@@ -41,7 +64,8 @@ export function LoginPage() {
   const onSubmit = handleSubmit(async (values) => {
     setError(null);
     try {
-      const user = await login(values.userName, values.password);
+      const user = await login(values.userName, values.password, values.rememberMe);
+      saveRemember(values.rememberMe);
       navigate(user.mustChangePassword ? "/change-password" : resolveLoginRedirect(redirectState, user), { replace: true });
     } catch (e) {
       setError(describeError(e));
@@ -65,6 +89,10 @@ export function LoginPage() {
             <Form.Label>{t("auth.password")}</Form.Label>
             <Form.Control type="password" autoComplete="current-password" isInvalid={!!formState.errors.password} {...register("password")} />
             <Form.Control.Feedback type="invalid">{formState.errors.password?.message}</Form.Control.Feedback>
+          </Form.Group>
+          <Form.Group className="mb-3" controlId="login-remember">
+            <Form.Check label={t("auth.rememberMe")} aria-describedby="login-remember-hint" {...register("rememberMe")} />
+            <Form.Text id="login-remember-hint">{t("auth.rememberMeHint")}</Form.Text>
           </Form.Group>
           <Button type="submit" size="lg" className="w-100 btn-cta" disabled={formState.isSubmitting}>
             {formState.isSubmitting && <Spinner size="sm" animation="border" className="me-2" />}

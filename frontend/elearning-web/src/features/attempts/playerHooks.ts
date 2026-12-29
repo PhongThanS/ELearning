@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch } from "react";
 import { studentApi } from "../../services/api";
-import type { AttemptEventType } from "../../types/api";
+import { mediaUrlsIn } from "../../components/common/MediaUrls";
+import type { AttemptEventType, AttemptQuestion, MediaUrlMap } from "../../types/api";
 import { AnswerSaver, type SaverStatus } from "./answerSaver";
-import { isUnsaved, remainingMs, saveBackup, type PlayerAction, type PlayerState } from "./playerState";
+import { isUnsaved, pendingItems, remainingMs, saveBackup, type PlayerAction, type PlayerState } from "./playerState";
 
 /** rejected: có câu bị server từ chối; refused: server từ chối cả lô. Hai trạng thái này không tự gửi lại. */
 export type SaveStatus = "saved" | "saving" | "unsaved" | "rejected" | "refused";
@@ -24,7 +25,7 @@ export function useAutosave(state: PlayerState, dispatch: Dispatch<PlayerAction>
   const stateRef = useLatest(state);
   const onFinishedRef = useLatest(onFinished);
   const [saver] = useState(() => new AnswerSaver());
-  const [saverStatus, setSaverStatus] = useState<SaverStatus>({ saving: false, rejectedIds: [], refused: false });
+  const [saverStatus, setSaverStatus] = useState<SaverStatus>({ saving: false, rejectedIds: [], refused: false, failing: false });
 
   useEffect(() => {
     saver.attach({
@@ -57,21 +58,23 @@ export function useAutosave(state: PlayerState, dispatch: Dispatch<PlayerAction>
 
   // Số gõ dở chưa gửi được vẫn tính là chưa lưu, không báo "đã lưu"
   const allSaved = !Object.values(state.answers).some(isUnsaved);
+  // Đang chờ gom thay đổi hoặc đang gửi bình thường là "saving"; chỉ báo "unsaved" khi lần gửi trước lỗi hoặc không có gì gửi được
+  const sending = !saverStatus.failing && (saverStatus.saving || pendingItems(state, 1).length > 0);
   const status: SaveStatus = allSaved
     ? "saved"
-    : saverStatus.saving
-      ? "saving"
-      : saverStatus.refused
-        ? "refused"
-        : saverStatus.rejectedIds.length > 0
-          ? "rejected"
+    : saverStatus.refused
+      ? "refused"
+      : saverStatus.rejectedIds.length > 0
+        ? "rejected"
+        : sending
+          ? "saving"
           : "unsaved";
 
   return { status, rejectedIds: saverStatus.rejectedIds, saver };
 }
 
-/** Đồng hồ: render lại mỗi giây, tính từ expiredAt + độ lệch với server; gọi onTimeUp đúng một lần. */
-export function useCountdown(state: PlayerState, onTimeUp: () => void): number {
+/** Đồng hồ: component gọi hook này render lại mỗi giây (chỉ dùng trong component đồng hồ, không dùng ở cả trang làm bài); tính từ expiredAt + độ lệch với server; gọi onTimeUp đúng một lần. */
+export function useCountdown(state: Pick<PlayerState, "expiredAt" | "clockOffsetMs">, onTimeUp: () => void): number {
   const [now, setNow] = useState(() => Date.now());
   const fired = useRef(false);
   const onTimeUpRef = useLatest(onTimeUp);
@@ -171,6 +174,24 @@ export function useAttemptEvents(attemptId: string, onMultiTab: () => void) {
   }, []);
 
   return { recordPaste };
+}
+
+const PRELOAD_AHEAD = 2;
+
+/** Tải trước hình của 2 câu kế tiếp để bấm sang câu là thấy hình ngay (URL ảnh được trình duyệt cache). */
+export function usePreloadImages(questions: Pick<AttemptQuestion, "content" | "options">[], currentIndex: number, media: MediaUrlMap | undefined) {
+  const questionsRef = useLatest(questions);
+  const loaded = useRef(new Map<string, HTMLImageElement>());
+  useEffect(() => {
+    const next = questionsRef.current.slice(currentIndex + 1, currentIndex + 1 + PRELOAD_AHEAD);
+    for (const url of mediaUrlsIn(next.flatMap((q) => [q.content, ...q.options.map((o) => o.content)]), media ?? {})) {
+      if (!loaded.current.has(url)) {
+        const image = new Image();
+        image.src = url;
+        loaded.current.set(url, image);
+      }
+    }
+  }, [currentIndex, media, questionsRef]);
 }
 
 const QUESTION_TIME_FLUSH_MS = 15_000;

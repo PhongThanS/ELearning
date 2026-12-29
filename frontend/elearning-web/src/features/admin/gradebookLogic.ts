@@ -232,7 +232,7 @@ export async function renderMonthReport(
     const nameFont = winners.length ? "700 14px" : "500 12.5px";
     const points = winners.length ? score(winners[0]!.monthScore, true) : "—";
     const pointsW = Math.max(
-      widthOf(points, "800 18px"),
+      widthOf(points, "700 18px"),
       widthOf("ĐIỂM THÁNG", "600 9px"),
     );
     const lines = wrapText(names, boxW - 54 - 14 - 10 - pointsW, (s) =>
@@ -283,7 +283,7 @@ export async function renderMonthReport(
     `BÁO CÁO HỌC TẬP THÁNG ${book.month}/${book.year}`,
     width / 2,
     y + 16,
-    "800 24px",
+    "700 24px",
     NAVY,
   );
   const info = `Lớp ${book.classroomName} · ${book.sessions.length} buổi học · ${book.students.length} học sinh · `;
@@ -314,13 +314,13 @@ export async function renderMonthReport(
     ctx.beginPath();
     ctx.arc(x + 28, middle, 14.75, 0, Math.PI * 2);
     ctx.stroke();
-    text(String(i + 1), x + 28, middle + 1, "800 16px", "#ffffff");
+    text(String(i + 1), x + 28, middle + 1, "700 16px", "#ffffff");
     const labelY = middle - cardH(lines.length) / 2 + 20;
     text(`TOP ${i + 1}`, x + 54, labelY, "700 11px", colors.label, "left");
     lines.forEach((line, n) =>
       text(line, x + 54, labelY + 22 + n * NAME_LINE, nameFont, hasWinner ? "#0f1f47" : MUTED, "left"),
     );
-    text(points, x + boxW - 14, middle - 4, "800 18px", NAVY, "right");
+    text(points, x + boxW - 14, middle - 4, "700 18px", NAVY, "right");
     text("ĐIỂM THÁNG", x + boxW - 14, middle + 16, "600 9px", MUTED, "right");
   });
   y += topH + 20;
@@ -392,7 +392,7 @@ export async function renderMonthReport(
       ],
     ];
     cellsRight.forEach(([s, color]) => {
-      text(s, x + SUM_W / 2, middle, "800 13.5px", color);
+      text(s, x + SUM_W / 2, middle, "700 13.5px", color);
       x += SUM_W;
     });
     if (r.rank) {
@@ -405,7 +405,7 @@ export async function renderMonthReport(
         String(r.rank),
         x + SUM_W / 2,
         middle + 1,
-        "800 12.5px",
+        "700 12.5px",
         rankText,
       );
     } else text("—", x + SUM_W / 2, middle, "500 13px", "#94a3b8");

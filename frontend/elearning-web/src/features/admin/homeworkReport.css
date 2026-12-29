@@ -22,7 +22,7 @@
 .hw-report__title {
   margin: 0;
   font-size: 1.5rem;
-  font-weight: 800;
+  font-weight: 700;
   text-transform: uppercase;
   color: #101828;
 }
@@ -39,7 +39,7 @@
   background: #eef2ff;
   color: #1e2a78;
   font-size: 0.75rem;
-  font-weight: 800;
+  font-weight: 700;
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -92,7 +92,7 @@
   background: #1e2a78;
   color: #fff;
   font-size: 0.72rem;
-  font-weight: 800;
+  font-weight: 700;
   text-transform: uppercase;
   text-align: center;
   border-color: rgba(255, 255, 255, 0.15);
@@ -137,7 +137,7 @@
 .hw-table .col-sum {
   min-width: 5.5rem;
   text-align: center;
-  font-weight: 800;
+  font-weight: 700;
 }
 .hw-table .col-kt {
   min-width: 7rem;
@@ -146,14 +146,14 @@
 .hw-table .col-grade {
   min-width: 7.5rem;
   text-align: center;
-  font-weight: 800;
+  font-weight: 700;
 }
 .hw-table td.is-summary {
   background: #f8fafc;
 }
 
 .hw-name {
-  font-weight: 800;
+  font-weight: 700;
   color: #101828;
 }
 .hw-meta {
@@ -187,7 +187,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
-  font-weight: 800;
+  font-weight: 700;
 }
 .hw-medal.rank-1 { color: #d97706; }
 .hw-medal.rank-2 { color: #64748b; }

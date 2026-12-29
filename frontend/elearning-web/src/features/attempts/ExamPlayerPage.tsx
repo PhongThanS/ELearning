@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useReducer, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Alert, Badge, Button, Card, Form, Modal, Spinner } from "react-bootstrap";
 import { useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -30,7 +30,7 @@ import { useAnswerImages } from "./useAnswerImages";
 import { refreshExamLists } from "../student/studentQueries";
 import "../student/student-portal.css";
 import { within } from "./answerSaver";
-import { useAttemptEvents, useAutosave, useCountdown, useQuestionTimer, type SaveStatus } from "./playerHooks";
+import { useAttemptEvents, useAutosave, useCountdown, usePreloadImages, useQuestionTimer, type SaveStatus } from "./playerHooks";
 
 /** Hết giờ mà ảnh còn đang tải: chờ thêm trong thời gian ân hạn của server (30 giây) rồi mới tự nộp. */
 const UPLOAD_WAIT_AT_TIMEOUT_MS = 20_000;
@@ -149,6 +149,9 @@ function Player({ attempt, onFinished }: { attempt: Attempt; onFinished?: (attem
   const images = useAnswerImages(attempt.attemptId);
   const questionTimer = useQuestionTimer(attempt.attemptId, attempt.questions, current.id);
 
+  usePreloadImages(questions, state.currentIndex, attempt.media);
+  const goto = useCallback((index: number) => dispatch({ type: "goto", index }), []);
+
   /** Luồng nộp đang chạy; luồng mới (hết giờ giữa lúc nộp tay) làm luồng cũ tự dừng. */
   const flow = useRef(0);
   const timeUpRef = useRef(false);
@@ -250,16 +253,13 @@ function Player({ attempt, onFinished }: { attempt: Attempt; onFinished?: (attem
   // Trước đây đọc attempt.durationMinutes (API không trả) nên mọi đề bị coi là không giới hạn giờ: không đếm ngược, không tự nộp
   const isUntimed = isUntimedAttempt(attempt);
 
-  const remaining = useCountdown(state, () => {
-    if (isUntimed) {
-      return;
-    }
+  const onTimeUp = () => {
     timeUpRef.current = true;
     setTimeUp(true);
     setShowConfirm(false);
     setNotSaved(null);
     void submit("timeUp");
-  });
+  };
 
   // Cảnh báo khi rời trang còn câu chưa lưu
   const ordersOf = (match: (id: string) => boolean) => questions.filter((q) => match(q.id)).map((q) => q.order);
@@ -306,7 +306,11 @@ function Player({ attempt, onFinished }: { attempt: Attempt; onFinished?: (attem
             </div>
           </div>
           <SaveIndicator status={saveStatus} online={state.online} rejectedOrders={listOrders(t, ordersOf((id) => rejectedIds.includes(id)))} />
-          <Timer remainingMs={remaining} isUntimed={isUntimed} isPractice={attempt.kind === "PRACTICE"} />
+          {isUntimed ? (
+            <UntimedBadge isPractice={attempt.kind === "PRACTICE"} />
+          ) : (
+            <Timer expiredAt={state.expiredAt} clockOffsetMs={state.clockOffsetMs} onTimeUp={onTimeUp} />
+          )}
         </div>
         {/* Thanh tiến độ: số câu đã trả lời */}
         <div className="player-progress" aria-hidden="true">
@@ -353,7 +357,7 @@ function Player({ attempt, onFinished }: { attempt: Attempt; onFinished?: (attem
           <aside className="player-side" aria-label={t("player.navigator")}>
             <Card className="player-navigator">
               <Card.Body>
-                <Navigator questions={questions} state={state} onGoto={(index) => dispatch({ type: "goto", index })} />
+                <Navigator questions={questions} state={state} onGoto={goto} />
               </Card.Body>
             </Card>
           </aside>
@@ -504,17 +508,21 @@ function PlayerHint({ attempt, question }: { attempt: Attempt; question: Attempt
   );
 }
 
-function Timer({ remainingMs, isUntimed, isPractice }: { remainingMs: number; isUntimed?: boolean; isPractice?: boolean }) {
+function UntimedBadge({ isPractice }: { isPractice: boolean }) {
   const { t } = useTranslation();
-  if (isUntimed) {
-    return (
-      <div className="player-timer player-timer-free">
-        <i className="bi bi-infinity" aria-hidden="true" />
-        <span className="d-none d-md-inline">{t(isPractice ? "player.untimedPractice" : "player.untimed")}</span>
-        <span className="d-md-none">{t(isPractice ? "player.untimedPracticeShort" : "player.untimedShort")}</span>
-      </div>
-    );
-  }
+  return (
+    <div className="player-timer player-timer-free">
+      <i className="bi bi-infinity" aria-hidden="true" />
+      <span className="d-none d-md-inline">{t(isPractice ? "player.untimedPractice" : "player.untimed")}</span>
+      <span className="d-md-none">{t(isPractice ? "player.untimedPracticeShort" : "player.untimedShort")}</span>
+    </div>
+  );
+}
+
+/** Đồng hồ đếm ngược tự render mỗi giây, để cả trang làm bài không phải render theo. */
+function Timer({ expiredAt, clockOffsetMs, onTimeUp }: { expiredAt: string; clockOffsetMs: number; onTimeUp: () => void }) {
+  const { t } = useTranslation();
+  const remainingMs = useCountdown({ expiredAt, clockOffsetMs }, onTimeUp);
   const seconds = Math.max(0, Math.floor(remainingMs / 1000));
   const warning = seconds <= 60;
   const caution = seconds <= 5 * 60;
@@ -533,27 +541,50 @@ function Timer({ remainingMs, isUntimed, isPractice }: { remainingMs: number; is
   );
 }
 
+/**
+ * Lưu chạy ngầm nên bình thường không hiện gì; chỉ báo khi đáp án chưa lưu được (lỗi, mất mạng, số gõ dở)
+ * hoặc bị server từ chối.
+ */
 function SaveIndicator({ status, online, rejectedOrders }: { status: SaveStatus; online: boolean; rejectedOrders: string }) {
   const { t } = useTranslation();
-  const map: Record<SaveStatus, [string, string]> = {
-    saved: ["success", t("player.saved")],
-    saving: ["secondary", t("player.saving")],
-    unsaved: ["warning", t("player.unsaved")],
-    rejected: ["danger", t("player.saveRejected", { orders: rejectedOrders })],
-    refused: ["danger", t("player.saveRefused")],
-  };
-  // Mất mạng: câu đã lưu vẫn là đã lưu; câu đang chờ hiển thị "chưa lưu" (không phải "đang lưu").
-  const effective = !online && status === "saving" ? "unsaved" : status;
-  const [bg, text] = map[effective];
-  const long = effective === "rejected" || effective === "refused";
-  const icon = effective === "saved" ? "bi-cloud-check-fill" : effective === "saving" ? "bi-arrow-repeat" : "bi-cloud-slash-fill";
+  if (status === "saved" || (status === "saving" && online)) {
+    return null;
+  }
+  const refused = status === "rejected" || status === "refused";
+  const text = status === "rejected" ? t("player.saveRejected", { orders: rejectedOrders }) : status === "refused" ? t("player.saveRefused") : t("player.unsaved");
   return (
-    <Badge bg={bg} text={bg === "warning" ? "dark" : undefined} role="status" className={`player-save${long ? " player-save-long" : ""}`}>
-      <i className={`bi ${icon} me-1`} aria-hidden="true" />
+    <Badge bg={refused ? "danger" : "warning"} text={refused ? undefined : "dark"} role="status" className={`player-save${refused ? " player-save-long" : ""}`}>
       {text}
     </Badge>
   );
 }
+
+/** Một ô trong danh sách câu. Bọc `memo`: chọn đáp án chỉ vẽ lại ô vừa đổi, không phải cả bảng. */
+const NavigatorCell = memo(function NavigatorCell({ index, order, isDone, marked, current, onGoto }: {
+  index: number;
+  order: number;
+  isDone: boolean;
+  marked: boolean;
+  current: boolean;
+  onGoto: (index: number) => void;
+}) {
+  const { t } = useTranslation();
+  const label = `Câu ${order}, ${isDone ? t("player.legendAnswered") : t("player.legendUnanswered")}${marked ? `, ${t("player.legendMarked")}` : ""}`;
+  return (
+    <Button
+      role="listitem"
+      size="sm"
+      variant={current ? "primary" : isDone ? "outline-success" : "outline-secondary"}
+      className={`nav-question${isDone ? " is-answered" : ""}${marked ? " is-marked" : ""}${current ? " is-current" : ""}`}
+      aria-label={label}
+      aria-current={current ? "step" : undefined}
+      onClick={() => onGoto(index)}
+    >
+      {order}
+      {marked && <span className="nav-question-flag" aria-hidden>⚑</span>}
+    </Button>
+  );
+});
 
 function Navigator({ questions, state, onGoto }: { questions: AttemptQuestion[]; state: PlayerState; onGoto: (index: number) => void }) {
   const { t } = useTranslation();
@@ -573,24 +604,16 @@ function Navigator({ questions, state, onGoto }: { questions: AttemptQuestion[];
       <div className="navigator-grid" role="list">
         {questions.map((q, index) => {
           const draft = state.answers[q.id];
-          const isDone = isAnswered(draft, q.images?.length);
-          const marked = !!draft?.isMarkedForReview;
-          const current = index === state.currentIndex;
-          const label = `Câu ${q.order}, ${isDone ? t("player.legendAnswered") : t("player.legendUnanswered")}${marked ? `, ${t("player.legendMarked")}` : ""}`;
           return (
-            <Button
+            <NavigatorCell
               key={q.id}
-              role="listitem"
-              size="sm"
-              variant={current ? "primary" : isDone ? "outline-success" : "outline-secondary"}
-              className={`nav-question${isDone ? " is-answered" : ""}${marked ? " is-marked" : ""}${current ? " is-current" : ""}`}
-              aria-label={label}
-              aria-current={current ? "step" : undefined}
-              onClick={() => onGoto(index)}
-            >
-              {q.order}
-              {marked && <span className="nav-question-flag" aria-hidden>⚑</span>}
-            </Button>
+              index={index}
+              order={q.order}
+              isDone={isAnswered(draft, q.images?.length)}
+              marked={!!draft?.isMarkedForReview}
+              current={index === state.currentIndex}
+              onGoto={onGoto}
+            />
           );
         })}
       </div>
@@ -844,8 +867,10 @@ function TrueFalseStatements({ options, selectedOptions, answerText, readOnly = 
   );
 }
 
+const KEYPAD_KEYS = ["1", "2", "3", "-", "4", "5", "6", ",", "7", "8", "9", "0"];
+
 /**
- * Ô vuông điền đáp án ngắn cho câu hỏi điền số / đáp án ngắn
+ * Ô vuông điền đáp án ngắn cho câu hỏi điền số / đáp án ngắn, kèm bàn phím số trên trang.
  * Mỗi ô chỉ nhận số 0-9, dấu - hoặc dấu ,
  */
 function SquareGridAnswerBox({
@@ -878,8 +903,10 @@ function SquareGridAnswerBox({
     "-", ",", "."
   ]);
 
-  const handleCharInput = (index: number, char: string) => {
+  const handleCharInput = (cell: number, char: string) => {
     if (readOnly) return;
+    // Bấm vào ô trống phía sau thì vẫn điền vào ô trống đầu tiên, để khung đang chọn khớp với chỗ ký tự hiện ra
+    const index = Math.min(cell, chars.join("").length);
     const cleanChar = char === "." ? "," : char;
     if (!ALLOWED_CHARS.has(cleanChar)) return;
 
@@ -924,6 +951,27 @@ function SquareGridAnswerBox({
     }
   };
 
+  const focusCell = (index: number) => {
+    inputRefs.current[index]?.focus();
+    setActiveIndex(index);
+  };
+  const typeKey = (key: string) => {
+    // Đang ở ô đã có số mà còn ô trống thì điền tiếp vào ô trống; đủ ô rồi thì thay ô đang chọn
+    const firstEmpty = chars.indexOf("");
+    handleCharInput(firstEmpty === -1 ? activeIndex : firstEmpty, key);
+  };
+  const eraseLast = () => {
+    const length = chars.join("").length;
+    if (length > 0) {
+      onChange(chars.join("").slice(0, -1));
+      focusCell(length - 1);
+    }
+  };
+  const eraseAll = () => {
+    onChange("");
+    focusCell(0);
+  };
+
   return (
     <div className="mt-3 p-3 border rounded bg-light">
       <div className="small text-secondary fw-semibold mb-2 d-flex align-items-center gap-1">
@@ -939,8 +987,8 @@ function SquareGridAnswerBox({
               key={index}
               ref={(el) => { inputRefs.current[index] = el; }}
               type="text"
-              // Gõ bằng bàn phím của thiết bị (máy tính hoặc bàn phím điện thoại); bàn phím thường để gõ được cả dấu âm và dấu phẩy
-              inputMode="text"
+              // Đã có bàn phím số trên trang: không mở thêm bàn phím của điện thoại (bàn phím máy tính vẫn gõ được)
+              inputMode="none"
               autoComplete="off"
               readOnly={readOnly}
               aria-label={t("player.numberCell", { index: index + 1 })}
@@ -967,6 +1015,29 @@ function SquareGridAnswerBox({
           );
         })}
       </div>
+
+      {!readOnly && (
+        <div className="num-keypad" role="group" aria-label={t("player.keypad")}>
+          {KEYPAD_KEYS.map((key) => (
+            <button
+              key={key}
+              type="button"
+              className={`btn fw-bold fs-5 py-2 ${key === "-" || key === "," ? "btn-warning" : "btn-outline-dark bg-white"}`}
+              aria-label={key === "-" ? t("player.keyMinus") : key === "," ? t("player.keyComma") : undefined}
+              onClick={() => typeKey(key)}
+            >
+              {key}
+            </button>
+          ))}
+          <button type="button" className="btn btn-outline-danger num-keypad-wide py-2 fw-semibold" onClick={eraseLast}>
+            <i className="bi bi-backspace me-1" aria-hidden="true" />
+            {t("player.keyBackspace")}
+          </button>
+          <button type="button" className="btn btn-outline-secondary num-keypad-wide py-2 fw-semibold" onClick={eraseAll}>
+            {t("player.keyClear")}
+          </button>
+        </div>
+      )}
 
       {value && (
         <div className="text-center mt-2 small text-secondary">

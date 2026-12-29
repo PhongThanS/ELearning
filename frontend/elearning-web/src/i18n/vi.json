@@ -158,6 +158,8 @@
     "noUpcoming": "Chưa có đề nào sắp diễn ra."
   },
   "auth": {
+    "rememberMe": "Ghi nhớ đăng nhập",
+    "rememberMeHint": "Không phải đăng nhập lại trong 30 ngày. Không tích trên máy dùng chung.",
     "login": "Đăng nhập",
     "register": "Đăng ký",
     "userName": "Tên đăng nhập hoặc email",
@@ -288,8 +290,11 @@
     "legendAnswered": "Đã trả lời",
     "legendUnanswered": "Chưa trả lời",
     "legendMarked": "Đánh dấu xem lại",
-    "saved": "Đã lưu",
-    "saving": "Đang lưu…",
+    "keypad": "Bàn phím số",
+    "keyMinus": "Dấu âm",
+    "keyComma": "Dấu phẩy",
+    "keyBackspace": "Xóa lùi",
+    "keyClear": "Xóa hết",
     "unsaved": "Chưa lưu — đang thử lại",
     "offline": "Mất kết nối — câu trả lời được giữ trên máy",
     "timeLeft": "Còn lại",

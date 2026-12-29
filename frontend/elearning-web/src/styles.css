@@ -44,6 +44,12 @@ body, button, input, select, textarea, .table, .dropdown-menu, .md-content {
   font-family: Arial, sans-serif;
 }
 
+/* Chữ đậm tối đa là 700. Trên Windows, Arial 800–900 bị thay bằng Arial Black, font thiếu chữ tiếng Việt ("Ự", "Ĩ"…)
+   nên một từ bị lẫn hai font. Bootstrap đặt b / strong là "bolder": nằm trong chữ 700 sẽ thành 900. */
+b, strong {
+  font-weight: 700;
+}
+
 h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6,
 .btn, .badge, .nav-link, .navbar, .card-title, .stat-value, .display-font, .table > thead th {
   font-family: var(--sclass-font-display) !important;
@@ -477,7 +483,7 @@ body {
 
 .auth-headline {
   font-size: clamp(2rem, 4.2vw, 3.25rem);
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.03em;
   color: var(--sclass-ink);
@@ -726,7 +732,7 @@ body {
 
 .sclass-hero-title {
   font-size: clamp(1.4rem, 2.6vw, 2rem);
-  font-weight: 800;
+  font-weight: 700;
   margin-bottom: 0.35rem;
 }
 
@@ -819,7 +825,7 @@ body {
 .page-title {
   position: relative;
   padding-bottom: 0.45rem;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .page-title::after {
@@ -893,7 +899,7 @@ body {
 .stat-card .fs-4 {
   font-family: var(--sclass-font-display);
   font-size: 1.6rem;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.15;
   color: var(--sclass-ink);
 }

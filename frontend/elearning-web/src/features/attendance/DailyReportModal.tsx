@@ -87,6 +87,7 @@ function DailyReport({ onHide, className, date, notes, onNotes, students }: Dail
   const selection = useRowRange();
   const [sortByScore, setSortByScore] = useState(true);
   const [onlyScored, setOnlyScored] = useState(false);
+  const [onlyMarked, setOnlyMarked] = useState(false);
   // Hạn nộp, chú ý chỉ có dòng khi đang có dữ liệu; tính một lần lúc mở để ô không biến mất khi đang xóa chữ
   const [extra] = useState(() => ({ deadline: notes.deadline.trim() !== "", attention: notes.parentNote.trim() !== "" }));
   // Cột điểm hiện trên báo cáo: nhớ theo trình duyệt (lần sau mở lại giữ lựa chọn)
@@ -99,7 +100,10 @@ function DailyReport({ onHide, className, date, notes, onNotes, students }: Dail
 
   const rows = useMemo<DailyReportRow[]>(() => {
     const base = students
-      .filter((s) => s.inClass && (!onlyScored || s.homeworkScore !== null || s.assessmentScore != null))
+      .filter(
+        (s) =>
+          s.inClass && (!onlyMarked || s.status !== null) && (!onlyScored || s.homeworkScore !== null || s.assessmentScore != null),
+      )
       .map((s) => {
         const [lastName, firstName] = splitVietnameseName(s.fullName);
         return {
@@ -117,7 +121,7 @@ function DailyReport({ onHide, className, date, notes, onNotes, students }: Dail
         };
       });
     return orderReportRows(base, sortByScore).map((r, i) => ({ ...r, order: i + 1 }));
-  }, [students, sortByScore, onlyScored]);
+  }, [students, sortByScore, onlyScored, onlyMarked]);
 
   const info: DailyReportInfo = {
     date,
@@ -170,6 +174,15 @@ function DailyReport({ onHide, className, date, notes, onNotes, students }: Dail
             }}
           />
           <Form.Check
+            id="daily-report-marked"
+            label="Chỉ học sinh đã điểm danh"
+            checked={onlyMarked}
+            onChange={(e) => {
+              setOnlyMarked(e.target.checked);
+              selection.clear();
+            }}
+          />
+          <Form.Check
             id="daily-report-scored"
             label="Chỉ học sinh có điểm"
             checked={onlyScored}
@@ -179,16 +192,16 @@ function DailyReport({ onHide, className, date, notes, onNotes, students }: Dail
             }}
           />
           <Form.Check
-            id="daily-report-show-homework"
-            label="Hiển thị cột điểm BTVN"
-            checked={columns.showHomework}
-            onChange={(e) => setColumn({ showHomework: e.target.checked })}
-          />
-          <Form.Check
             id="daily-report-show-assessment"
             label="Hiển thị cột điểm KTĐG"
             checked={columns.showAssessment}
             onChange={(e) => setColumn({ showAssessment: e.target.checked })}
+          />
+          <Form.Check
+            id="daily-report-show-homework"
+            label="Hiển thị cột điểm BTVN"
+            checked={columns.showHomework}
+            onChange={(e) => setColumn({ showHomework: e.target.checked })}
           />
         </>
       }
@@ -216,8 +229,8 @@ function DailyReport({ onHide, className, date, notes, onNotes, students }: Dail
                   <th style={{ width: 56 }}>STT</th>
                   <th style={{ width: 230 }}>HỌ VÀ TÊN</th>
                   <th style={{ width: 120 }}>ĐIỂM DANH</th>
-                  {columns.showHomework && <th style={{ width: 110 }}>ĐIỂM BTVN</th>}
                   {columns.showAssessment && <th style={{ width: 110 }}>ĐIỂM KTĐG</th>}
+                  {columns.showHomework && <th style={{ width: 110 }}>ĐIỂM BTVN</th>}
                   <th>NHẬN XÉT</th>
                   {!preview && <th style={{ width: 70 }}>{t("report.select").toUpperCase()}</th>}
                 </tr>
@@ -241,14 +254,14 @@ function DailyReport({ onHide, className, date, notes, onNotes, students }: Dail
                     <td>
                       <b style={{ color: r.attendanceColor }}>{r.attendance}</b>
                     </td>
-                    {columns.showHomework && (
-                      <td>
-                        <b>{formatReportScore(r.score)}</b>
-                      </td>
-                    )}
                     {columns.showAssessment && (
                       <td>
                         <b>{formatReportScore(r.assessmentScore ?? null)}</b>
+                      </td>
+                    )}
+                    {columns.showHomework && (
+                      <td>
+                        <b>{formatReportScore(r.score)}</b>
                       </td>
                     )}
                     {cells[i] && <CommentTd cell={cells[i]} />}

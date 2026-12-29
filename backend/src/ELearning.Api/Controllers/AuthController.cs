@@ -81,7 +81,7 @@ public sealed class AuthController(
     [HttpPost("change-password")]
     [ProducesResponseType<ApiResponse<AuthResponse>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> ChangePassword(ChangePasswordRequest request, CancellationToken ct) =>
-        SessionResponse(await auth.ChangePasswordAsync(currentUser.RequiredUserId, request, ct));
+        SessionResponse(await auth.ChangePasswordAsync(currentUser.RequiredUserId, request, RefreshTokenCookie.Read(Request), ct));
 
     /// <summary>MVP: không gửi email; luôn trả 200 để không lộ email có tồn tại hay không.</summary>
     [HttpPost("forgot-password")]

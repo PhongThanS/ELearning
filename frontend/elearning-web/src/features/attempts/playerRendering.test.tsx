@@ -100,11 +100,11 @@ describe("Màn làm bài chỉ dựng lại công thức khi nội dung đổi",
     expect(renders()).toBe(0);
     expect(screen.getAllByRole("radio")[1]).toBeChecked();
 
-    // 500 ms gom thay đổi, gửi, nhận phản hồi, trở về "Đã lưu"
+    // 500 ms gom thay đổi, gửi, nhận phản hồi, không hiện nhãn cảnh báo
     await wait(500 + LATENCY_MS + 50);
     expect(saves).toHaveLength(1);
     expect(saves[0]).toMatchObject([{ questionId: "q1", selectedOptions: ["B"] }]);
-    expect(screen.getByText("Đã lưu")).toBeInTheDocument();
+    expect(document.querySelector(".player-save")).toBeNull();
     expect(renders()).toBe(0);
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Đánh dấu xem lại" }));

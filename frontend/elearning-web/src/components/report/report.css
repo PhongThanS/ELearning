@@ -14,7 +14,7 @@
 .rpt-btn { padding: 8px 20px; font-size: 15px; }
 
 .gr-title { text-align: center; }
-.gr-title h2 { color: #0c2363; font-weight: 800; font-size: 26px; margin: 0; }
+.gr-title h2 { color: #0c2363; font-weight: 700; font-size: 26px; margin: 0; }
 .gr-title div { color: #64748b; font-size: 16px; }
 .rpt-t { width: 100%; border-collapse: collapse; }
 .rpt-t td, .rpt-t th { vertical-align: middle; text-align: center; }
@@ -26,7 +26,7 @@
 .gr-t td.note { font-size: 15.5px; line-height: 1.55; background: #fff; white-space: pre-line; }
 .gr-t tbody tr.gr-sel td { background: #fff8db !important; }
 
-.gr-mk { width: 32px; height: 32px; border-radius: 50%; border: 1.5px dashed #94a3b8; background: #fff; color: #94a3b8; font-weight: 800; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.gr-mk { width: 32px; height: 32px; border-radius: 50%; border: 1.5px dashed #94a3b8; background: #fff; color: #94a3b8; font-weight: 700; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
 button.gr-mk:hover { border-color: #143b87; color: #143b87; }
 .gr-mk.a, .gr-mk.b, button.gr-mk.a:hover, button.gr-mk.b:hover { border: 0; background: #0c2363; color: #fff; }
 .gr-mk.b, button.gr-mk.b:hover { background: #00a8cc; }

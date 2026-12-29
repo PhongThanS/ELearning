@@ -50,7 +50,7 @@ export interface AuthContextValue {
   user: AuthUser | null;
   /** Phiên trước kết thúc thế nào (null: chưa từng đăng nhập trong lần tải trang này). */
   sessionEnd: SessionEnd | null;
-  login: (userName: string, password: string) => Promise<AuthUser>;
+  login: (userName: string, password: string, rememberMe: boolean) => Promise<AuthUser>;
   logout: () => Promise<void>;
   applySession: (session: AuthResponse) => void;
   /** Thử lấy lại phiên ngay (khi status là unavailable). */

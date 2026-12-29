@@ -55,8 +55,28 @@ describe("LoginPage", () => {
     await userEvent.type(screen.getByLabelText("Mật khẩu"), "sai");
     await userEvent.click(screen.getByRole("button", { name: "Đăng nhập" }));
 
-    expect(login).toHaveBeenCalledWith("student01", "sai");
+    expect(login).toHaveBeenCalledWith("student01", "sai", false);
     expect(await screen.findByText("Tên đăng nhập hoặc mật khẩu không đúng.")).toBeInTheDocument();
+  });
+
+  it("Ghi nhớ đăng nhập: mặc định không tích; lần sau giữ lựa chọn, không lưu mật khẩu ở trình duyệt (D-108)", async () => {
+    localStorage.clear();
+    const login = vi.fn().mockResolvedValue(user);
+    const view = renderWithAuth(<LoginPage />, { login });
+    const remember = screen.getByLabelText("Ghi nhớ đăng nhập");
+    expect(remember).not.toBeChecked();
+
+    await userEvent.type(screen.getByLabelText("Tên đăng nhập hoặc email"), "student01");
+    await userEvent.type(screen.getByLabelText("Mật khẩu"), "BiMat@2026");
+    await userEvent.click(remember);
+    await userEvent.click(screen.getByRole("button", { name: "Đăng nhập" }));
+    expect(login).toHaveBeenCalledWith("student01", "BiMat@2026", true);
+
+    view.unmount();
+    renderWithAuth(<LoginPage />, { login });
+    expect(screen.getByLabelText("Ghi nhớ đăng nhập")).toBeChecked();
+    expect(JSON.stringify({ ...localStorage })).not.toMatch(/BiMat|student01/);
+    localStorage.clear();
   });
 });
 

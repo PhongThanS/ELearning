@@ -99,6 +99,24 @@ describe("báo cáo học tập ngày theo thiết kế (AC-115, AC-116, AC-117c
     expect(screen.getByRole("button", { name: "Chụp đoạn đã chọn" })).toBeDisabled();
   });
 
+  it("'Chỉ học sinh đã điểm danh' bỏ em chưa điểm danh, vẫn giữ em vắng; dùng chung được với 'Chỉ học sinh có điểm'", async () => {
+    renderReport([student("An", { homeworkScore: 8 }), student("Bình", { status: null, homeworkScore: 9 }), student("Chi", { status: "EXCUSED" })]);
+    const names = () => bodyRows().map((r) => within(r).getByText(/^Lê /).textContent);
+    await userEvent.click(screen.getByLabelText("Chỉ học sinh đã điểm danh"));
+    expect(names()).toEqual(["Lê An", "Lê Chi"]);
+    await userEvent.click(screen.getByLabelText("Chỉ học sinh có điểm"));
+    expect(names()).toEqual(["Lê An"]);
+  });
+
+  it("cột ĐIỂM KTĐG đứng trước ĐIỂM BTVN, điểm nằm đúng cột", () => {
+    renderReport([student("An", { homeworkScore: 9, assessmentScore: 8 })]);
+    const titles = screen.getAllByRole("columnheader").map((h) => h.textContent);
+    expect(titles.indexOf("ĐIỂM KTĐG")).toBe(titles.indexOf("ĐIỂM BTVN") - 1);
+    const cells = within(bodyRows()[0]!).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells[titles.indexOf("ĐIỂM KTĐG")]).toBe("8,00");
+    expect(cells[titles.indexOf("ĐIỂM BTVN")]).toBe("9,00");
+  });
+
   it("Hạn nộp, Chú ý chỉ có dòng khi đang có dữ liệu", () => {
     const view = renderReport([student("An")]);
     expect(screen.getByLabelText("NỘI DUNG:")).toBeInTheDocument();

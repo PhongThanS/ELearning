@@ -115,8 +115,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [applySession, clearSession]);
 
   const login = useCallback(
-    async (userName: string, password: string) => {
-      const session = await authApi.login(userName, password);
+    async (userName: string, password: string, rememberMe: boolean) => {
+      const session = await authApi.login(userName, password, rememberMe);
       applySession(session);
       return session.user;
     },

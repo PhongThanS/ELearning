@@ -93,7 +93,7 @@
 .sp-spark { position: absolute; color: rgba(255, 255, 255, 0.55); font-size: 18px; }
 .sp-score-left { text-align: center; border-right: 1px solid rgba(255, 255, 255, 0.25); padding-right: 20px; position: relative; z-index: 1; }
 .sp-score-left h3 { color: #fff; font-size: 24px; font-weight: 700; letter-spacing: 0.5px; margin: 0; }
-.sp-score-left .big { font-size: 68px; font-weight: 800; line-height: 1.2; }
+.sp-score-left .big { font-size: 68px; font-weight: 700; line-height: 1.2; }
 .sp-score-left p { font-size: 18px; color: #dbe6ff; margin: 0; }
 .sp-score-right { display: flex; flex-direction: column; justify-content: center; gap: 14px; padding-left: 36px; font-size: 21px; color: #dbe6ff; position: relative; z-index: 1; }
 .sp-score-right b { color: #fff; }
@@ -115,7 +115,7 @@
 .sp-rank .bgdeco { position: absolute; right: 300px; top: 30px; font-size: 80px; opacity: 0.15; }
 .sp-rank-main { flex: 1; position: relative; z-index: 1; min-width: 0; }
 .sp-rank-title { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
-.sp-rank-title h2 { font-size: 28px; font-weight: 800; margin: 0; color: #fff; }
+.sp-rank-title h2 { font-size: 28px; font-weight: 700; margin: 0; color: #fff; }
 .sp-rank-main > p { color: #c7d2fe; font-size: 18px; margin: 6px 0 24px; }
 .sp-month { display: inline-flex; align-items: center; gap: 8px; background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 10px; padding: 6px 12px; color: #fff; }
 .sp-month:focus-within { outline: 2px solid #fff; outline-offset: 2px; }
@@ -150,7 +150,7 @@
 .sp-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
 .card.sp-subj { min-height: 290px; padding: 30px; display: flex; flex-direction: column; transition: transform 0.2s ease, box-shadow 0.2s ease; }
 .card.sp-subj:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08); }
-.sp-subj h2 { margin: 0; text-align: center; font-size: 28px; font-weight: 800; color: #0f1e3d; text-transform: uppercase; overflow-wrap: anywhere; }
+.sp-subj h2 { margin: 0; text-align: center; font-size: 28px; font-weight: 700; color: #0f1e3d; text-transform: uppercase; overflow-wrap: anywhere; }
 .sp-subj-link { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
 .sp-subj-link:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
 .sp-subj .sp-badge { align-self: center; margin-top: 10px; padding: 5px 14px; font-size: 17px; }

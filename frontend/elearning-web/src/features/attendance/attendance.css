@@ -13,7 +13,7 @@
 .att-stat:hover { background: #f8fafc; }
 .att-stat.on { background: #eff6ff; box-shadow: inset 0 -2px 0 #2563eb; }
 .att-stat .l { font-size: 12.5px; font-weight: 700; color: #475569; }
-.att-stat .v { font-size: 20px; font-weight: 800; line-height: 1.25; }
+.att-stat .v { font-size: 20px; font-weight: 700; line-height: 1.25; }
 .att-stat .s { font-size: 11.5px; color: #64748b; }
 
 .attendance-table .att-grp { width: 92px; margin: 0 auto; padding-left: 8px; padding-right: 22px; background-position: right 6px center; }

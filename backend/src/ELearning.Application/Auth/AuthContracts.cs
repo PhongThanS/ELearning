@@ -3,7 +3,8 @@ using FluentValidation;
 
 namespace ELearning.Application.Auth;
 
-public sealed record LoginRequest(string UserName, string Password);
+/// <param name="RememberMe">D-108: giữ phiên theo Jwt:RememberMeDays thay vì SessionMaxHours; không lưu mật khẩu ở đâu cả.</param>
+public sealed record LoginRequest(string UserName, string Password, bool RememberMe = false);
 
 public sealed record RegisterRequest(string UserName, string Email, string FullName, string Password, bool AcceptTerms);
 

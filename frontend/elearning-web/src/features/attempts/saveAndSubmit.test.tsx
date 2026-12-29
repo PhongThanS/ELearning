@@ -165,7 +165,9 @@ async function open({ count = 3, limit = 3600, type = "SINGLE_CHOICE", waiting =
 
 const pick = (name: RegExp) => fireEvent.click(screen.getByRole("radio", { name }));
 const goTo = (order: number) => fireEvent.click(screen.getByRole("listitem", { name: new RegExp(`^Câu ${order},`) }));
-const label = () => document.querySelector(".player-save")!.textContent;
+/** Nhãn cảnh báo ở đầu trang; lưu bình thường thì không có nhãn. */
+const NO_WARNING = "(không có cảnh báo)";
+const label = () => document.querySelector(".player-save")?.textContent ?? NO_WARNING;
 const dialog = () => within(screen.getByRole("dialog"));
 const press = (name: string) => fireEvent.click(dialog().getByRole("button", { name }));
 const confirmSubmit = async () => {
@@ -191,6 +193,7 @@ describe("tự lưu khi gặp lỗi (CS-106)", () => {
     expect(Math.abs(saves.length - 43)).toBeLessThanOrEqual(1);
     expect(saves.at(-1)!.at).toBeGreaterThan(580);
     expect(label()).toBe("Chưa lưu — đang thử lại");
+    expect(document.querySelector(".player-save")).not.toHaveClass("player-save-long");
   });
 
   it("AC-03: phần lệch chỉ kéo dài khoảng nghỉ, không quá 20%", async () => {
@@ -211,7 +214,7 @@ describe("tự lưu khi gặp lỗi (CS-106)", () => {
     await open();
     pick(/một/);
     await until(78);
-    expect(label()).toBe("Đã lưu");
+    expect(label()).toBe(NO_WARNING);
     const count = saves.length;
     pick(/hai/);
     await wait(499);
@@ -249,7 +252,7 @@ describe("tự lưu khi gặp lỗi (CS-106)", () => {
     expect(saves).toHaveLength(count + 1);
     await wait(60_000);
     expect(saves).toHaveLength(count + 1);
-    expect(label()).toBe("Đã lưu");
+    expect(label()).toBe(NO_WARNING);
   });
 
   it("AC-07, AC-08: server chỉ ra câu sai thì để riêng câu đó, lưu các câu còn lại; sửa xong thì gửi lại", async () => {
@@ -270,7 +273,7 @@ describe("tự lưu khi gặp lỗi (CS-106)", () => {
     pick(/hai/);
     await wait(600);
     expect(saves.at(-1)!.ids).toEqual(["q2"]);
-    expect(label()).toBe("Đã lưu");
+    expect(label()).toBe(NO_WARNING);
   });
 
   it("nhãn câu bị từ chối dùng kiểu cho xuống dòng, nhãn thường thì không (BUG-01)", async () => {
@@ -279,7 +282,7 @@ describe("tự lưu khi gặp lỗi (CS-106)", () => {
         ? "ok"
         : { status: 422, data: { success: false, data: null, message: "x", traceId: "t", errors: items.map((_, i) => ({ field: `answers[${i}].selectedOptions`, code: "INVALID_OPTION", message: "x" })) } };
     await open({ count: 13, waiting: 13 });
-    expect(document.querySelector(".player-save")).not.toHaveClass("player-save-long");
+    expect(label()).toBe(NO_WARNING);
     await until(1);
     expect(label()).toBe("Chưa lưu được câu 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 và 3 câu khác");
     expect(document.querySelector(".player-save")).toHaveClass("player-save-long");
@@ -304,7 +307,7 @@ describe("tự lưu khi gặp lỗi (CS-106)", () => {
     pick(/một/);
     await until(17);
     expect(saves.map((s) => s.at)).toEqual([0.5, 16.5]);
-    expect(label()).toBe("Đã lưu");
+    expect(label()).toBe(NO_WARNING);
   });
 
   it("AC-10: server chậm, vừa sửa liên tục vừa mất rồi có mạng rồi bấm nộp: không có hai request lưu cùng chạy", async () => {
@@ -436,7 +439,7 @@ describe("bấm nộp khi còn câu chưa lưu (CS-104, D-98)", () => {
     api.answers = () => "ok";
     await wait(18_000);
     expect(saves.at(-1)!.items[0]!.selectedOptions).toEqual(["B"]);
-    expect(label()).toBe("Đã lưu");
+    expect(label()).toBe(NO_WARNING);
     expect(submits).toEqual([]);
   });
 
@@ -509,7 +512,7 @@ describe("bấm nộp khi còn câu chưa lưu (CS-104, D-98)", () => {
     expect(screen.getByRole("radio", { name: /hai/ })).toBeChecked();
     await wait(600);
     expect(saves.at(-1)!.items[0]!.selectedOptions).toEqual(["B"]);
-    expect(label()).toBe("Đã lưu");
+    expect(label()).toBe(NO_WARNING);
   });
 });
 

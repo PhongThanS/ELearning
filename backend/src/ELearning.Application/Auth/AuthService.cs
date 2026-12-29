@@ -25,7 +25,9 @@ public interface IAuthService
 
     Task<Result<AuthUserDto>> GetMeAsync(Guid userId, CancellationToken ct);
 
-    Task<Result<AuthSession>> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken ct);
+    /// <param name="rawRefreshToken">Phiên đang dùng: đang "Ghi nhớ đăng nhập" thì phiên mới giữ nguyên mốc hết hạn (D-108).</param>
+    Task<Result<AuthSession>> ChangePasswordAsync(
+        Guid userId, ChangePasswordRequest request, string? rawRefreshToken, CancellationToken ct);
 }
 
 /// <summary>Xác thực: docs/07-bao-mat.md mục 2–3, docs/05-api.md mục 6.1.</summary>
@@ -140,7 +142,8 @@ internal sealed class AuthService(
         }
 
         user.RecordSuccessfulLogin(Now);
-        var (session, _) = await IssueSessionAsync(user, Guid.NewGuid(), ct);
+        DateTime? rememberedUntil = request.RememberMe ? Now.AddDays(_jwt.RememberMeDays) : null;
+        var (session, _) = await IssueSessionAsync(user, Guid.NewGuid(), ct, rememberedUntil);
         audit.Write(AuditActions.UserLogin, nameof(User), user.Id, userId: user.Id);
         await db.SaveChangesAsync(ct);
         userAccess.Invalidate(user.Id);
@@ -214,7 +217,8 @@ internal sealed class AuthService(
         return user is null ? Error.NotFound() : await BuildUserDtoAsync(user, ct);
     }
 
-    public async Task<Result<AuthSession>> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken ct)
+    public async Task<Result<AuthSession>> ChangePasswordAsync(
+        Guid userId, ChangePasswordRequest request, string? rawRefreshToken, CancellationToken ct)
     {
         var errors = await changePasswordValidator.ValidateToErrorsAsync(request, ct);
         if (errors.Count > 0)
@@ -238,13 +242,39 @@ internal sealed class AuthService(
             return Error.Validation("PASSWORD_EQUALS_USERNAME", "Mật khẩu không được trùng tên đăng nhập.", "newPassword");
         }
 
+        var rememberedUntil = await RememberedUntilAsync(userId, rawRefreshToken, ct);
         user.SetPassword(passwordHasher.Hash(user, request.NewPassword), mustChangePassword: false, Now);
         await db.RevokeAllRefreshTokensAsync(user.Id, RefreshTokenRevokedReason.PasswordChanged, Now, ct);
-        var (session, _) = await IssueSessionAsync(user, Guid.NewGuid(), ct);
+        var (session, _) = await IssueSessionAsync(user, Guid.NewGuid(), ct, rememberedUntil);
         audit.Write(AuditActions.PasswordChanged, nameof(User), user.Id);
         await db.SaveChangesAsync(ct);
         userAccess.Invalidate(user.Id);
         return session;
+    }
+
+    /// <summary>Mốc hết hạn của phiên hiện tại nếu còn xa hơn một phiên thường; null = cấp phiên thường.</summary>
+    private async Task<DateTime?> RememberedUntilAsync(Guid userId, string? rawRefreshToken, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(rawRefreshToken))
+        {
+            return null;
+        }
+
+        var hash = tokenService.HashRefreshToken(rawRefreshToken);
+        var current = await db.RefreshTokens.AsNoTracking().SingleOrDefaultAsync(t => t.TokenHash == hash && t.UserId == userId, ct);
+        return current is not null && current.IsActive(Now) && current.ExpiresAt > NormalSessionEnd(Now) ? current.ExpiresAt : null;
+    }
+
+    private DateTime NormalSessionEnd(DateTime now)
+    {
+        var tokenEnd = now.AddDays(_jwt.RefreshTokenDays);
+        if (_jwt.SessionMaxHours == 0)
+        {
+            return tokenEnd;
+        }
+
+        var sessionEnd = now.AddHours(_jwt.SessionMaxHours);
+        return sessionEnd < tokenEnd ? sessionEnd : tokenEnd;
     }
 
     /// <summary>D-24: dùng lại token vừa xoay vòng trong vài giây = hai tab refresh cùng lúc, không phải bị đánh cắp.</summary>
@@ -252,18 +282,13 @@ internal sealed class AuthService(
         token.RevokedReason == RefreshTokenRevokedReason.Rotated
         && token.RevokedAt >= Now.AddSeconds(-_auth.RefreshReuseGraceSeconds);
 
-    /// <param name="notAfter">Mốc hết hạn của lần đăng nhập (khi làm mới); null = lần đăng nhập mới.</param>
+    /// <param name="notAfter">Mốc hết hạn đã định (khi làm mới, hoặc "Ghi nhớ đăng nhập"); null = một phiên thường mới.</param>
     private async Task<(AuthSession Session, RefreshToken Entity)> IssueSessionAsync(
         User user, Guid familyId, CancellationToken ct, DateTime? notAfter = null)
     {
         var now = Now;
         var refresh = tokenService.GenerateRefreshToken();
-        var expiresAt = now.AddDays(_jwt.RefreshTokenDays);
-        if (_jwt.SessionMaxHours > 0)
-        {
-            var sessionEnd = notAfter ?? now.AddHours(_jwt.SessionMaxHours);
-            expiresAt = sessionEnd < expiresAt ? sessionEnd : expiresAt;
-        }
+        var expiresAt = notAfter ?? NormalSessionEnd(now);
 
         var entity = new RefreshToken(
             user.Id,

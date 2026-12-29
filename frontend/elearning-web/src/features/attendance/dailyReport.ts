@@ -162,8 +162,8 @@ const FIXED_COLS: Column[] = [
   { key: "order", title: "STT", width: 64, align: "center" },
   { key: "fullName", title: "HỌ VÀ TÊN", width: 230, align: "left" },
   { key: "attendance", title: "ĐIỂM DANH", width: 140, align: "center" },
-  { key: "score", title: "ĐIỂM BTVN", width: 115, align: "center" },
   { key: "assessment", title: "ĐIỂM KTĐG", width: 115, align: "center" },
+  { key: "score", title: "ĐIỂM BTVN", width: 115, align: "center" },
 ];
 
 /** Các cột của ảnh báo cáo; cột nhận xét (luôn ở cuối) lấy phần còn lại, ẩn cột điểm thì nhận xét rộng ra. */

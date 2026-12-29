@@ -165,7 +165,7 @@ Ký hiệu cột "Quyền": `—` = không cần đăng nhập; `Auth` = đã đ
 |---|---|---|---|
 | GET | `/api/auth/registration-status` | — | `{ allowSelfRegistration }`: trang đăng nhập dùng để ẩn / hiện liên kết đăng ký |
 | POST | `/api/auth/register` | — | Chỉ khi đang bật tự đăng ký (nếu không: 403 `REGISTRATION_DISABLED`); gán role `STUDENT` |
-| POST | `/api/auth/login` | — | Trả access token; set cookie refresh token |
+| POST | `/api/auth/login` | — | Body `{ userName, password, rememberMe? }` (`rememberMe`: D-108). Trả access token; set cookie refresh token |
 | POST | `/api/auth/refresh` | cookie | Xoay vòng refresh token; yêu cầu header `X-Requested-With: XMLHttpRequest` |
 | POST | `/api/auth/logout` | cookie | Thu hồi refresh token hiện tại; 204 |
 | GET | `/api/auth/me` | Auth | User, roles, **permissions**, `mustChangePassword` |

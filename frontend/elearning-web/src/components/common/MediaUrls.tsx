@@ -19,6 +19,12 @@ export function useMediaUrls(): MediaUrlMap {
 
 export const MEDIA_SCHEME = "media:";
 
+/** URL của các ảnh `media:<id>` xuất hiện trong những đoạn nội dung này (để tải trước). */
+export function mediaUrlsIn(texts: string[], media: MediaUrlMap): string[] {
+  const all = texts.join("\n").toLowerCase();
+  return Object.entries(media).filter(([id]) => all.includes(`${MEDIA_SCHEME}${id.toLowerCase()}`)).map(([, url]) => url);
+}
+
 /** URL đã ký cho `media:<id>`; chuỗi rỗng nếu không có (react-markdown bỏ ảnh có src rỗng). */
 export function resolveMediaUrl(url: string, media: MediaUrlMap): string {
   return media[url.slice(MEDIA_SCHEME.length).toLowerCase()] ?? "";

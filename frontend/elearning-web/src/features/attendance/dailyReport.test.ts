@@ -106,7 +106,7 @@ describe("cột điểm của ảnh báo cáo", () => {
   const total = (o: { showHomework: boolean; showAssessment: boolean }) => reportColumns(o).reduce((s, c) => s + c.width, 0);
 
   it("ẩn cột điểm thì bỏ cột đó, nhận xét rộng ra, tổng chiều rộng giữ nguyên", () => {
-    expect(keys({ showHomework: true, showAssessment: true })).toEqual(["order", "fullName", "attendance", "score", "assessment", "comment"]);
+    expect(keys({ showHomework: true, showAssessment: true })).toEqual(["order", "fullName", "attendance", "assessment", "score", "comment"]);
     expect(keys({ showHomework: false, showAssessment: true })).toEqual(["order", "fullName", "attendance", "assessment", "comment"]);
     expect(keys({ showHomework: true, showAssessment: false })).toEqual(["order", "fullName", "attendance", "score", "comment"]);
     expect(keys({ showHomework: false, showAssessment: false })).toEqual(["order", "fullName", "attendance", "comment"]);
