@@ -1,4 +1,4 @@
-import { imageMarkdown, referencedPending, removeImageRefs, replacePendingIds, validateImage, type PendingImage } from "./pendingImages";
+import { imageMarkdown, pendingImageHashes, referencedPending, removeImageRefs, replacePendingIds, validateImage, type PendingImage } from "./pendingImages";
 
 const image = (id: string): PendingImage => ({ id, file: new File(["x"], `${id}.png`, { type: "image/png" }), previewUrl: "data:image/png;base64,eA==" });
 
@@ -19,6 +19,22 @@ describe("pendingImages (ảnh chỉ lên server khi bấm Lưu)", () => {
   it("bỏ ảnh: xóa mọi chỗ đã chèn ảnh đó", () => {
     expect(removeImageRefs("Hình ![sơ đồ](media:pending-aaa) và ![](media:pending-aaa)", "pending-aaa")).toBe("Hình và");
     expect(removeImageRefs("Giữ ![x](media:pending-bbb)", "pending-aaa")).toBe("Giữ ![x](media:pending-bbb)");
+  });
+
+  it("mã SHA-256 của ảnh chờ còn dùng, giống cách server tính (hex chữ thường); ảnh không dùng thì không gửi", async () => {
+    const abc = { ...image("pending-aaa"), file: new File(["abc"], "a.png", { type: "image/png" }) };
+    const hashes = await pendingImageHashes([imageMarkdown("pending-aaa")], [abc, image("pending-bbb")]);
+    expect(hashes).toEqual({ "pending-aaa": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" });
+    expect(await pendingImageHashes(["không có ảnh"], [abc])).toBeUndefined();
+  });
+
+  it("trình duyệt không có crypto.subtle (trang HTTP): bỏ qua, không báo lỗi", async () => {
+    vi.stubGlobal("crypto", {});
+    try {
+      expect(await pendingImageHashes([imageMarkdown("pending-aaa")], [image("pending-aaa")])).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("kiểm tra loại và dung lượng ngay trên máy", () => {

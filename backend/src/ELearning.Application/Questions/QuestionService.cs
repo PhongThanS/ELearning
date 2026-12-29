@@ -202,46 +202,69 @@ internal sealed class QuestionService(
             return Result<QuestionDetailDto>.Failure(errors);
         }
 
-        var question = await LoadAsync(id, tracking: true, ct);
-        if (question is null)
-        {
-            return QuestionNotFound;
-        }
+        var updated = await db.InTransactionAsync<Result<Question>>(
+            async () =>
+            {
+                // Khóa trước khi nạp: job tính dữ liệu so trùng có thể đang ghi QuestionFingerprints của chính câu này (D-104)
+                await db.LockQuestionAsync(id, ct);
+                var question = await LoadAsync(id, tracking: true, ct);
+                if (question is null)
+                {
+                    return QuestionNotFound;
+                }
 
-        if (!db.TryApplyRowVersion(question, request.RowVersion))
-        {
-            return RowVersionExtensions.MissingRowVersion();
-        }
+                if (!db.TryApplyRowVersion(question, request.RowVersion))
+                {
+                    return RowVersionExtensions.MissingRowVersion();
+                }
 
-        if (request.CategoryId != question.CategoryId && await ValidateCategoryAsync(request.CategoryId, ct) is { } categoryError)
-        {
-            return categoryError;
-        }
+                if (request.CategoryId != question.CategoryId && await ValidateCategoryAsync(request.CategoryId, ct) is { } categoryError)
+                {
+                    return categoryError;
+                }
 
-        var old = new { question.QuestionType, question.Content };
-        question.Update(ToData(request), currentUser.RequiredUserId, Now);
-        audit.Write(AuditActions.QuestionUpdated, nameof(Question), question.Id, old, new { question.QuestionType, question.Content });
-        await db.SaveChangesAsync(ct);
-        return await ToDetailAsync(question, ct);
+                var old = new { question.QuestionType, question.Content };
+                var oldStamp = question.Fingerprint?.StampHash;
+                question.Update(ToData(request), currentUser.RequiredUserId, Now);
+                audit.Write(AuditActions.QuestionUpdated, nameof(Question), question.Id, old, new { question.QuestionType, question.Content });
+                await db.SaveChangesAsync(ct);
+                if (question.Fingerprint?.StampHash != oldStamp)
+                {
+                    await db.ForgetPairsAsync(id, ct);
+                }
+
+                return question;
+            },
+            ct);
+        return updated.IsSuccess ? await ToDetailAsync(updated.Value, ct) : Result<QuestionDetailDto>.Failure(updated.Errors);
     }
 
     public async Task<Result<QuestionDetailDto>> SetActiveAsync(Guid id, SetActiveRequest request, CancellationToken ct)
     {
-        var question = await LoadAsync(id, tracking: true, ct);
-        if (question is null)
-        {
-            return QuestionNotFound;
-        }
+        var changed = await db.InTransactionAsync<Result<Question>>(
+            async () =>
+            {
+                await db.LockQuestionAsync(id, ct);
+                var question = await LoadAsync(id, tracking: true, ct);
+                if (question is null)
+                {
+                    return QuestionNotFound;
+                }
 
-        if (question.IsActive != request.IsActive)
-        {
-            question.SetActive(request.IsActive, currentUser.RequiredUserId, Now);
-            audit.Write(
-                AuditActions.QuestionStatusChanged, nameof(Question), question.Id, new { IsActive = !request.IsActive }, new { request.IsActive });
-            await db.SaveChangesAsync(ct);
-        }
+                if (question.IsActive != request.IsActive)
+                {
+                    question.SetActive(request.IsActive, currentUser.RequiredUserId, Now);
+                    audit.Write(
+                        AuditActions.QuestionStatusChanged, nameof(Question), question.Id, new { IsActive = !request.IsActive }, new { request.IsActive });
+                    await db.SaveChangesAsync(ct);
+                    // Câu đang tắt không được dò cặp (D-105): bật lại thì dò, tắt đi thì nhường chỗ cho cặp khác
+                    await (request.IsActive ? db.RequestScanAsync([id], ct) : db.RescanFullPartnersAsync([id], ct));
+                }
 
-        return await ToDetailAsync(question, ct);
+                return question;
+            },
+            ct);
+        return changed.IsSuccess ? await ToDetailAsync(changed.Value, ct) : Result<QuestionDetailDto>.Failure(changed.Errors);
     }
 
     public async Task<Result<QuestionDetailDto>> SetClassificationAsync(Guid id, SetQuestionClassificationRequest request, CancellationToken ct)
@@ -307,9 +330,15 @@ internal sealed class QuestionService(
         return await ToDetailAsync(clone, ct);
     }
 
-    public async Task<Result> DeleteAsync(Guid id, bool force = false, CancellationToken ct = default)
+    /// <summary>Gỡ khỏi snapshot, dọn dữ liệu so trùng, cặp và nhóm biến thể rồi xóa câu, trong cùng một transaction (D-104, D-105).</summary>
+    public Task<Result> DeleteAsync(Guid id, bool force = false, CancellationToken ct = default) =>
+        db.InTransactionAsync(() => DeleteCoreAsync(id, force, ct), ct);
+
+    private async Task<Result> DeleteCoreAsync(Guid id, bool force, CancellationToken ct)
     {
+        await db.LockForDeletionAsync(id, ct);
         var question = await db.Questions
+            .Include(q => q.Fingerprint)
             .Include(q => q.Options)
             .Include(q => q.AcceptedAnswers)
             .Include(q => q.Tags)
@@ -352,6 +381,7 @@ internal sealed class QuestionService(
                 ct);
         }
 
+        await db.DetachForDeletionAsync([id], ct);
         db.Questions.Remove(question);
         audit.Write(AuditActions.QuestionDeleted, nameof(Question), question.Id, new { question.Code, question.QuestionType, question.Content }, null);
         await db.SaveChangesAsync(ct);
@@ -422,7 +452,7 @@ internal sealed class QuestionService(
     private Task<Question?> LoadAsync(Guid id, bool tracking, CancellationToken ct)
     {
         IQueryable<Question> query = db.Questions.Include(q => q.Options).Include(q => q.AcceptedAnswers).Include(q => q.Tags);
-        return (tracking ? query : query.AsNoTracking()).SingleOrDefaultAsync(q => q.Id == id, ct);
+        return (tracking ? query.Include(q => q.Fingerprint) : query.AsNoTracking()).SingleOrDefaultAsync(q => q.Id == id, ct);
     }
 
     private async Task<QuestionDetailDto> ToDetailAsync(Question q, CancellationToken ct)
@@ -430,6 +460,7 @@ internal sealed class QuestionService(
         var categoryName = q.CategoryId is null
             ? null
             : await db.QuestionCategories.Where(c => c.Id == q.CategoryId).Select(c => c.Name).SingleOrDefaultAsync(ct);
+        var variantGroupSize = q.VariantGroupId is { } groupId ? await db.Questions.CountAsync(x => x.VariantGroupId == groupId, ct) : (int?)null;
 
         return new QuestionDetailDto(
             q.Id,
@@ -456,7 +487,9 @@ internal sealed class QuestionService(
             q.Tags.Select(t => t.Tag).Order(StringComparer.Ordinal).ToList(),
             q.PartialScoring,
             mediaLinks.For([q.Content, q.Explanation, q.TheoryBasis, .. q.Options.Select(o => o.Content)]),
-            q.TheoryBasis);
+            q.TheoryBasis,
+            q.VariantGroupId,
+            variantGroupSize);
     }
 
     /// <summary>Các trường Markdown có thể chứa ảnh <c>media:&lt;id&gt;</c> (D-27).</summary>

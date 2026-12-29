@@ -44,6 +44,7 @@ Quản trị  (/admin/*)
 /admin/categories
 /admin/questions   /admin/questions/create   /admin/questions/:id/edit
 /admin/questions/import-markdown              nhập đề từ file .md (D-29); prompt + file mẫu ở /huong-dan/; chọn .docx gốc ở bước ảnh để lấy hình; sửa câu / chọn độ khó ngay lúc xem trước (`markdownBlocks.ts`)
+/admin/questions/duplicates                   "Rà câu trùng" (Question.View, D-105): bộ lọc và cặp đang mở (?pair=) nằm trên URL; xem mục 3.2a. Tạm chưa có trên menu (D-107)
 /admin/exams       /admin/exams/:id           danh sách đề (tạo đề bằng hộp thoại); chi tiết đề gồm version, gán đề, lượt thi
 /admin/exams/:id/preview                      xem trước version đang publish
 /admin/exams/:id/versions/:versionId          exam builder
@@ -117,6 +118,25 @@ Cách tính ở `02` mục 5.8.
   - Với `TEXT`: danh sách đáp án chấp nhận (1–20), công tắc `CaseSensitive`, `IgnoreAccent`, và ô "Thử đáp án" để kiểm tra chuẩn hóa ngay trên client (cùng thuật toán với server; kết quả cuối cùng vẫn do server chấm).
   - Với `NUMBER`: đáp án và sai số.
 - Zod schema khớp với quy tắc ở `02-nghiep-vu.md` mục 1.1.
+- **Cảnh báo câu trùng khi thêm câu (D-104)**: `duplicateCheck.ts`, `DuplicateMatches.tsx`. Chỉ cảnh báo, không bao giờ chặn lưu hoặc nhập.
+  - Soạn tay: bấm Lưu thì gọi `duplicate-check` trước. Có `EXACT`, `ANSWER_CONFLICT` hoặc `CASE_ONLY` thì hỏi "Quay lại sửa" / "Vẫn lưu"; không có hai loại đầu thì tiêu đề hộp thoại không khẳng định câu đã có, vì "AA" và "Aa" có thể là hai câu khác nhau. Chỉ có `SAME_FORM` thì lưu rồi báo nhẹ kèm link. Lỗi hoặc quá 3 giây thì lưu luôn. Lúc lưu lấy nội dung mới nhất, gồm phần gõ thêm trong lúc chờ. Đã rời trang thì lưu, không hỏi.
+  - Nhập Markdown: khung vàng ở câu trùng, dòng chữ nhỏ cho "cùng dạng", nhãn tổng và ô "Chỉ hiện câu có cảnh báo". Ô này chỉ ẩn thẻ (không gỡ, để giữ phần đang sửa dở) và luôn hiện câu còn lỗi.
+  - Ảnh chờ chưa tải lên: lần kiểm tra gửi `pendingImageHashes` (SHA-256 của file gốc). `crypto.subtle` chỉ có trên HTTPS và localhost; không tính được thì không gửi và server trả `imageCheck = UNKNOWN`.
+  - Nhập Excel: bảng "Dòng có cảnh báo" riêng với bảng lỗi, hiện cả khi mọi dòng hợp lệ.
+  - `CASE_ONLY`: chỉ soạn tay mới nhắc "So kỹ trước khi lưu"; hai màn nhập file thì không, vì ở đó không lưu từng câu.
+  - Link mở câu trong kho luôn sang tab mới, và chỉ có khi người dùng có `Question.View`.
+- **Khung "Nhóm biến thể"** (`VariantGroupCard.tsx`, D-105): chỉ hiện khi câu thuộc một nhóm. "Bỏ khỏi nhóm" không tải lại câu, để phần đang soạn và `rowVersion` giữ nguyên. Không gọi nhóm là "cùng dạng", vì học viên đã có "Luyện 5 câu cùng dạng" với nghĩa cùng tag (D-64).
+
+### 3.2a Rà câu trùng (D-105)
+
+`SimilarPairsPage.tsx` (danh sách, bộ lọc, chuyển cặp), `SimilarPairPanel.tsx` (so hai câu và thao tác).
+
+- Danh sách theo đúng thứ tự server trả. Phần trăm chỉ hiện ở loại `SIMILAR`; ô ngưỡng chỉ áp cho loại này khi chưa xử lý, cặp đã xử lý thì không gửi ngưỡng.
+- Ba thao tác cần `Question.Update`: "Tắt câu này", "Cùng dạng" (đưa vào nhóm biến thể), "Không trùng". Gửi kèm `rowVersion` của hai câu. Xong thì tải lại danh sách và mở cặp kế tiếp, kể cả cặp vừa dồn lên từ trang sau. "Bỏ qua" chỉ chuyển cặp. Sang trang sau thì bỏ qua các cặp của trang vừa xem bị cặp mới đẩy xuống, và không bao giờ mở lại chính cặp đang xem; hết cặp thì về danh sách.
+- **Chống bấm hai lần:** nội dung vừa hiện ra (cặp mới, hộp thoại, câu vừa tải lại) thì các nút bị khóa 0,5 giây, vì nút của các cặp nằm cùng chỗ và lần bấm thứ hai sẽ trúng cặp chưa xem. Lần bấm đầu dựng cờ đồng bộ nên hai lần bấm sát nhau chỉ gửi một request.
+- Tắt câu chỉ hỏi lại khi câu nằm trong đề nháp (nêu tên đề) hoặc cặp là `CASE_ONLY`. Hai câu ở hai nhóm khác nhau thì hỏi gộp kèm số câu mỗi nhóm.
+- 409 `PAIR_ALREADY_RESOLVED` và 404: báo rồi sang cặp kế. 409 `CONCURRENCY_CONFLICT`: tải lại và ở nguyên cặp đó để người dùng xem nội dung mới. Quay lại từ tab khác thì cặp tự tải lại.
+- **Tô nổi chỗ khác hoa thường** (`caseDiff.ts`, `highlightMarks.ts`): đánh dấu chữ bằng hai ký tự vùng dùng riêng của Unicode trước khi dựng Markdown, rồi đổi thành `<mark>` trong cây HTML. Không cần HTML thô (D-17). Công thức, mã nguồn, ảnh và địa chỉ link không bị đánh dấu.
 
 ### 3.3 Exam builder
 
@@ -143,6 +163,7 @@ ExamBuilder
   Version ARCHIVED không có thao tác. Publish khi đề đang `CLOSED` không tự mở lại đề.
 - **Điểm trong đề (D-82):** mọi ô điểm nhận 0,01–100, bước 0,01; câu chưa có điểm thì để ô trống và có cảnh báo khi `missingScoreCount > 0`. Thẻ **"Cân đối điểm"** đặt điểm theo loại câu cố định và theo quy tắc pool, chia đều theo tổng điểm, bấm "Áp dụng" mới gọi `PUT …/scores` một lần. Tổng khác 10 chỉ nhắc, không chặn.
 - **Đề bốc từ file (D-81):** hộp thoại Import ở trang Nhập đề có ba lựa chọn và form bốc (chung cả file / theo loại câu / theo mức độ), kiểm tra đủ câu và đủ điểm trước khi gửi. Form quy tắc pool và trang Ngân hàng câu hỏi lọc được theo ngân hàng nhỏ (`GET /question-sets`).
+- **Nhóm biến thể trong đề (D-106):** thẻ quy tắc pool hiện số câu khác nhóm khi ít hơn số câu ứng viên, báo đỏ số còn thiếu ở bản nháp. `poolVariantShortage` chỉ hiện khi từng quy tắc đã đủ. `variantGroupsChanged` thì nhắc bấm "Làm mới". Hai câu cố định cùng nhóm chỉ nhắc, không chặn. Lỗi `INSUFFICIENT_VARIANT_GROUPS` và `POOL_VARIANT_SHORTAGE` hiện nguyên lời server vì có số còn thiếu, nên không có bản dịch trong `vi.json`.
 - **Giáo viên chấm tự luận** (công tắc ở form tạo đề và tab Cấu hình, D-80, D-93): có ở cả đề tính điểm và đề luyện, mặc định bật; đổi loại đề không tự đổi công tắc; khóa sau khi phát hành. Đề luyện ghi thêm rằng học sinh có làm tự luận phải chờ chấm xong mới có tổng điểm và xem lại được bài.
 - **Gán đề** (`AssignmentTables.tsx`, trang chi tiết đề, D-78): hai bảng "Lớp được gán" và "Người được gán". Mỗi thay đổi lưu ngay cho đúng dòng đó, không có nút Lưu chung, không ảnh hưởng dòng khác.
   - Lớp: giờ đóng đề, quyền xem lời giải. Học viên: thêm ghi chú. Để trống = theo lớp, rồi theo đề. Gán / bỏ gán cần `Exam.Assign`; sửa cài đặt của dòng cần `Exam.Update`.

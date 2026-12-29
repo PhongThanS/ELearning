@@ -13,7 +13,9 @@ import { ApiError } from "../../services/apiClient";
 import { importExamCode } from "./importExamCode";
 import { formatAnswerNumber, formatNumber } from "../../utils/format";
 import type { DocxSkippedImage, MarkdownImportQuestion, MarkdownImportResult, MediaUrlMap } from "../../types/api";
-import { newPendingId, readAsDataUrl, referencedPending, replacePendingIds, validateImage, type PendingImage } from "./pendingImages";
+import { newPendingId, pendingImageHashes, readAsDataUrl, referencedPending, replacePendingIds, validateImage, type PendingImage } from "./pendingImages";
+import { DuplicateMatches } from "./DuplicateMatches";
+import { isStrongMatch, type FileRef } from "./duplicateCheck";
 import { normalizeMarkdown, questionText, replaceQuestion, setQuestionDifficulty, type Difficulty } from "./markdownBlocks";
 import { checkFormulas, wordQuestionBlocks } from "./formulaCheck";
 import { MarkdownImportDialog, type ImportChoice, type ImportMode } from "./MarkdownImportDialog";
@@ -292,7 +294,16 @@ export function MarkdownImportPage() {
     setBusy("check");
     setError(null);
     try {
-      setResult(await questionsApi.importMarkdown({ markdown: attachImages(text, imgs), categoryId: null, dryRun: true }));
+      const attached = attachImages(text, imgs);
+      setResult(
+        await questionsApi.importMarkdown({
+          markdown: attached,
+          categoryId: null,
+          dryRun: true,
+          // Ảnh chưa tải lên: gửi mã băm để server so hình với kho (D-104)
+          pendingImageHashes: await pendingImageHashes([attached], imgs),
+        }),
+      );
     } catch (e) {
       setResult(null);
       setError(e);
@@ -309,6 +320,7 @@ export function MarkdownImportPage() {
     setFileName(file.name);
     setMarkdown(text);
     setEdited(false);
+    setOnlyWarned(false);
     // File mới: bỏ chuyên đề đã chọn cho từng câu của file trước
     setQuestionCategories({});
     topicsApplied.current = false;
@@ -317,6 +329,17 @@ export function MarkdownImportPage() {
 
   // Sửa lúc xem trước: đổi thẳng nội dung file .md rồi cho server kiểm tra lại cả file
   const [edited, setEdited] = useState(false);
+  // Cảnh báo trùng (D-104). Câu còn lỗi luôn hiện: server chưa so các câu này, và phải sửa mới nhập được
+  const [onlyWarned, setOnlyWarned] = useState(false);
+  const warnedCount = (result?.questions ?? []).filter((q) => q.duplicates?.length).length;
+  const hiddenByFilter = (q: MarkdownImportQuestion) => onlyWarned && warnedCount > 0 && !q.duplicates?.length && q.issues.length === 0;
+  /** Số câu ghi trên thẻ có thể đếm lại ở mỗi phần, nên câu thuộc một phần hoặc có số khác thứ tự trong file thì kèm nhãn. */
+  const fileRef: FileRef = (value) => {
+    const other = result?.questions.find((q) => q.index === value);
+    return other && (other.part || other.label !== String(value))
+      ? t("duplicates.ref.questionLabelled", { value, label: [other.label, shortPart(other.part)].filter(Boolean).join(", ") })
+      : t("duplicates.ref.question", { value });
+  };
   const applyEdit = async (next: string) => {
     if (next === markdown) {
       return;
@@ -793,7 +816,7 @@ export function MarkdownImportPage() {
                   <Badge key={type} bg="info-subtle" text="dark" className="border">{TYPE_LABEL[type] ?? type}: {n}</Badge>
                 ))}
               </div>
-              <div className="ms-auto d-flex align-items-center gap-2">
+              <div className="ms-auto d-flex flex-wrap align-items-center justify-content-end gap-2">
                 {canImport ? (
                   <Badge bg="success">Hợp lệ {result.validQuestions}/{result.totalQuestions}</Badge>
                 ) : result.fileIssues.length === 0 && result.validQuestions === result.totalQuestions ? (
@@ -811,6 +834,11 @@ export function MarkdownImportPage() {
                       Công thức khớp file Word
                     </Badge>
                   )
+                )}
+                {!!result.duplicateCount && !result.imported && (
+                  <Badge bg="warning" text="dark" title={t("duplicates.importHint")}>
+                    {t("duplicates.summary", { value: result.duplicateCount })}
+                  </Badge>
                 )}
                 {!modeReady && !result.imported && (
                   <span className="small text-danger">{mode === "topic" ? "Chọn chuyên đề ở trên" : "Chọn kiểu import ở trên"}</span>
@@ -859,6 +887,16 @@ export function MarkdownImportPage() {
                   {categorizedCount}/{result.totalQuestions} câu đã chọn chuyên đề
                 </span>
               )}
+              {warnedCount > 0 && (
+                <Form.Check
+                  type="checkbox"
+                  id="import-only-warned"
+                  label={t("duplicates.onlyWarned", { value: warnedCount })}
+                  checked={onlyWarned}
+                  onChange={(e) => setOnlyWarned(e.target.checked)}
+                />
+              )}
+              {result.dryRun && result.duplicateCheckReady === false && <span className="text-secondary">{t("duplicates.notReady")}</span>}
               {edited && (
                 <Button size="sm" variant="outline-secondary" onClick={downloadEdited}>
                   <i className="bi bi-download me-1" aria-hidden="true" />Tải file .md đã sửa
@@ -933,6 +971,8 @@ export function MarkdownImportPage() {
               <PreviewQuestion
                 key={`${q.index}-${q.line}`}
                 q={q}
+                hidden={hiddenByFilter(q)}
+                fileRef={fileRef}
                 media={media}
                 source={result.imported ? null : questionText(markdown, q.line)}
                 wrongFormulas={wrongByQuestion.get(q.line) ?? []}
@@ -979,6 +1019,8 @@ export function MarkdownImportPage() {
 
 function PreviewQuestion({
   q,
+  hidden,
+  fileRef,
   media,
   source,
   category,
@@ -989,6 +1031,9 @@ function PreviewQuestion({
   wordOriginal,
 }: {
   q: MarkdownImportQuestion;
+  /** Bị ẩn bởi ô "Chỉ hiện câu có cảnh báo": chỉ ẩn, không gỡ, để không mất phần đang sửa dở. */
+  hidden: boolean;
+  fileRef: FileRef;
   media: MediaUrlMap;
   /** Nội dung gốc của câu trong file .md; null = không cho sửa (đã nhập). */
   source: string | null;
@@ -1015,7 +1060,11 @@ function PreviewQuestion({
     </div>
   );
   return (
-    <Card className={q.issues.length > 0 || suspicious ? "border-danger" : undefined} data-suspicious={suspicious || undefined}>
+    <Card
+      className={[q.issues.length > 0 || suspicious ? "border-danger" : "", hidden ? "d-none" : ""].filter(Boolean).join(" ") || undefined}
+      data-suspicious={suspicious || undefined}
+      data-testid={`import-question-${q.index}`}
+    >
       <Card.Header className="d-flex flex-wrap align-items-center gap-2 bg-transparent">
         <strong>Câu {q.label}</strong>
         {q.part && <span className="small text-secondary">{q.part}</span>}
@@ -1123,6 +1172,17 @@ function PreviewQuestion({
               {q.issues.map((i, n) => <li key={n}>{i.line ? <strong>Dòng {i.line}: </strong> : null}{i.message}</li>)}
             </ul>
           </Alert>
+        )}
+        {!!q.duplicates?.length && (
+          q.duplicates.some(isStrongMatch) ? (
+            <Alert variant="warning" className="py-2 small">
+              <DuplicateMatches matches={q.duplicates} total={q.duplicateTotal ?? q.duplicates.length} fileRef={fileRef} />
+            </Alert>
+          ) : (
+            <div className="mb-2">
+              <DuplicateMatches matches={q.duplicates} total={q.duplicateTotal ?? q.duplicates.length} fileRef={fileRef} />
+            </div>
+          )
         )}
         {input && (
           <>

@@ -82,6 +82,7 @@ public static class DependencyInjection
         services.AddHostedService<AttemptExpirationWorker>();
         services.AddHostedService<MonitoringSnapshotWorker>();
         services.AddHostedService<LockedUserCleanupWorker>();
+        services.AddHostedService<QuestionFingerprintWorker>();
 
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<ITokenService, TokenService>();

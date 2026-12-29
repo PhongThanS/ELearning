@@ -20,6 +20,7 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                 .HasAnnotation("ProductVersion", "10.0.12")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.HasSequence("QuestionCodeSequence");
@@ -1431,6 +1432,9 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.Property<string>("TheoryBasis")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("VariantGroupId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("VoidedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -2555,6 +2559,9 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("UpdatedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("VariantGroupId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id")
                         .HasName("PK_Questions");
 
@@ -2569,6 +2576,10 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .HasFilter("\"QuestionSetId\" IS NOT NULL");
 
                     b.HasIndex("UpdatedBy");
+
+                    b.HasIndex("VariantGroupId")
+                        .HasDatabaseName("IX_Questions_VariantGroup")
+                        .HasFilter("\"VariantGroupId\" IS NOT NULL");
 
                     b.HasIndex("CategoryId", "QuestionType")
                         .HasDatabaseName("IX_Questions_Category_Type");
@@ -2672,6 +2683,80 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.ToTable("QuestionCategories", (string)null);
                 });
 
+            modelBuilder.Entity("ELearning.Domain.Questions.QuestionFingerprint", b =>
+                {
+                    b.Property<Guid>("QuestionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AnswerHash")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CompareText")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("ContentHash")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FoldedTextHash")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FormHash")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ImageCount")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("ImageHash")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("OutlineHash")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("PairsScannedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("RuleVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("StampHash")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("StemHash")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TextHash")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("QuestionId")
+                        .HasName("PK_QuestionFingerprints");
+
+                    b.HasIndex("CompareText")
+                        .HasDatabaseName("IX_QuestionFingerprints_CompareText");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("CompareText"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("CompareText"), new[] { "gin_trgm_ops" });
+
+                    b.HasIndex("FoldedTextHash")
+                        .HasDatabaseName("IX_QuestionFingerprints_FoldedTextHash");
+
+                    b.HasIndex("FormHash")
+                        .HasDatabaseName("IX_QuestionFingerprints_FormHash");
+
+                    b.HasIndex("OutlineHash")
+                        .HasDatabaseName("IX_QuestionFingerprints_OutlineHash")
+                        .HasFilter("\"OutlineHash\" IS NOT NULL");
+
+                    b.HasIndex("PairsScannedAt")
+                        .HasDatabaseName("IX_QuestionFingerprints_WaitingScan")
+                        .HasFilter("\"PairsScannedAt\" IS NULL");
+
+                    b.HasIndex("TextHash")
+                        .HasDatabaseName("IX_QuestionFingerprints_TextHash");
+
+                    b.ToTable("QuestionFingerprints", (string)null);
+                });
+
             modelBuilder.Entity("ELearning.Domain.Questions.QuestionOption", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2706,6 +2791,74 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("UQ_QuestionOptions_Code");
 
                     b.ToTable("QuestionOptions", (string)null);
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Questions.QuestionPair", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DismissedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DismissedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ImageCheck")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<bool>("IsDetected")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<Guid>("LeftQuestionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("LeftStamp")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RightQuestionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("RightStamp")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Similarity")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id")
+                        .HasName("PK_QuestionPairs");
+
+                    b.HasIndex("DismissedBy");
+
+                    b.HasIndex("RightQuestionId")
+                        .HasDatabaseName("IX_QuestionPairs_Right");
+
+                    b.HasIndex("LeftQuestionId", "RightQuestionId")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_QuestionPairs_Questions");
+
+                    b.ToTable("QuestionPairs", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_QuestionPairs_Dismissed", "\"DismissedAt\" IS NULL OR (\"LeftStamp\" IS NOT NULL AND \"RightStamp\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_QuestionPairs_ImageCheck", "\"ImageCheck\" IN ('NONE','SAME','DIFFERENT','UNKNOWN')");
+
+                            t.HasCheckConstraint("CK_QuestionPairs_Kind", "\"Kind\" IN ('ANSWER_CONFLICT','EXACT','CASE_ONLY','SAME_FORM','SIMILAR')");
+
+                            t.HasCheckConstraint("CK_QuestionPairs_Order", "\"LeftQuestionId\" < \"RightQuestionId\"");
+
+                            t.HasCheckConstraint("CK_QuestionPairs_Similarity", "\"Similarity\" BETWEEN 0 AND 100");
+                        });
                 });
 
             modelBuilder.Entity("ELearning.Domain.Questions.QuestionSet", b =>
@@ -3995,6 +4148,16 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .HasConstraintName("FK_QuestionCategories_Parent");
                 });
 
+            modelBuilder.Entity("ELearning.Domain.Questions.QuestionFingerprint", b =>
+                {
+                    b.HasOne("ELearning.Domain.Questions.Question", null)
+                        .WithOne("Fingerprint")
+                        .HasForeignKey("ELearning.Domain.Questions.QuestionFingerprint", "QuestionId")
+                        .OnDelete(DeleteBehavior.ClientCascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_QuestionFingerprints_Question");
+                });
+
             modelBuilder.Entity("ELearning.Domain.Questions.QuestionOption", b =>
                 {
                     b.HasOne("ELearning.Domain.Questions.Question", null)
@@ -4003,6 +4166,29 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.ClientCascade)
                         .IsRequired()
                         .HasConstraintName("FK_QuestionOptions_Question");
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Questions.QuestionPair", b =>
+                {
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("DismissedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_QuestionPairs_DismissedBy");
+
+                    b.HasOne("ELearning.Domain.Questions.Question", null)
+                        .WithMany()
+                        .HasForeignKey("LeftQuestionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_QuestionPairs_Left");
+
+                    b.HasOne("ELearning.Domain.Questions.Question", null)
+                        .WithMany()
+                        .HasForeignKey("RightQuestionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_QuestionPairs_Right");
                 });
 
             modelBuilder.Entity("ELearning.Domain.Questions.QuestionSet", b =>
@@ -4235,6 +4421,8 @@ namespace ELearning.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("ELearning.Domain.Questions.Question", b =>
                 {
                     b.Navigation("AcceptedAnswers");
+
+                    b.Navigation("Fingerprint");
 
                     b.Navigation("Options");
 

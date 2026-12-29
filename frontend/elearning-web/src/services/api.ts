@@ -53,6 +53,7 @@ import type { AnswerImage,
   ZaloStatus,
   StudentContact,
   DocxAiTextResult,
+  DuplicateCheckResult,
   DocxImageResult,
   YoutubeVideoInfo,
   VideoLesson,
@@ -67,6 +68,11 @@ import type { AnswerImage,
   ManualGradingItem,
   PoolRuleInput,
   QuestionSetItem,
+  PairRowVersions,
+  SimilarPair,
+  SimilarPairDetail,
+  SimilarPairProgress,
+  VariantGroup,
   VersionScoresInput,
   OpenedHint,
   PersonalPractice,
@@ -266,6 +272,9 @@ export const questionsApi = {
   get: (id: string) => http.get<QuestionDetail>(`/questions/${id}`),
   create: (body: QuestionInput) => http.post<QuestionDetail>("/questions", body),
   update: (id: string, body: QuestionInput) => http.put<QuestionDetail>(`/questions/${id}`, body),
+  /** Câu sắp lưu giống câu nào trong kho (D-104); không ghi gì. id: câu đang sửa, để không so với chính nó. */
+  duplicateCheck: (id: string | undefined, body: QuestionInput, timeout?: number) =>
+    http.post<DuplicateCheckResult>(id ? `/questions/${id}/duplicate-check` : "/questions/duplicate-check", body, { timeout }),
   setStatus: (id: string, isActive: boolean) => http.patch<QuestionDetail>(`/questions/${id}/status`, { isActive }),
   /** Sửa nhanh chuyên đề / độ khó trên danh sách (không đổi nội dung, đáp án). */
   setClassification: (id: string, body: { categoryId: string | null; difficulty: QuestionDifficulty | null; tags?: string[] }) =>
@@ -279,8 +288,16 @@ export const questionsApi = {
     form.append("file", file);
     return http.post<QuestionImportResult>(`/questions/import?dryRun=${dryRun}`, form);
   },
-  importMarkdown: (body: { markdown: string; categoryId: string | null; dryRun: boolean; fileName?: string; forExam?: boolean; questionCategoryIds?: (string | null)[] }) =>
-    http.post<MarkdownImportResult>("/questions/import-markdown", body),
+  importMarkdown: (body: {
+    markdown: string;
+    categoryId: string | null;
+    dryRun: boolean;
+    fileName?: string;
+    forExam?: boolean;
+    questionCategoryIds?: (string | null)[];
+    /** Mã tạm của ảnh chờ → SHA-256 (hex chữ thường), để server so hình với kho trước khi ảnh được tải lên. */
+    pendingImageHashes?: Record<string, string>;
+  }) => http.post<MarkdownImportResult>("/questions/import-markdown", body),
   /** Ảnh trong file đề Word gốc, đã đặt tên theo phần / câu (hinh-p1-c3.png). Không lưu gì trên server. */
   /** withText: kèm văn bản cho AI (aiText) trong cùng một lần tải file lên, để đối chiếu công thức. */
   docxImages: (file: File, withText = false) => {
@@ -298,6 +315,22 @@ export const questionsApi = {
     form.append("file", file);
     return http.post<DocxAiTextResult>("/questions/import-markdown/docx-for-ai", form);
   },
+};
+
+/** Rà câu trùng và nhóm biến thể (D-105). Cặp đã đổi hoặc đã có người xử lý thì server trả 404 / 409. */
+export const similarPairsApi = {
+  list: (q: Query) => http.get<Paged<SimilarPair>>("/questions/similar-pairs", q),
+  progress: () => http.get<SimilarPairProgress>("/questions/similar-pairs/status"),
+  get: (pairId: string) => http.get<SimilarPairDetail>(`/questions/similar-pairs/${pairId}`),
+  /** Tắt một câu của cặp; server từ chối nếu câu kia đã tắt. */
+  deactivate: (pairId: string, body: PairRowVersions & { questionId: string }) => http.post<void>(`/questions/similar-pairs/${pairId}/deactivate`, body),
+  markNotDuplicate: (pairId: string, body: PairRowVersions) => http.post<void>(`/questions/similar-pairs/${pairId}/not-duplicate`, body),
+  unmarkNotDuplicate: (pairId: string) => http.delete<void>(`/questions/similar-pairs/${pairId}/not-duplicate`),
+  /** Hai câu đang ở hai nhóm khác nhau: phải có merge = true mới gộp. */
+  group: (questionIds: [string, string], merge: boolean) =>
+    http.post<{ groupId: string; size: number }>("/questions/variant-groups", { questionIds, merge }),
+  groupOf: (questionId: string) => http.get<VariantGroup>(`/questions/${questionId}/variant-group`),
+  leaveGroup: (questionId: string) => http.delete<void>(`/questions/${questionId}/variant-group`),
 };
 
 /** Ảnh trong câu hỏi (D-27): PNG / JPEG / GIF / WebP, tối đa 2 MB; server kiểm tra lại. */

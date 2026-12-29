@@ -1,6 +1,6 @@
 # Hướng dẫn sử dụng SClass
 
-Dành cho học viên, giáo viên, trợ giảng và quản trị viên. Cập nhật ngày 24/12/2026.
+Dành cho học viên, giáo viên, trợ giảng và quản trị viên. Cập nhật ngày 25/12/2026.
 
 Tên nút và menu được **in đậm**, viết đúng như trên màn hình. Dấu → nghĩa là bấm tiếp.
 
@@ -407,13 +407,51 @@ Danh sách lớp còn có báo cáo **Điểm TB** (theo đề đã làm) và **
 3. Gửi file hướng dẫn và file đề cho một công cụ AI, lưu kết quả thành file .md.
 4. Chọn **Import chuyên đề** (cả file một chuyên đề) hoặc **Import đề thi** (nhiều chuyên đề).
 5. Chọn file .md, rồi chọn file Word gốc hoặc PDF để lấy hình.
-6. So từng câu với đề gốc và sửa chỗ sai. **Đừng bỏ bước này**, AI có thể chép sai.
+6. So từng câu với đề gốc và sửa chỗ sai. **Đừng bỏ bước này**, AI có thể chép sai. Câu đã có trong kho có cảnh báo riêng, xem **Câu bị trùng** bên dưới.
 7. Bấm **Import** và chọn một trong ba:
    - **Chỉ nhập vào kho**
    - **Tạo đề gồm tất cả câu**
    - **Tạo đề bốc ngẫu nhiên từ file này**: mỗi học viên một bộ câu. Muốn bốc cả câu tự luận thì chọn cách bốc **Theo loại câu**
 
 Câu trong ngân hàng không có điểm. Điểm đặt ở từng đề.
+
+**Câu bị trùng:** hệ thống so câu sắp thêm với cả kho, kể cả câu đang tắt. Đây chỉ là cảnh báo, bạn vẫn lưu hoặc nhập được.
+
+| Cảnh báo | Nghĩa là | Nên làm |
+|---|---|---|
+| **Giống hệt câu …** | Đề, hình, phương án và đáp án đều giống | Không thêm nữa, dùng câu đã có |
+| **Giống câu … nhưng khác đáp án** | Một trong hai câu có thể sai đáp án | Kiểm tra lại đáp án cả hai câu |
+| **Giống câu …, chỉ khác chữ hoa, chữ thường** | Có thể là một câu gõ hai lần, có thể là hai câu khác nhau, như kiểu gen "AA" và "Aa" | So kỹ hai câu rồi mới lưu hoặc nhập |
+| **Lời giống câu …, chưa so được hình** | Chưa chọn hình cho câu, hoặc trình duyệt không so được hình | Chọn file Word gốc, PDF hoặc ảnh; vẫn báo thì mở câu kia để so |
+| **Cùng dạng với câu …, chỉ khác số liệu** | Lời văn giống, con số khác | Giữ cả hai được |
+
+- **Khi tạo hoặc sửa câu:** bấm **Lưu**, nếu câu đã có thì hệ thống hỏi. Chọn **Quay lại sửa** hoặc **Vẫn lưu**.
+- **Khi nhập đề từ file:** cảnh báo nằm ở từng câu. Tích **Chỉ hiện câu có cảnh báo** để xem nhanh.
+- **Khi nhập từ Excel:** bấm **Kiểm tra**, xem bảng **Dòng có cảnh báo**.
+- Đổi thứ tự phương án vẫn nhận ra. Hình cắt lại hoặc chụp lại thì hệ thống coi là hình khác và không báo.
+- Câu chỉ khác nhau ở chữ hoa, chữ thường có cảnh báo riêng, không bị coi là giống hệt.
+
+<!-- D-107: màn Rà câu trùng tạm ẩn; bỏ cặp chú thích này khi đưa lại lên menu.
+**Rà câu trùng đã có trong kho:** menu **Ngân hàng câu hỏi** → **Rà câu trùng**.
+
+1. Bấm **Xem hai câu** ở một cặp để so đề, hình, đáp án, lời giải và các đề đang dùng.
+2. Chọn cách xử lý. Xong một cặp, hệ thống tự mở cặp kế tiếp.
+
+| Nút | Dùng khi | Kết quả |
+|---|---|---|
+| **Tắt câu này** | Hai câu là một, hoặc một câu sai đáp án | Câu bị tắt, không lấy vào đề mới được. Đề nháp và đề đã phát hành đang có câu này không đổi |
+| **Cùng dạng** | Hai câu chỉ khác số liệu, muốn giữ cả hai | Hai câu vào một **nhóm biến thể** |
+| **Không trùng** | Hai câu khác nhau | Cặp không hiện lại, trừ khi bạn sửa nội dung một câu |
+| **Bỏ qua, xem cặp kế tiếp** | Chưa quyết định được | Cặp vẫn còn trong danh sách |
+
+- Danh sách chỉ hiện câu **Gần giống** từ 80%. Đổi ngưỡng ở bộ lọc, từ 70% đến 95%.
+- Cặp chỉ khác chữ hoa, chữ thường: chỗ khác được tô vàng.
+- Tắt nhầm thì bật lại câu ở **Ngân hàng câu hỏi**. Đánh dấu nhầm thì lọc **Đã đánh dấu không trùng**, mở cặp và bấm **Bỏ đánh dấu không trùng**.
+- Câu vừa thêm hoặc vừa sửa có thể mất vài phút mới lên danh sách.
+
+**Nhóm biến thể:** các câu trong nhóm chỉ khác số liệu. Đề bốc ngẫu nhiên lấy tối đa một câu mỗi nhóm; câu bạn tự chọn vào đề thì không bị giới hạn này. Muốn tách một câu ra thì mở câu đó và bấm **Bỏ khỏi nhóm**.
+
+-->
 
 ### 4.6. Tạo và phát hành đề
 
@@ -432,6 +470,8 @@ Câu trong ngân hàng không có điểm. Điểm đặt ở từng đề.
 - Chọn câu từ **Ngân hàng câu hỏi**, hoặc
 - **Tạo câu hỏi theo ma trận độ khó**, hoặc
 - thêm quy tắc ở **Pool ngẫu nhiên** để mỗi lượt thi một bộ câu.
+
+Quy tắc báo **Thiếu … câu khác nhóm biến thể** thì chưa phát hành được: giảm số câu bốc, thêm câu, hoặc bỏ bớt câu khỏi nhóm. Báo **Nhóm biến thể đã thay đổi** thì bấm **Làm mới** ở quy tắc đó.
 
 **Bước 3. Đặt điểm.** Nhập điểm từng câu, hoặc dùng thẻ **Cân đối điểm** rồi bấm **Áp dụng**. Điểm từ 0,01 đến 100.
 

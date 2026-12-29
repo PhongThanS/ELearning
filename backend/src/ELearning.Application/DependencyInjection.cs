@@ -37,6 +37,11 @@ public static class DependencyInjection
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<IQuestionService, QuestionService>();
         services.AddScoped<IQuestionSetService, QuestionSetService>();
+        services.AddScoped<IQuestionDuplicateService, QuestionDuplicateService>();
+        services.AddScoped<IQuestionFingerprintService, QuestionDuplicateService>();
+        services.AddScoped<IQuestionPairScanner, QuestionPairScanner>();
+        services.AddScoped<IQuestionPairService, QuestionPairService>();
+        services.AddScoped<IVariantGroupService, VariantGroupService>();
         services.AddScoped<IQuestionImportService, QuestionImportService>();
         services.AddScoped<IUserImportService, UserImportService>();
         services.AddScoped<IVideoImportService, VideoImportService>();
@@ -68,6 +73,7 @@ public static class DependencyInjection
         services.AddScoped<IAttemptExpirationService>(sp => sp.GetRequiredService<AttemptExpirationService>());
         services.AddScoped<IExamAttemptCloser>(sp => sp.GetRequiredService<AttemptExpirationService>());
         services.AddScoped<IAdminAttemptService, AdminAttemptService>();
+        services.AddScoped<IExamActivityService, ExamActivityService>();
         services.AddScoped<IResultAdminService, ResultAdminService>();
         services.AddScoped<IAnswerKeyService, AnswerKeyService>();
         services.AddScoped<IReportService, ReportService>();

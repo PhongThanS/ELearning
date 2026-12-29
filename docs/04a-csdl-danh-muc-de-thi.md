@@ -233,6 +233,7 @@ CREATE TABLE QuestionSets (                        -- D-81: ngân hàng nhỏ, m
 -- Questions còn có các cột (thêm sau MVP):
 --   Difficulty VARCHAR(40) NULL  -- LEVEL1 … LEVEL10 (Mức 1–10), CHECK CK_Questions_Difficulty
 --   PartialScoring BIT NOT NULL  -- chấm từng phần (chỉ MULTIPLE_CHOICE); ExamQuestions cũng có cột này (snapshot)
+--   VariantGroupId UNIQUEIDENTIFIER NULL  -- D-105: nhóm biến thể, IX_Questions_VariantGroup; chỉ là mã chung, không có bảng nhóm
 
 CREATE TABLE QuestionTags (                        -- tag đã chuẩn hóa chữ thường
     Id         UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
@@ -259,7 +260,65 @@ CREATE TABLE QuestionAcceptedAnswers (
     DisplayOrder INT           NOT NULL,
     CONSTRAINT UQ_QuestionAcceptedAnswers_Order UNIQUE (QuestionId, DisplayOrder)
 );
+
+CREATE TABLE QuestionFingerprints (                -- D-104: dữ liệu so trùng, 1–1 với Questions (migration QuestionFingerprints)
+    QuestionId  UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_QuestionFingerprints PRIMARY KEY
+        CONSTRAINT FK_QuestionFingerprints_Question REFERENCES Questions(Id),
+    RuleVersion INT              NOT NULL,         -- phiên bản quy tắc chuẩn hóa; khác bản hiện tại thì job tính lại
+    StemHash    UNIQUEIDENTIFIER NOT NULL,         -- đề, không tính hình và hoa thường của lời văn
+    FormHash    UNIQUEIDENTIFIER NOT NULL,         -- đề đã thay số bằng '#', dấu + - trong công thức bằng '±'
+    TextHash    UNIQUEIDENTIFIER NOT NULL,         -- đề và phương án, không tính hình
+    FoldedTextHash UNIQUEIDENTIFIER NOT NULL,      -- như TextHash nhưng bỏ qua hoa thường của lời văn
+    ContentHash UNIQUEIDENTIFIER NOT NULL,         -- đề, phương án và hình
+    AnswerHash  UNIQUEIDENTIFIER NOT NULL,
+    ImageHash   UNIQUEIDENTIFIER NULL,             -- NULL = câu không có hình
+    ImageCount  INT              NOT NULL,
+    -- Các cột dưới thêm bằng migration QuestionPairs (D-105)
+    OutlineHash UNIQUEIDENTIFIER NULL,             -- đề đã thay cả công thức; NULL = không có công thức hoặc lời văn dưới 10 từ
+    StampHash   UNIQUEIDENTIFIER NOT NULL,         -- dấu nội dung (ContentHash + AnswerHash) cho quyết định "không trùng"
+    CompareText NVARCHAR(MAX)    NOT NULL,         -- (text) đề và phương án để đo độ giống bằng pg_trgm; rỗng = đề chỉ có hình
+    PairsScannedAt DATETIME2(3)  NULL              -- NULL = đang chờ dò cặp
+);
+CREATE INDEX IX_QuestionFingerprints_TextHash ON QuestionFingerprints(TextHash);
+CREATE INDEX IX_QuestionFingerprints_FoldedTextHash ON QuestionFingerprints(FoldedTextHash);
+CREATE INDEX IX_QuestionFingerprints_FormHash ON QuestionFingerprints(FormHash);
+CREATE INDEX IX_QuestionFingerprints_OutlineHash ON QuestionFingerprints(OutlineHash) WHERE OutlineHash IS NOT NULL;
+CREATE INDEX IX_QuestionFingerprints_CompareText ON QuestionFingerprints USING gin (CompareText gin_trgm_ops); -- cần extension pg_trgm
+CREATE INDEX IX_QuestionFingerprints_WaitingScan ON QuestionFingerprints(PairsScannedAt) WHERE PairsScannedAt IS NULL;
+
+CREATE TABLE QuestionPairs (                       -- D-105: cặp câu giống nhau (migration QuestionPairs)
+    Id              UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_QuestionPairs PRIMARY KEY,
+    LeftQuestionId  UNIQUEIDENTIFIER NOT NULL REFERENCES Questions(Id),    -- luôn là Id nhỏ hơn
+    RightQuestionId UNIQUEIDENTIFIER NOT NULL REFERENCES Questions(Id),
+    Kind            VARCHAR(40)      NOT NULL,     -- ANSWER_CONFLICT, EXACT, CASE_ONLY, SAME_FORM, SIMILAR
+    Similarity      INT              NOT NULL,     -- phần trăm
+    ImageCheck      VARCHAR(40)      NOT NULL,
+    IsDetected      BIT              NOT NULL,     -- 0 = không còn giống hoặc chờ dò lại; giữ dòng để giữ quyết định
+    DismissedAt     DATETIME2(3)     NULL,         -- khác NULL = "không trùng"
+    DismissedBy     UNIQUEIDENTIFIER NULL REFERENCES Users(Id),   -- đặt về NULL khi tài khoản bị xóa (D-41)
+    LeftStamp       UNIQUEIDENTIFIER NULL,         -- StampHash của hai câu lúc quyết định
+    RightStamp      UNIQUEIDENTIFIER NULL,
+    CONSTRAINT UQ_QuestionPairs_Questions UNIQUE (LeftQuestionId, RightQuestionId),
+    CONSTRAINT CK_QuestionPairs_Kind CHECK (Kind IN ('ANSWER_CONFLICT','EXACT','CASE_ONLY','SAME_FORM','SIMILAR')),
+    CONSTRAINT CK_QuestionPairs_ImageCheck CHECK (ImageCheck IN ('NONE','SAME','DIFFERENT','UNKNOWN')),
+    CONSTRAINT CK_QuestionPairs_Order CHECK (LeftQuestionId < RightQuestionId),
+    CONSTRAINT CK_QuestionPairs_Similarity CHECK (Similarity BETWEEN 0 AND 100),
+    CONSTRAINT CK_QuestionPairs_Dismissed CHECK (DismissedAt IS NULL OR (LeftStamp IS NOT NULL AND RightStamp IS NOT NULL))
+);
+CREATE INDEX IX_QuestionPairs_Right ON QuestionPairs(RightQuestionId);
+CREATE INDEX IX_QuestionPairs_DismissedBy ON QuestionPairs(DismissedBy);
 ```
+
+**`QuestionFingerprints` (D-104):**
+- Mỗi mã băm là 16 byte đầu của SHA-256, lưu kiểu `uuid`. Loại câu nằm trong mã băm nên hai loại câu khác nhau không bao giờ khớp.
+- Là dữ liệu suy ra từ nội dung câu, xóa hết thì job tự tính lại. Ghi cùng transaction với câu ở mọi đường ghi, vì tính trong `Question.Apply`.
+- Để bảng riêng thay vì thêm cột vào `Questions`: tính bù không được đổi `Questions.RowVersion` (`10` mục 19e).
+- Migration chỉ tạo bảng rỗng. Câu có sẵn do `QuestionFingerprintWorker` tính sau khi API khởi động.
+
+**`QuestionPairs` và nhóm biến thể (D-105):**
+- Kết quả dò là dữ liệu suy ra, dò lại được. **Quyết định "không trùng" và `VariantGroupId` là dữ liệu do người dùng nhập**, xóa là mất.
+- `Questions.VariantGroupId` chỉ ghi bằng `ExecuteUpdate`, không qua `SaveChanges`, để `RowVersion` không đổi.
+- Extension `pg_trgm` do migration tạo (tài khoản quản trị, D-101). Tài khoản của API chỉ dùng hàm.
 
 ### 3.1 Ảnh trong câu hỏi (D-27)
 
@@ -437,6 +496,7 @@ CREATE UNIQUE INDEX UX_ExamQuestions_Source ON ExamQuestions(ExamVersionId, Sour
 -- (sau MVP) ExamQuestions có thêm cột:
 --   PoolRuleId UNIQUEIDENTIFIER NULL REFERENCES ExamPoolRules(Id)  -- khác NULL: câu ứng viên của pool
 --   IX_ExamQuestions_PoolRule (PoolRuleId) WHERE PoolRuleId IS NOT NULL
+--   VariantGroupId UNIQUEIDENTIFIER NULL  -- D-106: bản chụp nhóm biến thể của câu gốc, không FK; dòng có trước D-106 là NULL
 
 CREATE TABLE ExamPoolRules (                       -- pool ngẫu nhiên (02-nghiep-vu mục 4.8)
     Id               UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,   -- domain sinh sẵn (ValueGeneratedNever)

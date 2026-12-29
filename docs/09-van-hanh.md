@@ -34,6 +34,7 @@
 - Gửi tin Zalo: section `Zalo` (mặc định tắt) — xem mục 7b.
 - Email bài nộp: section `Email` (mặc định `Mode = OFF`) — xem mục 5.5. Khối trên chỉ ghi các khóa chính; còn `Email:Host`, `Username`, `Password`, `From` (đặt bằng biến môi trường), `WorkerEnabled`, `PollSeconds` (15), `BatchSize` (50).
 - Tùy chọn ít dùng: `Exam:ExpirationWorkerEnabled` (tắt job tự nộp trên một instance), `Monitoring:SnapshotEnabled`.
+- `QuestionSimilarity` (D-104, D-105, mục 5.11): `WorkerEnabled` (true), `BatchSize` (100 câu mỗi lô tính dữ liệu so trùng), `PairBatchSize` (20 câu mỗi lô dò cặp), `RestFactor` (9: sau mỗi lô nghỉ gấp 9 lần thời gian lô vừa chạy), `BatchPauseMs` (nghỉ ít nhất 200 ms), `BusyAttemptCount` (30: từ chừng này lượt đang làm bài thì mỗi `PollSeconds` chỉ dò cặp một câu), `PollSeconds` (60), `MinSimilarity` (70: lưu cặp gần giống từ mức này; đổi thì chỉ áp cho câu được dò sau đó).
 - `UserRetention:DeleteLockedAfterDays` (mặc định 90, 0 = tắt), `UserRetention:SweepIntervalMinutes` (360), `UserRetention:BatchSize` (100): tự động **xóa vĩnh viễn** tài khoản khóa quá hạn cùng toàn bộ bài thi, điểm, điểm danh của họ (D-41). Muốn giữ lịch sử của học sinh nghỉ thì đặt 0 hoặc không khóa tài khoản.
 
 ## 2. Thứ tự khởi động backend
@@ -47,7 +48,8 @@ Tạo builder
 → Xác thực (JWT) → Phân quyền (policy theo permission, FallbackPolicy)
 → Application services, validators, graders
 → BackgroundService: AttemptExpirationWorker, MonitoringSnapshotWorker, ZaloSendWorker (D-45),
-                     SubmissionEmailWorker (D-80), LockedUserCleanupWorker (D-41)
+                     SubmissionEmailWorker (D-80), LockedUserCleanupWorker (D-41),
+                     QuestionFingerprintWorker (D-104, D-105)
 → Rate limiter, ForwardedHeaders, CORS (nếu cần), OpenAPI (không bật ở Production)
 → Health checks
 → Build
@@ -432,6 +434,29 @@ Script cập nhật cũng in lại hai dòng cảnh báo trên.
 - Network → Pseudo IPv4 không để "Overwrite Headers", vì IP của khách dùng IPv6 sẽ bị thay bằng số giả.
 
 **`HTTP_BIND=127.0.0.1`** (chỉ khi `cloudflared` cài thẳng trên máy chủ): cổng `HTTP_PORT` chỉ còn nhận kết nối từ chính máy chủ. Trên Linux, kết nối IPv6 từ ngoài vào cổng này cũng có thể mang địa chỉ gateway và giả được IP. Sau khi đặt, `http://<IP máy chủ>:<cổng>` không vào được nữa. **Không đặt** khi `cloudflared` chạy trong container hoặc ở máy khác mà trỏ tới cổng này: trang sẽ ngừng chạy.
+
+### 5.11 Dữ liệu so trùng câu hỏi (D-104, D-105)
+
+- **Cập nhật:** không cần thao tác. Migration chỉ tạo bảng rỗng; API khởi động xong tự tính cho các câu có sẵn, mỗi lô 100 câu, không khóa bảng. Trong lúc đó mọi chức năng chạy bình thường, riêng cảnh báo trùng có thể thiếu và màn "Rà câu trùng" hiện tiến độ dò. Migration `QuestionPairs` tạo extension `pg_trgm` bằng tài khoản quản trị; tài khoản của API không cần thêm quyền.
+- **Thời gian:** đo trên máy dev, tính dữ liệu so trùng cho 10.000 câu mất khoảng 7 giây, cộng thời gian nghỉ giữa các lô là hơn 1 phút; trong giờ thi mỗi phút 100 câu. Dữ liệu so trùng và các cặp chiếm khoảng 30 MB.
+- **Dò cặp lâu hơn nhiều, vì job cố ý chạy chậm để nhường CPU cho bài thi.** Lần đầu với 10.000 câu, ngoài giờ thi: ước tính 40 phút đến 2 giờ, tùy kho có nhiều câu giống nhau hay không (tính từ thời gian mỗi lô, chưa đo trọn một lượt). Câu mới và câu vừa sửa được dò trước, không phải chờ cả kho.
+  - **Khi có từ 30 lượt đang làm bài** (bắt đầu trong 3 giờ gần đây, chưa hết giờ), mỗi phút chỉ dò một câu; bớt người làm thì tự chạy lại như trên.
+  - Muốn xong nhanh thì đặt biến môi trường `QuestionSimilarity__RestFactor=0` cho container `api` lúc không có ai thi: khoảng 5–20 phút. Bỏ biến này trước giờ thi: PostgreSQL chỉ có một CPU mà job chạy liền tay thì lưu bài chậm đi nhiều lần.
+  - PostgreSQL một CPU với khoảng 300 học sinh làm bài cùng lúc là sát giới hạn: tắt hẳn job thì vẫn có lúc lưu bài mất hơn 1 giây. Nên có từ 2 CPU.
+- **Xong khi** màn "Rà câu trùng" không còn hiện tiến độ dò. Log API ghi `Đã tính dữ liệu so trùng cho {n} câu hỏi` và `Đã dò cặp câu giống nhau cho {n} câu hỏi` sau mỗi lượt, trong giờ thi là mỗi phút một dòng. Lỗi thì log `Lỗi khi {việc}, sẽ thử lại sau {n} giây`.
+- **Lùi về bản trước D-104:** chỉ đổi image API, không lùi migration (lùi là mất nhóm biến thể). **Ngay khi API cũ đã chạy**, dọn dữ liệu so trùng:
+
+  ```bash
+  docker compose exec -T postgres psql -U postgres -d elearning_db -v ON_ERROR_STOP=1 -1 \
+    -c 'DELETE FROM "QuestionFingerprints";' \
+    -c 'DELETE FROM "QuestionPairs" WHERE "DismissedAt" IS NULL;' \
+    -c 'UPDATE "QuestionPairs" SET "DismissedBy" = NULL;'
+  ```
+
+  Không xóa thì bản cũ báo lỗi khi xóa câu hỏi hoặc chuyên đề (khóa ngoại), và câu sửa bằng bản cũ sẽ giữ dữ liệu so trùng sai khi cập nhật lại. Lên lại bản mới thì API tự tính lại.
+  - **Quyết định "không trùng" được giữ**, còn hiệu lực với câu không bị sửa trong lúc chạy bản cũ. Tên người đánh dấu bị bỏ khỏi bảng (bản cũ không biết cột này nên sẽ không xóa được tài khoản đó), nhật ký vẫn còn.
+  - Đổi lại, ở bản cũ **không xóa được câu có quyết định "không trùng"** và chuyên đề chứa câu đó. Tắt câu thay cho xóa, hoặc chạy `DELETE FROM "QuestionPairs";` và chấp nhận mất các quyết định.
+  - Nhóm biến thể không bị ảnh hưởng, nhưng bản cũ bốc câu không xét nhóm. Xóa ở bản cũ một câu của nhóm hai câu thì còn nhóm một câu, vẫn dùng và thêm câu được.
 
 ## 6. Backup và khôi phục
 

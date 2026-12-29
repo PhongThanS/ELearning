@@ -86,6 +86,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
         builder.UseSetting("Exam:ExpirationWorkerEnabled", "false");
         builder.UseSetting("Monitoring:SnapshotEnabled", "false");
+        // Test tự gọi IQuestionFingerprintService.BackfillAsync
+        builder.UseSetting("QuestionSimilarity:WorkerEnabled", "false");
         builder.UseSetting("Media:RootPath", MediaRoot);
         // Gửi Zalo: bật provider Log nhưng thay sender bằng bản giả; test tự gọi IZaloDispatchService thay cho job nền
         builder.UseSetting("Zalo:Provider", "Log");

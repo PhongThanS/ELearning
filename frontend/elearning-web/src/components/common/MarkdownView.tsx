@@ -6,9 +6,10 @@ import rehypeKatex from "rehype-katex";
 import { useTranslation } from "react-i18next";
 import type { ContentFormat, MediaUrlMap } from "../../types/api";
 import { MEDIA_SCHEME, resolveMediaUrl, useMediaUrls } from "./MediaUrls";
+import { rehypeHighlightMarks, splitMarks } from "./highlightMarks";
 
 /** Chế độ inline: chỉ giữ phần tử inline, đoạn văn render thành span (hợp lệ bên trong label). */
-const inlineElements = ["p", "strong", "em", "del", "code", "a", "br", "img", ...mathElements()];
+const inlineElements = ["p", "strong", "em", "del", "code", "a", "br", "img", "mark", ...mathElements()];
 
 /** Phần tử KaTeX sinh ra (HTML + MathML cho trình đọc màn hình); cần giữ cả ở chế độ inline. */
 function mathElements(): string[] {
@@ -21,6 +22,7 @@ function mathElements(): string[] {
 
 /** Công thức LaTeX: $...$ (trong dòng) và $...$ (riêng dòng). Lỗi cú pháp hiện chữ đỏ thay vì làm hỏng trang. */
 const rehypePlugins: Options["rehypePlugins"] = [[rehypeKatex, { throwOnError: false, strict: "ignore", output: "htmlAndMathml" }]];
+const rehypePluginsWithMarks: Options["rehypePlugins"] = [...rehypePlugins, rehypeHighlightMarks];
 
 type Props = {
   content: string;
@@ -29,6 +31,8 @@ type Props = {
   inline?: boolean;
   /** Bảng ảnh riêng; mặc định lấy từ MediaUrls bao ngoài. */
   media?: MediaUrlMap;
+  /** Tô nổi các chữ đã đánh dấu bằng `markText` (màn "Rà câu trùng"). */
+  marks?: boolean;
 };
 
 /**
@@ -40,7 +44,7 @@ type Props = {
  * `memo`: phân tích Markdown và dựng công thức rất tốn CPU trên máy yếu, mà màn làm bài vẽ lại mỗi giây và vài lần
  * mỗi lần bấm. Chỉ dựng lại khi nội dung hoặc bảng ảnh đổi, nên `media` truyền vào phải giữ nguyên object giữa các lần vẽ.
  */
-export const MarkdownView = memo(function MarkdownView({ content, format = "MARKDOWN", inline = false, media }: Props) {
+export const MarkdownView = memo(function MarkdownView({ content, format = "MARKDOWN", inline = false, media, marks = false }: Props) {
   const { t } = useTranslation();
   const contextMedia = useMediaUrls();
   const urls = media ?? contextMedia;
@@ -78,14 +82,18 @@ export const MarkdownView = memo(function MarkdownView({ content, format = "MARK
   const className = inline ? "md-content md-inline" : "md-content";
 
   if (format === "PLAIN") {
-    return <Wrapper className={className} style={{ whiteSpace: "pre-wrap" }}>{content}</Wrapper>;
+    return (
+      <Wrapper className={className} style={{ whiteSpace: "pre-wrap" }}>
+        {marks ? splitMarks(content).map((part, i) => (part.marked ? <mark key={i} className="p-0">{part.text}</mark> : part.text)) : content}
+      </Wrapper>
+    );
   }
 
   return (
     <Wrapper className={className}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={rehypePlugins}
+        rehypePlugins={marks ? rehypePluginsWithMarks : rehypePlugins}
         skipHtml
         urlTransform={urlTransform}
         components={components}

@@ -51,6 +51,7 @@ internal sealed class QuestionConfiguration : IEntityTypeConfiguration<Question>
         builder.HasOne<QuestionSet>().WithMany().HasForeignKey(q => q.QuestionSetId)
             .HasConstraintName("FK_Questions_QuestionSet");
         builder.HasIndex(q => q.QuestionSetId).HasFilter("\"QuestionSetId\" IS NOT NULL").HasDatabaseName("IX_Questions_QuestionSet");
+        builder.HasIndex(q => q.VariantGroupId).HasFilter("\"VariantGroupId\" IS NOT NULL").HasDatabaseName("IX_Questions_VariantGroup");
         builder.HasUserReference(q => q.CreatedBy, "FK_Questions_CreatedBy");
         builder.HasUserReference(q => q.UpdatedBy, "FK_Questions_UpdatedBy");
 
@@ -60,6 +61,8 @@ internal sealed class QuestionConfiguration : IEntityTypeConfiguration<Question>
             .HasConstraintName("FK_QuestionAcceptedAnswers_Question").OnDelete(DeleteBehavior.ClientCascade);
         builder.HasMany(q => q.Tags).WithOne().HasForeignKey(t => t.QuestionId)
             .HasConstraintName("FK_QuestionTags_Question").OnDelete(DeleteBehavior.ClientCascade);
+        builder.HasOne(q => q.Fingerprint).WithOne().HasForeignKey<QuestionFingerprint>(f => f.QuestionId)
+            .HasConstraintName("FK_QuestionFingerprints_Question").OnDelete(DeleteBehavior.ClientCascade);
 
         builder.ToTable(t =>
         {
@@ -74,6 +77,47 @@ internal sealed class QuestionConfiguration : IEntityTypeConfiguration<Question>
                 "CK_Questions_Number",
                 "\"AnswerDataType\" IS NULL OR \"AnswerDataType\" <> 'NUMBER' OR (\"CorrectAnswerNumber\" IS NOT NULL AND \"NumericTolerance\" IS NOT NULL AND \"NumericTolerance\" >= 0)");
             t.HasCheckConstraint("CK_Questions_Score", "\"DefaultScore\" > 0");
+        });
+    }
+}
+
+internal sealed class QuestionFingerprintConfiguration : IEntityTypeConfiguration<QuestionFingerprint>
+{
+    public void Configure(EntityTypeBuilder<QuestionFingerprint> builder)
+    {
+        builder.ToTable("QuestionFingerprints");
+        builder.HasKey(f => f.QuestionId).HasName("PK_QuestionFingerprints");
+        builder.Property(f => f.QuestionId).ValueGeneratedNever();
+        // Không index ContentHash: câu trùng hoàn toàn luôn trùng TextHash, chỉ còn lọc vài dòng
+        builder.HasIndex(f => f.TextHash).HasDatabaseName("IX_QuestionFingerprints_TextHash");
+        builder.HasIndex(f => f.FoldedTextHash).HasDatabaseName("IX_QuestionFingerprints_FoldedTextHash");
+        builder.HasIndex(f => f.FormHash).HasDatabaseName("IX_QuestionFingerprints_FormHash");
+        builder.HasIndex(f => f.OutlineHash).HasFilter("\"OutlineHash\" IS NOT NULL").HasDatabaseName("IX_QuestionFingerprints_OutlineHash");
+        // Hàng đợi của job dò cặp
+        builder.HasIndex(f => f.PairsScannedAt).HasFilter("\"PairsScannedAt\" IS NULL").HasDatabaseName("IX_QuestionFingerprints_WaitingScan");
+        builder.HasIndex(f => f.CompareText).HasMethod("gin").HasOperators("gin_trgm_ops").HasDatabaseName("IX_QuestionFingerprints_CompareText");
+    }
+}
+
+internal sealed class QuestionPairConfiguration : IEntityTypeConfiguration<QuestionPair>
+{
+    public void Configure(EntityTypeBuilder<QuestionPair> builder)
+    {
+        builder.ConfigureEntity("QuestionPairs");
+        builder.HasOne<Question>().WithMany().HasForeignKey(p => p.LeftQuestionId).HasConstraintName("FK_QuestionPairs_Left");
+        builder.HasOne<Question>().WithMany().HasForeignKey(p => p.RightQuestionId).HasConstraintName("FK_QuestionPairs_Right");
+        builder.HasUserReference(p => p.DismissedBy, "FK_QuestionPairs_DismissedBy");
+        builder.HasIndex(p => new { p.LeftQuestionId, p.RightQuestionId }).IsUnique().HasDatabaseName("UQ_QuestionPairs_Questions");
+        builder.HasIndex(p => p.RightQuestionId).HasDatabaseName("IX_QuestionPairs_Right");
+        builder.ToTable(t =>
+        {
+            t.HasEnumCheck<QuestionMatchKind>("CK_QuestionPairs_Kind", "Kind");
+            t.HasEnumCheck<QuestionImageCheck>("CK_QuestionPairs_ImageCheck", "ImageCheck");
+            // Một cặp chỉ có một dòng
+            t.HasCheckConstraint("CK_QuestionPairs_Order", "\"LeftQuestionId\" < \"RightQuestionId\"");
+            t.HasCheckConstraint("CK_QuestionPairs_Similarity", "\"Similarity\" BETWEEN 0 AND 100");
+            t.HasCheckConstraint(
+                "CK_QuestionPairs_Dismissed", "\"DismissedAt\" IS NULL OR (\"LeftStamp\" IS NOT NULL AND \"RightStamp\" IS NOT NULL)");
         });
     }
 }

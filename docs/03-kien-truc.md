@@ -151,7 +151,7 @@ Infrastructure/
 ├── Videos/                  # YoutubeOEmbedClient
 ├── Zalo/                    # ZnsZaloSender, LogZaloSender, ZaloTokenProvider (D-45)
 ├── BackgroundJobs/          # AttemptExpirationWorker, MonitoringSnapshotWorker, SubmissionEmailWorker, ZaloSendWorker,
-│                            #   LockedUserCleanupWorker (D-41)
+│                            #   LockedUserCleanupWorker (D-41), QuestionFingerprintWorker (D-104, D-105)
 └── Excel/                   # Exporter: kết quả, điểm danh, BTVN, điểm lớp, lương, kế toán; workbook import câu hỏi / tài khoản / video
 ```
 Không có thư mục `Repositories/`: service dùng `IAppDbContext` trực tiếp (D-23); thao tác cần SQL riêng nằm sau interface nhỏ (`IAttemptLock`, `ICodeGenerator`, `IReportQuery`).

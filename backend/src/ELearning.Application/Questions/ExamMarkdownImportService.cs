@@ -24,11 +24,18 @@ namespace ELearning.Application.Questions;
 /// vào mục "Chưa phân loại". Danh sách phải đủ số câu của file.
 /// </param>
 /// <param name="FileName">Tên file người dùng chọn, để đặt tên ngân hàng nhỏ (D-81).</param>
+/// <param name="PendingImageHashes">
+/// SHA-256 (hex) của từng ảnh chờ tải theo tên <c>pending-…</c>, để bản kiểm tra so hình với ảnh đã có trong kho (D-104).
+/// Không gửi thì các câu có ảnh chờ được báo "chưa so được hình".
+/// </param>
 public sealed record ExamMarkdownImportRequest(
     string? Markdown, Guid? CategoryId, bool DryRun, bool ForExam = false, IReadOnlyList<Guid?>? QuestionCategoryIds = null,
-    string? FileName = null);
+    string? FileName = null, IReadOnlyDictionary<string, string>? PendingImageHashes = null);
 
-/// <summary><c>Score</c>: điểm <c>@score</c> của câu trong đề, null = file không ghi (D-82).</summary>
+/// <summary>
+/// <c>Score</c>: điểm <c>@score</c> của câu trong đề, null = file không ghi (D-82). <c>Duplicates</c>: tối đa 5 câu giống trong kho
+/// hoặc đứng trước trong file, <c>DuplicateTotal</c>: tổng số câu giống; chỉ có ở bản kiểm tra (D-104).
+/// </summary>
 public sealed record ExamMarkdownQuestionResult(
     int Index,
     int Line,
@@ -38,11 +45,14 @@ public sealed record ExamMarkdownQuestionResult(
     string? Code,
     QuestionInput? Question,
     IReadOnlyList<MarkdownImportIssue> Issues,
-    string? TopicCode = null,
-    decimal? Score = null);
+    string? TopicCode,
+    decimal? Score,
+    IReadOnlyList<QuestionMatch> Duplicates,
+    int DuplicateTotal);
 
 /// <summary>
 /// <c>TotalScore</c>: tổng điểm các câu có ghi <c>@score</c>. <c>QuestionSetId</c>: ngân hàng nhỏ vừa tạo, chỉ có khi đã nhập (D-81).
+/// <c>DuplicateCheckReady</c>, <c>DuplicateCount</c> (số câu trùng hoàn toàn, chỉ khác đáp án hoặc chỉ khác hoa thường) chỉ có ở bản kiểm tra (D-104).
 /// </summary>
 public sealed record ExamMarkdownImportResult(
     bool DryRun,
@@ -55,7 +65,9 @@ public sealed record ExamMarkdownImportResult(
     IReadOnlyList<ExamMarkdownQuestionResult> Questions,
     IReadOnlyList<MarkdownImportIssue> FileIssues,
     IReadOnlyList<string> MissingImages,
-    Guid? QuestionSetId = null);
+    Guid? QuestionSetId = null,
+    bool? DuplicateCheckReady = null,
+    int DuplicateCount = 0);
 
 public interface IExamMarkdownImportService
 {
@@ -85,6 +97,7 @@ internal sealed class ExamMarkdownImportService(
     IMediaService media,
     IOptions<MediaOptions> mediaOptions,
     IOptions<AppOptions> appOptions,
+    IQuestionDuplicateService duplicates,
     IValidator<QuestionInput> validator) : IExamMarkdownImportService
 {
     private const string PendingPrefix = "media:pending-";
@@ -166,7 +179,9 @@ internal sealed class ExamMarkdownImportService(
         var ok = fileIssues.Count == 0 && valid == doc.Questions.Count && missingImages.Count == 0;
         if (request.DryRun || !ok)
         {
-            return BuildResult(request.DryRun, imported: false, doc, categoryId, valid, fileIssues, missingImages, created: null);
+            return BuildResult(
+                request.DryRun, imported: false, doc, categoryId, valid, fileIssues, missingImages, created: null,
+                request.DryRun ? await CheckDuplicatesAsync(doc, request.PendingImageHashes, ct) : null);
         }
 
         var now = time.GetUtcNow().UtcDateTime;
@@ -195,7 +210,19 @@ internal sealed class ExamMarkdownImportService(
             },
             ct);
 
-        return BuildResult(dryRun: false, imported: true, doc, categoryId, valid, fileIssues, missingImages, created);
+        return BuildResult(dryRun: false, imported: true, doc, categoryId, valid, fileIssues, missingImages, created, duplicateReport: null);
+    }
+
+    /// <summary>Cảnh báo câu trùng (D-104). Câu còn lỗi thì chưa so; kết quả không ảnh hưởng tới việc nhập được hay không.</summary>
+    private Task<FileDuplicateReport> CheckDuplicatesAsync(
+        ExamMarkdownDocument doc, IReadOnlyDictionary<string, string>? pendingImageHashes, CancellationToken ct)
+    {
+        var candidates = doc.Questions
+            .Select((q, i) => (Question: q, Index: i + 1))
+            .Where(x => x.Question.Input is not null && x.Question.Issues.Count == 0)
+            .Select(x => new DuplicateCandidate(x.Index, x.Question.Input!))
+            .ToList();
+        return duplicates.CheckFileAsync(candidates, pendingImageHashes, ct);
     }
 
     /// <summary>Tên ngân hàng nhỏ khi file không có tiêu đề và client không gửi tên file (giờ Việt Nam).</summary>
@@ -213,9 +240,13 @@ internal sealed class ExamMarkdownImportService(
         int valid,
         List<MarkdownImportIssue> fileIssues,
         List<string> missingImages,
-        List<Question>? created)
+        List<Question>? created,
+        FileDuplicateReport? duplicateReport)
     {
-        var questions = doc.Questions.Select((q, i) => new ExamMarkdownQuestionResult(
+        var questions = doc.Questions.Select((q, i) =>
+        {
+            var matches = duplicateReport?.For(i + 1) ?? DuplicateMatches.None;
+            return new ExamMarkdownQuestionResult(
                 i + 1,
                 q.Line,
                 q.Label,
@@ -225,12 +256,15 @@ internal sealed class ExamMarkdownImportService(
                 q.Input,
                 q.Issues,
                 q.TopicCode,
-                q.Score))
-            .ToList();
+                q.Score,
+                matches.Items,
+                matches.Total);
+        }).ToList();
         var totalScore = doc.Questions.Sum(q => q.Score ?? 0m);
         return new ExamMarkdownImportResult(
             dryRun, imported, doc.Header, categoryId, doc.Questions.Count, valid, totalScore, questions, fileIssues,
-            missingImages.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), created?[0].QuestionSetId);
+            missingImages.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), created?[0].QuestionSetId,
+            duplicateReport?.Ready, duplicateReport?.DuplicateCount ?? 0);
     }
 
     /// <summary>Danh mục chọn trên giao diện được ưu tiên; nếu không chọn thì dùng @category trong file (chỉ bản xem trước, D-53).</summary>

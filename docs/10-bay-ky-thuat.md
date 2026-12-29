@@ -219,6 +219,26 @@ Danh sách các lỗi cụ thể, rất dễ mắc khi triển khai stack này. 
 - **Cắt chuỗi theo độ dài có thể cắt đôi một cặp surrogate** (emoji); PostgreSQL từ chối chuỗi hỏng đó. Kiểm tra `char.IsHighSurrogate` ở ký tự cuối trước khi cắt (`QuestionSet`).
 - **`deploy/scripts/media-sync.sh` chỉ chép file ở đúng độ sâu 2** dưới thư mục media. File bài làm phải nằm thẳng trong `answers/`; chia thêm thư mục con thì bản sao lưu bỏ sót.
 
+## 19e. Phát hiện khi làm cảnh báo câu trùng (D-104)
+
+- **Mọi lần `SaveChanges` sửa dòng `Questions` đều đổi `RowVersion`**, và bản nháp so `RowVersion` để báo "Câu gốc đã thay đổi". Job nền ghi thêm cột vào `Questions` sẽ làm mọi bản nháp báo nhầm. Dữ liệu suy ra từ câu phải nằm ở bảng riêng.
+- **Sửa nội dung hoặc xóa câu phải khóa dòng rồi mới nạp, kèm `Include(q => q.Fingerprint)`** (`LockQuestionAsync`, `LockCategoryQuestionsAsync`, trong transaction). Thiếu `Include` thì EF chèn dòng thứ hai (trùng khóa) hoặc xóa câu bị khóa ngoại chặn. Thiếu khóa thì job tính bù chen vào giữa, người dùng nhận 409.
+- **Đổi quy tắc trong `QuestionTextNormalizer` hoặc `QuestionContentKeys` thì phải tăng `QuestionFingerprint.CurrentRuleVersion`.** Quên thì câu cũ giữ mã băm theo quy tắc cũ và không bao giờ khớp câu mới, không có lỗi nào báo.
+- **Cảnh báo trùng không được đưa vào `issues`** của kết quả nhập: giao diện và lần nhập thật coi mọi phần tử của `issues` là lỗi chặn nhập.
+- **`NOT EXISTS` trên bảng vừa được ghi hàng loạt có thể rất chậm.** PostgreSQL chưa có thống kê nên chọn nested loop: đo 4 giây với 10.000 câu, so hai phép `COUNT(*)` thì cả request kiểm tra chỉ còn 8–41 ms. Câu truy vấn chạy ngay sau khi nạp dữ liệu phải đo lúc bảng chưa `ANALYZE`.
+- **Test lùi migration rồi lưu câu hỏi bằng code hiện tại** sẽ gặp schema chưa có `QuestionFingerprints`. Lùi bằng `SqlServerTestDatabase.MigrateAsync(context, target)`, không gọi thẳng `IMigrator`. Hàm này dựng tạm cả các cột nhóm biến thể và dữ liệu dò cặp.
+
+## 19f. Phát hiện khi làm màn rà câu trùng và nhóm biến thể (D-105, D-106)
+
+- **PostgreSQL không tự dùng index trigram cho phép `%`**, vì coi phép này rẻ như phép so thường. Đo với 10.000 câu: duyệt cả bảng 0,35 giây mỗi câu, qua index 0,03 giây. `QuestionPairScanner` tắt `enable_seqscan` **và** `enable_indexscan` trong đúng transaction dò; chỉ tắt cái đầu thì PostgreSQL chuyển sang duyệt cả khóa chính, vẫn chậm.
+- **Điều kiện `A OR NOT EXISTS (...)` làm chi phí ước tính vọt lên**, PostgreSQL bật biên dịch JIT và mất thêm 0,5 giây mỗi truy vấn. Danh sách cặp viết lại thành một `NOT EXISTS` trên các quyết định còn hiệu lực: đếm 49.000 cặp từ 560 ms còn 27 ms.
+- **Job nền nặng phải nghỉ theo thời gian vừa chạy, không nghỉ cố định.** Lô 1,5 giây mà nghỉ 0,2 giây thì PostgreSQL một CPU mất gần trọn cho job; lưu bài p50 từ 21 ms lên 153 ms. Job nặng mới thì dùng lại `IExamActivityService` để nhường giờ thi.
+- **Đo tải ở PostgreSQL một CPU phải chạy từ 8 phút trở lên và có lượt đối chứng tắt job.** Hàng chờ thỉnh thoảng tự dồn 10–20 giây kể cả khi không có job, nên lượt đo 2 phút cho kết quả đẹp hoặc xấu là do may rủi.
+- **`pg_trgm` bỏ qua mọi ký hiệu**, nên `x+1` và `x-1` giống nhau 100%. Phải đổi phép toán thành từ trước (`QuestionTextNormalizer.ToCompareText`). Thêm ký hiệu mới vào bảng `SymbolWords` thì cũng phải tăng `CurrentRuleVersion`.
+- **Bốc lần lượt từng quy tắc có thể lấy mất nhóm duy nhất mà quy tắc sau cần.** Mọi chỗ bốc, kiểm tra lúc publish và ma trận phải dùng chung `VariantGroupDraw.Pick`; hai cách tính khác nhau thì đề qua được publish mà học viên lại thiếu câu.
+- **Thứ tự khóa:** gắn nhóm và xóa câu lấy khóa chung của nhóm (`LockQuestionRelationsAsync`) trước, rồi khóa câu theo Id tăng dần, rồi mới ghi `QuestionPairs`. Làm ngược thì hai người xóa cùng lúc bị deadlock. Job dò cặp không chờ khóa nào: câu đang bị giữ thì để lượt sau.
+- **Đổi nhóm không làm `RowVersion` đổi**, nên `sourceChanged` không phát hiện được. Bản nháp so mã nhóm riêng (`variantGroupsChanged`).
+
 ## 20. Quyết định / Giả định
 
 - Mọi mục trong file này là quy tắc bắt buộc. Nếu có lý do để làm khác thì phải ghi lại thành quyết định mới trong `00-muc-luc.md`.

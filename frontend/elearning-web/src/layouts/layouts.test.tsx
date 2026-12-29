@@ -57,6 +57,14 @@ describe("menu quản trị (AC-103)", () => {
   });
 });
 
+describe("menu Rà câu trùng (D-107)", () => {
+  it("tạm ẩn, kể cả khi có quyền xem câu hỏi", () => {
+    setup("/admin/questions/duplicates", auth([Permissions.QuestionView], ["TEACHER"]));
+    expect(within(menu()).queryByRole("link", { name: "Rà câu trùng" })).toBeNull();
+    expect(within(menu()).queryByRole("link", { name: "Nhập đề từ file" })).toBeNull();
+  });
+});
+
 describe("số đỏ Chấm tự luận trên menu (D-90)", () => {
   afterEach(() => vi.restoreAllMocks());
 

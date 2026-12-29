@@ -115,6 +115,9 @@ public static class AuditActions
     public const string QuestionDeleted = "QUESTION_DELETED";
     public const string QuestionStatusChanged = "QUESTION_STATUS_CHANGED";
     public const string QuestionsImported = "QUESTIONS_IMPORTED";
+    public const string QuestionPairDismissed = "QUESTION_PAIR_DISMISSED";
+    public const string QuestionPairReopened = "QUESTION_PAIR_REOPENED";
+    public const string QuestionVariantGroupChanged = "QUESTION_VARIANT_GROUP_CHANGED";
     public const string MediaUploaded = "MEDIA_UPLOADED";
     public const string AnswerManuallyGraded = "ANSWER_MANUALLY_GRADED";
     public const string EssayGradingExported = "ESSAY_GRADING_EXPORTED";

@@ -32,6 +32,8 @@ public sealed class ExamVersion : Entity, IHasRowVersion
     /// <summary>Số câu tối đa liệt kê trong lỗi SCORE_MISSING.</summary>
     private const int MaxListedQuestions = 10;
 
+    private const string VariantShortageCode = "POOL_VARIANT_SHORTAGE";
+
     private readonly List<ExamQuestion> _questions = [];
     private readonly List<ExamPoolRule> _poolRules = [];
 
@@ -103,26 +105,61 @@ public sealed class ExamVersion : Entity, IHasRowVersion
 
     /// <summary>
     /// Bộ câu cho một lượt thi: câu cố định theo thứ tự trong đề, sau đó với mỗi quy tắc pool (theo thứ tự
-    /// quy tắc) bốc ngẫu nhiên DrawCount câu trong các câu ứng viên đã snapshot.
+    /// quy tắc) bốc ngẫu nhiên DrawCount câu trong các câu ứng viên đã snapshot. Không có hai câu bốc cùng nhóm biến thể
+    /// hoặc cùng nhóm với câu cố định (D-106); chỉ khi không xếp đủ mới bốc thêm câu cùng nhóm, để học viên luôn vào thi được.
     /// </summary>
     /// <param name="allowPartial">Xem trước bản nháp: pool thiếu câu thì bốc hết số đang có thay vì báo lỗi.</param>
     public IReadOnlyList<ExamQuestion> DrawQuestions(Random random, bool allowPartial = false)
     {
+        ArgumentNullException.ThrowIfNull(random);
         var selected = FixedQuestions.OrderBy(q => q.QuestionOrder).ToList();
-        foreach (var rule in _poolRules.OrderBy(r => r.RuleOrder))
+        var rules = _poolRules.OrderBy(r => r.RuleOrder).ToList();
+        var picked = PickDistinctVariants(rules, random);
+        for (var i = 0; i < rules.Count; i++)
         {
-            var candidates = PoolCandidates(rule.Id).OrderBy(q => q.QuestionOrder).ToArray();
-            if (candidates.Length < rule.DrawCount && !allowPartial)
+            var candidates = PoolCandidates(rules[i].Id).ToArray();
+            if (candidates.Length < rules[i].DrawCount && !allowPartial)
             {
-                throw new DomainException(DomainErrorCodes.InvalidExam, $"Quy tắc pool {rule.RuleOrder} không đủ câu ứng viên.");
+                throw new DomainException(DomainErrorCodes.InvalidExam, $"Quy tắc pool {rules[i].RuleOrder} không đủ câu ứng viên.");
             }
 
-            random.Shuffle(candidates);
-            selected.AddRange(candidates.Take(rule.DrawCount));
+            selected.AddRange(picked[i]);
+            var missing = rules[i].DrawCount - picked[i].Count;
+            if (missing > 0)
+            {
+                var rest = candidates.Except(picked[i]).ToArray();
+                random.Shuffle(rest);
+                selected.AddRange(rest.Take(missing));
+            }
         }
 
         return selected;
     }
+
+    /// <summary>Số câu ứng viên khác nhóm biến thể mà quy tắc còn dùng được, đã trừ các nhóm có câu cố định (D-106).</summary>
+    public int DistinctVariantCount(Guid poolRuleId) =>
+        VariantGroupDraw.Pick([new DrawDemand<ExamQuestion>([.. PoolCandidates(poolRuleId)], int.MaxValue)], q => q.VariantGroupId, FixedVariantGroups(), random: null)[0].Count;
+
+    /// <summary>
+    /// Số câu còn thiếu vì trùng nhóm biến thể khi xếp mọi quy tắc pool cùng lúc (D-106). Không tính số câu ứng viên còn thiếu,
+    /// lỗi đó báo riêng (POOL_TOO_SMALL).
+    /// </summary>
+    public int PoolVariantShortage()
+    {
+        var rules = _poolRules.OrderBy(r => r.RuleOrder).ToList();
+        var picked = PickDistinctVariants(rules, random: null);
+        return rules.Select((r, i) => Math.Min(r.DrawCount, PoolCandidates(r.Id).Count()) - picked[i].Count).Sum();
+    }
+
+    private IReadOnlyList<IReadOnlyList<ExamQuestion>> PickDistinctVariants(List<ExamPoolRule> rules, Random? random) =>
+        VariantGroupDraw.Pick(
+            rules.Select(r => new DrawDemand<ExamQuestion>([.. PoolCandidates(r.Id).OrderBy(q => q.QuestionOrder)], r.DrawCount)).ToList(),
+            q => q.VariantGroupId,
+            FixedVariantGroups(),
+            random);
+
+    /// <summary>Nhóm biến thể đã có câu cố định trong đề.</summary>
+    public IReadOnlySet<Guid> FixedVariantGroups() => FixedQuestions.Select(q => q.VariantGroupId).OfType<Guid>().ToHashSet();
 
     public bool IsDraft => Status == ExamVersionStatus.Draft;
 
@@ -355,12 +392,24 @@ public sealed class ExamVersion : Entity, IHasRowVersion
     }
 
     /// <summary>Snapshot lại câu ứng viên theo ngân hàng hiện tại (câu mới thêm / đã sửa / đã tắt).</summary>
-    public void RefreshPoolRule(Guid poolRuleId, IReadOnlyList<Question> candidates, DateTime now)
+    /// <param name="fixedGroups">
+    /// Nhóm biến thể hiện tại của các câu cố định, theo Id câu gốc: câu bốc không được cùng nhóm với chúng nên cũng phải lấy
+    /// lại. Chỉ đổi mã nhóm, nội dung câu cố định giữ nguyên.
+    /// </param>
+    public void RefreshPoolRule(
+        Guid poolRuleId, IReadOnlyList<Question> candidates, DateTime now, IReadOnlyDictionary<Guid, Guid?>? fixedGroups = null)
     {
         EnsureDraft();
         var rule = FindPoolRule(poolRuleId);
         _questions.RemoveAll(q => q.PoolRuleId == rule.Id);
         SnapshotCandidates(rule, candidates, now);
+        foreach (var question in FixedQuestions)
+        {
+            if (question.SourceQuestionId is { } sourceId && fixedGroups?.TryGetValue(sourceId, out var group) == true)
+            {
+                question.SetVariantGroup(group);
+            }
+        }
     }
 
     public void RemovePoolRule(Guid poolRuleId)
@@ -442,17 +491,7 @@ public sealed class ExamVersion : Entity, IHasRowVersion
             issues.Add(new PublishIssue("TOO_MANY_QUESTIONS", $"Mỗi đề tối đa {MaxQuestions} câu hỏi.", "questions"));
         }
 
-        foreach (var rule in _poolRules.OrderBy(r => r.RuleOrder))
-        {
-            var available = PoolCandidates(rule.Id).Count();
-            if (available < rule.DrawCount)
-            {
-                issues.Add(new PublishIssue(
-                    "POOL_TOO_SMALL",
-                    $"Quy tắc pool {rule.RuleOrder} cần bốc {rule.DrawCount} câu nhưng chỉ có {available} câu ứng viên.",
-                    $"poolRules[{rule.Id}]"));
-            }
-        }
+        AddPoolIssues(issues);
 
         foreach (var question in _questions.OrderBy(q => q.QuestionOrder))
         {
@@ -511,6 +550,41 @@ public sealed class ExamVersion : Entity, IHasRowVersion
         }
 
         return issues;
+    }
+
+    /// <summary>Mỗi quy tắc một lỗi; từng quy tắc đều đủ mà xếp cả đề vẫn thiếu câu khác nhóm thì báo một lỗi chung (D-106).</summary>
+    private void AddPoolIssues(List<PublishIssue> issues)
+    {
+        var everyRuleIsEnough = true;
+        foreach (var rule in _poolRules.OrderBy(r => r.RuleOrder))
+        {
+            var available = PoolCandidates(rule.Id).Count();
+            var distinct = available < rule.DrawCount ? 0 : DistinctVariantCount(rule.Id);
+            if (distinct >= rule.DrawCount)
+            {
+                continue;
+            }
+
+            everyRuleIsEnough = false;
+            issues.Add(available < rule.DrawCount
+                ? new PublishIssue(
+                    "POOL_TOO_SMALL",
+                    $"Quy tắc pool {rule.RuleOrder} cần bốc {rule.DrawCount} câu nhưng chỉ có {available} câu ứng viên.",
+                    $"poolRules[{rule.Id}]")
+                : new PublishIssue(
+                    VariantShortageCode,
+                    $"Quy tắc pool {rule.RuleOrder} cần bốc {rule.DrawCount} câu nhưng chỉ có {distinct} câu khác nhóm biến thể, thiếu {rule.DrawCount - distinct} câu.",
+                    $"poolRules[{rule.Id}]"));
+        }
+
+        if (everyRuleIsEnough && PoolVariantShortage() is > 0 and var shortage)
+        {
+            var needed = _poolRules.Sum(r => r.DrawCount);
+            issues.Add(new PublishIssue(
+                VariantShortageCode,
+                $"Các quy tắc pool dùng chung nhóm biến thể: cần {needed} câu nhưng chỉ xếp được {needed - shortage} câu khác nhóm, thiếu {shortage} câu.",
+                "poolRules"));
+        }
     }
 
     public void Publish(Guid publishedBy, DateTime now)

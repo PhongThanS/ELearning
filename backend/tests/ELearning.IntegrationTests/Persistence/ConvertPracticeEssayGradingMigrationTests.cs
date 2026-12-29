@@ -594,7 +594,7 @@ public sealed class ConvertPracticeEssayGradingMigrationTests : IAsyncLifetime
     private async Task MigrateAsync(string? target)
     {
         await using var context = _database.CreateContext();
-        await context.GetService<IMigrator>().MigrateAsync(target);
+        await SqlServerTestDatabase.MigrateAsync(context, target);
     }
 
     private Task RevertAsync(string? script) => script is null ? MigrateAsync(Previous) : RunScriptAsync(script);

@@ -19,13 +19,17 @@ import { MediaUrls } from "../../components/common/MediaUrls";
 import { TheoryBasisBox } from "../../components/common/TheoryBasisBox";
 import { ImageInsertButton, insertAt } from "./ImageInsertButton";
 import { QuestionImportDialog } from "./QuestionImportDialog";
+import { DuplicateDialog, MatchLink } from "./DuplicateMatches";
+import { QuestionAnswers } from "./QuestionAnswers";
+import { VariantGroupCard } from "./VariantGroupCard";
+import { checkDuplicates, duplicateText, isStrongMatch } from "./duplicateCheck";
 import { normalizeTag, TagCell, TagPicker, tagOptions } from "./TagPicker";
 import { useListQuery } from "../../hooks/useListQuery";
-import { formatAnswerNumber, formatDateTime, markdownExcerpt } from "../../utils/format";
+import { formatDateTime, markdownExcerpt } from "../../utils/format";
 import { isValidNumberAnswer } from "../attempts/playerState";
 import { Permissions } from "../../constants/permissions";
 import { useAuth } from "../auth/useAuth";
-import type { Category, ContentFormat, MediaUpload, MediaUrlMap, QuestionDetail, QuestionDifficulty, QuestionInput, QuestionListItem, QuestionType } from "../../types/api";
+import type { Category, ContentFormat, DuplicateCheckResult, MediaUpload, MediaUrlMap, QuestionDetail, QuestionDifficulty, QuestionInput, QuestionListItem, QuestionType } from "../../types/api";
 import "./categoryTree.css";
 import { nextChildCode, validateCategory } from "./categoryForm";
 import { orderCategories } from "../../utils/categoryTree";
@@ -913,6 +917,9 @@ export function QuestionFilters({ list, categories }: { list: ReturnType<typeof 
 
 type EditorState = QuestionInput;
 
+/** Thông báo "cùng dạng" có link nên hiện lâu hơn thông báo thường. */
+const SAME_FORM_TOAST_MS = 10_000;
+
 const emptyQuestion = (): EditorState => ({
   categoryId: null,
   difficulty: null,
@@ -1069,15 +1076,38 @@ function QuestionEditor({ id, existing }: { id: string | undefined; existing: Qu
     return text ? `${text}\n\n${imgMd}` : imgMd;
   }, [form.content, attachedImages]);
 
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   const save = useMutation({
-    mutationFn: (body: QuestionInput) => (id ? questionsApi.update(id, body) : questionsApi.create(body)),
-    onSuccess: (saved) => {
+    mutationFn: ({ body }: { body: QuestionInput; similar: DuplicateCheckResult | null }) =>
+      id ? questionsApi.update(id, body) : questionsApi.create(body),
+    onSuccess: (saved, { similar }) => {
       void queryClient.invalidateQueries({ queryKey: ["questions"] });
       void queryClient.invalidateQueries({ queryKey: ["question-tags"] });
       queryClient.setQueryData(["question", saved.id], saved);
       setMedia((m) => ({ ...m, ...saved.media }));
       toast.success(t("common.saved"));
-      navigate(`/admin/questions/${saved.id}/edit`, { replace: true });
+      const sameForm = similar?.matches[0];
+      if (similar && sameForm) {
+        toast.info(
+          <>
+            {duplicateText(t, sameForm)}{" "}
+            {hasPermission(Permissions.QuestionView) && <MatchLink match={sameForm} className="text-white text-decoration-underline" />}
+            {similar.total > 1 && <div>{t("duplicates.more", { value: similar.total - 1 })}</div>}
+          </>,
+          SAME_FORM_TOAST_MS,
+        );
+      }
+      // Người dùng đã sang trang khác trong lúc chờ kiểm tra và lưu: không kéo họ quay lại
+      if (mounted.current) {
+        navigate(`/admin/questions/${saved.id}/edit`, { replace: true });
+      }
       setForm((f) => ({ ...f, rowVersion: saved.rowVersion, code: saved.code }));
     },
     onError: (e) => {
@@ -1106,20 +1136,38 @@ function QuestionEditor({ id, existing }: { id: string | undefined; existing: Qu
       answerDataType: type === "FILL_IN" ? (form.answerDataType ?? existing?.answerDataType ?? "NUMBER") : null,
     });
 
-  const submit = () => {
+  const buildBody = (): QuestionInput => ({
+    ...form,
+    content: fullContentWithImages,
+    code: form.code?.trim() || null,
+    tags: form.tags,
+    options: form.questionType === "FILL_IN" ? [] : form.options,
+    partialScoring: form.questionType === "MULTIPLE_CHOICE" && form.partialScoring,
+    acceptedAnswers: form.questionType === "FILL_IN" && form.answerDataType === "TEXT" ? form.acceptedAnswers.filter((a) => a.trim()) : [],
+    correctAnswerNumber: form.answerDataType === "NUMBER" ? form.correctAnswerNumber : null,
+    numericTolerance: form.answerDataType === "NUMBER" ? (form.numericTolerance ?? 0) : null,
+  });
+
+  // Kiểm tra trùng trước khi lưu (D-104): chỉ cảnh báo, không bao giờ chặn việc lưu
+  const [checking, setChecking] = useState(false);
+  const [duplicates, setDuplicates] = useState<DuplicateCheckResult | null>(null);
+  // Kiểm tra mất tới 3 giây: khi lưu thì lấy nội dung mới nhất, gồm cả phần gõ thêm trong lúc chờ
+  const latestBody = useRef(buildBody);
+  useEffect(() => {
+    latestBody.current = buildBody;
+  });
+
+  const submit = async () => {
     setErrors({});
-    const body: QuestionInput = {
-      ...form,
-      content: fullContentWithImages,
-      code: form.code?.trim() || null,
-      tags: form.tags,
-      options: form.questionType === "FILL_IN" ? [] : form.options,
-      partialScoring: form.questionType === "MULTIPLE_CHOICE" && form.partialScoring,
-      acceptedAnswers: form.questionType === "FILL_IN" && form.answerDataType === "TEXT" ? form.acceptedAnswers.filter((a) => a.trim()) : [],
-      correctAnswerNumber: form.answerDataType === "NUMBER" ? form.correctAnswerNumber : null,
-      numericTolerance: form.answerDataType === "NUMBER" ? (form.numericTolerance ?? 0) : null,
-    };
-    save.mutate(body);
+    setChecking(true);
+    const result = await checkDuplicates(id, buildBody());
+    setChecking(false);
+    // Đã rời trang thì không hỏi được nữa: lưu luôn, như khi chưa có bước kiểm tra
+    if (result && mounted.current && result.matches.some(isStrongMatch)) {
+      setDuplicates(result);
+      return;
+    }
+    save.mutate({ body: latestBody.current(), similar: result });
   };
 
   const err = (field: string) => errors[field];
@@ -1163,7 +1211,7 @@ function QuestionEditor({ id, existing }: { id: string | undefined; existing: Qu
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          submit();
+          void submit();
         }}
       >
         <Row className="g-3">
@@ -1225,7 +1273,7 @@ function QuestionEditor({ id, existing }: { id: string | undefined; existing: Qu
                         <MarkdownView content={fullContentWithImages || t("questionEditor.noContent")} format={form.contentFormat} />
                         <div className="mt-3">
                           <div className="small fw-semibold text-secondary mb-2">{t("questionEditor.answers")}</div>
-                          {form.questionType === "FILL_IN" ? <FillInPreview form={form} /> : <OptionsPreview form={form} />}
+                          <QuestionAnswers question={form} />
                         </div>
                         <TheoryBasisBox content={form.theoryBasis} className="mt-3" />
                         {form.explanation?.trim() && (
@@ -1297,6 +1345,8 @@ function QuestionEditor({ id, existing }: { id: string | undefined; existing: Qu
                 </Tabs>
               </Card.Body>
             </Card>
+
+            {existing?.variantGroupId && <VariantGroupCard question={existing} canUpdate={hasPermission(Permissions.QuestionUpdate)} />}
 
             {/* Chế độ xem trước: đáp án và lời giải đã hiện trong tab Xem trước; các khung soạn chỉ hiện ở tab Nội dung */}
             {mode === "edit" && (
@@ -1385,7 +1435,9 @@ function QuestionEditor({ id, existing }: { id: string | undefined; existing: Qu
                   <Form.Text>Chọn thêm các chuyên đề liên quan (tối đa 10 tag). Dùng để lọc câu hỏi theo tag.</Form.Text>
                   {err("tags") && <div className="invalid-feedback d-block">{err("tags")}</div>}
                 </Form.Group>
-                <Button type="submit" className="w-100" disabled={save.isPending}>{t("common.save")}</Button>
+                <Button type="submit" className="w-100" disabled={checking || save.isPending}>
+                  {checking ? t("duplicates.checking") : t("common.save")}
+                </Button>
                 {id && hasPermission(Permissions.QuestionUpdate) && (
                   <Button
                     type="button"
@@ -1402,6 +1454,22 @@ function QuestionEditor({ id, existing }: { id: string | undefined; existing: Qu
           </Col>
         </Row>
       </Form>
+
+      <DuplicateDialog
+        result={duplicates}
+        onBack={() => {
+          setDuplicates(null);
+          setMode("edit");
+        }}
+        onSave={() => {
+          // Hộp thoại đang mờ dần vẫn nhận phím Enter: đã bấm rồi thì bỏ qua, nếu không câu bị tạo hai lần
+          if (!duplicates) {
+            return;
+          }
+          setDuplicates(null);
+          save.mutate({ body: buildBody(), similar: null });
+        }}
+      />
 
       <Modal show={confirmDelete} onHide={() => setConfirmDelete(false)} centered>
         <Modal.Header closeButton>
@@ -1444,66 +1512,6 @@ function QuestionEditor({ id, existing }: { id: string | undefined; existing: Qu
         </Modal.Footer>
       </Modal>
     </>
-  );
-}
-
-/**
- * Phương án ở chế độ xem trước: nội dung hiển thị như học viên thấy (công thức, hình), đánh dấu đáp án đúng;
- * câu Đúng/Sai nhiều mệnh đề ghi Đúng / Sai cho từng mệnh đề.
- */
-function OptionsPreview({ form }: { form: EditorState }) {
-  const { t } = useTranslation();
-  const propositions = form.questionType === "TRUE_FALSE";
-  return (
-    <div className="d-grid gap-2">
-      {form.options.map((o) => (
-        <div
-          key={o.optionCode}
-          className={`d-flex align-items-center gap-2 px-3 py-2 rounded border ${
-            !propositions && o.isCorrect ? "border-success bg-success-subtle" : "bg-white"
-          }`}
-        >
-          <strong>{propositions ? `${o.optionCode})` : `${o.optionCode}.`}</strong>
-          <div className="flex-grow-1 min-w-0">
-            <MarkdownView content={o.content || "…"} inline />
-          </div>
-          {propositions ? (
-            <Badge bg={o.isCorrect ? "success" : "danger"}>{o.isCorrect ? t("questionEditor.statementTrue") : t("questionEditor.statementFalse")}</Badge>
-          ) : (
-            o.isCorrect && (
-              <Badge bg="success">
-                <i className="bi bi-check-lg me-1" aria-hidden="true" />
-                {t("questionEditor.correct")}
-              </Badge>
-            )
-          )}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** Câu điền đáp án ở chế độ xem trước: đáp án số (kèm sai số) hoặc các đáp án chữ được chấp nhận. */
-function FillInPreview({ form }: { form: EditorState }) {
-  const { t } = useTranslation();
-  const answers =
-    form.answerDataType === "NUMBER"
-      ? form.correctAnswerNumber == null
-        ? []
-        : [`${formatAnswerNumber(form.correctAnswerNumber)}${form.numericTolerance ? ` (± ${formatAnswerNumber(form.numericTolerance)})` : ""}`]
-      : form.acceptedAnswers.filter((a) => a.trim());
-  if (answers.length === 0) {
-    return <p className="text-secondary small mb-0">{t("questionEditor.noAnswer")}</p>;
-  }
-  return (
-    <div className="d-flex flex-wrap gap-2">
-      {answers.map((a) => (
-        <span key={a} className="px-3 py-2 rounded border border-success bg-success-subtle fw-semibold">
-          <i className="bi bi-check-lg me-1 text-success" aria-hidden="true" />
-          {a}
-        </span>
-      ))}
-    </div>
   );
 }
 
@@ -1694,7 +1702,7 @@ function TextAnswerView({ form, set }: { form: EditorState; set: (p: Partial<Edi
   const { t } = useTranslation();
   return (
     <>
-      <FillInPreview form={form} />
+      <QuestionAnswers question={form} />
       <Form.Text className="d-block mt-2">{t("questionEditor.textAnswerKept")}</Form.Text>
       <Button
         size="sm"

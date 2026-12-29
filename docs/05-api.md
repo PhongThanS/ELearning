@@ -77,6 +77,9 @@ Lỗi nghiệp vụ (422):
 | `NOT_FOUND` | 404 | Chung. Có thêm biến thể `EXAM_NOT_FOUND`, `ATTEMPT_NOT_FOUND`, `QUESTION_NOT_FOUND`, `CLASSROOM_NOT_FOUND`, `USER_NOT_FOUND`, `QUESTION_REPORT_NOT_FOUND` |
 | `CONCURRENCY_CONFLICT` | 409 | Dữ liệu đã bị người khác sửa |
 | `DUPLICATE_CODE` | 409 | Trùng `Code` (hoặc bất kỳ unique index nào: PostgreSQL SQLSTATE `23505`) |
+| `SIMILAR_PAIR_NOT_FOUND` | 404 | Cặp câu giống nhau không còn: một câu đã bị xóa hoặc vừa sửa nội dung (D-105) |
+| `PAIR_ALREADY_RESOLVED` | 409 | Cặp đã có người xử lý: một câu đã bị tắt, hai câu đã cùng nhóm biến thể, hoặc đã đánh dấu "không trùng" và còn hiệu lực (D-105) |
+| `VARIANT_GROUP_MERGE_REQUIRED` | 409 | Hai câu ở hai nhóm biến thể khác nhau; gọi lại với `merge = true` để gộp (D-105) |
 | `QUESTION_IN_USE` | 409 | Xóa câu hỏi đang nằm trong version đề; gọi lại với `?force=true` để xóa (D-36) |
 | `CATEGORY_HAS_QUESTIONS` | 409 | Xóa chuyên đề còn câu hỏi / đề / video; gọi lại với `?force=true` (D-36) |
 | `CATEGORY_HAS_CHILDREN` | 409 / 400 | Xóa chuyên đề còn chuyên đề con (409); thêm / sửa / import câu vào chuyên đề có con (400) (D-32) |
@@ -102,6 +105,8 @@ Lỗi nghiệp vụ (422):
 | `INVALID_NUMBER_FORMAT` | 422 / 400 | Câu điền số sai định dạng (422); `score` khi ghi điểm kèm ảnh không phải là số (400, D-95) |
 | `SCORE_INVALID` | 400 | Điểm ngoài 0,01–100 hoặc quá 2 chữ số thập phân (D-82) |
 | `QUESTION_SET_NOT_FOUND` | 400 | Quy tắc pool chọn ngân hàng nhỏ không tồn tại (D-81) |
+| `INSUFFICIENT_VARIANT_GROUPS` | 400 | Ma trận bốc cố định đủ câu nhưng không đủ câu khác nhóm biến thể; không thêm câu nào (D-106) |
+| `VARIANT_GROUP_TOO_LARGE` | 400 | Nhóm biến thể sẽ vượt 100 câu (D-105) |
 | `INSUFFICIENT_POOL_CANDIDATES` | 400 | Ngân hàng nhỏ (D-81) hoặc ma trận không đủ câu để bốc |
 | `PUBLISH_VALIDATION_FAILED` | 422 | Không publish được; `errors[]` liệt kê toàn bộ lỗi |
 | `NO_ASSIGNMENTS` | 422 | Đề `ASSIGNED` đã phát hành phải còn ít nhất một lớp, nhóm hoặc người được gán (D-78); cũng là một lỗi trong `errors[]` khi `validate` / `publish` |
@@ -230,14 +235,39 @@ Refresh token **không nằm trong body**; nó được set qua `Set-Cookie` (xe
 | PATCH | `/api/questions/{id}/status` | `Question.Update` |
 | PATCH | `/api/questions/{id}/classification` | `Question.Update` — sửa nhanh trên danh sách: body `{ categoryId, difficulty, tags? }` (null = bỏ; `tags` không gửi / null = giữ nguyên tag, mảng = thay toàn bộ tag, lỗi `TAGS_TOO_MANY` / `TAG_TOO_LONG`), chỉ đổi chuyên đề / độ khó / tag, không đổi nội dung, đáp án, mã; chuyên đề phải đang bật và không có chuyên đề con (`CATEGORY_INVALID` / `CATEGORY_HAS_CHILDREN`) |
 | POST | `/api/questions/{id}/clone` | `Question.Create` |
+| POST | `/api/questions/duplicate-check` (body như tạo câu hỏi) → `DuplicateCheckResult { ready, total, matches[] }` (D-104, `02` mục 1.7). Không lưu gì. Nội dung chưa hợp lệ → `matches` rỗng, lỗi để API lưu báo | `Question.Create` |
+| POST | `/api/questions/{id}/duplicate-check` (body như sửa câu hỏi, không cần `rowVersion`) → như trên, bỏ qua chính câu `{id}`. Không có câu → 404 `QUESTION_NOT_FOUND` | `Question.Update` |
+| GET | `/api/questions/similar-pairs?status=&kind=&minSimilarity=&categoryId=&questionType=&questionSetId=&keyword=&page=&pageSize=` → `PagedResult` của `{ id, kind, similarity, imageCheck, left, right }` (D-105, `02` mục 1.8) | `Question.View` |
+| GET | `/api/questions/similar-pairs/status` → `{ totalQuestions, processedQuestions, openPairs }`: tiến độ dò, chỉ tính câu đang bật; `openPairs` = tổng số của danh sách mặc định | `Question.View` |
+| GET | `/api/questions/similar-pairs/{pairId}` → `{ id, kind, similarity, imageCheck, left, right }`, mỗi bên `{ question: QuestionDetail, createdByName, usage: { draftExams: [{ id, name }] (tối đa 10), draftExamCount, publishedExamCount } }`. `usage` không tính đề luyện cá nhân | `Question.View` |
+| POST | `/api/questions/similar-pairs/{pairId}/deactivate` `{ questionId, leftRowVersion, rightRowVersion }` → 204: tắt một câu của cặp | `Question.Update` |
+| POST | `/api/questions/similar-pairs/{pairId}/not-duplicate` `{ leftRowVersion, rightRowVersion }` → 204 | `Question.Update` |
+| DELETE | `/api/questions/similar-pairs/{pairId}/not-duplicate` → 204: bỏ quyết định; cặp chưa có quyết định cũng trả 204 | `Question.Update` |
+| POST | `/api/questions/variant-groups` `{ questionIds: [a, b], merge? }` → `{ groupId, size }`. Đã cùng nhóm thì không đổi gì | `Question.Update` |
+| GET | `/api/questions/{id}/variant-group` → `{ groupId, size, questions[] }`; câu không có nhóm: `groupId` null, danh sách rỗng | `Question.View` |
+| DELETE | `/api/questions/{id}/variant-group` → 204: bỏ câu khỏi nhóm | `Question.Update` |
 | DELETE | `/api/questions/{id}?force=` → 204. Câu đang nằm trong version đề mà không có `force=true` → 409 `QUESTION_IN_USE`; `force=true` xóa câu, snapshot trong đề giữ nguyên (`02` mục 10, D-36) | `Question.Update` |
 | GET | `/api/questions/import/template` → file `.xlsx` | `Question.Create` |
 | POST | `/api/media` (multipart, trường `file`) → 201 `{ id, contentType, sizeBytes, url, markdown }`. PNG / JPEG / GIF / WebP nhận diện theo nội dung file, tối đa `Media:MaxBytes` (2 MB); cùng nội dung trả lại ảnh cũ. Lỗi 400 `MEDIA_FILE_REQUIRED` / `MEDIA_TOO_LARGE` / `MEDIA_TYPE_NOT_ALLOWED` | `Question.Create` |
 | GET | `/api/media/{id}?exp=&sig=` → file ảnh. URL do server ký (HMAC, hết hạn sau 6–12 giờ), không cần đăng nhập, không rate limit; sai chữ ký / hết hạn / không có → 404 `MEDIA_NOT_FOUND` | — |
-| POST | `/api/questions/import-markdown` `{ markdown, categoryId (không bắt buộc, D-53: thiếu → câu hỏi không có chuyên đề, mã `Q000123`), dryRun, forExam?, questionCategoryIds? (D-56: Guid? theo thứ tự câu, chỉ dùng khi không có `categoryId`; null = Chưa phân loại; sai số câu → `fileIssues` `QUESTION_CATEGORIES_MISMATCH`), fileName? (tên file để đặt tên ngân hàng nhỏ, D-81) }` (mã câu hỏi sinh dạng `<mã chuyên đề>-<mức 2 số>-<6 số>`, `02` mục 1.5) → `ExamMarkdownImportResult { dryRun, imported, exam{ title, code, durationMinutes, categoryCode, description, instructions }, categoryId, totalQuestions, validQuestions, totalScore, questions[{ index, line, label, part, questionId, code, question (body tạo câu hỏi, có đáp án), topicCode, score, issues[{ line, field, code, message }] }], fileIssues[], missingImages[], questionSetId }`. `score` = `@score`, null khi file không ghi; `totalScore` = tổng các `score` có ghi (D-82); `questionSetId` chỉ có khi `imported`. Định dạng file: `02` mục 1.5 (D-29) | `Question.Create` |
+| POST | `/api/questions/import-markdown` `{ markdown, categoryId (không bắt buộc, D-53: thiếu → câu hỏi không có chuyên đề, mã `Q000123`), dryRun, forExam?, questionCategoryIds? (D-56: Guid? theo thứ tự câu, chỉ dùng khi không có `categoryId`; null = Chưa phân loại; sai số câu → `fileIssues` `QUESTION_CATEGORIES_MISMATCH`), fileName? (tên file để đặt tên ngân hàng nhỏ, D-81), pendingImageHashes? (D-104: `{ "pending-…": "<SHA-256 dạng hex>" }` của ảnh chưa tải lên, chỉ dùng khi `dryRun`; giá trị sai định dạng coi như không gửi) }` (mã câu hỏi sinh dạng `<mã chuyên đề>-<mức 2 số>-<6 số>`, `02` mục 1.5) → `ExamMarkdownImportResult { dryRun, imported, exam{ title, code, durationMinutes, categoryCode, description, instructions }, categoryId, totalQuestions, validQuestions, totalScore, questions[{ index, line, label, part, questionId, code, question (body tạo câu hỏi, có đáp án), topicCode, score, issues[{ line, field, code, message }], duplicates[], duplicateTotal }], fileIssues[], missingImages[], questionSetId, duplicateCheckReady, duplicateCount }`. `score` = `@score`, null khi file không ghi; `totalScore` = tổng các `score` có ghi (D-82); `questionSetId` chỉ có khi `imported`. Định dạng file: `02` mục 1.5 (D-29) | `Question.Create` |
 | POST | `/api/questions/import-markdown/docx-images` (multipart `file`, `.docx` ≤ 30 MB; `?withText=true` tùy chọn) → `DocxImageResult { images[{ name, contentType, dataBase64, part, question, bytes }], skipped[{ name, part, question, reason }], mathTypeFormulas, aiText }`: lấy hình từ file đề Word gốc, đặt tên `hinh-p<phần>-c<câu>.png` (`02` mục 1.5); `mathTypeFormulas` = số công thức OLE (MathType / Equation 3.0) trong file; `aiText` = văn bản như `docx-for-ai` khi `withText=true` (null nếu không yêu cầu / không đọc được) — giao diện bước 2 dùng để đối chiếu công thức mà chỉ tải file Word lên một lần. Không lưu gì; file hỏng → 400 `IMPORT_FILE_INVALID` | `Question.Create` |
 | POST | `/api/questions/import-markdown/docx-for-ai` (multipart `file`, `.docx` ≤ 30 MB) → `DocxAiTextResult { text, formulas, unreadFormulas, pictures }`: chuyển đề Word thành văn bản cho AI đọc — chữ theo thứ tự, nhãn Word tự đánh ("Câu 13:") in ra, công thức MathType (OLE Equation.*) / công thức Word (OMML) đổi sang LaTeX `$…$` (không đọc được → `[?]`), bảng thành dòng `\| … \|`, hình thành `![hình](hinh-p<phần>-c<câu>.png)` đúng tên như `docx-images`. Giao diện dùng để tải `<tên>-cho-AI.md` và để đối chiếu công thức của file `.md` với file Word (`02` mục 1.5). Không lưu gì; file hỏng → 400 `IMPORT_FILE_INVALID` | `Question.Create` |
-| POST | `/api/questions/import?dryRun=` (multipart, trường `file`) → `QuestionImportResult { dryRun, imported, totalRows, validRows, importedCount, rows[{ rowNumber, code, questionType, contentPreview, issues[{ field, code, message }] }] }`. Lỗi file: 400 `IMPORT_FILE_REQUIRED` / `IMPORT_FILE_INVALID` / `IMPORT_COLUMNS_MISSING` / `IMPORT_EMPTY` | `Question.Create` |
+| POST | `/api/questions/import?dryRun=` (multipart, trường `file`) → `QuestionImportResult { dryRun, imported, totalRows, validRows, importedCount, rows[{ rowNumber, code, questionType, contentPreview, issues[{ field, code, message }], duplicates[], duplicateTotal }], duplicateCheckReady, duplicateCount }`. Lỗi file: 400 `IMPORT_FILE_REQUIRED` / `IMPORT_FILE_INVALID` / `IMPORT_COLUMNS_MISSING` / `IMPORT_EMPTY` | `Question.Create` |
+
+**Câu giống (D-104):** `matches[]` và `duplicates[]` cùng kiểu `{ source, questionId, code, isActive, fileIndex, kind, imageCheck }`, không có nội dung câu.
+- `source`: `BANK` (có `questionId`, `code`, `isActive`) hoặc `FILE` (chỉ có `fileIndex`: số thứ tự câu với Markdown, số dòng với Excel).
+- `kind`: `ANSWER_CONFLICT`, `EXACT`, `CASE_ONLY`, `SAME_FORM`. `imageCheck`: `NONE`, `SAME`, `UNKNOWN`, `DIFFERENT` (chỉ gặp ở `SAME_FORM`, vì khác hình thì không phải câu trùng).
+- Tối đa 5 câu mỗi danh sách; `total` / `duplicateTotal` là tổng số.
+- `duplicateCount` = số câu của file có ít nhất một câu `EXACT`, `ANSWER_CONFLICT` hoặc `CASE_ONLY`.
+- `ready` / `duplicateCheckReady` = false: kho chưa tính xong dữ liệu so trùng. Lần nhập thật (`dryRun = false`) không so: `duplicateCheckReady` là null, `duplicates` rỗng.
+
+**Rà câu trùng (D-105):**
+- `left`, `right` của danh sách và `questions[]` của nhóm: `{ id, code, contentPreview, questionType, categoryName, isActive }`.
+- `kind` thêm `SIMILAR`. Thứ tự: `ANSWER_CONFLICT`, `EXACT`, `CASE_ONLY`, `SAME_FORM`, `SIMILAR`, rồi `similarity` giảm dần.
+- `status`: `OPEN` (mặc định), `NOT_DUPLICATE`, `SAME_GROUP`. `minSimilarity` chỉ lọc loại `SIMILAR`; bỏ trống là 80 với `OPEN`, không giới hạn với hai trạng thái kia.
+- `rowVersion` của một trong hai câu đã cũ → 409 `CONCURRENCY_CONFLICT`. Cặp không còn → 404 `SIMILAR_PAIR_NOT_FOUND`.
+- `QuestionDetail` thêm `variantGroupId`, `variantGroupSize` (null khi câu không có nhóm).
 
 Ảnh (`/api/media`) không có `DELETE` (D-16). Câu hỏi và chuyên đề có `DELETE` với cơ chế xác nhận `force` (D-36).
 
@@ -347,6 +377,8 @@ Mỗi dòng đề: `{ examId, code, name, kind, status, accessMode, assignmentCo
 | POST | `/api/exams/{id}/versions/{versionId}/questions/sync` `{ examQuestionIds?: [...] }` (đồng bộ từ ngân hàng) | `Exam.Update` |
 
 `VersionDetail` có `missingScoreCount`: số câu cố định chưa có điểm (câu có `score = 0`; không tính câu tự luận của phiên bản `NONE`). `validate` và `publish` báo các câu này bằng một lỗi `SCORE_MISSING`, trường `questions`.
+
+**Nhóm biến thể trong đề (D-106, `02` mục 4.8):** câu của `VersionDetail` có `variantGroupId` (bản chụp). Quy tắc pool có `distinctCandidateCount` (số câu khác nhóm còn dùng được, đã trừ nhóm của câu cố định) và `variantGroupsChanged` (chỉ ở bản nháp: nhóm trong kho đã khác bản chụp). `poolVariantShortage` là số câu còn thiếu khi xếp mọi quy tắc cùng lúc, không gồm phần thiếu câu ứng viên. `validate` và `publish` báo `POOL_VARIANT_SHORTAGE`, trường `poolRules[<id>]` hoặc `poolRules`. Không trường nào trong số này có ở DTO của học viên.
 
 `{examQuestionId}` là Id của dòng `ExamQuestions`, **không phải** Id câu hỏi trong ngân hàng.
 

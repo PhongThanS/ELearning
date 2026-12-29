@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Badge, Button, Card, Col, Form, Row, Table } from "react-bootstrap";
+import { Alert, Badge, Button, Card, Col, Form, Row, Table } from "react-bootstrap";
 import { useTranslation } from "react-i18next";
 import { examsApi, questionsApi } from "../../services/api";
 import { useActiveCategories } from "../../hooks/useCategories";
@@ -12,12 +12,15 @@ import { QuestionSetSelect } from "../../components/common/QuestionSetSelect";
 import { ScoreInput } from "../../components/common/ScoreInput";
 import { parseScore } from "../../utils/score";
 import type { VersionChange } from "./versionChange";
-import type { PoolRuleInput, QuestionDifficulty, QuestionType, VersionDetail } from "../../types/api";
+import type { PoolRule, PoolRuleInput, QuestionDifficulty, QuestionType, VersionDetail } from "../../types/api";
 
 const DIFFICULTIES: QuestionDifficulty[] = ["LEVEL1", "LEVEL2", "LEVEL3", "LEVEL4", "LEVEL5", "LEVEL6", "LEVEL7", "LEVEL8", "LEVEL9", "LEVEL10"];
 const TYPES: QuestionType[] = ["SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", "FILL_IN", "ESSAY"];
 type RuleForm = Omit<PoolRuleInput, "scorePerQuestion" | "questionSetId"> & { questionSetId: string; score: string };
 const emptyRule = (): RuleForm => ({ categoryIds: [], difficulties: [], tags: [], questionType: null, questionSetId: "", drawCount: 5, score: "" });
+
+/** Số câu khác nhóm biến thể còn dùng được. */
+const distinctOf = (r: PoolRule) => r.distinctCandidateCount ?? r.candidateCount;
 
 /**
  * Pool ngẫu nhiên (docs/02-nghiep-vu.md mục 4.8): mỗi lượt thi bốc drawCount câu trong các câu ứng viên của quy tắc.
@@ -42,6 +45,9 @@ export function PoolRulesCard({
   const [rule, setRule] = useState<RuleForm>(emptyRule);
   const score = parseScore(rule.score);
   const rules = version.poolRules;
+  // Đề đã phát hành luôn bốc được (D-106) nên chỉ báo thiếu câu khác nhóm ở bản nháp
+  const draft = version.status === "DRAFT";
+  const enough = (r: PoolRule) => (draft ? Math.min(r.candidateCount, distinctOf(r)) : r.candidateCount) >= r.drawCount;
   // Tag đang gắn trên câu hỏi trong ngân hàng (cùng nguồn với ô lọc tag ở danh sách câu hỏi)
   const usedTags = useQuery({ queryKey: ["question-tags"], queryFn: () => questionsApi.tags(), staleTime: 60_000, enabled: canEdit });
   const tagOptions = useMemo<SearchableOption[]>(
@@ -78,6 +84,10 @@ export function PoolRulesCard({
           Mỗi lượt thi có câu cố định bên dưới cộng thêm số câu bốc ngẫu nhiên theo từng quy tắc; hai học viên có thể nhận bộ câu khác nhau.
           Chọn nhiều chuyên đề hay nhiều mức thì số câu bốc được lấy chung từ tất cả mục đã chọn.
         </p>
+        {/* Từng quy tắc đủ mà cả đề vẫn thiếu, vì các quy tắc dùng chung nhóm */}
+        {draft && !!version.poolVariantShortage && rules.every(enough) && (
+          <Alert variant="danger" className="small py-2">{t("variantGroup.versionShortage", { value: version.poolVariantShortage })}</Alert>
+        )}
         {rules.length > 0 && (
           <Table size="sm" responsive className="mb-2 align-middle">
             <thead>
@@ -96,10 +106,17 @@ export function PoolRulesCard({
                   <td className="small">
                     {describe(r)}
                     <div>
-                      <Badge bg={r.candidateCount >= r.drawCount ? "success-subtle" : "danger"} text={r.candidateCount >= r.drawCount ? "dark" : undefined}>
-                        {r.candidateCount} câu ứng viên
+                      <Badge bg={enough(r) ? "success-subtle" : "danger"} text={enough(r) ? "dark" : undefined} className="text-wrap">
+                        {distinctOf(r) < r.candidateCount
+                          ? t("variantGroup.candidatesDistinct", { value: r.candidateCount, distinct: distinctOf(r) })
+                          : t("variantGroup.candidates", { value: r.candidateCount })}
                       </Badge>
                     </div>
+                    {/* Thiếu cả câu ứng viên thì nhãn đỏ ở trên đã nói, không báo hai lần */}
+                    {draft && r.candidateCount >= r.drawCount && distinctOf(r) < r.drawCount && (
+                      <div className="text-danger">{t("variantGroup.ruleShortage", { value: r.drawCount - distinctOf(r) })}</div>
+                    )}
+                    {canEdit && r.variantGroupsChanged && <div className="text-warning-emphasis">{t("variantGroup.changed")}</div>}
                   </td>
                   <td className="text-end">{r.drawCount}</td>
                   <td className="text-end">{formatNumber(r.scorePerQuestion)}</td>

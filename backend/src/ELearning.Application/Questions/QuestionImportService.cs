@@ -29,6 +29,7 @@ internal sealed class QuestionImportService(
     ICurrentUser currentUser,
     TimeProvider time,
     IMediaService media,
+    IQuestionDuplicateService duplicates,
     IValidator<QuestionInput> validator) : IQuestionImportService
 {
     /// <summary>Tên trường của validator → tên cột trong file, để thông báo lỗi chỉ đúng chỗ cần sửa.</summary>
@@ -84,13 +85,23 @@ internal sealed class QuestionImportService(
             await ValidateAsync(row, ct);
         }
 
-        var results = rows.Select(r => new QuestionImportRowResult(
-                r.Raw.RowNumber, r.Input?.Code, r.Input?.QuestionType, Preview(r.Input?.Content), r.Issues))
-            .ToList();
+        // Cảnh báo câu trùng chỉ có ở bản kiểm tra và không ảnh hưởng tới việc nhập được hay không (D-104)
+        var report = dryRun
+            ? await duplicates.CheckFileAsync(
+                rows.Where(r => r.Input is not null && r.Issues.Count == 0).Select(r => new DuplicateCandidate(r.Raw.RowNumber, r.Input!)).ToList(),
+                pendingImageHashes: null,
+                ct)
+            : null;
+        var results = rows.Select(r =>
+        {
+            var matches = report?.For(r.Raw.RowNumber) ?? DuplicateMatches.None;
+            return new QuestionImportRowResult(
+                r.Raw.RowNumber, r.Input?.Code, r.Input?.QuestionType, Preview(r.Input?.Content), r.Issues, matches.Items, matches.Total);
+        }).ToList();
         var validRows = rows.Count(r => r.Issues.Count == 0);
         if (dryRun || validRows != rows.Count)
         {
-            return new QuestionImportResult(dryRun, Imported: false, rows.Count, validRows, 0, results);
+            return new QuestionImportResult(dryRun, Imported: false, rows.Count, validRows, 0, results, report?.Ready, report?.DuplicateCount ?? 0);
         }
 
         var now = time.GetUtcNow().UtcDateTime;

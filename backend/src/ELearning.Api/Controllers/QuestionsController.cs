@@ -64,8 +64,9 @@ public sealed class QuestionSetsController(IQuestionSetService questionSets) : A
 
 /// <summary>Ngân hàng câu hỏi (docs/05-api.md mục 6.3). Không có DELETE (D-16).</summary>
 [Route("api/questions")]
-public sealed class QuestionsController(IQuestionService questions, IQuestionImportService imports, IExamMarkdownImportService markdownImports)
-    : ApiControllerBase
+public sealed class QuestionsController(
+    IQuestionService questions, IQuestionImportService imports, IExamMarkdownImportService markdownImports, IQuestionDuplicateService duplicates,
+    IVariantGroupService variantGroups) : ApiControllerBase
 {
     private const long MaxImportBytes = 5 * 1024 * 1024;
     private const long MaxDocxBytes = 30 * 1024 * 1024;
@@ -194,6 +195,41 @@ public sealed class QuestionsController(IQuestionService questions, IQuestionImp
     [ProducesResponseType<ApiResponse<QuestionDetailDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult> Update(Guid id, UpdateQuestionRequest request, CancellationToken ct) =>
         ToResponse(await questions.UpdateAsync(id, request, ct));
+
+    /// <summary>Các câu trong kho giống câu sắp thêm (D-104). Chỉ cảnh báo: API lưu không kiểm tra lại. Không trả nội dung câu.</summary>
+    [HttpPost("duplicate-check")]
+    [HasPermission(Permissions.QuestionCreate)]
+    [ProducesResponseType<ApiResponse<DuplicateCheckResult>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> CheckDuplicates(QuestionInput request, CancellationToken ct) =>
+        ToResponse(await duplicates.CheckAsync(request, questionId: null, ct));
+
+    /// <summary>Như <see cref="CheckDuplicates"/> cho câu đang sửa: bỏ qua chính câu đó.</summary>
+    [HttpPost("{id:guid}/duplicate-check")]
+    [HasPermission(Permissions.QuestionUpdate)]
+    [ProducesResponseType<ApiResponse<DuplicateCheckResult>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> CheckDuplicatesOf(Guid id, QuestionInput request, CancellationToken ct) =>
+        ToResponse(await duplicates.CheckAsync(request, id, ct));
+
+    /// <summary>Đưa hai câu vào một nhóm biến thể (D-105). Hai câu ở hai nhóm khác nhau thì cần <c>merge = true</c>.</summary>
+    [HttpPost("variant-groups")]
+    [HasPermission(Permissions.QuestionUpdate)]
+    [ProducesResponseType<ApiResponse<VariantGroupRefDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> GroupVariants(GroupVariantsRequest request, CancellationToken ct) =>
+        ToResponse(await variantGroups.GroupAsync(request, ct));
+
+    [HttpGet("{id:guid}/variant-group")]
+    [HasPermission(Permissions.QuestionView)]
+    [ProducesResponseType<ApiResponse<VariantGroupDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult> GetVariantGroup(Guid id, CancellationToken ct) => ToResponse(await variantGroups.GetAsync(id, ct));
+
+    [HttpDelete("{id:guid}/variant-group")]
+    [HasPermission(Permissions.QuestionUpdate)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<ActionResult> LeaveVariantGroup(Guid id, CancellationToken ct)
+    {
+        var result = await variantGroups.LeaveAsync(id, ct);
+        return result.IsSuccess ? NoContent() : ToResponse(result);
+    }
 
     [HttpPatch("{id:guid}/status")]
     [HasPermission(Permissions.QuestionUpdate)]

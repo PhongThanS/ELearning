@@ -17,6 +17,7 @@ const base = {
 async function open(question: QuestionDetail) {
   vi.spyOn(questionsApi, "get").mockResolvedValue(question);
   const update = vi.spyOn(questionsApi, "update").mockResolvedValue(question);
+  vi.spyOn(questionsApi, "duplicateCheck").mockResolvedValue({ ready: true, total: 0, matches: [] });
   vi.spyOn(categoriesApi, "listAll").mockResolvedValue({ items: [], page: 1, pageSize: 100, totalCount: 0, totalPages: 0 });
   const router = createMemoryRouter([{ path: "/admin/questions/:id", element: <QuestionEditorPage /> }, { path: "*", element: null }], { initialEntries: ["/admin/questions/q1"] });
   render(

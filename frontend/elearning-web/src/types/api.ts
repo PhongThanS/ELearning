@@ -308,6 +308,9 @@ export interface QuestionDetail {
   partialScoring: boolean;
   /** Ảnh trong nội dung: id → URL đã ký, chỉ gồm ảnh của các trường được trả về (D-27). */
   media?: MediaUrlMap;
+  /** Nhóm biến thể (D-105); null: không thuộc nhóm nào. */
+  variantGroupId?: string | null;
+  variantGroupSize?: number | null;
 }
 
 export interface QuestionInput {
@@ -329,6 +332,110 @@ export interface QuestionInput {
   ignoreAccent: boolean;
   rowVersion?: string;
   partialScoring: boolean;
+}
+
+/** Hai câu giống nhau tới mức nào (D-104), theo thứ tự nặng trước. SIMILAR chỉ có ở màn "Rà câu trùng". */
+export type QuestionPairKind = "ANSWER_CONFLICT" | "EXACT" | "CASE_ONLY" | "SAME_FORM" | "SIMILAR";
+
+/** Kết quả so hình; UNKNOWN: chưa so được (ảnh chưa đính kèm hoặc không tính được mã). */
+export type QuestionImageCheck = "NONE" | "SAME" | "DIFFERENT" | "UNKNOWN";
+
+/** Một câu giống với câu đang thêm. Không có nội dung câu trong kho: người thêm câu chưa chắc có quyền xem kho. */
+export interface QuestionMatch {
+  /** FILE: giống câu khác trong cùng file nhập, khi đó questionId / code / isActive là null. */
+  source: "BANK" | "FILE";
+  questionId: string | null;
+  code: string | null;
+  isActive: boolean | null;
+  /** Số thứ tự câu (Markdown) hoặc số dòng (Excel); chỉ có khi source = FILE. */
+  fileIndex: number | null;
+  kind: QuestionPairKind;
+  imageCheck: QuestionImageCheck;
+}
+
+export interface DuplicateCheckResult {
+  /** false: kho chưa chuẩn bị xong dữ liệu so trùng, kết quả có thể chưa đủ. */
+  ready: boolean;
+  total: number;
+  /** Tối đa 5 câu. */
+  matches: QuestionMatch[];
+}
+
+/** Phần so trùng của kết quả nhập file; server chỉ điền khi dryRun = true. */
+export interface ImportDuplicateSummary {
+  duplicateCheckReady?: boolean | null;
+  /** Số câu có ít nhất một cảnh báo EXACT, ANSWER_CONFLICT hoặc CASE_ONLY. */
+  duplicateCount?: number | null;
+}
+
+/** Cảnh báo trùng của một câu / dòng trong file nhập: chỉ để báo, không phải lỗi (không nằm trong issues). */
+export interface ImportDuplicates {
+  duplicates?: QuestionMatch[] | null;
+  duplicateTotal?: number | null;
+}
+
+// ----- Rà câu trùng và nhóm biến thể (D-105) -----
+
+/** OPEN: chưa xử lý; NOT_DUPLICATE: đã đánh dấu không trùng; SAME_GROUP: hai câu cùng nhóm biến thể. */
+export type SimilarPairStatus = "OPEN" | "NOT_DUPLICATE" | "SAME_GROUP";
+
+export interface SimilarPairQuestion {
+  id: string;
+  code: string;
+  contentPreview: string;
+  questionType: QuestionType;
+  categoryName: string | null;
+  isActive: boolean;
+}
+
+export interface SimilarPair {
+  id: string;
+  kind: QuestionPairKind;
+  /** Phần trăm nguyên; loại SIMILAR tối đa 99. */
+  similarity: number;
+  imageCheck: QuestionImageCheck;
+  left: SimilarPairQuestion;
+  right: SimilarPairQuestion;
+}
+
+export interface SimilarPairSide {
+  question: QuestionDetail;
+  createdByName: string | null;
+  usage: {
+    /** Có thể ít hơn draftExamCount. */
+    draftExams: { id: string; name: string }[];
+    draftExamCount: number;
+    publishedExamCount: number;
+  };
+}
+
+export interface SimilarPairDetail {
+  id: string;
+  kind: QuestionPairKind;
+  similarity: number;
+  imageCheck: QuestionImageCheck;
+  left: SimilarPairSide;
+  right: SimilarPairSide;
+}
+
+/** Tiến độ tính dữ liệu so trùng của cả kho. */
+export interface SimilarPairProgress {
+  totalQuestions: number;
+  processedQuestions: number;
+  openPairs: number;
+}
+
+export interface PairRowVersions {
+  leftRowVersion: string;
+  rightRowVersion: string;
+}
+
+/** Nhóm biến thể: các câu chỉ khác số liệu. Đề bốc ngẫu nhiên lấy tối đa một câu mỗi nhóm (D-106). */
+export interface VariantGroup {
+  /** null: câu không còn thuộc nhóm nào, danh sách rỗng. */
+  groupId: string | null;
+  size: number;
+  questions: SimilarPairQuestion[];
 }
 
 /** Ngân hàng nhỏ (D-81): các câu của một file .md đã đẩy lên. */
@@ -448,6 +555,8 @@ export interface VersionQuestion {
   theoryBasis: string | null;
   /** Khác null: câu ứng viên của quy tắc pool ngẫu nhiên. */
   poolRuleId: string | null;
+  /** Nhóm biến thể chụp lúc thêm câu, làm mới quy tắc hoặc đồng bộ (D-106). */
+  variantGroupId?: string | null;
 }
 
 /** Quy tắc pool ngẫu nhiên: mỗi lượt thi bốc drawCount câu trong candidateCount câu ứng viên. */
@@ -463,6 +572,10 @@ export interface PoolRule {
   drawCount: number;
   scorePerQuestion: number;
   candidateCount: number;
+  /** Số câu khác nhóm biến thể còn dùng được, đã trừ nhóm của câu cố định (D-106). */
+  distinctCandidateCount?: number;
+  /** Nhóm trong ngân hàng đã khác bản chụp của đề: cần bấm "Làm mới". */
+  variantGroupsChanged?: boolean;
   /** Chỉ lấy câu của ngân hàng nhỏ này (D-81); null = không lọc. */
   questionSetId: string | null;
   questionSetName: string | null;
@@ -583,6 +696,8 @@ export interface VersionDetail {
   poolRules: PoolRule[];
   /** Số câu cố định chưa có điểm: còn thì không publish được (D-82). */
   missingScoreCount: number;
+  /** Số câu khác nhóm biến thể còn thiếu khi xếp mọi quy tắc pool cùng lúc (D-106). */
+  poolVariantShortage?: number;
   /** Ảnh trong nội dung: id → URL đã ký, chỉ gồm ảnh của các trường được trả về (D-27). */
   media?: MediaUrlMap;
 }
@@ -1234,7 +1349,7 @@ export interface QuestionImportIssue {
   message: string;
 }
 
-export interface QuestionImportRow {
+export interface QuestionImportRow extends ImportDuplicates {
   rowNumber: number;
   code: string | null;
   questionType: QuestionType | null;
@@ -1284,7 +1399,7 @@ export interface UserImportResult {
 }
 
 /** Kết quả import câu hỏi từ Excel; imported = false thì không câu nào được tạo. */
-export interface QuestionImportResult {
+export interface QuestionImportResult extends ImportDuplicateSummary {
   dryRun: boolean;
   imported: boolean;
   totalRows: number;
@@ -1508,7 +1623,7 @@ export interface MarkdownImportQuestionInput {
   tags: string[] | null;
 }
 
-export interface MarkdownImportQuestion {
+export interface MarkdownImportQuestion extends ImportDuplicates {
   index: number;
   line: number;
   label: string;
@@ -1556,7 +1671,7 @@ export interface DocxAiTextResult {
   pictures: number;
 }
 
-export interface MarkdownImportResult {
+export interface MarkdownImportResult extends ImportDuplicateSummary {
   dryRun: boolean;
   imported: boolean;
   /** Ngân hàng nhỏ vừa tạo (D-81); chỉ có khi imported = true. */

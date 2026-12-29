@@ -63,14 +63,15 @@ export function Empty({ text, icon = "bi-inbox" }: { text?: string; icon?: strin
 interface ToastItem {
   id: number;
   variant: ToastVariant;
-  text: string;
+  text: ReactNode;
+  delayMs: number;
 }
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
-  const show = useCallback((text: string, variant: ToastItem["variant"] = "success") => {
+  const show = useCallback((text: ReactNode, variant: ToastItem["variant"] = "success", delayMs = 4000) => {
     const id = Date.now() + Math.random();
-    setItems((current) => [...current, { id, variant, text }]);
+    setItems((current) => [...current, { id, variant, text, delayMs }]);
   }, []);
   const value = useMemo(() => ({ show }), [show]);
 
@@ -84,7 +85,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             bg={item.variant}
             className="app-toast"
             autohide
-            delay={4000}
+            delay={item.delayMs}
             onClose={() => setItems((current) => current.filter((i) => i.id !== item.id))}
           >
             <Toast.Body className={item.variant === "warning" ? "" : "text-white"} role="status">
@@ -107,6 +108,7 @@ export function ConfirmDialog({
   variant = "primary",
   requireReason = false,
   busy = false,
+  confirmDisabled = false,
   onConfirm,
   onCancel,
   children,
@@ -118,13 +120,15 @@ export function ConfirmDialog({
   variant?: string;
   requireReason?: boolean;
   busy?: boolean;
+  /** Khóa nút xác nhận mà không hiện vòng xoay (vẫn Hủy được). */
+  confirmDisabled?: boolean;
   onConfirm: (reason: string) => void;
   onCancel: () => void;
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [reason, setReason] = useState("");
-  const canConfirm = !busy && (!requireReason || reason.trim().length > 0);
+  const canConfirm = !busy && !confirmDisabled && (!requireReason || reason.trim().length > 0);
 
   return (
     <Modal show={show} onHide={onCancel} onExited={() => setReason("")} centered>

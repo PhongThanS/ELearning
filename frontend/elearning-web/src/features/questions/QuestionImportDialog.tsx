@@ -6,6 +6,7 @@ import { questionsApi } from "../../services/api";
 import { useToast } from "../../components/common/toast";
 import { describeError } from "../../utils/errors";
 import type { QuestionImportResult } from "../../types/api";
+import { DuplicateMatches } from "./DuplicateMatches";
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
@@ -64,6 +65,8 @@ export function QuestionImportDialog({ show, onHide }: { show: boolean; onHide: 
   };
 
   const invalidRows = checked?.rows.filter((r) => r.issues.length > 0) ?? [];
+  // Cảnh báo trùng (D-104) hiện cả khi mọi dòng hợp lệ và không khóa nút Import
+  const duplicateRows = checked?.rows.filter((r) => r.duplicates?.length) ?? [];
   const allValid = !!checked && checked.validRows === checked.totalRows;
   const error = check.error ?? run.error;
 
@@ -137,6 +140,44 @@ export function QuestionImportDialog({ show, onHide }: { show: boolean; onHide: 
                     ))}
                   </tbody>
                 </Table>
+              </div>
+            )}
+            {checked.dryRun && checked.duplicateCheckReady === false && <div className="small text-secondary mt-2">{t("duplicates.notReady")}</div>}
+            {duplicateRows.length > 0 && (
+              <div className="mt-3">
+                <h3 className="h6">
+                  {t("duplicates.excelRows")}
+                  {!!checked.duplicateCount && (
+                    <Badge bg="warning" text="dark" className="ms-2">{t("duplicates.summary", { value: checked.duplicateCount })}</Badge>
+                  )}
+                </h3>
+                <div className="small text-secondary mb-2">{t("duplicates.importHint")}</div>
+                <div className="table-responsive" style={{ maxHeight: 320 }}>
+                  <Table size="sm" bordered className="small align-middle mb-0" aria-label={t("duplicates.excelRows")}>
+                    <thead className="sticky-top bg-white">
+                      <tr>
+                        <th>{t("duplicates.excelRow")}</th>
+                        <th>{t("duplicates.excelQuestion")}</th>
+                        <th>{t("duplicates.excelWarning")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {duplicateRows.map((r) => (
+                        <tr key={r.rowNumber}>
+                          <td>{r.rowNumber}</td>
+                          <td className="text-secondary">{r.contentPreview || "—"}</td>
+                          <td>
+                            <DuplicateMatches
+                              matches={r.duplicates ?? []}
+                              total={r.duplicateTotal ?? r.duplicates?.length ?? 0}
+                              fileRef={(value) => t("duplicates.ref.row", { value })}
+                            />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </Table>
+                </div>
               </div>
             )}
           </>

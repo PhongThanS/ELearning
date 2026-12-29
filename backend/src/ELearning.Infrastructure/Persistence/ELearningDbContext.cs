@@ -30,7 +30,7 @@ public sealed class ELearningDbContext(DbContextOptions<ELearningDbContext> opti
         typeof(AttendanceStatus), typeof(HomeworkStatus), typeof(ZaloMessageKind), typeof(ZaloMessageStatus),
         typeof(QuestionReportReason), typeof(QuestionReportStatus),
         typeof(TimesheetSheet), typeof(SchoolLevel), typeof(LedgerKind),
-        typeof(EssayGradingMode), typeof(SubmissionEmailStatus),
+        typeof(EssayGradingMode), typeof(SubmissionEmailStatus), typeof(QuestionMatchKind), typeof(QuestionImageCheck),
     ];
 
     public DbSet<User> Users => Set<User>();
@@ -58,6 +58,10 @@ public sealed class ELearningDbContext(DbContextOptions<ELearningDbContext> opti
     public DbSet<Question> Questions => Set<Question>();
 
     public DbSet<QuestionSet> QuestionSets => Set<QuestionSet>();
+
+    public DbSet<QuestionFingerprint> QuestionFingerprints => Set<QuestionFingerprint>();
+
+    public DbSet<QuestionPair> QuestionPairs => Set<QuestionPair>();
 
     public DbSet<Exam> Exams => Set<Exam>();
 
@@ -165,6 +169,8 @@ public sealed class ELearningDbContext(DbContextOptions<ELearningDbContext> opti
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ELearningDbContext).Assembly);
         modelBuilder.HasSequence<long>(QuestionCodeSequence).StartsAt(1).IncrementsBy(1);
+        // Đo độ giống của hai câu hỏi (D-105). Migration chạy bằng tài khoản quản trị nên tạo được extension (D-101)
+        modelBuilder.HasPostgresExtension("pg_trgm");
 
         // Không cascade ở DB: hệ thống xóa mềm và tránh "multiple cascade paths" (D-16, docs/10-bay-ky-thuat.md mục 9).
         // Ngoại lệ: ClientCascade (DB vẫn NO ACTION) cho bảng con thuần túy như option của câu hỏi,

@@ -50,12 +50,13 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
 - Kiểm tra thêm: danh mục phải tồn tại và đang hoạt động; mã câu không trùng câu đã có và không trùng nhau trong file; lựa chọn phải liên tục từ A.
 - **Tất cả hoặc không:** có một dòng lỗi thì không câu nào được tạo, kết quả trả lỗi theo từng dòng (số dòng Excel + tên cột). `dryRun=true` chỉ kiểm tra.
 - Import thành công ghi một audit `QUESTIONS_IMPORTED` (số câu và danh sách mã).
+- Bản kiểm tra báo thêm dòng giống câu đã có trong kho hoặc giống dòng đứng trước trong file (mục 1.7). Đây là cảnh báo, không phải lỗi: vẫn nhập được.
 
 
 ### 1.4 Ảnh trong câu hỏi (sau MVP, đã làm, D-27)
 
 - Dùng được ở **đề bài, nội dung lựa chọn và giải thích** (đề bài phải là Markdown; chèn ảnh vào đề PLAIN thì trình soạn tự bật Markdown).
-- Admin bấm "Chèn ảnh" → chọn PNG / JPEG / GIF / WebP tối đa 2 MB (kiểm tra ngay trên trình duyệt) → ảnh **chỉ hiển thị xem trước trên máy**, nội dung được chèn mã tạm `![tên file](media:pending-…)`. **Ảnh chỉ được tải lên server khi bấm Tạo mới / Lưu:** chỉ ảnh còn được dùng trong đề, lựa chọn hoặc giải thích mới được tải lên (lưu thành file trong thư mục ảnh `Media:RootPath`, theo SHA-256), mã tạm được thay bằng `media:<id>` thật rồi mới lưu câu hỏi. Ảnh đã bỏ hoặc đã xóa khỏi nội dung không bao giờ lên server. Sửa phần mô tả trong ngoặc vuông để có văn bản thay thế cho trình đọc màn hình.
+- Admin bấm "Chèn ảnh" → chọn PNG / JPEG / GIF / WebP tối đa 2 MB (kiểm tra ngay trên trình duyệt) → ảnh **được tải lên server ngay** (lưu thành file trong thư mục ảnh `Media:RootPath`, theo SHA-256) và nội dung được chèn `![tên file](media:<id>)`. Riêng trang nhập đề từ file giữ ảnh trên máy với mã tạm `media:pending-…`, chỉ tải lên khi bấm nhập (mục 1.5). Sửa phần mô tả trong ngoặc vuông để có văn bản thay thế cho trình đọc màn hình.
 - **Ảnh bất biến:** không sửa, không xóa (D-16). Thay ảnh = tải ảnh mới và sửa nội dung. Nhờ vậy version đã publish (snapshot giữ chuỗi `media:<id>`) luôn hiển thị đúng ảnh lúc publish (D-01). Cùng một file tải lên nhiều lần chỉ lưu một bản.
 - Lưu hoặc import câu hỏi có `media:<id>` không tồn tại → lỗi `MEDIA_NOT_FOUND`.
 - **Ảnh không làm lộ đáp án:** học viên chỉ nhận URL của ảnh nằm trong các trường được trả về. Khi đang thi chỉ có ảnh của đề và lựa chọn; ảnh của giải thích chỉ có khi `ReviewPolicy` cho xem lại.
@@ -157,6 +158,81 @@ Với `FILL_IN`, trường `AnswerDataType` nhận `TEXT` hoặc `NUMBER`.
 - Quy tắc pool lọc được theo ngân hàng nhỏ (mục 4.8). *Tạo đề bốc ngẫu nhiên từ file này* tạo đề nháp chỉ có các quy tắc như vậy: một quy tắc cho cả file, hoặc mỗi loại câu / mỗi mức độ một quy tắc.
 - Câu nhập trước D-81 không thuộc ngân hàng nhỏ nào.
 - Xem ngân hàng nhỏ cần `Question.View`. JSON trả cho học viên không có thông tin ngân hàng nhỏ.
+
+### 1.7 Cảnh báo câu trùng (D-104)
+
+**Chỉ cảnh báo, không bao giờ chặn lưu hoặc chặn nhập.** Kiểm tra khi lưu câu soạn tay (thêm, sửa) và ở bản kiểm tra (`dryRun`) của nhập Markdown, nhập Excel. Lần nhập thật không kiểm tra lại. Nhân bản không cảnh báo; lưu bản sao mà nội dung vẫn giống thì báo câu gốc.
+
+| Loại | Khi nào |
+|---|---|
+| `EXACT` trùng hoàn toàn | Cùng loại câu; đề, phương án, hình và đáp án giống nhau |
+| `ANSWER_CONFLICT` khác đáp án | Như trên nhưng đáp án khác: nhiều khả năng một câu sai đáp án |
+| `CASE_ONLY` chỉ khác hoa thường | Cùng loại câu, cùng hình; đề và phương án chỉ giống hệt khi bỏ qua hoa thường ngoài công thức. Không xét đáp án. Có thể là một câu gõ hai lần, có thể là hai câu khác nhau (kiểu gen AA và Aa) |
+| `SAME_FORM` cùng dạng, khác số liệu | Cùng loại câu; đề khác nhau nhưng giống hệt sau khi thay mọi số bằng `#` và thay `+`, `-` trong công thức bằng `±`. Không xét phương án |
+
+**Chuẩn hóa đề và phương án** (`QuestionTextNormalizer`), theo thứ tự:
+
+| Mã | Quy tắc |
+|---|---|
+| N1 | Unicode NFC, xuống dòng về `\n`, bỏ ký tự ẩn |
+| N2 | Tách ảnh khỏi chữ: bỏ mô tả và vị trí ảnh, giữ danh sách mã ảnh. Ảnh trong phương án thuộc phương án đó |
+| N3 | Chia thành đoạn chữ, công thức (`$…$`, `$$…$$`, `\(…\)`, `\[…\]`) và mã nguồn |
+| N4 | Chữ: giữ hoa thường (bản chữ thường chỉ dùng để nhận `CASE_ONLY` và `SAME_FORM`), gộp khoảng trắng, một kiểu gạch ngang và nháy, bỏ `**`, bỏ khoảng trắng trước dấu câu |
+| N5 | Bỏ nhãn "Câu 12:", "Bài 3." ở đầu đề (cả "CÂU 12:"); bỏ `. , ; : ?` ở cuối. Không bỏ `!` (giai thừa) |
+| N6 | Công thức: giữ hoa thường, bỏ khoảng trắng giữa các lệnh (`\sin x` khác `\sinx`) |
+| N7 | Công thức viết tương đương: `\dfrac` = `\frac`, `\leq` = `\le`, `{,}` = `,`, `x^{2}` = `x^2`, bỏ `\left`, `\right` và lệnh khoảng cách |
+| N8 | Công thức chỉ có một số coi như chữ: "có $5$ học sinh" = "có 5 học sinh" |
+| N9 | Mã nguồn: giữ hoa thường và thụt lề, chỉ bỏ khoảng trắng cuối dòng |
+
+Phải coi là khác: `$A$` và `$a$`; `$x+1$` và `$x-1$`; `$(1;2)$` và `$[1;2]$`; `$x^{12}$` và `$x^12$`; `5!` và `5`; `(3,5)` và `(3.5)`; `bò` và `bỏ`.
+
+**Phương án và đáp án:**
+- Không xét thứ tự và chữ cái của phương án; đáp án so theo **nội dung** phương án đúng, phân biệt hoa thường. Đúng / Sai so từng mệnh đề.
+- Có phương án nhắc tới phương án khác ("Cả A và B", "Các phương án trên") thì phải giống cả thứ tự.
+- Điền số so giá trị và sai số (`3,50` = `3.5`). Điền chữ so tập đáp án đã chuẩn hóa (mục 3) và hai cờ. Tự luận không có đáp án để so.
+- Chuyên đề, độ khó, tag, lời giải và gợi ý không tính.
+
+**Hình** (`imageCheck`): so theo mã ảnh; cùng một file tải lên nhiều lần có cùng mã (mục 1.4). Khác hình thì không báo trùng. Ảnh cắt lại hoặc nén lại là ảnh khác, máy không nhận ra. Ở trang nhập Markdown ảnh chưa tải lên, nên trình duyệt gửi SHA-256 của ảnh để server tra; không có mã băm thì vẫn báo, kèm `UNKNOWN` ("chưa so được hình").
+
+**Kết quả:** tối đa 5 câu kèm tổng số, xếp theo loại (khác đáp án, trùng hoàn toàn, chỉ khác hoa thường, cùng dạng), rồi câu đang bật, câu trong file, câu đang tắt. Trong một file, câu sau báo giống câu trước. Câu còn lỗi thì chưa so. `ready = false` khi còn câu trong kho chưa tính xong dữ liệu so trùng: kết quả có thể thiếu. Khi sửa câu, không báo câu đã đánh dấu "không trùng" (còn hiệu lực) và câu cùng nhóm biến thể (mục 1.8, 1.9).
+
+### 1.8 Màn "Rà câu trùng" (D-105)
+
+Job nền dò cặp cho câu mới và câu vừa sửa; sửa một câu thì cặp hiện trong vòng 2 phút sau khi lưu. Nhập nhiều câu một lúc thì lâu hơn. Đang có nhiều người thi thì mỗi phút chỉ dò một câu, câu vừa sửa gần nhất trước (`09` mục 5.11). Mỗi cặp một dòng, thuộc loại đầu tiên khớp trong bảng:
+
+| Thứ tự | Loại | Thêm so với mục 1.7 |
+|---|---|---|
+| 1 | `ANSWER_CONFLICT` | |
+| 2 | `EXACT` | |
+| 3 | `CASE_ONLY` | |
+| 4 | `SAME_FORM` | Chỉ ở màn rà, thêm hai cách nhận: cùng lời văn (từ 10 từ trở lên) mà khác công thức; đề và phương án giống hệt mà khác hình |
+| 5 | `SIMILAR` gần giống | Độ giống `pg_trgm` của đề kèm phương án từ 70%. Màn rà mặc định hiện từ 80% |
+
+- **Phần trăm:** `EXACT` và `ANSWER_CONFLICT` là 100; các loại khác tối đa 99. Phép toán được đổi thành từ trước khi đo, vì `pg_trgm` bỏ qua ký hiệu và sẽ coi `x+1`, `x-1` là một. Ngưỡng phần trăm chỉ lọc loại `SIMILAR`.
+- Đề chỉ có hình, không có chữ (kể cả khi phương án có chữ): chỉ nhận `EXACT` và `ANSWER_CONFLICT`.
+- **Mỗi lần dò một câu ghi tối đa 20 cặp chưa xử lý giống nhất của câu đó**, loại cần xem trước được giữ. Các câu khác khi được dò vẫn ghi thêm cặp với câu này, nên một câu có thể hiện ở hơn 20 cặp. Xử lý bớt thì job dò lại để đưa các cặp còn thiếu lên.
+- **Chưa xử lý** nghĩa là: cả hai câu đang bật, không cùng nhóm biến thể, không có quyết định "không trùng" còn hiệu lực. Màn rà mặc định chỉ hiện các cặp này.
+- Lọc theo câu (chuyên đề gồm chuyên đề con, loại câu, ngân hàng nhỏ, mã hoặc nội dung): cặp hiện khi có **một** câu khớp mọi tiêu chí.
+
+**Ba thao tác** (quyền `Question.Update`; xem cần `Question.View`):
+
+| Thao tác | Quy tắc |
+|---|---|
+| Tắt một câu | Khóa cả hai câu; câu kia đã tắt thì từ chối (409 `PAIR_ALREADY_RESOLVED`), nên hai người không thể tắt mỗi người một câu. Không đổi bản nháp và đề đã phát hành. Bật lại thì cặp hiện lại |
+| Cùng nhóm biến thể | Mục 1.9 |
+| Không trùng | Lưu dấu nội dung (đề, hình, phương án, đáp án, phân biệt hoa thường) của hai câu. Dấu đổi thì xét lại; sửa về như cũ thì quyết định có hiệu lực trở lại. Đổi tag, chuyên đề, độ khó, lời giải không ảnh hưởng. Bỏ được quyết định |
+
+- **Hai người cùng xử lý một cặp:** người trước đã tắt câu, gắn nhóm hoặc đánh dấu "không trùng" thì người sau bấm "Tắt câu này" hay "Không trùng" nhận 409 `PAIR_ALREADY_RESOLVED`. Muốn quyết định khác thì bỏ quyết định cũ trước.
+- Câu vừa sửa nội dung thì các cặp của nó rời danh sách ngay, chờ job dò lại. Mở cặp cũ → 404 `SIMILAR_PAIR_NOT_FOUND`.
+- Quy tắc chuẩn hóa đổi phiên bản thì quyết định "không trùng" được chuyển theo, vì nội dung câu không đổi.
+
+### 1.9 Nhóm biến thể (D-105)
+
+Các câu chỉ khác số liệu, dùng thay cho nhau. Đề bốc ngẫu nhiên lấy tối đa một câu mỗi nhóm (mục 4.8). Khác với "Luyện 5 câu cùng dạng" của học viên, vốn dựa vào tag (D-64).
+
+- Mỗi câu thuộc tối đa một nhóm, mỗi nhóm tối đa 100 câu. Hai câu chưa có nhóm thì tạo nhóm; một câu có nhóm thì câu kia vào nhóm đó; hai nhóm khác nhau thì phải xác nhận gộp.
+- Bỏ câu ra hoặc xóa câu mà nhóm còn một câu thì nhóm tự giải tán. Câu đang tắt vẫn ở trong nhóm. Câu nhân bản không thuộc nhóm của câu gốc. Sửa nội dung không làm câu rời nhóm.
+- Gắn, gộp, bỏ nhóm **không đổi `RowVersion`** của câu, nên bản nháp không báo "Câu hỏi gốc đã thay đổi" và người đang sửa câu không bị 409.
 
 ## 2. Chấm điểm
 
@@ -456,6 +532,7 @@ DRAFT ──publish──► PUBLISHED ──(publish version mới)──► AR
   - **Cân đối điểm:** đặt điểm nhiều câu cố định và nhiều quy tắc pool trong một lần lưu, lưu tất cả hoặc không. Đổi điểm quy tắc thì mọi câu ứng viên của quy tắc đổi theo. Hai lần lưu chạy đúng cùng lúc thì một lần nhận 409 `CONCURRENCY_CONFLICT`. Request không mang `rowVersion`, nên nếu hai người cùng mở đề rồi lưu lần lượt thì người lưu sau **ghi đè** điểm của người trước mà không được báo.
   - Đồng bộ từ ngân hàng và làm mới pool giữ điểm trong đề.
 - Nếu câu hỏi trong ngân hàng thay đổi sau khi được thêm (so sánh `RowVersion`): UI hiển thị cảnh báo "Câu hỏi gốc đã thay đổi". Admin có thể chạy "Đồng bộ từ ngân hàng" cho từng câu hoặc toàn bộ.
+- **Nhóm biến thể (D-106):** `ExamQuestions` chụp mã nhóm của câu lúc thêm câu, đồng bộ hoặc làm mới quy tắc pool. "Làm mới" còn lấy lại mã nhóm của câu cố định, không đổi nội dung câu đó. Câu cố định được phép cùng nhóm, giao diện chỉ nhắc.
 - Khi publish, `ExamQuestions` bị khóa. **Publish không tự động đồng bộ**: admin publish đúng những gì đang thấy trong preview.
 - **Chuyên đề của đề (D-30):** đề có thể gắn một chuyên đề (chọn khi tạo / sửa đề, hoặc theo danh mục khi nhập đề từ file
   Markdown) hoặc để trống.
@@ -480,6 +557,7 @@ Không cho publish nếu gặp bất kỳ lỗi nào sau đây (trả về danh 
 7. `ReviewPolicy = AFTER_EXAM_END` hoặc `ScoreVisibility = AFTER_EXAM_END` nhưng `EndAt` là null.
 8. `ReviewPolicy = AFTER_SUBMIT` nhưng `MaxAttempts > 1` (người thi xem đáp án rồi làm lại). Đề luyện được miễn (D-33).
 9. `AccessMode = ASSIGNED` nhưng chưa gán cho lớp, nhóm hoặc người nào.
+10. Quy tắc pool thiếu câu ứng viên (`POOL_TOO_SMALL`), hoặc đủ câu mà không đủ câu khác nhóm biến thể (`POOL_VARIANT_SHORTAGE`, mỗi quy tắc một lỗi). Từng quy tắc đều đủ mà xếp cả đề vẫn thiếu thì báo một lỗi chung, trường `poolRules`.
 
 Các bước publish, trong **một transaction**:
 1. Khóa đề (kiểm tra `RowVersion`).
@@ -520,6 +598,12 @@ Quy tắc chéo được kiểm tra lại mỗi khi sửa `Exams`: `MaxAttempts`
 - **Bắt đầu lượt thi:** câu cố định theo thứ tự trong đề, sau đó mỗi quy tắc (theo thứ tự quy tắc) bốc ngẫu nhiên `DrawCount` câu; rồi áp dụng xáo (mục 4.7) nếu bật. Bộ câu được chốt vào `AttemptQuestions`.
 - **Xem trước:** bốc thử một bộ; bản nháp có pool thiếu câu thì bốc hết số đang có (không báo lỗi).
 - Clone đề / tạo version mới sao chép cả quy tắc lẫn câu ứng viên.
+- **Tối đa một câu mỗi nhóm biến thể (D-106):** một lượt thi không có hai câu bốc cùng nhóm, tính trên mọi quy tắc của đề, và không bốc câu cùng nhóm với câu cố định. Câu không có nhóm coi như một nhóm riêng. Bốc chọn nhóm trước rồi mới chọn câu, nên nhóm nhiều câu không dễ trúng hơn.
+  - Xếp trên cả đề (`VariantGroupDraw`), không bốc lần lượt: quy tắc 1 có nhóm X, Y còn quy tắc 2 chỉ có X thì quy tắc 1 luôn nhường X.
+  - Chỉ đọc mã nhóm đã chụp. Nhóm trong kho đổi sau đó thì thẻ quy tắc của bản nháp nhắc "Làm mới" (`variantGroupsChanged`), không chặn publish; phiên bản đã publish không đổi.
+  - **Học viên luôn vào thi được:** phiên bản cũ không đủ câu khác nhóm thì lấy tối đa số câu khác nhóm, phần thiếu bốc như trước.
+  - Ma trận bốc cố định bốc mọi mục, mọi mức trong một lần theo cùng quy tắc. Không đủ câu khác nhóm → `INSUFFICIENT_VARIANT_GROUPS`, không thêm câu nào.
+  - Không áp dụng cho đề luyện cá nhân (D-64, D-68).
 - **Bốc từ một ngân hàng nhỏ (D-81):** quy tắc có thêm tiêu chí ngân hàng nhỏ, kết hợp VÀ với các tiêu chí khác, cả lúc thêm lẫn lúc "Làm mới".
   - Không chọn loại câu thì **bỏ qua câu tự luận**; muốn bốc tự luận phải chọn loại câu Tự luận. Áp dụng cho cả đề tính điểm và đề luyện (D-93): ở form bốc từ file, chỉ cách "Theo loại câu" bốc được tự luận, hai cách kia ghi số câu bị bỏ qua.
   - Không đủ câu thì từ chối ngay khi thêm (`INSUFFICIENT_POOL_CANDIDATES`). Quy tắc thường vẫn chỉ bị chặn lúc publish. "Làm mới" không bị từ chối; thiếu câu thì chặn lúc publish.
@@ -956,6 +1040,7 @@ Mọi thao tác đều yêu cầu lý do và ghi audit.
   - Video và Phòng luyện chỉ mất liên kết tới đề. Muốn giữ kết quả thì đóng đề thay vì xóa.
 - **Câu hỏi:** cách thường dùng là bật / tắt. Xóa cứng được qua `DELETE /api/questions/{id}` (quyền `Question.Update`):
   - Câu đang nằm trong version của đề nào đó → 409 `QUESTION_IN_USE` kèm tên đề; gọi lại với `?force=true` mới xóa.
+  - Dữ liệu so trùng, các cặp giống nhau và quyết định "không trùng" của câu bị xóa cùng transaction; nhóm biến thể còn một câu thì giải tán (D-105).
   - Snapshot trong đề **giữ nguyên nội dung và đáp án**, chỉ mất liên kết về câu gốc (`ExamQuestions.SourceQuestionId = NULL`). Chấm điểm và xem lại bài không đổi (D-01).
 - **Chuyên đề:** xóa cứng được qua `DELETE /api/question-categories/{id}` (quyền `Category.Manage`):
   - Còn chuyên đề con → 409 `CATEGORY_HAS_CHILDREN` (không có `force`; phải xóa hoặc chuyển chuyên đề con trước).

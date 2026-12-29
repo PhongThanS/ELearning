@@ -70,16 +70,20 @@ public interface IQuestionImportWorkbook
 
 public sealed record QuestionImportIssue(string? Field, string Code, string Message);
 
+/// <summary><c>Duplicates</c>, <c>DuplicateTotal</c>: như <see cref="ExamMarkdownQuestionResult"/>, <c>FileIndex</c> là số dòng Excel (D-104).</summary>
 public sealed record QuestionImportRowResult(
     int RowNumber,
     string? Code,
     QuestionType? QuestionType,
     string ContentPreview,
-    IReadOnlyList<QuestionImportIssue> Issues);
+    IReadOnlyList<QuestionImportIssue> Issues,
+    IReadOnlyList<QuestionMatch> Duplicates,
+    int DuplicateTotal);
 
 /// <summary>
 /// Kết quả import. Import là tất cả hoặc không: chỉ cần một dòng lỗi thì không câu nào được tạo
 /// (<see cref="Imported"/> = false) và <see cref="Rows"/> cho biết lỗi từng dòng.
+/// <see cref="DuplicateCheckReady"/> và <see cref="DuplicateCount"/> chỉ có ở bản kiểm tra (D-104).
 /// </summary>
 public sealed record QuestionImportResult(
     bool DryRun,
@@ -87,7 +91,9 @@ public sealed record QuestionImportResult(
     int TotalRows,
     int ValidRows,
     int ImportedCount,
-    IReadOnlyList<QuestionImportRowResult> Rows);
+    IReadOnlyList<QuestionImportRowResult> Rows,
+    bool? DuplicateCheckReady = null,
+    int DuplicateCount = 0);
 
 /// <summary>Chuyển một dòng chuỗi thành <see cref="QuestionInput"/>; lỗi định dạng ghi vào <paramref name="issues"/>.</summary>
 internal static class QuestionImportMapper

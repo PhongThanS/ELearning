@@ -30,6 +30,12 @@ public sealed class ExamQuestion : Entity
 
     public byte[]? SourceRowVersion { get; private set; }
 
+    /// <summary>
+    /// Nhóm biến thể của câu gốc (D-106), chụp lúc thêm câu, làm mới quy tắc hoặc đồng bộ. Chỉ dùng khi bốc câu; không khóa
+    /// ngoại vì nhóm trong ngân hàng có thể đổi hoặc giải tán. Không trả cho học viên.
+    /// </summary>
+    public Guid? VariantGroupId { get; private set; }
+
     public DateTime CopiedAt { get; private set; }
 
     public int QuestionOrder { get; private set; }
@@ -119,6 +125,7 @@ public sealed class ExamQuestion : Entity
             SourceQuestionId = SourceQuestionId,
             PoolRuleId = poolRuleId,
             SourceRowVersion = SourceRowVersion,
+            VariantGroupId = VariantGroupId,
             CopiedAt = now,
             QuestionOrder = order,
             Score = Score,
@@ -164,6 +171,8 @@ public sealed class ExamQuestion : Entity
     internal void SetOrder(int order) => QuestionOrder = order;
 
     internal void AssignToPool(Guid poolRuleId) => PoolRuleId = poolRuleId;
+
+    internal void SetVariantGroup(Guid? variantGroupId) => VariantGroupId = variantGroupId;
 
     /// <summary>
     /// Sửa đáp án trên version đã publish (D-11) — ngoại lệ có kiểm soát duy nhất với tính bất biến.
@@ -247,6 +256,7 @@ public sealed class ExamQuestion : Entity
     {
         SourceQuestionId = source.Id;
         SourceRowVersion = source.RowVersion;
+        VariantGroupId = source.VariantGroupId;
         CopiedAt = now;
         ApplyContent(source.ToData());
     }

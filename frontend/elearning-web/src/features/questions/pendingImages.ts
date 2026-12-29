@@ -70,3 +70,34 @@ export function removeImageRefs(text: string, id: string): string {
     .replace(new RegExp(`\\s?!\\[[^\\]]*\\]\\(media:${escaped}\\)`, "gi"), "")
     .trimEnd();
 }
+
+const imageHashes = new WeakMap<File, Promise<string | null>>();
+
+/** SHA-256 (hex chữ thường, cùng cách tính với server) của file; null khi trình duyệt không tính được. */
+function sha256Hex(file: File): Promise<string | null> {
+  const known = imageHashes.get(file);
+  if (known) {
+    return known;
+  }
+  const hash = (async () => {
+    try {
+      // crypto.subtle chỉ có trên HTTPS và localhost
+      const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+      return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+    } catch {
+      return null;
+    }
+  })();
+  imageHashes.set(file, hash);
+  return hash;
+}
+
+/**
+ * Mã tạm → SHA-256 của các ảnh chờ còn được dùng trong nội dung (D-104). Ảnh không tính được mã thì bỏ qua: server báo
+ * "chưa so được hình" cho câu đó. Không có mã nào thì trả undefined.
+ */
+export async function pendingImageHashes(texts: readonly string[], pending: readonly PendingImage[]): Promise<Record<string, string> | undefined> {
+  const entries = await Promise.all(referencedPending(texts, pending).map(async (image) => [image.id, await sha256Hex(image.file)] as const));
+  const known = entries.filter((entry): entry is readonly [string, string] => entry[1] !== null);
+  return known.length > 0 ? Object.fromEntries(known) : undefined;
+}

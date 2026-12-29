@@ -67,7 +67,9 @@ public sealed record QuestionDetailDto(
     IReadOnlyList<string> Tags,
     bool PartialScoring,
     IReadOnlyDictionary<string, string>? Media = null,
-    string? TheoryBasis = null);
+    string? TheoryBasis = null,
+    Guid? VariantGroupId = null,
+    int? VariantGroupSize = null);
 
 public sealed record QuestionOptionInput(string? OptionCode, string Content, bool IsCorrect);
 

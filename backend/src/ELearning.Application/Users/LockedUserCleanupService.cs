@@ -210,6 +210,7 @@ internal sealed class LockedUserCleanupService(
         await sql.ExecuteSqlAsync($"""UPDATE "Classrooms" SET "UpdatedBy" = NULL WHERE "UpdatedBy" = {u}""", ct);
         await sql.ExecuteSqlAsync($"""UPDATE "Exams" SET "UpdatedBy" = NULL WHERE "UpdatedBy" = {u}""", ct);
         await sql.ExecuteSqlAsync($"""UPDATE "Questions" SET "UpdatedBy" = NULL WHERE "UpdatedBy" = {u}""", ct);
+        await sql.ExecuteSqlAsync($"""UPDATE "QuestionPairs" SET "DismissedBy" = NULL WHERE "DismissedBy" = {u}""", ct);
         await sql.ExecuteSqlAsync($"""UPDATE "VideoLessons" SET "UpdatedBy" = NULL WHERE "UpdatedBy" = {u}""", ct);
         await sql.ExecuteSqlAsync($"""UPDATE "AttendanceSessions" SET "UpdatedBy" = NULL WHERE "UpdatedBy" = {u}""", ct);
         await sql.ExecuteSqlAsync($"""UPDATE "AttendanceRecords" SET "UpdatedBy" = NULL WHERE "UpdatedBy" = {u}""", ct);

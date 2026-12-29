@@ -195,6 +195,81 @@ public class CommitRetryTests(ProbedApiFactory factory) : IClassFixture<ProbedAp
         detail.Data.GetProperty("parentName").GetString().Should().Be("Mẹ Lan");
     }
 
+    /// <summary>D-104: sửa và xóa câu hỏi chạy trong transaction để khóa câu với job tính dữ liệu so trùng.</summary>
+    [Fact]
+    public async Task Question_edit_and_delete_are_really_applied()
+    {
+        var kit = await AttemptTestKit.CreateAsync(factory);
+        object Body(string content, string? rowVersion = null) =>
+            new { content, questionType = "FILL_IN", answerDataType = "NUMBER", correctAnswerNumber = 1, rowVersion };
+        var (_, created) = await kit.Admin.PostJsonAsync<Questions.QuestionDetail>("/api/questions", Body("Trước khi sửa"));
+        var url = $"/api/questions/{created.Data!.Id}";
+
+        factory.Commits.FailOnce();
+        var (updated, updatedBody) = await kit.Admin.SendJsonAsync<Questions.QuestionDetail>(HttpMethod.Put, url, Body("Sau khi sửa", created.Data.RowVersion));
+        factory.Commits.Fired.Should().BeTrue();
+        updated.StatusCode.Should().Be(HttpStatusCode.OK, Codes(updatedBody));
+        var (_, reloaded) = await kit.Admin.GetJsonAsync<Questions.QuestionDetail>(url);
+        reloaded.Data!.Should().Match<Questions.QuestionDetail>(q => q.Content == "Sau khi sửa" && q.RowVersion == updatedBody.Data!.RowVersion);
+        (await AuditCountAsync("QUESTION_UPDATED", created.Data.Id)).Should().Be(1);
+
+        factory.Commits.FailOnce();
+        var deleted = await kit.Admin.DeleteAsync(new Uri(url, UriKind.Relative));
+        factory.Commits.Fired.Should().BeTrue();
+        deleted.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await kit.Admin.GetJsonAsync<object>(url)).Response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await AuditCountAsync("QUESTION_DELETED", created.Data.Id)).Should().Be(1);
+    }
+
+    /// <summary>D-105: ba thao tác của màn "Rà câu trùng" và việc đổi trạng thái câu.</summary>
+    [Fact]
+    public async Task Duplicate_review_decisions_are_really_applied_once()
+    {
+        var kit = await Questions.SimilarPairKit.CreateAsync(factory);
+        var word = Questions.SimilarPairKit.Word();
+        var a = await kit.CreateQuestionAsync(Questions.SimilarPairKit.Number($"Tính {word}"));
+        var b = await kit.CreateQuestionAsync(Questions.SimilarPairKit.Number($"Tính {word}"));
+        factory.Commits.FailOnce();
+        await kit.ScanAsync();
+        factory.Commits.Fired.Should().BeTrue();
+        var pair = await kit.DetailAsync((await kit.FindAsync(word)).Should().ContainSingle().Which.Id);
+
+        factory.Commits.FailOnce();
+        (await kit.DismissAsync(pair.Id)).Status.Should().Be(HttpStatusCode.NoContent);
+        factory.Commits.Fired.Should().BeTrue();
+        (await kit.FindAsync(word, "status=NOT_DUPLICATE")).Should().ContainSingle();
+        (await AuditCountAsync("QUESTION_PAIR_DISMISSED", pair.Id)).Should().Be(1);
+
+        factory.Commits.FailOnce();
+        (await kit.SendAsync(HttpMethod.Delete, $"{Questions.SimilarPairKit.Pairs}/{pair.Id}/not-duplicate")).Status.Should().Be(HttpStatusCode.NoContent);
+        factory.Commits.Fired.Should().BeTrue();
+        (await kit.FindAsync(word)).Should().ContainSingle();
+
+        factory.Commits.FailOnce();
+        (await kit.GroupAsync(a.Id, b.Id)).Status.Should().Be(HttpStatusCode.OK);
+        factory.Commits.Fired.Should().BeTrue();
+        var group = await kit.GroupOfAsync(b.Id);
+        group.Size.Should().Be(2);
+        (await AuditCountAsync("QUESTION_VARIANT_GROUP_CHANGED", group.GroupId)).Should().Be(1);
+
+        factory.Commits.FailOnce();
+        (await kit.LeaveGroupAsync(a.Id)).Status.Should().Be(HttpStatusCode.NoContent);
+        factory.Commits.Fired.Should().BeTrue();
+        (await kit.GroupOfAsync(b.Id)).Size.Should().Be(0);
+
+        factory.Commits.FailOnce();
+        (await kit.DeactivateAsync(pair, a.Id)).Status.Should().Be(HttpStatusCode.NoContent);
+        factory.Commits.Fired.Should().BeTrue();
+        (await kit.GetQuestionAsync(a.Id)).IsActive.Should().BeFalse();
+        (await AuditCountAsync("QUESTION_STATUS_CHANGED", a.Id)).Should().Be(1);
+
+        factory.Commits.FailOnce();
+        await kit.SetActiveAsync(a.Id, true);
+        factory.Commits.Fired.Should().BeTrue();
+        (await kit.GetQuestionAsync(a.Id)).IsActive.Should().BeTrue();
+        (await AuditCountAsync("QUESTION_STATUS_CHANGED", a.Id)).Should().Be(2);
+    }
+
     private static byte[] UserSheet(string userName, string password)
     {
         using var workbook = new XLWorkbook();

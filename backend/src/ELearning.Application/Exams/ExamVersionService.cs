@@ -635,7 +635,7 @@ internal sealed class ExamVersionService(
             return Result<VersionDetailDto>.Failure(candidates.Errors);
         }
 
-        version.RefreshPoolRule(rule.Id, candidates.Value, Now);
+        version.RefreshPoolRule(rule.Id, candidates.Value, Now, await CurrentFixedGroupsAsync(version, ct));
         audit.Write(AuditActions.ExamUpdated, nameof(ExamVersion), version.Id, newValue: new { PoolRuleRefreshed = rule.Id, Candidates = candidates.Value.Count });
         await db.SaveChangesAsync(ct);
         return await ToDetailAsync(version, ct);
@@ -817,12 +817,12 @@ internal sealed class ExamVersionService(
                     .ToDictionaryAsync(c => c.Id, c => c.Name, ct)
                 : new Dictionary<Guid, string>();
 
-            var chosen = new List<Question>();
-            var chosenIds = new HashSet<Guid>();
-
+            // Gom mọi mức của mọi mục rồi mới bốc một lần: hai câu cùng nhóm biến thể không được cùng vào đề (D-106)
+            var cells = new List<MatrixCell>();
+            var loaded = new Dictionary<Guid, Question>();
             foreach (var topic in topics)
             {
-                var topicQuery = baseQuery.Where(q => !chosenIds.Contains(q.Id));
+                var topicQuery = baseQuery;
                 if (topic.CategoryId.HasValue)
                 {
                     var family = await db.CategoryFamilyIdsAsync(topic.CategoryId.Value, ct);
@@ -833,38 +833,31 @@ internal sealed class ExamVersionService(
                     ? $"Chuyên đề \"{cName}\""
                     : "Ngân hàng câu hỏi";
 
-                // Kiểm tra đủ câu cho mọi mức độ của mục này trước, rồi mới bốc
-                var levels = new List<(QuestionDifficulty Difficulty, int Count, List<Question> Candidates)>();
                 foreach (var (difficulty, count) in LevelCounts(topic))
                 {
                     var candidates = await topicQuery.Where(q => q.Difficulty == difficulty)
                         .Include(q => q.Options).Include(q => q.AcceptedAnswers)
                         .ToListAsync(ct);
-                    if (candidates.Count < count)
-                    {
-                        var level = (int)difficulty;
-                        return Error.Validation(
-                            $"INSUFFICIENT_LEVEL{level}_QUESTIONS",
-                            $"{topicName} chỉ còn {candidates.Count} câu Mức {level} khả dụng, không đủ {count} câu yêu cầu.",
-                            $"level{level}Count");
-                    }
-
-                    levels.Add((difficulty, count, candidates));
+                    // Hai mục có thể cùng chuyên đề: một câu phải là một đối tượng để không bị bốc hai lần
+                    var shared = candidates.ConvertAll(q => loaded.TryGetValue(q.Id, out var known) ? known : loaded[q.Id] = q);
+                    cells.Add(new MatrixCell(topicName, (int)difficulty, topic.ScorePerQuestion ?? request.ScorePerQuestion, new DrawDemand<Question>(shared, count)));
                 }
+            }
 
-                var score = topic.ScorePerQuestion ?? request.ScorePerQuestion;
+            var fixedGroups = version.FixedVariantGroups().Concat((await CurrentFixedGroupsAsync(version, ct)).Values.OfType<Guid>()).ToHashSet();
+            var draw = DrawMatrix(cells, fixedGroups);
+            if (draw.IsFailure)
+            {
+                return Result<VersionDetailDto>.Failure(draw.Errors);
+            }
 
-                foreach (var (_, count, candidates) in levels)
+            var chosen = new List<Question>();
+            foreach (var (cell, picked) in cells.Zip(draw.Value))
+            {
+                chosen.AddRange(picked);
+                foreach (var question in picked)
                 {
-                    var arr = candidates.ToArray();
-                    Random.Shared.Shuffle(arr);
-                    var picked = arr.Take(count).ToList();
-                    chosen.AddRange(picked);
-                    foreach (var q in picked)
-                    {
-                        chosenIds.Add(q.Id);
-                        version.AddQuestion(q, score, Now);
-                    }
+                    version.AddQuestion(question, cell.Score, Now);
                 }
             }
 
@@ -942,6 +935,63 @@ internal sealed class ExamVersionService(
             await db.SaveChangesAsync(ct);
             return await ToDetailAsync(version, ct);
         }
+    }
+
+    /// <summary>Một mức của một mục ma trận.</summary>
+    private sealed record MatrixCell(string TopicName, int Level, decimal? Score, DrawDemand<Question> Demand);
+
+    /// <summary>
+    /// Bốc câu cho cả ma trận, không có hai câu cùng nhóm biến thể (D-106). Thiếu thì trả lỗi và không bốc gì: khác với pool,
+    /// bộ câu được chốt ngay lúc này nên không thể chờ tới lúc phát hành mới báo.
+    /// </summary>
+    private static Result<IReadOnlyList<IReadOnlyList<Question>>> DrawMatrix(List<MatrixCell> cells, HashSet<Guid> fixedGroups)
+    {
+        var demands = cells.ConvertAll(c => c.Demand);
+
+        // Thiếu câu trong ngân hàng, chưa xét nhóm biến thể
+        var ignoringGroups = VariantGroupDraw.Pick(demands, _ => null, fixedGroups, random: null);
+        for (var i = 0; i < cells.Count; i++)
+        {
+            var (cell, available) = (cells[i], ignoringGroups[i].Count);
+            if (available < cell.Demand.Count)
+            {
+                return Error.Validation(
+                    $"INSUFFICIENT_LEVEL{cell.Level}_QUESTIONS",
+                    $"{cell.TopicName} chỉ còn {available} câu Mức {cell.Level} khả dụng, không đủ {cell.Demand.Count} câu yêu cầu.",
+                    $"level{cell.Level}Count");
+            }
+        }
+
+        var picked = VariantGroupDraw.Pick(demands, q => q.VariantGroupId, fixedGroups, Random.Shared);
+        if (picked.Zip(demands).All(x => x.First.Count == x.Second.Count))
+        {
+            return Result<IReadOnlyList<IReadOnlyList<Question>>>.Success(picked);
+        }
+
+        foreach (var cell in cells)
+        {
+            var alone = VariantGroupDraw.Pick([cell.Demand], q => q.VariantGroupId, fixedGroups, random: null)[0].Count;
+            if (alone < cell.Demand.Count)
+            {
+                return Error.Validation(
+                    ErrorCodes.InsufficientVariantGroups,
+                    $"{cell.TopicName}, Mức {cell.Level}: cần {cell.Demand.Count} câu nhưng chỉ có {alone} câu khác nhóm biến thể, thiếu {cell.Demand.Count - alone} câu.",
+                    $"level{cell.Level}Count");
+            }
+        }
+
+        var (needed, found) = (demands.Sum(d => d.Count), picked.Sum(p => p.Count));
+        return Error.Validation(
+            ErrorCodes.InsufficientVariantGroups,
+            $"Các mục của ma trận dùng chung nhóm biến thể: cần {needed} câu nhưng chỉ xếp được {found} câu khác nhóm, thiếu {needed - found} câu.",
+            "totalCount");
+    }
+
+    /// <summary>Nhóm biến thể hiện tại trong ngân hàng của các câu cố định, theo Id câu gốc.</summary>
+    private async Task<Dictionary<Guid, Guid?>> CurrentFixedGroupsAsync(ExamVersion version, CancellationToken ct)
+    {
+        var ids = version.FixedQuestions.Select(q => q.SourceQuestionId).OfType<Guid>().ToList();
+        return await db.Questions.AsNoTracking().Where(q => ids.Contains(q.Id)).ToDictionaryAsync(q => q.Id, q => q.VariantGroupId, ct);
     }
 
     /// <summary>Số câu cần bốc theo từng mức độ (Mức 1 … Mức 10) của một mục ma trận; bỏ mức 0 câu.</summary>
@@ -1190,8 +1240,16 @@ internal sealed class ExamVersionService(
         var sourceIds = version.Questions.Where(q => q.SourceQuestionId != null).Select(q => q.SourceQuestionId!.Value).ToList();
         var sources = await db.Questions.AsNoTracking()
             .Where(q => sourceIds.Contains(q.Id))
-            .Select(q => new { q.Id, q.Code, q.RowVersion })
+            .Select(q => new { q.Id, q.Code, q.RowVersion, q.VariantGroupId })
             .ToDictionaryAsync(q => q.Id, ct);
+
+        // Nhóm trong ngân hàng khác bản chụp: câu ứng viên của quy tắc, hoặc câu cố định cùng nhóm với một câu ứng viên
+        Guid? CurrentGroup(ExamQuestion q) =>
+            q.SourceQuestionId is { } sid && sources.TryGetValue(sid, out var s) ? s.VariantGroupId : q.VariantGroupId;
+        var movedFixedGroups = version.FixedQuestions.Where(q => CurrentGroup(q) != q.VariantGroupId)
+            .SelectMany(q => new[] { CurrentGroup(q), q.VariantGroupId }).OfType<Guid>().ToHashSet();
+        bool GroupsChanged(Guid ruleId) => version.IsDraft && version.PoolCandidates(ruleId)
+            .Any(q => CurrentGroup(q) is var current && (current != q.VariantGroupId || (current is { } group && movedFixedGroups.Contains(group))));
 
         var questions = version.Questions.OrderBy(q => q.QuestionOrder).Select(q =>
         {
@@ -1218,7 +1276,8 @@ internal sealed class ExamVersionService(
                 q.IgnoreAccent,
                 q.Explanation,
                 q.PoolRuleId,
-                q.TheoryBasis);
+                q.TheoryBasis,
+                q.VariantGroupId);
         }).ToList();
 
         var categoryIds = version.PoolRules.SelectMany(r => r.CategoryIds).Distinct().ToList();
@@ -1241,7 +1300,9 @@ internal sealed class ExamVersionService(
                 r.ScorePerQuestion,
                 version.PoolCandidates(r.Id).Count(),
                 r.QuestionSetId,
-                r.QuestionSetId is { } setId ? setNames.GetValueOrDefault(setId) : null))
+                r.QuestionSetId is { } setId ? setNames.GetValueOrDefault(setId) : null,
+                version.DistinctVariantCount(r.Id),
+                GroupsChanged(r.Id)))
             .ToList();
 
         return new VersionDetailDto(
@@ -1266,6 +1327,7 @@ internal sealed class ExamVersionService(
             poolRules,
             mediaLinks.For(version.Questions.SelectMany(q => (IEnumerable<string?>)[q.Content, q.Explanation, q.TheoryBasis, .. q.Options.Select(o => o.Content)])),
             version.EssayGradingMode,
-            version.MissingScorePositions().Count);
+            version.MissingScorePositions().Count,
+            version.PoolVariantShortage());
     }
 }

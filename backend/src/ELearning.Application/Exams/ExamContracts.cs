@@ -101,9 +101,12 @@ public sealed record VersionQuestionDto(
     bool IgnoreAccent,
     string? Explanation,
     Guid? PoolRuleId = null,
-    string? TheoryBasis = null);
+    string? TheoryBasis = null,
+    Guid? VariantGroupId = null);
 
 /// <summary>Quy tắc pool ngẫu nhiên; CandidateCount = số câu ứng viên đã snapshot.</summary>
+/// <param name="DistinctCandidateCount">Số câu khác nhóm biến thể còn dùng được, đã trừ nhóm của câu cố định (D-106).</param>
+/// <param name="VariantGroupsChanged">Bản nháp: nhóm trong ngân hàng đã khác bản chụp, bấm "Làm mới" để lấy lại.</param>
 public sealed record PoolRuleDto(
     Guid Id,
     int Order,
@@ -116,7 +119,9 @@ public sealed record PoolRuleDto(
     decimal ScorePerQuestion,
     int CandidateCount,
     Guid? QuestionSetId = null,
-    string? QuestionSetName = null);
+    string? QuestionSetName = null,
+    int DistinctCandidateCount = 0,
+    bool VariantGroupsChanged = false);
 
 /// <summary>
 /// Bốc <paramref name="DrawCount"/> câu trong các câu thuộc một trong các chuyên đề, một trong các mức và mang một trong các tag đã chọn.
@@ -218,6 +223,7 @@ public sealed record MatrixDrawRequest(
         + Level6Count + Level7Count + Level8Count + Level9Count + Level10Count;
 }
 
+/// <param name="PoolVariantShortage">Số câu còn thiếu vì trùng nhóm biến thể khi xếp mọi quy tắc pool cùng lúc (D-106).</param>
 public sealed record VersionDetailDto(
     Guid Id,
     Guid ExamId,
@@ -240,7 +246,8 @@ public sealed record VersionDetailDto(
     IReadOnlyList<PoolRuleDto> PoolRules,
     IReadOnlyDictionary<string, string>? Media = null,
     EssayGradingMode EssayGradingMode = EssayGradingMode.None,
-    int MissingScoreCount = 0);
+    int MissingScoreCount = 0,
+    int PoolVariantShortage = 0);
 
 public sealed record PublishValidationDto(bool IsValid, IReadOnlyList<PublishIssue> Issues);
 

@@ -28,6 +28,8 @@ public static class ApiServiceCollectionExtensions
             .ValidateDataAnnotations().ValidateOnStart();
         services.AddOptions<UserRetentionOptions>().BindConfiguration(UserRetentionOptions.SectionName)
             .ValidateDataAnnotations().ValidateOnStart();
+        services.AddOptions<QuestionSimilarityOptions>().BindConfiguration(QuestionSimilarityOptions.SectionName)
+            .ValidateDataAnnotations().ValidateOnStart();
         services.AddOptions<ELearning.Application.Zalo.ZaloOptions>().BindConfiguration(ELearning.Application.Zalo.ZaloOptions.SectionName)
             .ValidateDataAnnotations()
             .Validate(

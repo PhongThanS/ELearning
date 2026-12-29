@@ -496,6 +496,15 @@ function QuestionScoreInput({ label, score, notCounted, onSave }: { label: strin
   );
 }
 
+/** Số thứ tự (đang hiện trên thẻ) của các câu cùng một nhóm biến thể, mỗi nhóm một dòng. */
+function fixedInSameGroup(questions: VersionQuestion[]): number[][] {
+  const groups = new Map<string, number[]>();
+  questions.forEach((q, index) => {
+    if (q.variantGroupId) groups.set(q.variantGroupId, [...(groups.get(q.variantGroupId) ?? []), index + 1]);
+  });
+  return [...groups.values()].filter((numbers) => numbers.length > 1);
+}
+
 function SelectedQuestions({
   examId,
   version,
@@ -516,6 +525,8 @@ function SelectedQuestions({
   const [keyEditing, setKeyEditing] = useState<VersionQuestion | null>(null);
   const [voiding, setVoiding] = useState<VersionQuestion | null>(null);
   const changedCount = questions.filter((q) => q.sourceChanged).length;
+  // Câu cố định cùng nhóm biến thể: được phép, chỉ nhắc (D-106)
+  const sameGroup = canEdit ? fixedInSameGroup(questions) : [];
   // Mở từ trang "Câu hỏi bị báo lỗi": cuộn tới đúng câu
   const { hash } = useLocation();
   useEffect(() => {
@@ -540,6 +551,11 @@ function SelectedQuestions({
       {canEdit && version.missingScoreCount > 0 && (
         <Alert variant="warning" className="small py-2" data-testid="missing-scores">{t("scoring.missingCount", { value: version.missingScoreCount })}</Alert>
       )}
+      {sameGroup.map((numbers) => (
+        <Alert key={numbers.join()} variant="warning" className="small py-2">
+          {t("variantGroup.fixedTogether", { questions: numbers.join(", ") })}
+        </Alert>
+      ))}
       {questions.length === 0 && <p className="text-secondary">Chưa có câu hỏi.</p>}
       {questions.map((q, index) => (
         <Card key={q.id} id={`cau-${q.id}`} className={`mb-2 ${hash === `#cau-${q.id}` ? "question-target" : ""}`}>

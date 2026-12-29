@@ -9,6 +9,8 @@ public static class ErrorCodes
     public const string ScoreInvalid = "SCORE_INVALID";
     public const string QuestionSetNotFound = "QUESTION_SET_NOT_FOUND";
     public const string InsufficientPoolCandidates = "INSUFFICIENT_POOL_CANDIDATES";
+    public const string InsufficientVariantGroups = "INSUFFICIENT_VARIANT_GROUPS";
+    public const string VariantGroupTooLarge = "VARIANT_GROUP_TOO_LARGE";
     public const string MediaFileRequired = "MEDIA_FILE_REQUIRED";
     public const string MediaTooLarge = "MEDIA_TOO_LARGE";
     public const string MediaTypeNotAllowed = "MEDIA_TYPE_NOT_ALLOWED";
@@ -37,6 +39,7 @@ public static class ErrorCodes
     public const string ClassroomNotFound = "CLASSROOM_NOT_FOUND";
     public const string ClassroomInUse = "CLASSROOM_IN_USE";
     public const string QuestionNotFound = "QUESTION_NOT_FOUND";
+    public const string SimilarPairNotFound = "SIMILAR_PAIR_NOT_FOUND";
     public const string MediaNotFound = "MEDIA_NOT_FOUND";
     public const string UserNotFound = "USER_NOT_FOUND";
     public const string PracticeSectionNotFound = "PRACTICE_SECTION_NOT_FOUND";
@@ -60,6 +63,8 @@ public static class ErrorCodes
     public const string UserNameTaken = "USERNAME_TAKEN";
     public const string EmailTaken = "EMAIL_TAKEN";
     public const string GradeChanged = "GRADE_CHANGED";
+    public const string PairAlreadyResolved = "PAIR_ALREADY_RESOLVED";
+    public const string VariantGroupMergeRequired = "VARIANT_GROUP_MERGE_REQUIRED";
 
     // 422
     public const string ExamNotAvailable = "EXAM_NOT_AVAILABLE";

@@ -78,6 +78,12 @@ public sealed class Question : Entity, IHasRowVersion
     /// <summary>Ngân hàng nhỏ mà câu được nhập vào (D-81); null với câu soạn tay, câu nhân bản, câu nhập từ Excel.</summary>
     public Guid? QuestionSetId { get; private set; }
 
+    /// <summary>
+    /// Nhóm biến thể (D-105): các câu cùng dạng, chỉ khác số liệu. Ghi thẳng bằng SQL (<c>VariantGroupService</c>) để không đổi
+    /// <see cref="RowVersion"/>: đổi thì bản nháp báo nhầm "Câu gốc đã thay đổi". Câu nhân bản không thuộc nhóm của câu gốc.
+    /// </summary>
+    public Guid? VariantGroupId { get; private set; }
+
     public bool IsActive { get; private set; }
 
     public Guid CreatedBy { get; private set; }
@@ -100,6 +106,12 @@ public sealed class Question : Entity, IHasRowVersion
     public bool PartialScoring { get; private set; }
 
     public IReadOnlyCollection<QuestionTag> Tags => _tags;
+
+    /// <summary>
+    /// Dữ liệu so trùng (D-104), ghi cùng lúc với nội dung. Null: chưa nạp, hoặc câu có từ trước D-104 mà job nền chưa tính.
+    /// Nơi nào sửa nội dung thì phải nạp kèm.
+    /// </summary>
+    public QuestionFingerprint? Fingerprint { get; private set; }
 
     /// <summary>Chuẩn hóa tag: NFC, bỏ khoảng trắng thừa, chữ thường (so khớp không phân biệt hoa thường).</summary>
     public static string NormalizeTag(string tag) =>
@@ -171,6 +183,20 @@ public sealed class Question : Entity, IHasRowVersion
         foreach (var tag in tags.Where(t => !_tags.Exists(x => x.Tag == t)))
         {
             _tags.Add(new QuestionTag(tag));
+        }
+    }
+
+    /// <summary>Tính lại dữ liệu so trùng từ nội dung đang có; không đổi gì khác của câu.</summary>
+    public void RefreshFingerprint()
+    {
+        var keys = QuestionContentKeys.Compute(ToData());
+        if (Fingerprint is null)
+        {
+            Fingerprint = new QuestionFingerprint(keys);
+        }
+        else
+        {
+            Fingerprint.Set(keys);
         }
     }
 
@@ -323,6 +349,8 @@ public sealed class Question : Entity, IHasRowVersion
                 _acceptedAnswers.Add(new QuestionAcceptedAnswer(AnswerNormalizer.CleanContent(data.AcceptedAnswers[i]), i + 1));
             }
         }
+
+        RefreshFingerprint();
     }
 }
 

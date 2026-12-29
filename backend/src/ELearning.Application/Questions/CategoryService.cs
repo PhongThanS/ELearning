@@ -223,7 +223,11 @@ internal sealed class CategoryService(
         return await GetAsync(id, ct);
     }
 
-    public async Task<Result> DeleteAsync(Guid id, bool force = false, CancellationToken ct = default)
+    /// <summary>Xóa chuyên đề, các câu trực thuộc và dữ liệu so trùng, cặp, nhóm của chúng trong cùng một transaction (D-104, D-105).</summary>
+    public Task<Result> DeleteAsync(Guid id, bool force = false, CancellationToken ct = default) =>
+        db.InTransactionAsync(() => DeleteCoreAsync(id, force, ct), ct);
+
+    private async Task<Result> DeleteCoreAsync(Guid id, bool force, CancellationToken ct)
     {
         var category = await db.QuestionCategories.SingleOrDefaultAsync(c => c.Id == id, ct);
         if (category is null)
@@ -239,7 +243,9 @@ internal sealed class CategoryService(
                 $"Chuyên đề '{category.Name}' đang có {children} chuyên đề con. Hãy xóa hoặc chuyển các chuyên đề con sang chuyên đề khác trước.");
         }
 
+        await db.LockCategoryForDeletionAsync(id, ct);
         var questions = await db.Questions
+            .Include(q => q.Fingerprint)
             .Include(q => q.Options)
             .Include(q => q.AcceptedAnswers)
             .Include(q => q.Tags)
@@ -268,6 +274,7 @@ internal sealed class CategoryService(
                 $"UPDATE \"ExamQuestions\" SET \"SourceQuestionId\" = NULL WHERE \"SourceQuestionId\" IN (SELECT \"Id\" FROM \"Questions\" WHERE \"CategoryId\" = {id})",
                 ct);
 
+            await db.DetachForDeletionAsync([.. questions.Select(q => q.Id)], ct);
             db.Questions.RemoveRange(questions);
         }
 

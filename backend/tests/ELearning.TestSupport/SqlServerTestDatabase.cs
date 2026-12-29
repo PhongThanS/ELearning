@@ -77,11 +77,57 @@ public sealed class SqlServerTestDatabase : IAsyncLifetime
     {
         await using (var context = CreateContext())
         {
-            await context.Database.MigrateAsync(target);
+            await MigrateAsync(context, target);
         }
 
         await GrantAppUserAsync();
     }
+
+    /// <summary>
+    /// Đưa database về một migration mà code hiện tại vẫn lưu và đọc được câu hỏi: ở schema trước D-104, D-105, model đã có bảng và
+    /// cột mà database chưa có, nên dựng tạm chúng và bỏ đi ngay trước khi migration thật tạo. Chỉ có trong test, vì khi deploy
+    /// migration luôn chạy trước API mới. Bảng tạm không có khóa ngoại để việc bỏ bảng không khóa "Questions".
+    /// </summary>
+    public static async Task MigrateAsync(ELearningDbContext context, string? target)
+    {
+        var all = context.Database.GetMigrations().ToList();
+        var firstNew = all.FindIndex(m => m.EndsWith(FingerprintsMigration, StringComparison.Ordinal));
+        var goesToNewSchema = target is null || all.IndexOf(target) >= firstNew;
+        if (goesToNewSchema && !await HasMigrationAsync(context, PairsMigration))
+        {
+            if (!await HasMigrationAsync(context, FingerprintsMigration))
+            {
+                // Các migration cũ chạy khi phần dựng tạm còn đó, vì có test vừa chạy migration vừa dùng model hiện tại
+                await context.Database.MigrateAsync(all[firstNew - 1]);
+                await context.Database.ExecuteSqlRawAsync("""DROP TABLE IF EXISTS "QuestionFingerprints";""");
+            }
+
+            await context.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE "Questions" DROP COLUMN IF EXISTS "VariantGroupId";
+                ALTER TABLE "ExamQuestions" DROP COLUMN IF EXISTS "VariantGroupId";
+                """);
+        }
+
+        await context.Database.MigrateAsync(target);
+        if (!await HasMigrationAsync(context, FingerprintsMigration))
+        {
+            await context.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS "QuestionFingerprints" (
+                    "QuestionId" uuid PRIMARY KEY, "RuleVersion" integer NOT NULL, "StemHash" uuid NOT NULL, "FormHash" uuid NOT NULL,
+                    "OutlineHash" uuid NULL, "TextHash" uuid NOT NULL, "FoldedTextHash" uuid NOT NULL, "ContentHash" uuid NOT NULL,
+                    "AnswerHash" uuid NOT NULL, "ImageHash" uuid NULL, "ImageCount" integer NOT NULL, "StampHash" uuid NOT NULL,
+                    "CompareText" text NOT NULL, "PairsScannedAt" timestamptz NULL);
+                ALTER TABLE "Questions" ADD COLUMN IF NOT EXISTS "VariantGroupId" uuid NULL;
+                ALTER TABLE "ExamQuestions" ADD COLUMN IF NOT EXISTS "VariantGroupId" uuid NULL;
+                """);
+        }
+    }
+
+    private const string FingerprintsMigration = "_QuestionFingerprints";
+    private const string PairsMigration = "_QuestionPairs";
+
+    private static async Task<bool> HasMigrationAsync(ELearningDbContext context, string suffix) =>
+        (await context.Database.GetAppliedMigrationsAsync()).Any(m => m.EndsWith(suffix, StringComparison.Ordinal));
 
     private Task GrantAppUserAsync() =>
         ExecuteAsync($"""

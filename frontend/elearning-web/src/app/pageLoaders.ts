@@ -7,6 +7,7 @@ export const pageLoaders = {
   classes: () => import("../features/admin/ClassPages"),
   questions: () => import("../features/questions/QuestionPages"),
   markdownImport: () => import("../features/questions/MarkdownImportPage"),
+  similarPairs: () => import("../features/questions/SimilarPairsPage"),
   exams: () => import("../features/exams/ExamPages"),
   examPreview: () => import("../features/exams/ExamPreviewPage"),
   builder: () => import("../features/exams/VersionBuilderPage"),
@@ -32,7 +33,7 @@ type PageKey = keyof typeof pageLoaders;
 
 /** Thứ tự tải ngầm: trang hay dùng trước. Học viên: phòng thi trước để vào thi không phải chờ. */
 const prefetchOrder: Record<"admin" | "student", PageKey[]> = {
-  admin: ["questions", "exams", "classes", "attendance", "essayGrading", "videos", "dashboard", "markdownImport", "builder", "results", "examPreview", "identity", "videoWatch", "questionReports", "practiceRoom"],
+  admin: ["questions", "exams", "classes", "attendance", "essayGrading", "videos", "dashboard", "markdownImport", "builder", "results", "examPreview", "identity", "videoWatch", "questionReports", "practiceRoom", "similarPairs"],
   student: ["player", "student", "studentAttendance", "studentVideos", "videoWatch"],
 };
 
