@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { authApi } from "../../services/api";
-import { refreshSession, setSessionHandlers, tokenStore } from "../../services/apiClient";
+import { refreshSession, setSessionHandlers, toApiError, tokenStore } from "../../services/apiClient";
 import { userSession } from "../../services/userSession";
 import type { AuthResponse, AuthUser } from "../../types/api";
 import { AuthContext, type AuthContextValue, type AuthStatus, type SessionEnd } from "./useAuth";
@@ -24,14 +24,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const userIdRef = useRef<string | null>(null);
   const restoreRef = useRef<() => void>(() => undefined);
 
-  const applySession = useCallback((session: AuthResponse) => {
-    tokenStore.set(session.accessToken);
+  /** Cập nhật giao diện theo phiên server trả; token của lượt refresh đã được apiClient đặt. */
+  const showSession = useCallback((session: AuthResponse) => {
     userSession.setUser(session.user.id);
     userIdRef.current = session.user.id;
     setUser(session.user);
     setSessionEnd(null);
     setStatus("authenticated");
   }, []);
+
+  const applySession = useCallback(
+    (session: AuthResponse) => {
+      tokenStore.set(session.accessToken);
+      showSession(session);
+    },
+    [showSession],
+  );
 
   const clearSession = useCallback(
     (reason: SessionEnd["reason"]) => {
@@ -51,7 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    setSessionHandlers({ expired: () => clearSession("EXPIRED"), refreshed: applySession });
+    setSessionHandlers({ expired: () => clearSession("EXPIRED"), refreshed: showSession });
     let cancelled = false;
     let running = false;
     let failures = 0;
@@ -68,12 +76,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const session = await refreshSession();
         if (session && !cancelled) {
-          applySession(session);
+          showSession(session);
         } else if (!superseded()) {
           setStatus("anonymous");
         }
-      } catch {
-        if (!superseded()) {
+      } catch (error) {
+        // SESSION_CHANGED: đã đăng nhập / đăng xuất trong lúc chờ, nơi đó đã đặt trạng thái
+        if (!superseded() && toApiError(error).code !== "SESSION_CHANGED") {
           setStatus("unavailable");
           // Lệch ngẫu nhiên để cả phòng thi không gửi lại cùng một lúc
           const delay = RESTORE_BACKOFF_MS[Math.min(failures++, RESTORE_BACKOFF_MS.length - 1)]!;
@@ -112,7 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("online", onOnline);
       channel?.close();
     };
-  }, [applySession, clearSession]);
+  }, [showSession, clearSession]);
 
   const login = useCallback(
     async (userName: string, password: string, rememberMe: boolean) => {

@@ -1,6 +1,6 @@
 import { fail, fakeServer, ok, type FakeReply } from "../test/fakeServer";
 import type { AuthResponse } from "../types/api";
-import { studentApi } from "./api";
+import { authApi, studentApi } from "./api";
 import { ApiError, http, refreshSession, setSessionHandlers, tokenStore } from "./apiClient";
 
 const session = (token: string) => ({ accessToken: token, user: { id: "u1" } }) as unknown as AuthResponse;
@@ -87,6 +87,94 @@ describe("làm mới phiên khi access token hết hạn (CS-105)", () => {
     expect(await pending).toBeInstanceOf(ApiError);
     expect(tokenStore.get()).toBe("phien-moi");
     expect(refreshCount()).toBe(1);
+  });
+});
+
+describe("kết quả refresh của phiên cũ về muộn", () => {
+  const expired = vi.fn();
+  const refreshed = vi.fn();
+  let answerRefresh: ((reply: FakeReply) => void)[];
+  let answerData: ((reply: FakeReply) => void)[];
+  let server: ReturnType<typeof fakeServer>;
+
+  beforeEach(() => {
+    expired.mockReset();
+    refreshed.mockReset();
+    answerRefresh = [];
+    answerData = [];
+    setSessionHandlers({ expired, refreshed });
+    tokenStore.set("phien-a");
+    server = fakeServer((config) => {
+      if (config.url === "/auth/refresh") return new Promise<FakeReply>((resolve) => answerRefresh.push(resolve));
+      if (config.url === "/student/exams") return new Promise<FakeReply>((resolve) => answerData.push(resolve));
+      return ok(null);
+    });
+  });
+  afterEach(() => {
+    server.restore();
+    setSessionHandlers({ expired: () => undefined, refreshed: () => undefined });
+    tokenStore.set(null);
+  });
+
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it.each([
+    { name: "đăng nhập tài khoản khác", token: "phien-b" },
+    { name: "đăng xuất", token: null },
+  ])("$name trong lúc chờ: refresh thành công của phiên cũ bị bỏ", async ({ token }) => {
+    const pending = refreshSession().catch((e: unknown) => e);
+    await tick();
+    tokenStore.set(token);
+    answerRefresh[0]!(ok(session("a-moi")));
+
+    expect(await pending).toBeInstanceOf(ApiError);
+    expect(tokenStore.get()).toBe(token);
+    expect(refreshed).not.toHaveBeenCalled();
+    expect(expired).not.toHaveBeenCalled();
+  });
+
+  it("phiên mới không dùng chung lượt refresh của phiên cũ", async () => {
+    const old = refreshSession().catch((e: unknown) => e);
+    await tick();
+    tokenStore.set("phien-b");
+    const current = refreshSession();
+    await tick();
+    expect(answerRefresh).toHaveLength(2);
+
+    answerRefresh[0]!(ok(session("a-moi")));
+    await old;
+    // Lượt cũ kết thúc không được làm mất promise dùng chung của lượt mới
+    expect(refreshSession()).toBe(current);
+    answerRefresh[1]!(ok(session("b-moi")));
+    await current;
+    expect(tokenStore.get()).toBe("b-moi");
+  });
+
+  it("401 của request phiên cũ về sau khi đã đổi tài khoản: không refresh, không gửi lại bằng token mới", async () => {
+    const result = http.get<string>("/student/exams").catch((e: unknown) => e);
+    await tick();
+    tokenStore.set("phien-b");
+    answerData[0]!(fail(401, "TOKEN_INVALID"));
+    await tick();
+
+    expect(server.urls()).toEqual(["/student/exams"]);
+    expect(((await result) as ApiError).status).toBe(401);
+    expect(expired).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: "đăng nhập", path: "/auth/login", run: () => authApi.login("b", "x", false) },
+    { name: "đăng xuất", path: "/auth/logout", run: () => authApi.logout() },
+    { name: "đổi mật khẩu", path: "/auth/change-password", run: () => authApi.changePassword("x", "y") },
+  ])("$name chờ refresh đang chạy xong rồi mới gửi, để cookie cũ không ghi đè cookie mới", async ({ path, run }) => {
+    const pending = refreshSession();
+    const action = run();
+    await tick();
+    expect(server.urls()).toEqual(["/auth/refresh"]);
+
+    answerRefresh[0]!(ok(session("a-moi")));
+    await Promise.all([pending, action]);
+    expect(server.urls()).toEqual(["/auth/refresh", path]);
   });
 });
 

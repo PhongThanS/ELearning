@@ -7,7 +7,8 @@ import { payrollLock } from "./payrollLock";
  * Một instance Axios duy nhất (docs/03-kien-truc.md mục 7):
  * - access token chỉ giữ trong bộ nhớ (D-15), không lưu localStorage;
  * - gặp 401 thì refresh MỘT lần, các request song song dùng chung promise, rồi gửi lại;
- * - chỉ khi server trả 401 / 403 cho lệnh refresh mới báo AuthProvider hết phiên; mất mạng, 5xx, 429 thì giữ phiên (CS-105).
+ * - chỉ khi server trả 401 / 403 cho lệnh refresh mới báo AuthProvider hết phiên; mất mạng, 5xx, 429 thì giữ phiên (CS-105);
+ * - kết quả của phiên cũ (refresh, 401) về sau khi đã đăng nhập / đăng xuất không được đụng tới phiên hiện tại.
  */
 
 /** Lưu đáp án và nộp bài chờ tối đa 15 giây: request treo không được chặn lần lưu sau và việc nộp (CS-107). */
@@ -25,11 +26,18 @@ let accessToken: string | null = null;
 let onSessionExpired: (() => void) | null = null;
 let onSessionRefreshed: ((session: AuthResponse) => void) | null = null;
 let refreshPromise: Promise<AuthResponse | null> | null = null;
+/** Xong khi mọi lượt refresh đã gửi (kể cả của phiên cũ) đã kết thúc. */
+let refreshSettled: Promise<unknown> = Promise.resolve();
+/** Tăng mỗi khi đăng nhập / đăng xuất / hết phiên; làm mới token của cùng phiên thì giữ nguyên. */
+let sessionId = 0;
 
 export const tokenStore = {
   get: () => accessToken,
+  /** Bắt đầu phiên khác (đăng nhập, đổi mật khẩu), hoặc null khi hết phiên. Refresh không đi qua đây. */
   set: (token: string | null) => {
     accessToken = token;
+    sessionId++;
+    refreshPromise = null;
   },
 };
 
@@ -79,7 +87,10 @@ export const apiClient = axios.create({
   headers: { "X-Requested-With": "XMLHttpRequest" },
 });
 
-apiClient.interceptors.request.use((config) => {
+type SessionConfig = InternalAxiosRequestConfig & { _retried?: boolean; _sessionId?: number };
+
+apiClient.interceptors.request.use((config: SessionConfig) => {
+  config._sessionId ??= sessionId;
   if (accessToken) {
     config.headers.set("Authorization", `Bearer ${accessToken}`);
   }
@@ -90,14 +101,14 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
-type RetriableConfig = InternalAxiosRequestConfig & { _retried?: boolean };
-
 apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError<ApiEnvelope<unknown>>) => {
-    const config = error.config as RetriableConfig | undefined;
+    const config = error.config as SessionConfig | undefined;
     const isAuthCall = config?.url?.startsWith("/auth/") ?? false;
-    if (error.response?.status === 401 && config && !config._retried && !isAuthCall) {
+    // Request của phiên cũ: chỉ báo lỗi cho nơi gọi, không refresh và không gửi lại bằng token của phiên mới
+    const isCurrentSession = config?._sessionId === sessionId;
+    if (error.response?.status === 401 && config && isCurrentSession && !config._retried && !isAuthCall) {
       config._retried = true;
       // Lỗi tạm thời khi refresh: ném ra cho nơi gọi thử lại như lỗi mạng, không đăng xuất
       const session = await refreshSession();
@@ -118,36 +129,53 @@ apiClient.interceptors.response.use(
 /**
  * Refresh dùng chung một promise cho mọi request đang chờ.
  * Trả về null khi server xác nhận hết phiên (401 / 403); ném ApiError khi chưa biết phiên còn hay không (mất mạng, 5xx, 429).
+ * Phiên đổi trong lúc chờ thì ném SESSION_CHANGED.
  */
 export function refreshSession(): Promise<AuthResponse | null> {
   if (!refreshPromise) {
-    refreshPromise = refreshWithRetry().finally(() => {
-      refreshPromise = null;
+    const current: Promise<AuthResponse | null> = refreshWithRetry().finally(() => {
+      if (refreshPromise === current) {
+        refreshPromise = null;
+      }
     });
+    refreshPromise = current;
+    refreshSettled = Promise.allSettled([refreshSettled, current]);
   }
   return refreshPromise;
 }
 
+/**
+ * Gọi trước khi đăng nhập / đăng xuất / đổi mật khẩu: cookie refresh do trình duyệt ghi khi phản hồi về, nên lượt refresh
+ * về muộn có thể ghi đè cookie của thao tác sau.
+ */
+export async function settleRefresh(): Promise<void> {
+  await refreshSettled;
+}
+
+function assertSameSession(startedSessionId: number) {
+  if (startedSessionId !== sessionId) {
+    throw new ApiError(0, "SESSION_CHANGED", "Phiên đăng nhập đã thay đổi. Thử lại.", [], null);
+  }
+}
+
 async function refreshWithRetry(): Promise<AuthResponse | null> {
-  const tokenBefore = accessToken;
+  const startedSessionId = sessionId;
   const startedAt = Date.now();
   for (let attempt = 0; ; attempt++) {
     try {
       const response = await apiClient.post<ApiEnvelope<AuthResponse>>("/auth/refresh", undefined, { timeout: REFRESH_TIMEOUT_MS });
+      assertSameSession(startedSessionId);
       const session = response.data.data;
       if (!session?.accessToken) {
         // 200 nhưng không phải response của API (ví dụ trang đăng nhập wifi)
         throw new ApiError(0, "NETWORK_ERROR", "Không kết nối được máy chủ. Kiểm tra mạng và thử lại.", [], null);
       }
-      tokenStore.set(session.accessToken);
+      accessToken = session.accessToken;
       onSessionRefreshed?.(session);
       return session;
     } catch (error) {
       const apiError = toApiError(error);
-      // Đã đăng nhập / đăng xuất trong lúc chờ: kết quả này là của phiên cũ, không đụng tới phiên hiện tại
-      if (accessToken !== tokenBefore) {
-        throw apiError;
-      }
+      assertSameSession(startedSessionId);
       if (apiError.status === 401 || apiError.status === 403) {
         tokenStore.set(null);
         return null;
@@ -158,9 +186,7 @@ async function refreshWithRetry(): Promise<AuthResponse | null> {
         throw apiError;
       }
       await new Promise((resolve) => setTimeout(resolve, delay));
-      if (accessToken !== tokenBefore) {
-        throw apiError;
-      }
+      assertSameSession(startedSessionId);
     }
   }
 }

@@ -1,4 +1,4 @@
-import { EXAM_WRITE_TIMEOUT_MS, apiClient, http, request, toApiError } from "./apiClient";
+import { EXAM_WRITE_TIMEOUT_MS, apiClient, http, request, settleRefresh, toApiError } from "./apiClient";
 import type { AnswerImage,
   EssayGradingMode,
   SubmissionEmailStatus,
@@ -143,14 +143,21 @@ type Query = PageQuery & Record<string, string | number | boolean | undefined | 
 
 export const authApi = {
   getRegistrationStatus: () => http.get<RegistrationStatus>("/auth/registration-status"),
-  login: (userName: string, password: string, rememberMe: boolean) =>
-    http.post<AuthResponse>("/auth/login", { userName, password, rememberMe }),
+  login: async (userName: string, password: string, rememberMe: boolean) => {
+    await settleRefresh();
+    return http.post<AuthResponse>("/auth/login", { userName, password, rememberMe });
+  },
   register: (body: { userName: string; email: string; fullName: string; password: string; acceptTerms: boolean }) =>
     http.post<AuthUser>("/auth/register", body),
-  logout: () => http.post<void>("/auth/logout"),
+  logout: async () => {
+    await settleRefresh();
+    return http.post<void>("/auth/logout");
+  },
   me: () => http.get<AuthUser>("/auth/me"),
-  changePassword: (currentPassword: string, newPassword: string) =>
-    http.post<AuthResponse>("/auth/change-password", { currentPassword, newPassword }),
+  changePassword: async (currentPassword: string, newPassword: string) => {
+    await settleRefresh();
+    return http.post<AuthResponse>("/auth/change-password", { currentPassword, newPassword });
+  },
   forgotPassword: (email: string) => apiClient.post("/auth/forgot-password", { email }).then((r) => r.data.message as string),
 };
 
