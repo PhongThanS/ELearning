@@ -115,29 +115,32 @@ function essayLabel(q: ReviewItem, t: TFunction): string {
 function ChoiceReview({ q, audience }: { q: ReviewItem; audience: Audience }) {
   const { t } = useTranslation();
   return (
-    <ul className="review-options">
-      {q.options.map((o, index) => {
-        const selected = q.selectedOptions.includes(o.code);
-        const correct = q.correctOptions.includes(o.code);
-        const state = selected ? (correct ? "is-picked-correct" : "is-picked-wrong") : correct ? "is-answer" : "";
-        const picked = audience === "teacher" ? t("result.studentPicked") : t("result.picked");
-        const tag = selected ? (correct ? `${picked} · ${t("result.itemCorrect").toLowerCase()}` : picked) : correct ? t("result.correctAnswer") : null;
-        return (
-          <li key={o.code} className={`review-option ${state}`}>
-            <span className="review-option-key">{optionLabel(index)}</span>
-            <div className="review-option-text">
-              <MarkdownView content={o.content} inline />
-            </div>
-            {tag && (
-              <span className="review-option-tag">
-                <i className={`bi ${selected && !correct ? "bi-x-lg" : "bi-check-lg"} me-1`} aria-hidden="true" />
-                {tag}
-              </span>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <ul className="review-options">
+        {q.options.map((o, index) => {
+          const selected = q.selectedOptions.includes(o.code);
+          const correct = q.correctOptions.includes(o.code);
+          const state = selected ? (correct ? "is-picked-correct" : "is-picked-wrong") : correct ? "is-answer" : "";
+          const picked = audience === "teacher" ? t("result.studentPicked") : t("result.picked");
+          const tag = selected ? (correct ? `${picked} · ${t("result.itemCorrect").toLowerCase()}` : picked) : correct ? t("result.correctAnswer") : null;
+          return (
+            <li key={o.code} className={`review-option ${state}`}>
+              <span className="review-option-key">{optionLabel(index)}</span>
+              <div className="review-option-text">
+                <MarkdownView content={o.content} inline />
+              </div>
+              {tag && (
+                <span className="review-option-tag">
+                  <i className={`bi ${selected && !correct ? "bi-x-lg" : "bi-check-lg"} me-1`} aria-hidden="true" />
+                  {tag}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {q.selectedOptions.length === 0 && <div className="text-secondary fst-italic mt-2">{t("result.blank")}</div>}
+    </>
   );
 }
 
@@ -217,7 +220,8 @@ function readTrueFalseChoices(q: ReviewItem): Record<string, boolean> {
   }
   const choices: Record<string, boolean> = {};
   if (q.selectedOptions.length > 0) {
-    for (const o of q.options) choices[o.code] = q.selectedOptions.includes(o.code);
+    // Giống TrueFalseGrader: không có JSON thì chỉ mã đã chọn là "Đúng", mệnh đề còn lại là chưa trả lời.
+    for (const code of q.selectedOptions) choices[code] = true;
   } else if (q.options.length === 1 && text) {
     const v = text.toLowerCase();
     if (v === "true" || v === "đúng") choices[q.options[0]!.code] = true;
