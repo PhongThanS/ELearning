@@ -124,6 +124,7 @@
     "myAttendance": "Thông tin",
     "openMenu": "Mở menu",
     "studentMenu": "Menu học viên",
+    "zoomSettings": "Cài đặt Zoom",
     "systemSettings": "Cấu hình hệ thống"
   },
   "landing": {
@@ -1414,6 +1415,112 @@
     "start": "Làm bài",
     "view": "Xem đề",
     "newVersion": "Làm phiên bản mới"
+  },
+  "zoomSettings": {
+    "title": "Cài đặt Zoom",
+    "connection": "Kết nối ứng dụng Zoom",
+    "saved": "Đã nhập mã",
+    "none": "Chưa kết nối",
+    "unreadableBadge": "Cần nhập lại",
+    "unreadable": "Mã đã lưu không đọc được nữa vì khóa bảo mật của máy chủ đã đổi. Hãy nhập lại Client Secret.",
+    "fromServer": "Đang dùng mã khai báo sẵn trên máy chủ. Nhập mã ở đây thì mã này được dùng thay.",
+    "secretKept": "Đã lưu. Bỏ trống để giữ mã cũ",
+    "secretHint": "Mã được mã hóa trước khi lưu và không hiện lại. Không gửi mã này cho người khác.",
+    "save": "Lưu và kiểm tra",
+    "check": "Kiểm tra kết nối",
+    "remove": "Gỡ kết nối",
+    "removeConfirm": "Gỡ hai mã đã lưu? Các lớp không học được ngay trong trang web nữa, chỉ mở được bằng ứng dụng Zoom. Link phòng của các lớp vẫn giữ nguyên.",
+    "removed": "Đã gỡ kết nối Zoom.",
+    "savedValid": "Đã lưu. Zoom xác nhận hai mã đúng.",
+    "savedInvalid": "Đã lưu, nhưng Zoom báo hai mã không khớp. Hãy chép lại Client ID và Client Secret.",
+    "savedUnchecked": "Đã lưu, nhưng chưa hỏi được Zoom để kiểm tra. Hãy bấm Kiểm tra kết nối sau ít phút.",
+    "checkVALID": "Hai mã đúng. Nếu vẫn không vào được phòng, hãy xem lại đã bật Meeting SDK chưa.",
+    "checkINVALID": "Zoom báo hai mã không khớp. Hãy chép lại cả Client ID và Client Secret ở mục Development.",
+    "checkUNREACHABLE": "Chưa hỏi được Zoom. Kiểm tra mạng của máy chủ rồi thử lại.",
+    "guide": {
+      "title": "Hướng dẫn sử dụng",
+      "openZoom": "Mở trang tạo ứng dụng của Zoom",
+      "admin": {
+        "title": "1. Kết nối Zoom (quản trị viên, làm một lần)",
+        "steps": [
+          "Mở trang tạo ứng dụng của Zoom (nút bên dưới), đăng nhập bằng tài khoản Zoom của trung tâm. Phòng của mọi lớp phải do chính tài khoản này tạo.",
+          "Bấm dấu + cạnh chữ Developer, chọn General app rồi bấm Create.",
+          "Ở trang Basic information: giữ nguyên User-managed. Hai ô OAuth redirect URL và OAuth allow lists điền địa chỉ trang web của trung tâm, ví dụ https://sclass.vn.",
+          "Ở menu bên trái bấm Embed, bật Meeting SDK. Không cần tải file nào.",
+          "Quay lại Basic information, kéo tới App credentials (Development). Bấm nút chép cạnh Client ID và Client Secret, dán vào hai ô ở trang này.",
+          "Bấm Lưu và kiểm tra. Hiện “Zoom xác nhận hai mã đúng” là xong. Không cần bấm Publish hay gửi Zoom duyệt."
+        ]
+      },
+      "teacher": {
+        "title": "2. Mở lớp (giáo viên)",
+        "steps": [
+          "Trên zoom.us, vào Cuộc họp → Lên lịch. Tích Cuộc họp định kỳ, chọn Không có thời gian cố định rồi lưu. Mỗi lớp tạo một cuộc họp.",
+          "Chép link mời và mật mã (Passcode) của cuộc họp.",
+          "Trong SClass, mở trang Điểm danh, chọn lớp, bấm Phòng học Zoom → Cài đặt phòng. Dán link, mật mã rồi lưu. Các buổi sau dùng lại, không phải làm lại.",
+          "Tới giờ học, bấm Mở phòng (chủ phòng) để mở bằng ứng dụng Zoom.",
+          "Nếu bật phòng chờ, nhớ cho học sinh vào từ ứng dụng Zoom."
+        ]
+      },
+      "student": {
+        "title": "3. Vào học (học sinh)",
+        "steps": [
+          "Đăng nhập SClass, ở trang Thông tin bấm nút Vào lớp.",
+          "Bấm Vào lớp lần nữa. Khi trình duyệt hỏi, chọn Cho phép dùng micro và camera.",
+          "Nên dùng Chrome, Edge hoặc Safari bản mới. Không mở từ trong Zalo hay Facebook, vì trình duyệt ở đó thường chặn micro.",
+          "Mạng yếu hoặc trang không chạy thì bấm Mở bằng ứng dụng Zoom."
+        ]
+      },
+      "trouble": {
+        "title": "Lỗi thường gặp",
+        "steps": [
+          "“Phòng này thuộc tài khoản Zoom khác”: link của lớp được tạo từ tài khoản khác với tài khoản đã kết nối. Hãy tạo lại cuộc họp bằng đúng tài khoản.",
+          "“Kết nối giữa hệ thống và Zoom bị lỗi”: bấm Kiểm tra kết nối ở trang này, và xem đã bật Meeting SDK chưa.",
+          "“Zoom không tìm thấy phòng này”: cuộc họp đã kết thúc hoặc bị xóa. Tạo cuộc họp định kỳ, không có thời gian cố định, rồi dán link mới vào Cài đặt phòng.",
+      "“Mật mã phòng Zoom không đúng”: sửa lại mật mã trong Cài đặt phòng của lớp.",
+          "“Giáo viên chưa mở phòng”: giáo viên cần bấm Mở phòng trước.",
+          "Buổi học tự ngắt sau 40 phút: tài khoản Zoom đang ở gói miễn phí, cần nâng lên gói trả phí.",
+          "Không có tiếng hoặc hình: bấm biểu tượng ổ khóa cạnh địa chỉ trang, cho phép micro và camera rồi tải lại trang."
+        ]
+      }
+    }
+  },
+  "liveRoom": {
+    "name": "Phòng học Zoom",
+    "title": "Phòng học Zoom: {{name}}",
+    "frameTitle": "Phòng học Zoom",
+    "back": "Quay lại",
+    "settings": "Cài đặt phòng",
+    "settingsTitle": "Phòng Zoom của lớp {{name}}",
+    "link": "Link mời của Zoom",
+    "linkHint": "Dán link mời, hoặc nhập số phòng họp. Nên tạo cuộc họp định kỳ không giờ cố định để dùng lại link cho mọi buổi.",
+    "passcode": "Mật mã phòng (Passcode)",
+    "passcodeHint": "Xem ở phần Security của cuộc họp trên Zoom. Thiếu mật mã thì học sinh không vào được ngay trong trang web.",
+    "remove": "Gỡ phòng Zoom",
+    "enterClass": "Vào lớp {{name}}",
+    "join": "Vào lớp",
+    "joinHint": "Lớp học mở ngay trong trang này. Khi trình duyệt hỏi, hãy cho phép dùng micro và camera.",
+    "openApp": "Mở bằng ứng dụng Zoom",
+    "start": "Mở phòng (chủ phòng)",
+    "startHint": "Giáo viên mở phòng bằng ứng dụng Zoom, đăng nhập tài khoản đã tạo phòng. Học sinh vào được sau khi phòng mở.",
+    "noRoom": "Lớp chưa có phòng Zoom. Hãy hỏi giáo viên của lớp.",
+    "noRoomTeacher": "Lớp chưa có phòng Zoom. Dán link mời một lần, các buổi sau dùng lại.",
+    "addRoom": "Thêm phòng Zoom",
+    "connect": "Mở Cài đặt Zoom để kết nối",
+    "notConfigured": "Hãy học bằng ứng dụng Zoom.",
+    "notConfiguredTeacher": "Hệ thống chưa kết nối ứng dụng Zoom nên chưa học được ngay trong trang web. Hiện chỉ mở được bằng ứng dụng Zoom.",
+    "left": "Bạn đã rời phòng học.",
+    "errorLoad": "Không tải được Zoom. Kiểm tra mạng, hoặc mở bằng ứng dụng Zoom.",
+    "errorNotExist": "Zoom không tìm thấy phòng này. Phòng họp nhanh mất số ngay khi kết thúc; giáo viên cần dán lại link, tốt nhất là link của cuộc họp định kỳ.",
+    "errorPasscode": "Mật mã phòng Zoom không đúng. Giáo viên cần sửa lại trong Cài đặt phòng.",
+    "errorNotStarted": "Giáo viên chưa mở phòng. Hãy thử lại sau ít phút.",
+    "errorExpired": "Lượt vào phòng đã hết hạn. Hãy bấm Vào lớp lại.",
+    "errorEnded": "Buổi học đã kết thúc.",
+    "errorFull": "Phòng đã đủ người.",
+    "errorLocked": "Phòng đã khóa. Hãy nhờ giáo viên mở khóa.",
+    "errorApp": "Kết nối giữa hệ thống và Zoom bị lỗi. Hãy báo quản trị viên, tạm thời mở bằng ứng dụng Zoom.",
+    "errorOtherAccount": "Phòng này thuộc tài khoản Zoom khác với tài khoản đã kết nối nên không mở được trong trang web. Hãy mở bằng ứng dụng Zoom.",
+    "errorVersion": "Bản Zoom trong trang web đã cũ. Hãy báo quản trị viên, tạm thời mở bằng ứng dụng Zoom.",
+    "errorOther": "Không vào được phòng (mã lỗi {{code}}). Thử lại, hoặc mở bằng ứng dụng Zoom."
   },
   "myPay": {
     "title": "PHIẾU LƯƠNG THÁNG {{month}}/{{year}}",

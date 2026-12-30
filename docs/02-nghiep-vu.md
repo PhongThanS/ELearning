@@ -779,6 +779,12 @@ Trang **Lớp học** (người có `Attendance.Take`, cùng phạm vi lớp v�
 - **"Bài tập về nhà" của bài giảng chỉ là link tài liệu** (`VideoLessons.HomeworkUrl`, Google Drive / Docs, D-39): học viên xem PDF hoặc mở trong Drive. Không làm bài, không nộp, không chấm trên hệ thống; muốn học viên làm và có điểm thì gắn đề luyện vào bài giảng ("Luyện đề") hoặc giao đề. Người dùng quyết định tạm giữ nguyên (23/12/2026).
 - **Video bài giảng**: bảng 20 bài/trang, lọc theo từ khóa, chuyên đề, lớp của tôi và tháng (ngày tạo bài, giờ Việt Nam). Học viên chỉ thấy và mở được bài đang bật, là bài chung hoặc gắn với một lớp **đang hoạt động** của mình; danh sách, trang xem và "Luyện đề" dùng cùng quy tắc, khác thì 404.
 
+### 5.2f Phòng học Zoom của lớp (D-109)
+- Mỗi lớp tối đa một phòng. Nhận link mời `https://…zoom.us/j/<số phòng>` hoặc số phòng 9–11 chữ số; link ngoài zoom.us / zoom.com bị từ chối. Mật mã phòng nhập riêng, không ghi vào nhật ký.
+- **Đặt, đổi, gỡ phòng:** người có `Class.Manage` hoặc `Attendance.ManageAll`, và giáo viên chủ nhiệm của lớp.
+- **Vào phòng:** những người trên và học viên của lớp đang hoạt động. Người khác nhận 404. Tên hiện trong phòng là họ tên trong hệ thống.
+- Lối vào: học viên ở trang Thông tin; giáo viên ở trang Điểm danh và trang lớp.
+
 ### 5.3 Import tài khoản từ Excel
 
 - File `.xlsx` (≤ 5 MB, tối đa **500** tài khoản): dòng đầu tiên có dữ liệu là tiêu đề, mỗi dòng bên dưới là một tài khoản.

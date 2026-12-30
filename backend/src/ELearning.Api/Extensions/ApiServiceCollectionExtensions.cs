@@ -30,6 +30,8 @@ public static class ApiServiceCollectionExtensions
             .ValidateDataAnnotations().ValidateOnStart();
         services.AddOptions<QuestionSimilarityOptions>().BindConfiguration(QuestionSimilarityOptions.SectionName)
             .ValidateDataAnnotations().ValidateOnStart();
+        services.AddOptions<ELearning.Application.LiveRooms.ZoomOptions>().BindConfiguration(ELearning.Application.LiveRooms.ZoomOptions.SectionName)
+            .ValidateDataAnnotations().ValidateOnStart();
         services.AddOptions<ELearning.Application.Zalo.ZaloOptions>().BindConfiguration(ELearning.Application.Zalo.ZaloOptions.SectionName)
             .ValidateDataAnnotations()
             .Validate(

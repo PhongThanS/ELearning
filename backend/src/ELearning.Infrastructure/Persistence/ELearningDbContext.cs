@@ -49,6 +49,8 @@ public sealed class ELearningDbContext(DbContextOptions<ELearningDbContext> opti
 
     public DbSet<Classroom> Classrooms => Set<Classroom>();
 
+    public DbSet<ClassroomZoomRoom> ClassroomZoomRooms => Set<ClassroomZoomRoom>();
+
     public DbSet<ClassroomStudent> ClassroomStudents => Set<ClassroomStudent>();
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();

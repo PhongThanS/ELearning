@@ -458,6 +458,24 @@ Script cập nhật cũng in lại hai dòng cảnh báo trên.
   - Đổi lại, ở bản cũ **không xóa được câu có quyết định "không trùng"** và chuyên đề chứa câu đó. Tắt câu thay cho xóa, hoặc chạy `DELETE FROM "QuestionPairs";` và chấp nhận mất các quyết định.
   - Nhóm biến thể không bị ảnh hưởng, nhưng bản cũ bốc câu không xét nhóm. Xóa ở bản cũ một câu của nhóm hai câu thì còn nhóm một câu, vẫn dùng và thêm câu được.
 
+### 5.12 Phòng học Zoom trong trang web (D-109)
+**Cách nên dùng (D-110):** quản trị viên tự nhập mã ở **Cấu hình hệ thống → Cài đặt Zoom**, trang có sẵn hướng dẫn; không phải sửa `.env` hay khởi động lại. Client Secret được mã hóa bằng khóa dẫn xuất từ `JWT_SIGNING_KEY`: đổi khóa này, hoặc khôi phục database sang máy có khóa khác, thì phải nhập lại. Máy chủ cần gọi ra được `https://zoom.us` để nút kiểm tra hoạt động.
+
+Cách khai báo trong `.env` dưới đây vẫn dùng được khi trang trên chưa có mã.
+
+Không cấu hình thì lớp vẫn đặt được phòng, nhưng chỉ mở bằng ứng dụng Zoom. Muốn học ngay trong trang web:
+
+1. Đăng nhập https://marketplace.zoom.us bằng tài khoản Zoom **của trung tâm** (chủ tài khoản hoặc quản trị).
+2. **Develop → Build App → General App**. Ở mục **Features → Embed**, bật **Meeting SDK**.
+3. Ở **Basic Information**, chép **Client ID** và **Client Secret** vào `.env`: `ZOOM_CLIENT_ID=…`, `ZOOM_CLIENT_SECRET=…`, rồi `docker compose up -d`. Không gửi Client Secret qua chat, không commit.
+4. Phòng của mọi lớp phải do người dùng **thuộc cùng tài khoản Zoom đó** tạo. Phòng của tài khoản khác báo lỗi 4011 / 4012 tới khi Zoom duyệt ứng dụng.
+
+Lưu ý vận hành:
+- Cần HTTPS để trình duyệt cho dùng camera và micro.
+- Đồng hồ máy chủ phải đúng giờ, lệch nhiều thì Zoom từ chối chữ ký (3705, 3712).
+- Zoom ngừng hỗ trợ bản SDK cũ theo lịch: nâng `VERSION` trong `frontend/elearning-web/public/zoom/room.js`.
+- Máy học sinh phải tải được `source.zoom.us` và `*.zoom.us`.
+
 ## 6. Backup và khôi phục
 
 Script chạy trên máy chủ, ở thư mục gốc của bản cài (`/opt/elearning`). Mục tiêu: mất tối đa 15 phút dữ liệu (5 phút trong ngày thi), khôi phục trong 1 giờ *(cần xác nhận)*.

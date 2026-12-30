@@ -29,6 +29,9 @@ x-api-env: &api-env
   Email__Password: ${SMTP_PASSWORD:-}
   Email__From: ${SMTP_FROM:-}
   Email__FromName: ${SMTP_FROM_NAME:-SClass}
+  # Phòng học Zoom trong trang web (D-109, docs/09-van-hanh.md mục 5.12). Để trống: chỉ mở được bằng ứng dụng Zoom
+  Zoom__ClientId: ${ZOOM_CLIENT_ID:-}
+  Zoom__ClientSecret: ${ZOOM_CLIENT_SECRET:-}
   # Chỉ tin X-Forwarded-For từ mạng nội bộ của compose (Nginx), xem mạng "backend" bên dưới
   ReverseProxy__KnownNetworks__0: 172.28.0.0/24
   TZ: Asia/Ho_Chi_Minh

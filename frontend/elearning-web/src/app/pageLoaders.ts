@@ -27,6 +27,8 @@ export const pageLoaders = {
   accounting: () => import("../features/accounting/AccountingRoute"),
   timetable: () => import("../features/payroll/TimetablePage"),
   myTeaching: () => import("../features/payroll/MyTeachingPage"),
+  liveRoom: () => import("../features/liveRoom/LiveRoomPage"),
+  zoomSettings: () => import("../features/liveRoom/ZoomSettingsPage"),
 } satisfies Record<string, () => Promise<unknown>>;
 
 type PageKey = keyof typeof pageLoaders;

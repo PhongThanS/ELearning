@@ -33,6 +33,9 @@ public static class DependencyInjection
         services.AddScoped<IGroupService, GroupService>();
         services.AddScoped<IClassroomService, ClassroomService>();
         services.AddScoped<IClassScoreReportService, ClassScoreReportService>();
+        services.AddSingleton<ELearning.Application.Common.SecretProtector>();
+        services.AddScoped<ELearning.Application.LiveRooms.IZoomSettingService, ELearning.Application.LiveRooms.ZoomSettingService>();
+        services.AddScoped<ELearning.Application.LiveRooms.ILiveRoomService, ELearning.Application.LiveRooms.LiveRoomService>();
         services.AddScoped<IRoleService, RoleService>();
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<IQuestionService, QuestionService>();

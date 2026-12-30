@@ -135,6 +135,17 @@ CREATE TABLE ClassroomStudents (
 );
 CREATE INDEX IX_ClassroomStudents_User ON ClassroomStudents(UserId);
 
+-- Phòng Zoom của lớp (D-109), tối đa một dòng mỗi lớp
+CREATE TABLE ClassroomZoomRooms (
+    ClassroomId   UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_ClassroomZoomRooms PRIMARY KEY
+        CONSTRAINT FK_ClassroomZoomRooms_Classroom REFERENCES Classrooms(Id),
+    MeetingNumber VARCHAR(11)      NOT NULL,     -- CK_ClassroomZoomRooms_MeetingNumber: 9–11 chữ số
+    Passcode      NVARCHAR(32)     NULL,
+    LinkToken     VARCHAR(200)     NULL,         -- tham số pwd của link mời
+    UpdatedBy     UNIQUEIDENTIFIER NOT NULL CONSTRAINT FK_ClassroomZoomRooms_UpdatedBy REFERENCES Users(Id),
+    UpdatedAt     DATETIME2(3)     NOT NULL
+);
+
 CREATE TABLE RefreshTokens (
     Id                UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_RefreshTokens PRIMARY KEY DEFAULT NEWSEQUENTIALID(),
     UserId            UNIQUEIDENTIFIER NOT NULL CONSTRAINT FK_RefreshTokens_User REFERENCES Users(Id),
@@ -154,7 +165,7 @@ CREATE TABLE RefreshTokens (
 CREATE INDEX IX_RefreshTokens_User   ON RefreshTokens(UserId);
 CREATE INDEX IX_RefreshTokens_Family ON RefreshTokens(FamilyId);
 
--- Cấu hình đổi được lúc chạy. Các khóa: 'Auth.AllowSelfRegistration' (tự đăng ký), 'Zalo.OaToken' (04b mục 3b),
+-- Cấu hình đổi được lúc chạy. Các khóa: 'Auth.AllowSelfRegistration' (tự đăng ký), 'Zalo.OaToken' (04b mục 3b), 'Zoom.MeetingSdk' (D-110, bí mật đã mã hóa),
 -- 'Payroll.DefaultRates', 'Timetable.Shifts', 'Timetable.Layout' (04b mục 3d), 'Accounting.DiscountLevels' (04b mục 3e).
 CREATE TABLE SystemSettings (
     [Key]       VARCHAR(100)   NOT NULL CONSTRAINT PK_SystemSettings PRIMARY KEY,

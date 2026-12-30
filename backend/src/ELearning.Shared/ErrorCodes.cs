@@ -38,6 +38,8 @@ public static class ErrorCodes
     public const string AttemptNotFound = "ATTEMPT_NOT_FOUND";
     public const string ClassroomNotFound = "CLASSROOM_NOT_FOUND";
     public const string ClassroomInUse = "CLASSROOM_IN_USE";
+    public const string LiveRoomNotFound = "LIVE_ROOM_NOT_FOUND";
+    public const string ZoomNotConfigured = "ZOOM_NOT_CONFIGURED";
     public const string QuestionNotFound = "QUESTION_NOT_FOUND";
     public const string SimilarPairNotFound = "SIMILAR_PAIR_NOT_FOUND";
     public const string MediaNotFound = "MEDIA_NOT_FOUND";

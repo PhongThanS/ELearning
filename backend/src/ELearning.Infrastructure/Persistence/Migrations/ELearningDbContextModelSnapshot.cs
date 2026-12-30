@@ -1023,6 +1023,43 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                     b.ToTable("ClassroomStudents", (string)null);
                 });
 
+            modelBuilder.Entity("ELearning.Domain.Classes.ClassroomZoomRoom", b =>
+                {
+                    b.Property<Guid>("ClassroomId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("LinkToken")
+                        .HasMaxLength(200)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("MeetingNumber")
+                        .IsRequired()
+                        .HasMaxLength(11)
+                        .IsUnicode(false)
+                        .HasColumnType("character varying(11)");
+
+                    b.Property<string>("Passcode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ClassroomId")
+                        .HasName("PK_ClassroomZoomRooms");
+
+                    b.HasIndex("UpdatedBy");
+
+                    b.ToTable("ClassroomZoomRooms", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ClassroomZoomRooms_MeetingNumber", "\"MeetingNumber\" ~ '^[0-9]{9,11}$'");
+                        });
+                });
+
             modelBuilder.Entity("ELearning.Domain.Exams.AnswerKeyCorrection", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3641,6 +3678,23 @@ namespace ELearning.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_ClassroomStudents_User");
+                });
+
+            modelBuilder.Entity("ELearning.Domain.Classes.ClassroomZoomRoom", b =>
+                {
+                    b.HasOne("ELearning.Domain.Classes.Classroom", null)
+                        .WithOne()
+                        .HasForeignKey("ELearning.Domain.Classes.ClassroomZoomRoom", "ClassroomId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ClassroomZoomRooms_Classroom");
+
+                    b.HasOne("ELearning.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ClassroomZoomRooms_UpdatedBy");
                 });
 
             modelBuilder.Entity("ELearning.Domain.Exams.AnswerKeyCorrection", b =>

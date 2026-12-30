@@ -152,6 +152,40 @@ export interface ClassroomStudent {
   joinedAt: string;
 }
 
+/** Phòng học Zoom của lớp (D-109). `passcode` chỉ có với người quản lý phòng. */
+export interface LiveRoom {
+  classroomId: string;
+  classroomName: string;
+  hasRoom: boolean;
+  meetingNumber: string | null;
+  joinUrl: string | null;
+  canManage: boolean;
+  /** Máy chủ đã khai báo ứng dụng Zoom: học được ngay trong trang web. */
+  embedded: boolean;
+  passcode: string | null;
+}
+
+export interface LiveRoomJoin {
+  signature: string;
+  meetingNumber: string;
+  passcode: string;
+  userName: string;
+}
+
+/** Kết nối ứng dụng Zoom (D-110); server không bao giờ trả Client Secret. */
+export interface ZoomSetting {
+  connected: boolean;
+  clientId: string | null;
+  fromServer: boolean;
+  secretUnreadable: boolean;
+  updatedAt: string | null;
+}
+
+export interface MyLiveRoom {
+  classroomId: string;
+  classroomName: string;
+}
+
 export interface MyClassroom {
   id: string;
   code: string;

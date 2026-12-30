@@ -17,6 +17,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string AdminUserName = "admin";
     public const string AdminPassword = "Admin@123456";
+    public const string ZoomClientId = "zoom-client-id-test";
+    public const string ZoomClientSecret = "zoom-client-secret-test";
     public const string StudentUserName = "student01";
     public const string StudentPassword = "Student@123456";
 
@@ -78,6 +80,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseEnvironment("Development");
         builder.UseSetting("ConnectionStrings:DefaultConnection", _appConnection);
         builder.UseSetting("Seed:AdminPassword", AdminPassword);
+        builder.UseSetting("Zoom:ClientId", ZoomClientId);
+        builder.UseSetting("Zoom:ClientSecret", ZoomClientSecret);
         builder.UseSetting("Seed:DevPassword", StudentPassword);
         foreach (var (name, limit) in RateLimits)
         {
@@ -100,6 +104,9 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
             services.RemoveAll<ELearning.Application.Zalo.IZaloSender>();
             services.AddSingleton<ELearning.Application.Zalo.IZaloSender>(ZaloSender);
+
+            services.RemoveAll<ELearning.Application.LiveRooms.IZoomCredentialChecker>();
+            services.AddSingleton<ELearning.Application.LiveRooms.IZoomCredentialChecker, Classes.FakeZoomCredentialChecker>();
 
             // Không gọi YouTube thật khi test
             services.RemoveAll<ELearning.Application.Videos.IYoutubeMetadataClient>();

@@ -503,6 +503,10 @@ function SessionEditor({ classId, date, initial }: { classId: string; date: stri
               <SaveIndicator state={saveState} onRetry={() => void flush()} />
             </div>
             <div className="d-flex flex-wrap gap-2">
+              <Link to={`/admin/live/${initial.classroomId}`} className="btn btn-sm btn-primary fw-bold">
+                <i className="bi bi-camera-video me-1" aria-hidden="true" />
+                {t("liveRoom.name")}
+              </Link>
               <Button size="sm" variant="outline-success" className="fw-bold" onClick={() => setShowAttendanceReport(true)}>
                 <i className="bi bi-pin-angle me-1" aria-hidden="true" />
                 Báo cáo điểm danh

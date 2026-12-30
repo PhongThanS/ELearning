@@ -101,6 +101,10 @@ import type { AnswerImage,
   Classroom,
   ClassroomStudent,
   MyClassroom,
+  LiveRoom,
+  LiveRoomJoin,
+  MyLiveRoom,
+  ZoomSetting,
   StudentClassProgress,
   ClassScoreReport,
   HomeworkReport,
@@ -237,6 +241,23 @@ export const classesApi = {
   scoreReport: (id: string, month: string) => http.get<ClassScoreReport>(`/classes/${id}/score-report`, { month }),
   exportScoreReport: (id: string, month: string) =>
     downloadFile(`/classes/${id}/score-report/export`, { month }, `diem-trung-binh-${month}.xlsx`),
+};
+
+/** Phòng học Zoom của lớp (D-109). */
+export const liveRoomsApi = {
+  mine: () => http.get<MyLiveRoom[]>("/live-rooms"),
+  get: (classroomId: string) => http.get<LiveRoom>(`/live-rooms/${classroomId}`),
+  set: (classroomId: string, body: { link: string; passcode: string }) => http.put<LiveRoom>(`/live-rooms/${classroomId}`, body),
+  remove: (classroomId: string) => http.delete<LiveRoom>(`/live-rooms/${classroomId}`),
+  join: (classroomId: string) => http.post<LiveRoomJoin>(`/live-rooms/${classroomId}/join`),
+};
+
+/** Kết nối ứng dụng Zoom (D-110). */
+export const zoomSettingApi = {
+  get: () => http.get<ZoomSetting>("/admin/zoom-setting"),
+  set: (body: { clientId: string; clientSecret: string }) => http.put<ZoomSetting>("/admin/zoom-setting", body),
+  remove: () => http.delete<ZoomSetting>("/admin/zoom-setting"),
+  check: () => http.post<{ result: "VALID" | "INVALID" | "UNREACHABLE" }>("/admin/zoom-setting/check"),
 };
 
 export const rolesApi = {

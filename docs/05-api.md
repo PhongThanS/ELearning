@@ -215,6 +215,11 @@ Refresh token **không nằm trong body**; nó được set qua `Set-Cookie` (xe
 | GET | `/api/classes/{id}/students/{userId}/progress` → `StudentClassProgressDto` (tiến độ làm các đề được gán cho lớp của một học viên) | `Class.View` |
 | GET | `/api/classes/{id}/score-report?month=yyyy-MM` (bỏ trống = tháng hiện tại; sai định dạng → 400) → `ClassScoreReportDto { classroomId, classroomCode, classroomName, year, month, classAverage10, students[{ userId, userName, fullName, countedExams, totalScore10, average10, items[{ examId, examCode, examName, attemptId, submittedAt, submittedDate, totalScore, maxScore, score10, pendingManual }] }] }`, học viên xếp `average10` cao → thấp (`02` mục 5.1a) | `Class.View` |
 | GET | `/api/classes/{id}/score-report/export?month=yyyy-MM` → file `.xlsx` (sheet "Chi tiết", "Xếp hạng") | `Class.View` |
+| GET | `/api/live-rooms` → các lớp có phòng Zoom của học viên đang đăng nhập (D-109) | Auth |
+| GET / PUT / DELETE | `/api/live-rooms/{classroomId}`; PUT `{ link, passcode? }` (sai link → 400 `ZOOM_LINK_INVALID`) → `{ hasRoom, meetingNumber, joinUrl, canManage, embedded, passcode }`; `passcode` chỉ trả cho người quản lý phòng | Auth, theo lớp (`02` 5.2f) |
+| POST | `/api/live-rooms/{classroomId}/join` → `{ signature, meetingNumber, passcode, userName }`; chưa có phòng → 404 `LIVE_ROOM_NOT_FOUND`; chưa khai báo ứng dụng Zoom → 422 `ZOOM_NOT_CONFIGURED` | Auth, theo lớp |
+| GET / PUT / DELETE | `/api/admin/zoom-setting`; PUT `{ clientId, clientSecret? }` (bỏ trống bí mật = giữ mã cũ khi Client ID không đổi) → `{ connected, clientId, fromServer, secretUnreadable, updatedAt }`; không bao giờ trả bí mật (D-110) | `Role.Manage` |
+| POST | `/api/admin/zoom-setting/check` → `{ result: VALID \| INVALID \| UNREACHABLE }` | `Role.Manage` |
 | GET | `/api/roles`, `/api/permissions` | `Role.View` |
 | POST/PUT | `/api/roles`, `/api/roles/{id}` | `Role.Manage` (không sửa được role `IsSystem`) |
 | PUT | `/api/roles/{id}/permissions` `{ permissionIds }` | `Role.Manage` |

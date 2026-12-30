@@ -9,6 +9,7 @@ import { vnDate } from "./attendanceLogic";
 import { CategoryScoreCard } from "../attempts/CategoryScoreCard";
 import { ExamScoreTable, MonthScoreSummary, StudyDiary } from "../student/StudentPortal";
 import { monthLabel, recentMonths } from "../student/studentPortalLogic";
+import { MyLiveRooms } from "../liveRoom/MyLiveRooms";
 
 /** Số tháng chọn được ở đầu trang. */
 const MONTHS = 24;
@@ -72,6 +73,7 @@ export function StudentAttendancePage() {
           )}
         </div>
       </div>
+      <MyLiveRooms />
       {classes.isLoading && <Loading />}
       {classes.error && <ErrorAlert error={classes.error} onRetry={() => void classes.refetch()} />}
       {classes.data && items.length === 0 && <Empty text="Bạn chưa được xếp vào lớp nào." />}

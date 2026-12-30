@@ -63,6 +63,11 @@ public static class DependencyInjection
             client.BaseAddress = new Uri(ELearning.Infrastructure.Videos.YoutubeOEmbedClient.BaseAddress);
             client.Timeout = TimeSpan.FromSeconds(5);
         });
+        services.AddHttpClient<ELearning.Application.LiveRooms.IZoomCredentialChecker, ELearning.Infrastructure.Zoom.ZoomCredentialChecker>(client =>
+        {
+            client.BaseAddress = new Uri(ELearning.Infrastructure.Zoom.ZoomCredentialChecker.BaseAddress);
+            client.Timeout = TimeSpan.FromSeconds(10);
+        });
         services.AddHttpClient(ELearning.Infrastructure.Zalo.ZaloTokenProvider.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(20));
         services.AddSingleton<ELearning.Infrastructure.Zalo.ZaloTokenProvider>();
         services.AddScoped<ELearning.Infrastructure.Zalo.ZnsZaloSender>();

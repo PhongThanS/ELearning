@@ -170,6 +170,7 @@ const adminNav: AdminNavItem[] = [
     children: [
       { to: "/admin/users", label: "nav.users", icon: "bi-person", permission: Permissions.UserView },
       { to: "/admin/roles", label: "nav.roles", icon: "bi-shield-lock", permission: Permissions.RoleView },
+      { to: "/admin/zoom-settings", label: "nav.zoomSettings", icon: "bi-camera-video", permission: Permissions.RoleManage },
       { to: "/admin/audit-logs", label: "nav.auditLogs", icon: "bi-journal-text", permission: Permissions.AuditView },
     ],
   },

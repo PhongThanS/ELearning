@@ -25,6 +25,22 @@ internal sealed class ClassroomConfiguration : IEntityTypeConfiguration<Classroo
     }
 }
 
+/// <summary>Phòng Zoom của lớp (D-109), tối đa một dòng mỗi lớp.</summary>
+internal sealed class ClassroomZoomRoomConfiguration : IEntityTypeConfiguration<ClassroomZoomRoom>
+{
+    public void Configure(EntityTypeBuilder<ClassroomZoomRoom> builder)
+    {
+        builder.ToTable("ClassroomZoomRooms", t => t.HasCheckConstraint("CK_ClassroomZoomRooms_MeetingNumber", "\"MeetingNumber\" ~ '^[0-9]{9,11}$'"));
+        builder.HasKey(r => r.ClassroomId).HasName("PK_ClassroomZoomRooms");
+        builder.Property(r => r.MeetingNumber).HasMaxLength(ClassroomZoomRoom.MaxMeetingNumberLength).IsUnicode(false).IsRequired();
+        builder.Property(r => r.Passcode).HasMaxLength(ClassroomZoomRoom.MaxPasscodeLength);
+        builder.Property(r => r.LinkToken).HasMaxLength(ClassroomZoomRoom.MaxLinkTokenLength).IsUnicode(false);
+        builder.Ignore(r => r.JoinUrl);
+        builder.HasOne<Classroom>().WithOne().HasForeignKey<ClassroomZoomRoom>(r => r.ClassroomId).HasConstraintName("FK_ClassroomZoomRooms_Classroom");
+        builder.HasUserReference(r => r.UpdatedBy, "FK_ClassroomZoomRooms_UpdatedBy");
+    }
+}
+
 /// <summary>Bảng nối nhiều-nhiều học viên ↔ lớp (D-28).</summary>
 internal sealed class ClassroomStudentConfiguration : IEntityTypeConfiguration<ClassroomStudent>
 {

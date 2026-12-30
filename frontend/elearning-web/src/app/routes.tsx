@@ -44,6 +44,8 @@ const {
   accounting,
   timetable,
   myTeaching,
+  liveRoom,
+  zoomSettings,
 } = pageLoaders;
 
 const guard = (permission: string, element: ReactNode) => <RequirePermission permission={permission}>{element}</RequirePermission>;
@@ -92,6 +94,8 @@ export const routes: RouteObject[] = [
           { element: <PlayerLayout />, children: [{ path: "attempts/:attemptId", element: page(player, "ExamPlayerPage") }] },
           // Xem bài giảng toàn màn hình, mở ở tab mới
           { element: <PlayerLayout />, children: [{ path: "videos/:id/watch", element: page(videoWatch, "StudentVideoWatchPage") }] },
+          // Phòng học Zoom toàn màn hình (D-109)
+          { element: <PlayerLayout />, children: [{ path: "live/:classId", element: page(liveRoom, "LiveRoomPage") }] },
         ],
       },
       {
@@ -139,6 +143,7 @@ export const routes: RouteObject[] = [
           { path: "timetable", element: guard(Permissions.TimetableManage, page(timetable, "TimetablePage")) },
           // Giáo viên / trợ giảng xem lịch dạy và phiếu lương của mình; backend kiểm tra vai trò
           { path: "my-teaching", element: page(myTeaching, "MyTeachingPage") },
+          { path: "zoom-settings", element: guard(Permissions.RoleManage, page(zoomSettings, "ZoomSettingsPage")) },
           { path: "audit-logs", element: guard(Permissions.AuditView, page(results, "AuditLogsPage")) },
           { path: "videos", element: guard(Permissions.VideoView, page(videos, "AdminVideoPages")) },
           { path: "attendance", element: guard(Permissions.AttendanceTake, page(attendance, "AttendancePage")) },
@@ -148,6 +153,8 @@ export const routes: RouteObject[] = [
         // Xem bài giảng toàn màn hình (không có menu admin), mở ở tab mới
         element: <PlayerLayout />,
         children: [
+          // Quyền theo từng lớp (gồm giáo viên chủ nhiệm) do backend kiểm tra
+          { path: "/admin/live/:classId", element: page(liveRoom, "LiveRoomPage") },
           { path: "/admin/videos/:id/watch", element: guard(Permissions.VideoView, page(videoWatch, "AdminVideoWatchPage")) },
         ],
       },

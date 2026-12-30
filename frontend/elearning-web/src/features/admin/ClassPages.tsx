@@ -503,6 +503,12 @@ export function ClassDetailPage() {
               <i className="bi bi-bar-chart-line me-1" aria-hidden="true" />
               Báo cáo điểm TB
             </Button>
+            {(canManage || canViewAttendance) && (
+              <Link to={`/admin/live/${id}`} className="btn btn-primary">
+                <i className="bi bi-camera-video me-1" aria-hidden="true" />
+                {t("liveRoom.name")}
+              </Link>
+            )}
             {hasPermission(Permissions.AttendanceTake) && (
               <Button variant="success" onClick={() => setShowHomeworkReport(true)}>
                 <i className="bi bi-journal-check me-1" aria-hidden="true" />

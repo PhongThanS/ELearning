@@ -152,7 +152,8 @@ Dùng `Microsoft.AspNetCore.RateLimiting`. Request chưa đăng nhập tính the
   ```
   Nguồn ngoài (YouTube, Google Drive / Docs) chỉ phục vụ kho video bài giảng: ảnh bìa, khung phát và tài liệu đi kèm. Nguồn chuẩn: `deploy/nginx/snippets/security-headers.conf`.
   Khung xem tệp Drive / Docs được nạp **không kèm cookie** (iframe `credentialless`, component `DriveFrame`): trình duyệt đã đăng nhập Google bị chuyển hướng qua trang đăng nhập ngoài `frame-src` nên không xem được. Chọn cách này thay vì mở thêm `accounts.google.com` trong CSP; tệp phải chia sẻ "bất kỳ ai có đường liên kết".
-- Header bổ sung: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (tắt camera, micro, vị trí, thanh toán), `Cross-Origin-Opener-Policy: same-origin`.
+- Header bổ sung: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (camera, micro, chia sẻ màn hình chỉ cho chính trang này — D-109; tắt vị trí, thanh toán), `Cross-Origin-Opener-Policy: same-origin`.
+- **Khung Zoom `/zoom/` (D-109)** dùng header riêng `deploy/nginx/snippets/security-headers-zoom.conf`: cho mã từ zoom.us, `unsafe-eval`, và chỉ cho chính trang này nhúng. Khung cùng origin nên **không** được đặt thêm mã nào khác vào `/zoom/`; access token không gửi vào khung, chỉ gửi chữ ký của một phòng. `Zoom:ClientSecret` chỉ ở server; nhập trên giao diện thì được mã hóa trong `SystemSettings` (D-110).
 - SQL: chỉ dùng truy vấn tham số hóa (EF Core, Dapper với tham số). Không nối chuỗi từ input.
 - **Upload ảnh (D-27):**
   - Chỉ PNG / JPEG / GIF / WebP, nhận diện theo **chữ ký file** (magic bytes), không tin phần mở rộng hay `Content-Type` của client. **Không nhận SVG** (chứa được script).

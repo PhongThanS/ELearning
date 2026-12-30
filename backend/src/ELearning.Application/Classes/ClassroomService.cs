@@ -347,6 +347,7 @@ internal sealed class ClassroomService(
 
         var students = await db.ClassroomStudents.Where(s => s.ClassroomId == id).ToListAsync(ct);
         db.ClassroomStudents.RemoveRange(students);
+        db.ClassroomZoomRooms.RemoveRange(await db.ClassroomZoomRooms.Where(r => r.ClassroomId == id).ToListAsync(ct));
         db.Classrooms.Remove(classroom);
         audit.Write(AuditActions.ClassroomDeleted, nameof(Classroom), classroom.Id,
             new { classroom.Code, classroom.Name, classroom.SchoolYear, StudentIds = students.Select(s => s.UserId).ToList() });

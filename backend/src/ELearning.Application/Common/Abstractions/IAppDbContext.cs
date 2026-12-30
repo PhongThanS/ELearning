@@ -34,6 +34,8 @@ public interface IAppDbContext
 
     DbSet<Classroom> Classrooms { get; }
 
+    DbSet<ClassroomZoomRoom> ClassroomZoomRooms { get; }
+
     DbSet<ClassroomStudent> ClassroomStudents { get; }
 
     DbSet<RefreshToken> RefreshTokens { get; }

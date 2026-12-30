@@ -29,6 +29,7 @@ Học viên  (/student/*)
 /student/classes/:classId     đề thi được gán cho lớp
 /student/videos               kho video bài giảng
 /student/videos/:id/watch     xem bài giảng toàn màn hình (tab mới)
+/student/live/:classId         phòng học Zoom toàn màn hình (D-109); giáo viên: /admin/live/:classId
 
 Quản trị  (/admin/*)
 /admin                        → trang đầu tiên mà tài khoản có quyền (AdminHome)
