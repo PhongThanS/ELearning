@@ -73,7 +73,7 @@ export function StudentAttendancePage() {
           )}
         </div>
       </div>
-      <MyLiveRooms />
+      <MyLiveRooms classId={classId} className={items.find((c) => c.id === classId)?.name ?? ""} />
       {classes.isLoading && <Loading />}
       {classes.error && <ErrorAlert error={classes.error} onRetry={() => void classes.refetch()} />}
       {classes.data && items.length === 0 && <Empty text="Bạn chưa được xếp vào lớp nào." />}

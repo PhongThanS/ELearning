@@ -24,7 +24,7 @@ public sealed partial class ClassroomZoomRoom
     /// <summary>Số phòng họp, 9–11 chữ số.</summary>
     public string MeetingNumber { get; private set; } = null!;
 
-    /// <summary>Mật mã phòng người dùng nhìn thấy trên Zoom; cần để vào phòng ngay trong trang web.</summary>
+    /// <summary>Mật mã phòng người dùng nhìn thấy trên Zoom; chỉ dùng khi link không kèm <c>pwd</c> hoặc chỉ nhập số phòng.</summary>
     public string? Passcode { get; private set; }
 
     /// <summary>Tham số <c>pwd</c> của link mời, để mở bằng ứng dụng Zoom không phải gõ mật mã.</summary>
@@ -33,6 +33,12 @@ public sealed partial class ClassroomZoomRoom
     public Guid UpdatedBy { get; private set; }
 
     public DateTime UpdatedAt { get; private set; }
+
+    /// <summary>
+    /// Mật mã đưa cho Zoom Meeting SDK. Ưu tiên <c>pwd</c> của link: SDK nhận giá trị này như mật mã (đã thử 30/12/2026), và nó luôn khớp
+    /// với số phòng, còn mật mã gõ tay hay bị nhập sai hoặc trình duyệt tự điền.
+    /// </summary>
+    public string? JoinPasscode => LinkToken ?? Passcode;
 
     /// <summary>Link mở bằng ứng dụng Zoom. Luôn dựng lại từ số phòng nên không bao giờ trỏ ra ngoài zoom.us.</summary>
     public string JoinUrl => LinkToken is null ? $"https://zoom.us/j/{MeetingNumber}" : $"https://zoom.us/j/{MeetingNumber}?pwd={LinkToken}";

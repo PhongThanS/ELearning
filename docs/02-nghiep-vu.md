@@ -780,10 +780,10 @@ Trang **Lớp học** (người có `Attendance.Take`, cùng phạm vi lớp v�
 - **Video bài giảng**: bảng 20 bài/trang, lọc theo từ khóa, chuyên đề, lớp của tôi và tháng (ngày tạo bài, giờ Việt Nam). Học viên chỉ thấy và mở được bài đang bật, là bài chung hoặc gắn với một lớp **đang hoạt động** của mình; danh sách, trang xem và "Luyện đề" dùng cùng quy tắc, khác thì 404.
 
 ### 5.2f Phòng học Zoom của lớp (D-109)
-- Mỗi lớp tối đa một phòng. Nhận link mời `https://…zoom.us/j/<số phòng>` hoặc số phòng 9–11 chữ số; link ngoài zoom.us / zoom.com bị từ chối. Mật mã phòng nhập riêng, không ghi vào nhật ký.
+- Mỗi lớp tối đa một phòng. Nhận link mời `https://…zoom.us/j/<số phòng>` hoặc số phòng 9–11 chữ số; link ngoài zoom.us / zoom.com bị từ chối. Link có `pwd=…` thì dùng luôn giá trị đó làm mật mã khi vào phòng; chỉ nhập số phòng thì phải nhập mật mã riêng. Mật mã không ghi vào nhật ký.
 - **Đặt, đổi, gỡ phòng:** người có `Class.Manage` hoặc `Attendance.ManageAll`, và giáo viên chủ nhiệm của lớp.
 - **Vào phòng:** những người trên và học viên của lớp đang hoạt động. Người khác nhận 404. Tên hiện trong phòng là họ tên trong hệ thống.
-- Lối vào: học viên ở trang Thông tin; giáo viên ở trang Điểm danh và trang lớp.
+- Lối vào: học viên ở trang Thông tin, chỉ hiện phòng của lớp đang chọn; giáo viên ở trang Điểm danh và trang lớp.
 
 ### 5.3 Import tài khoản từ Excel
 

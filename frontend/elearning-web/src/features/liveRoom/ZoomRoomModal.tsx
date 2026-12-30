@@ -19,8 +19,10 @@ export function ZoomRoomModal({ room, onHide }: { room: LiveRoom; onHide: () => 
     toast.success(t("common.saved"));
     onHide();
   };
-  const save = useMutation({ mutationFn: () => liveRoomsApi.set(room.classroomId, { link: link.trim(), passcode: passcode.trim() }), onSuccess: done });
+  const save = useMutation({ mutationFn: () => liveRoomsApi.set(room.classroomId, { link: link.trim(), passcode: linkHasPasscode ? "" : passcode.trim() }), onSuccess: done });
   const remove = useMutation({ mutationFn: () => liveRoomsApi.remove(room.classroomId), onSuccess: done });
+  // Link mời đầy đủ đã kèm mật mã (pwd=…): không hỏi lại, tránh gõ sai hoặc trình duyệt tự điền
+  const linkHasPasscode = /[?&]pwd=[^&\s]+/.test(link);
   const pending = save.isPending || remove.isPending;
   const error = save.error ?? remove.error;
 
@@ -42,11 +44,18 @@ export function ZoomRoomModal({ room, onHide }: { room: LiveRoom; onHide: () => 
             <Form.Control value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://zoom.us/j/12345678901?pwd=…" autoComplete="off" autoFocus />
             <Form.Text>{t("liveRoom.linkHint")}</Form.Text>
           </Form.Group>
-          <Form.Group controlId="zoom-passcode">
-            <Form.Label>{t("liveRoom.passcode")}</Form.Label>
-            <Form.Control value={passcode} onChange={(e) => setPasscode(e.target.value)} maxLength={32} autoComplete="off" />
-            <Form.Text>{t("liveRoom.passcodeHint")}</Form.Text>
-          </Form.Group>
+          {linkHasPasscode ? (
+            <div className="small text-success">
+              <i className="bi bi-check-circle me-1" aria-hidden="true" />
+              {t("liveRoom.passcodeInLink")}
+            </div>
+          ) : (
+            <Form.Group controlId="zoom-passcode">
+              <Form.Label>{t("liveRoom.passcode")}</Form.Label>
+              <Form.Control value={passcode} onChange={(e) => setPasscode(e.target.value)} maxLength={32} autoComplete="off" />
+              <Form.Text>{t("liveRoom.passcodeHint")}</Form.Text>
+            </Form.Group>
+          )}
         </Modal.Body>
         <Modal.Footer>
           {room.hasRoom && (

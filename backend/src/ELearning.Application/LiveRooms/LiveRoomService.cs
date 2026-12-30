@@ -153,7 +153,7 @@ internal sealed class LiveRoomService(
         var userId = currentUser.RequiredUserId;
         var fullName = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.FullName).SingleAsync(ct);
         var signature = ZoomSignature.Create(credentials, zoomOptions.Value.SignatureHours, room.MeetingNumber, time.GetUtcNow());
-        return new LiveRoomJoinDto(signature, room.MeetingNumber, room.Passcode ?? "", fullName);
+        return new LiveRoomJoinDto(signature, room.MeetingNumber, room.JoinPasscode ?? "", fullName);
     }
 
     private async Task<Access?> FindAccessAsync(Guid classroomId, CancellationToken ct)

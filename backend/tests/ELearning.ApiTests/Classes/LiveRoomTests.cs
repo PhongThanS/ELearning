@@ -42,7 +42,7 @@ public class LiveRoomTests(ApiFactory factory)
         joined.StatusCode.Should().Be(HttpStatusCode.OK);
         (await joined.Content.ReadAsStringAsync()).Should().NotContain(ApiFactory.ZoomClientSecret);
         join.Data!.MeetingNumber.Should().Be("84512345678");
-        join.Data.Passcode.Should().Be("123456");
+        join.Data.Passcode.Should().Be("abc.1", "mã trong link luôn khớp số phòng nên được dùng trước mật mã gõ tay");
         join.Data.UserName.Should().NotBeNullOrWhiteSpace();
 
         var parts = join.Data.Signature.Split('.');

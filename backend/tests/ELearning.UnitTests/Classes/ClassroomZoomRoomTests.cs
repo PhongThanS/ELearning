@@ -36,6 +36,10 @@ public class ClassroomZoomRoomTests
 
         room.JoinUrl.Should().Be("https://zoom.us/j/84512345678?pwd=x1");
         room.Passcode.Should().Be("123456");
+        room.JoinPasscode.Should().Be("x1");
+
+        room.Update("84512345678", "123456", Guid.NewGuid(), DateTime.UnixEpoch);
+        room.JoinPasscode.Should().Be("123456", "chỉ nhập số phòng thì dùng mật mã gõ tay");
     }
 
     [Fact]

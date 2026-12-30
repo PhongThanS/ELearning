@@ -36,6 +36,7 @@ internal sealed class ClassroomZoomRoomConfiguration : IEntityTypeConfiguration<
         builder.Property(r => r.Passcode).HasMaxLength(ClassroomZoomRoom.MaxPasscodeLength);
         builder.Property(r => r.LinkToken).HasMaxLength(ClassroomZoomRoom.MaxLinkTokenLength).IsUnicode(false);
         builder.Ignore(r => r.JoinUrl);
+        builder.Ignore(r => r.JoinPasscode);
         builder.HasOne<Classroom>().WithOne().HasForeignKey<ClassroomZoomRoom>(r => r.ClassroomId).HasConstraintName("FK_ClassroomZoomRooms_Classroom");
         builder.HasUserReference(r => r.UpdatedBy, "FK_ClassroomZoomRooms_UpdatedBy");
     }

@@ -110,10 +110,42 @@ describe("Phòng học Zoom (D-109)", () => {
     expect(await screen.findByRole("link", { name: "Mở phòng (chủ phòng)" })).toHaveAttribute("href", "https://zoom.us/s/84512345678");
   });
 
-  it("trang Thông tin: chỉ hiện khi học viên có lớp đã đặt phòng", async () => {
-    const mine = vi.spyOn(liveRoomsApi, "mine").mockResolvedValue([{ classroomId: "c1", classroomName: "Toán 10A1" }]);
-    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><MyLiveRooms /></MemoryRouter></QueryClientProvider>);
-    expect(await screen.findByRole("link", { name: "Vào lớp Toán 10A1" })).toHaveAttribute("href", "/student/live/c1");
-    expect(mine).toHaveBeenCalledTimes(1);
+  it("dán link mời đầy đủ thì không hỏi mật mã, và không gửi mật mã cũ hay do trình duyệt tự điền", async () => {
+    show({ canManage: true, joinUrl: "https://zoom.us/j/84512345678", passcode: "999999999" }, "/admin/live/c1");
+    const set = vi.spyOn(liveRoomsApi, "set").mockResolvedValue({ ...base, canManage: true });
+    await userEvent.click(await screen.findByRole("button", { name: "Cài đặt phòng" }));
+    expect(screen.getByLabelText("Mật mã phòng (Passcode)")).toHaveValue("999999999");
+    const link = screen.getByLabelText("Link mời của Zoom");
+    await userEvent.clear(link);
+    await userEvent.type(link, "https://us05web.zoom.us/j/84599999999?pwd=abc.1");
+    expect(screen.queryByLabelText("Mật mã phòng (Passcode)")).toBeNull();
+    expect(screen.getByText("Link đã kèm mật mã, không cần nhập thêm.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    expect(set).toHaveBeenCalledWith("c1", { link: "https://us05web.zoom.us/j/84599999999?pwd=abc.1", passcode: "" });
+  });
+
+  describe("nút vào lớp ở trang Thông tin", () => {
+    const showLinks = (classId: string, className: string, rooms: [string, string][]) => {
+      vi.spyOn(liveRoomsApi, "mine").mockResolvedValue(rooms.map(([id, name]) => ({ classroomId: id, classroomName: name })));
+      return render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><MyLiveRooms classId={classId} className={className} /></MemoryRouter></QueryClientProvider>);
+    };
+
+    it("chỉ hiện phòng của lớp đang chọn", async () => {
+      showLinks("c1", "10A1", [["c1", "10A1"], ["c2", "11A2"]]);
+      expect(await screen.findByRole("link", { name: "Vào lớp 10A1" })).toHaveClass("btn-primary");
+      expect(screen.getAllByRole("link")).toHaveLength(1);
+    });
+
+    it("lớp đang chọn chưa có phòng: nói rõ, không hiện nút của lớp khác", async () => {
+      showLinks("c9", "10A1 Chuyên Toán", [["c2", "têt"]]);
+      expect(await screen.findByText("Lớp 10A1 Chuyên Toán chưa có phòng Zoom.")).toBeInTheDocument();
+      expect(screen.queryByRole("link")).toBeNull();
+    });
+
+    it("không lớp nào có phòng thì không hiện gì", async () => {
+      const { container } = showLinks("c1", "10A1", []);
+      await waitFor(() => expect(liveRoomsApi.mine).toHaveBeenCalled());
+      expect(container).toBeEmptyDOMElement();
+    });
   });
 });
